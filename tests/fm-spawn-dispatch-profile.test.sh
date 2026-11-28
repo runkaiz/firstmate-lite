@@ -2282,13 +2282,17 @@ test_non_claude_harness_ignores_claude_permission_mode() {
 test_worker_fast_mode_is_opt_in_and_quota_gated() {
   local scenario harness id rec out launch expected model runner
   local -a model_args
-  for scenario in off healthy scout tight unknown unsupported omitted-model default-model pane-account filtered-account retained-account pane-cli no-context claude pi raw; do
+  for scenario in off healthy scout tight unknown unsupported omitted-model default-model pane-account filtered-account retained-account pane-cli no-context forced forced-scout forced-unsupported forced-default-model forced-model-default claude pi raw; do
     harness=codex
     case "$scenario" in claude|pi) harness=$scenario ;; esac
     id="fast-$scenario"
     rec=$(make_spawn_case "$id" "$harness" "$id")
     read_case_record "$rec"
-    [ "$scenario" = off ] || touch "$HOME_DIR/config/worker-fast-mode"
+    case "$scenario" in
+      off) ;;
+      forced*|claude|pi|raw) touch "$HOME_DIR/config/worker-ludicrous-mode" ;;
+      *) touch "$HOME_DIR/config/worker-fast-mode" ;;
+    esac
     cat > "$FAKEBIN_DIR/fast-quota.json" <<'JSON'
 {"schemaVersion":5,"providers":[{"provider":"codex","state":{"status":"fresh","stale":false},"windows":[{"id":"weekly","percentRemaining":50,"resetsAt":"2099-01-01T00:00:00Z","pace":{"burnMultiple":0.5,"timeRemainingPercent":20,"projectionConfidence":"established"}}],"quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"boundedBy":["weekly"],"runway":{"status":"through_reset","projectionConfidence":"established"}}]}}]}
 JSON
@@ -2296,7 +2300,8 @@ JSON
     runner=/bin/sh
     case "$scenario" in
       omitted-model) model= ;;
-      default-model) model=default ;;
+      default-model|forced-default-model) model=default ;;
+      forced-model-default) model=model:default ;;
       no-context) runner= ;;
       filtered-account) : > "$HOME_DIR/config/launch-env-allowlist" ;;
       retained-account) printf 'CODEX_HOME\n' > "$HOME_DIR/config/launch-env-allowlist" ;;
@@ -2305,7 +2310,7 @@ JSON
     case "$scenario" in omitted-model|claude|pi) model_args=() ;; esac
     case "$scenario" in
       tight) jq '.providers[0].windows[0].pace.burnMultiple=2' "$FAKEBIN_DIR/fast-quota.json" > "$CASE_DIR/tight.json"; mv "$CASE_DIR/tight.json" "$FAKEBIN_DIR/fast-quota.json" ;;
-      unknown) printf '{}\n' > "$FAKEBIN_DIR/fast-quota.json" ;;
+      unknown|forced*) printf '{}\n' > "$FAKEBIN_DIR/fast-quota.json" ;;
     esac
     cat > "$FAKEBIN_DIR/quota-axi" <<'SH'
 #!/usr/bin/env bash
@@ -2318,11 +2323,13 @@ fi
 SH
     cat > "$FAKEBIN_DIR/codex" <<'SH'
 #!/usr/bin/env bash
+[ "$*" = '-c service_tier="fast" --enable fast_mode features list' ] || exit 1
+printf '%s\n' "$*" >> "$(dirname "$0")/feature-calls"
 [ ! -e "$(dirname "$0")/unsupported" ] || exit 1
 printf 'fast_mode stable true\n'
 SH
     chmod +x "$FAKEBIN_DIR/codex"
-    [ "$scenario" != unsupported ] || touch "$FAKEBIN_DIR/unsupported"
+    case "$scenario" in unsupported|forced-unsupported) touch "$FAKEBIN_DIR/unsupported" ;; esac
     case "$scenario" in
       pane-account|filtered-account|retained-account) touch "$FAKEBIN_DIR/require-account" ;;
     esac
@@ -2342,7 +2349,7 @@ SH
         ;;
     esac
     case "$scenario" in
-      scout) out=$(FM_FAKE_PANE_RUNNER="$runner" CODEX_HOME=healthy run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "${model_args[@]}" --scout) ;;
+      scout|forced-scout) out=$(FM_FAKE_PANE_RUNNER="$runner" CODEX_HOME=healthy run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "${model_args[@]}" --scout) ;;
       raw) out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" 'codex --no-alt-screen') ;;
       *) out=$(FM_FAKE_PANE_RUNNER="$runner" CODEX_HOME=healthy run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "${model_args[@]}") ;;
     esac
@@ -2350,20 +2357,29 @@ SH
     expected=codex-default
     case "$scenario" in
       healthy|scout|retained-account) expected=codex-fast ;;
+      forced|forced-scout) expected=codex-fast-forced ;;
       claude) expected=claude-fast-disabled ;;
       pi|raw) expected=unverified ;;
     esac
-    assert_contains "$out" "service_control=$expected" "wrong service for $scenario"
-    assert_contains "$(cat "$HOME_DIR/state/$id.meta")" "launch_service_control=$expected" "wrong service metadata for $scenario"
+    assert_contains "$out" "service_control=$expected " "wrong service for $scenario"
+    grep -Fxq "launch_service_control=$expected" "$HOME_DIR/state/$id.meta" || fail "wrong service metadata for $scenario"
     launch=$(cat "$LAUNCH_LOG")
     case "$expected" in
-      codex-fast) assert_contains "$launch" '--enable fast_mode' "fast feature missing"; assert_contains "$launch" 'service_tier="fast"' "fast tier missing" ;;
+      codex-fast|codex-fast-forced) assert_contains "$launch" '--enable fast_mode' "fast feature missing"; assert_contains "$launch" 'service_tier="fast"' "fast tier missing" ;;
       codex-default) assert_contains "$launch" 'service_tier="default"' "normal tier missing" ;;
       claude-fast-disabled) assert_contains "$launch" 'CLAUDE_CODE_DISABLE_FAST_MODE=1' "Claude must not spend paid fast credits" ;;
     esac
     case "$scenario" in
-      off|omitted-model|default-model|no-context|claude|pi|raw) [ ! -e "$FAKEBIN_DIR/quota-calls" ] || fail "$scenario must not probe fast quota" ;;
+      off|omitted-model|default-model|no-context|forced*|claude|pi|raw) [ ! -e "$FAKEBIN_DIR/quota-calls" ] || fail "$scenario must not probe fast quota" ;;
       *) assert_contains "$(cat "$FAKEBIN_DIR/quota-calls")" '--provider codex --full --json --no-credential-refresh' "quota read must be scoped and read-only" ;;
+    esac
+    case "$scenario" in
+      forced|forced-scout|forced-unsupported) [ -s "$FAKEBIN_DIR/feature-calls" ] || fail "$scenario did not probe the CLI" ;;
+      forced-default-model|forced-model-default) [ ! -e "$FAKEBIN_DIR/feature-calls" ] || fail "$scenario must not probe the CLI" ;;
+    esac
+    case "$scenario" in
+      forced-unsupported) assert_contains "$out" "could not confirm Codex CLI fast-mode support" "missing fast fallback warning" ;;
+      forced-default-model|forced-model-default) assert_contains "$out" "requires an explicit non-default Codex model" "missing model fallback warning" ;;
     esac
     pass "worker fast mode: $scenario"
   done

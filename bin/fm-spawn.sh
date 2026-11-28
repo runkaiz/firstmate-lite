@@ -375,7 +375,8 @@
 #     warns explicitly instead of implying the requested effort took effect.
 #     Canonical Codex workers pass service_tier="default" unless the optional
 #     config/worker-fast-mode presence flag and fm_quota_codex_fast_eligible
-#     permit fast at spawn/relaunch. The installed CLI must accept fast_mode
+#     permit fast at spawn/relaunch, or config/worker-ludicrous-mode bypasses
+#     quota eligibility. The installed CLI must accept fast_mode
 #     and service_tier="fast" in a bounded, token-free features-list probe.
 #     Quota and CLI probes run in the destination pane with the worker's launch
 #     environment filter; an unconfirmed probe retains default service.
@@ -4767,24 +4768,38 @@ else
   case "$HARNESS" in
     codex)
       SERVICE_CONTROL=codex-default
-      if [ -e "$CONFIG/worker-fast-mode" ] && [ -n "$MODEL" ] && [ "$MODEL" != default ] &&
-        { [ "$KIND" = ship ] || [ "$KIND" = scout ]; }; then
+      fast_control=codex-default
+      if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
+        if [ -e "$CONFIG/worker-ludicrous-mode" ]; then
+          fast_control=codex-fast-forced
+        elif [ -e "$CONFIG/worker-fast-mode" ]; then
+          fast_control=codex-fast
+        fi
+      fi
+      fast_model=${MODEL#model:}
+      if [ "$fast_control" != codex-default ] && [ -n "$fast_model" ] && [ "$fast_model" != default ]; then
         fast_dir=$(mktemp -d "$TASK_TMP/fast.XXXXXXXX") || fast_dir=
         if [ -n "$fast_dir" ]; then
           cat > "$fast_dir/check.sh" <<'SH'
 . "$1/fm-timeout-lib.sh"
-. "$1/fm-quota-axi-lib.sh"
 control=codex-default
-fast_quota=$(fm_run_timed 15 quota-axi --provider codex --full --json --no-credential-refresh 2>/dev/null </dev/null) || fast_quota=
-if printf '%s\n' "$fast_quota" | fm_quota_codex_fast_eligible "$2"; then
+requested_control=$4
+if [ "$requested_control" = codex-fast ]; then
+  . "$1/fm-quota-axi-lib.sh"
+  fast_quota=$(fm_run_timed 15 quota-axi --provider codex --full --json --no-credential-refresh 2>/dev/null </dev/null) || fast_quota=
+  if ! printf '%s\n' "$fast_quota" | fm_quota_codex_fast_eligible "$2"; then
+    requested_control=codex-default
+  fi
+fi
+if [ "$requested_control" != codex-default ]; then
   fast_features=$(fm_run_timed 5 codex -c 'service_tier="fast"' --enable fast_mode features list 2>/dev/null </dev/null) || fast_features=
   if printf '%s\n' "$fast_features" | awk '$1 == "fast_mode" && $NF == "true" { supported=1 } END { exit !supported }'; then
-    control=codex-fast
+    control=$requested_control
   fi
 fi
 printf '%s\n' "$control" > "$3/result"
 SH
-          fast_command="env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI bash $(shell_quote "$fast_dir/check.sh") $(shell_quote "$SCRIPT_DIR") $(shell_quote "$MODEL") $(shell_quote "$fast_dir")"
+          fast_command="env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI bash $(shell_quote "$fast_dir/check.sh") $(shell_quote "$SCRIPT_DIR") $(shell_quote "$MODEL") $(shell_quote "$fast_dir") $fast_control"
           if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
             fast_command="$LAUNCH_ENV_PREFIX /bin/sh -c $(shell_quote "$fast_command")"
           fi
@@ -4794,13 +4809,18 @@ SH
               [ ! -f "$fast_dir/result" ] || break
               sleep 0.1
             done
-            if [ "$(cat "$fast_dir/result" 2>/dev/null)" = codex-fast ]; then
-              SERVICE_CONTROL=codex-fast
+            if [ "$(cat "$fast_dir/result" 2>/dev/null)" = "$fast_control" ]; then
+              SERVICE_CONTROL=$fast_control
               CODEX_SERVICE_FLAG='--enable fast_mode -c '\''service_tier="fast"'\'''
             fi
           fi
           rm -rf -- "$fast_dir"
         fi
+        if [ "$fast_control" = codex-fast-forced ] && [ "$SERVICE_CONTROL" = codex-default ]; then
+          printf 'warning: ludicrous mode could not confirm Codex CLI fast-mode support in the worker environment; launching with normal service\n' >&2
+        fi
+      elif [ "$fast_control" = codex-fast-forced ]; then
+        printf 'warning: ludicrous mode requires an explicit non-default Codex model; launching with normal service\n' >&2
       fi
       ;;
     claude) SERVICE_CONTROL=claude-fast-disabled ;;

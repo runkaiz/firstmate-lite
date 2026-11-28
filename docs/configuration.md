@@ -1070,7 +1070,13 @@ This applies only to agents Firstmate launches; the captain's own primary Firstm
 
 Use `/sparespeed on`, `/sparespeed off`, or `/sparespeed status` to set or inspect quota-gated Codex worker fast mode.
 The local, gitignored `config/worker-fast-mode` presence file opts ships and scouts in at spawn or relaunch; absent means off.
-An omitted or `default` model, unknown quota, an unconfirmed worker-context probe, or an unsupported CLI keeps normal mode; `bin/fm-quota-axi-lib.sh` owns the 2.5x burn-through-reset threshold, and `launch_service_control` records the selected control without claiming runtime verification.
+The quota-gated setting keeps normal mode when quota is unknown or ineligible under the 2.5x burn-through-reset rule in `bin/fm-quota-axi-lib.sh`.
+Use `/ludicrous on`, `/ludicrous off`, or `/ludicrous status` to set or inspect the local, gitignored `config/worker-ludicrous-mode` presence flag.
+Ludicrous mode requests fast service for Codex ships and scouts at spawn and relaunch without consulting the quota forecast.
+`/sparespeed status` shows when the override is active, and `/ludicrous off` restores the existing `/sparespeed` preference.
+Both modes require an explicit non-default model and a successful, bounded, token-free CLI probe for `fast_mode` with `service_tier="fast"` in the worker environment.
+Ludicrous mode reports why it falls back to normal service when either requirement cannot be met.
+`launch_service_control` records `codex-fast-forced` for a launch carrying the ludicrous fast control without claiming runtime verification.
 Claude stays normal because [its fast mode](https://code.claude.com/docs/en/fast-mode) spends separate paid usage credits outside the measured subscription allowance; other harnesses are unchanged.
 
 ### Commit attribution
