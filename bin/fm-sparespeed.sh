@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# Usage: fm-sparespeed.sh [on|off|status]
+# Usage: fm-sparespeed.sh [--ludicrous] [on|off|status]
 # Defaults to status. The preference is a presence flag in the effective
 # config directory (FM_CONFIG_OVERRIDE, FM_HOME, FM_ROOT_OVERRIDE, repo root).
 set -euo pipefail
 
-usage='Usage: fm-sparespeed.sh [on|off|status]'
+usage='Usage: fm-sparespeed.sh [--ludicrous] [on|off|status]'
+setting=worker-fast-mode
+label='WORKER FAST MODE'
+if [ "${1:-}" = --ludicrous ]; then
+  setting=worker-ludicrous-mode
+  label='LUDICROUS MODE'
+  shift
+fi
 command=${1:-status}
 case "$command" in
   -h|--help) printf '%s\n' "$usage"; exit 0 ;;
@@ -14,7 +21,7 @@ esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG="${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-${SCRIPT_DIR%/bin}}}/config}"
-preference="$CONFIG/worker-fast-mode"
+preference="$CONFIG/$setting"
 case "$command" in
   on)
     mkdir -p -- "$CONFIG"
@@ -25,4 +32,7 @@ case "$command" in
   off) rm -f -- "$preference" ;;
 esac
 if [ -e "$preference" ]; then mode=on; else mode=off; fi
-printf 'WORKER FAST MODE: %s\n' "$mode"
+printf '%s: %s\n' "$label" "$mode"
+if [ "$setting" = worker-fast-mode ] && [ -e "$CONFIG/worker-ludicrous-mode" ]; then
+  printf 'LUDICROUS MODE: on (overrides worker fast mode)\n'
+fi

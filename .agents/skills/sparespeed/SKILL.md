@@ -10,4 +10,4 @@ metadata:
 
 Run `bash bin/fm-sparespeed.sh` with the requested action in the effective Firstmate home.
 Bare `/sparespeed` shows status.
-Report the script's on or off result.
+Report the script's on or off result and any active ludicrous override.

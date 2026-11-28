@@ -517,6 +517,10 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/ludicrous/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/proactive/SKILL.md",
       "audience": "agent-runtime"
     },

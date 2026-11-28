@@ -10,13 +10,14 @@ Exact task chronology, branch names, temporary homes, local paths, process ids, 
 
 ## Codex worker fast-mode controls
 
-Verified on 2026-11-10 with codex-cli 0.165.0 on Linux, using the installed CLI without submitting a model request.
+Verified on 2026-11-28 with codex-cli 0.172.0 on Linux, using the installed CLI without submitting a model request.
 Refresh with `bash bin/fm-test-run.sh tests/fm-codex-hook-layer-live-e2e.test.sh`.
-The guard checks installed CLI capability, captures the generated worker launch with measured-quota fixtures, then replays its flags through the real `codex features list` consumer.
+The guard checks installed CLI capability, captures launches for both the quota-gated setting and ludicrous mode, then replays their flags through the real `codex features list` consumer.
 CLIs without `fast_mode` support must accept the captured normal-service fallback; the verified fast-capable CLI produced:
 
 ```text
-codex-cli 0.165.0 accepts captured fast launch controls with fast_mode enabled
+ok - codex codex-cli 0.172.0 accepts captured fast launch controls with fast_mode enabled
+ok - codex codex-cli 0.172.0 accepts captured ludicrous launch controls with fast_mode enabled
 ```
 
 This verifies CLI acceptance and feature activation, not provider access, effective response tier, or billing.

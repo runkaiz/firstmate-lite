@@ -66,6 +66,7 @@ export default function (pi: ExtensionAPI) {
   for (const [name, description] of [
     ["proactive", "Toggle or inspect persisted proactive orchestration"],
     ["sparespeed", "Set or inspect quota-gated Codex worker fast mode"],
+    ["ludicrous", "Set or inspect Codex worker fast mode without the quota forecast"],
   ]) {
     pi.registerCommand(name, {
       description,
