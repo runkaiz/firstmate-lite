@@ -93,7 +93,7 @@ Use the slash form below in Claude Code and Grok; in Codex use `$ahoy`, `$afk`, 
 
 - `/ahoy` - a ten-second catch-up: what shipped, what is moving, what is next, and what needs me.
 - `/afk` - I'm stepping away; keep the crew going and brief me when I'm back.
-- `/sparespeed on|off|status` - let Codex workers run in [fast mode](docs/configuration.md#worker-fast-mode) only while spare quota before the reset allows it.
+- `/sparespeed on|off|status` - set or inspect [quota-gated Codex worker fast mode](docs/configuration.md#worker-fast-mode).
 - `/ludicrous on|off|status` - request [Codex worker fast mode without the quota forecast](docs/configuration.md#worker-fast-mode).
 - `/stow` - save what we learned before I close the session.
 - `/updatefirstmate` - pull the latest Firstmate-lite safely.
