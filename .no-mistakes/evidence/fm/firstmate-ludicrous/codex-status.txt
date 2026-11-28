@@ -1,0 +1,42 @@
+
+  ## Captain's intent
+
+  Reply with LIVE_LUDICROUS_OK. Do not use any tools, inspect files, modify files, or initiate a pipeline.
+
+  ## Firstmate spec
+
+  Disposable runtime check. Answer only and remain idle. No report file is required for this disposable test.
+
+  Delivery contract: mode=local-only
+
+
+■ The 'gpt-6' model is not supported when using Codex with a ChatGPT account.
+
+/status
+
+  >_ OpenAI Codex (v0.172.0)
+
+  Visit https://chatgpt.com/settings/usage for up-to-date
+  information on rate limits and credits
+
+  Model:               gpt-6 (reasoning none, summaries auto)
+  Model provider:      openai
+  Directory:           /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/
+                       ludicrous-live-ship/worktree
+  Permissions:         Full Access
+  Agents.md:           <none>
+  Account:             [redacted]
+  ChatGPT workspace:   [redacted]
+  Thread name:         Draft v1 launch brief
+  Collaboration mode:  Default
+  Session:             01a223d0-6b77-7ba3-a897-8ad4e1d76bfe
+
+  Weekly limit:        [███████████████████░] 94% left (resets 01:47 on 5 Dec)
+  Credits:             4962 credits
+
+
+› Ask Codex to do anything
+
+  gpt-6 default · /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-
+  ship/worktree · Draft v1 launch brief
+  ← for agents · ? for shortcuts                                                                                  ⚠ 4 warnings · f2 to view

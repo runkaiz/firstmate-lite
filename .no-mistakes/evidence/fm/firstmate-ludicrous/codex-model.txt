@@ -1,0 +1,42 @@
+
+  Delivery contract: mode=local-only
+
+
+■ The 'gpt-6' model is not supported when using Codex with a ChatGPT account.
+
+/status
+
+  >_ OpenAI Codex (v0.172.0)
+
+  Visit https://chatgpt.com/settings/usage for up-to-date
+  information on rate limits and credits
+
+  Model:               gpt-6 (reasoning none, summaries auto)
+  Model provider:      openai
+  Directory:           /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/
+                       ludicrous-live-ship/worktree
+  Permissions:         Full Access
+  Agents.md:           <none>
+  Account:             [redacted]
+  ChatGPT workspace:   [redacted]
+  Thread name:         Draft v1 launch brief
+  Collaboration mode:  Default
+  Session:             01a223d0-6b77-7ba3-a897-8ad4e1d76bfe
+
+  Weekly limit:        [███████████████████░] 94% left (resets 01:47 on 5 Dec)
+  Credits:             4962 credits
+
+
+  Select Model and Effort
+
+
+› 1. GPT-6.2-Sol    Fast, go-to model for coding and everyday work.
+  2. GPT-6.2-Astra  Our most capable model for complex coding and professional work.
+  3. GPT-6.1 Terra  Efficient model that excels at visual understanding and computer use.
+  4. GPT-6.1-Sol    Previous generation model for coding and everyday work.
+  5. GPT-6-Astra    Previous generation model for complex coding and professional work.
+  6. GPT-6-Sol      Legacy model for coding and everyday work.
+  7. GPT-6-Luna     Fast and affordable model for easier tasks.
+  8. GPT-5.6-Sol    Legacy model for coding and everyday work.
+↓
+  enter select · esc back

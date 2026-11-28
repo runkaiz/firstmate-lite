@@ -1,0 +1,5 @@
+ok - codex codex-cli 0.172.0 still publishes the hook feature flag firstmate disables
+ok - codex codex-cli 0.172.0 runs a firstmate crewmate launch with its hook layer disabled
+ok - codex codex-cli 0.172.0 accepts captured fast launch controls with fast_mode enabled
+ok - codex codex-cli 0.172.0 accepts captured ludicrous launch controls with fast_mode enabled
+# all fm-codex-hook-layer-live-e2e tests passed

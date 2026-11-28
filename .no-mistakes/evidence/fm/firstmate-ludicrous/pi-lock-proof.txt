@@ -1,0 +1,1 @@
+{"stdout":"lock acquired: harness pid 2154612\n","stderr":"","code":0,"killed":false,"truncated":false}

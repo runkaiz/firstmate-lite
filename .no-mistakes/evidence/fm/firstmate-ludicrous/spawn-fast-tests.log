@@ -1,0 +1,25 @@
+ok - worker fast mode: off
+ok - worker fast mode: healthy
+ok - worker fast mode: scout
+ok - worker fast mode: tight
+ok - worker fast mode: unknown
+ok - worker fast mode: unsupported
+ok - worker fast mode: omitted-model
+ok - worker fast mode: default-model
+ok - worker fast mode: pane-account
+ok - worker fast mode: filtered-account
+ok - worker fast mode: retained-account
+ok - worker fast mode: pane-cli
+ok - worker fast mode: no-context
+ok - worker fast mode: forced
+ok - worker fast mode: forced-scout
+ok - worker fast mode: forced-unsupported
+ok - worker fast mode: forced-default-model
+ok - worker fast mode: forced-model-default
+ok - worker fast mode: claude
+ok - worker fast mode: pi
+ok - worker fast mode: raw
+ok - allowlist=absent preserves the operational floor and filters only when opted in
+ok - allowlist=missing-config preserves the operational floor and filters only when opted in
+ok - allowlist=enabled preserves the operational floor and filters only when opted in
+ok - allowlist=empty preserves the operational floor and filters only when opted in

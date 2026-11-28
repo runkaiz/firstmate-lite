@@ -1,0 +1,2 @@
+Stopped only the dedicated fm-lab tmux server and verified it no longer lists sessions. Removed disposable lab homes and their exact fm-spawn temporary directories. No production fleet session was addressed.
+Removed the test driver, fixture repositories, browser profile/cache, and remaining generated test directories from the working tree.

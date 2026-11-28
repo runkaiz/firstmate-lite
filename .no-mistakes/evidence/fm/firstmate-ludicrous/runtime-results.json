@@ -1,0 +1,62 @@
+[
+  {
+    "task": "ludicrous-live-ship",
+    "kind": "ship",
+    "model": "gpt-6.2-sol",
+    "window": "primary:fm-ludicrous-live-ship",
+    "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-ship/worktree",
+    "branch": "fm/ludicrous-live-ship",
+    "harness": "codex",
+    "launch_service_control": "codex-fast-forced"
+  },
+  {
+    "task": "ludicrous-live-scout",
+    "kind": "scout",
+    "model": "gpt-6.2-sol",
+    "window": "primary:fm-ludicrous-live-scout",
+    "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-scout/worktree",
+    "branch": null,
+    "harness": "codex",
+    "launch_service_control": "codex-fast-forced"
+  },
+  {
+    "task": "ludicrous-live-omitted",
+    "kind": "ship",
+    "model": "default",
+    "window": "primary:fm-ludicrous-live-omitted",
+    "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-omitted/worktree",
+    "branch": "fm/ludicrous-live-omitted",
+    "harness": "codex",
+    "launch_service_control": "codex-default"
+  },
+  {
+    "task": "ludicrous-live-default",
+    "kind": "ship",
+    "model": "default",
+    "window": "primary:fm-ludicrous-live-default",
+    "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-default/worktree",
+    "branch": "fm/ludicrous-live-default",
+    "harness": "codex",
+    "launch_service_control": "codex-default"
+  },
+  {
+    "task": "ludicrous-live-prefix-guard",
+    "kind": "ship",
+    "model": "model:default",
+    "window": "primary:fm-ludicrous-live-prefix-guard",
+    "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-prefix-guard/worktree",
+    "branch": "fm/ludicrous-live-prefix-guard",
+    "harness": "codex",
+    "launch_service_control": "codex-default"
+  },
+  {
+    "task": "ludicrous-live-probe-failure",
+    "kind": "ship",
+    "model": "gpt-6.2-sol",
+    "window": "primary:fm-ludicrous-live-probe-failure",
+    "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-probe-failure/worktree",
+    "branch": "fm/ludicrous-live-probe-failure",
+    "harness": "codex",
+    "launch_service_control": "codex-default"
+  }
+]

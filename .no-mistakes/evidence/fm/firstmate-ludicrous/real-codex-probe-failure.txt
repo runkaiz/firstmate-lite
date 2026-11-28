@@ -1,0 +1,42 @@
+cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-probe-failure/w
+orktree'
+bash-5.3$ cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-probe
+-failure/worktree'
+bash-5.3$ . '/tmp/fm-ludicrous-live-probe-failure/fast.EoefCcIo/probe.sh'
+bash-5.3$ export GOTMPDIR=/tmp/fm-ludicrous-live-probe-failure/gotmp
+bash-5.3$ export COMPACT_ADVISER_DISABLE=1
+bash-5.3$ export FM_TASK_ID=ludicrous-live-probe-failure
+bash-5.3$ . '/tmp/fm-ludicrous-live-probe-failure+cfa7705136eb60901c5df43710c511986e85246ac620a5040152873a4c58d502/launch.s1795897515.218174
+9.8467.sh'
+Error: loading config.toml:
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l/codex/config.toml:1:31: unclosed array, expected `]`
+  |
+1 | service_tier = [not-valid-toml
+  |                               ^
+bash-5.3$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,70 @@
+Disposable lab product evidence; all commands used the dedicated fm-lab tmux socket.
+Installed Codex: codex-cli 0.172.0
+
+PUBLIC PREFERENCE INTERFACE
+$ FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/bin/fm-sparespeed.sh
+WORKER FAST MODE: on
+LUDICROUS MODE: on (overrides worker fast mode)
+
+exit=0
+$ FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/bin/fm-sparespeed.sh on
+WORKER FAST MODE: on
+LUDICROUS MODE: on (overrides worker fast mode)
+
+exit=0
+$ FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/bin/fm-sparespeed.sh --ludicrous on
+LUDICROUS MODE: on
+
+exit=0
+$ FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/bin/fm-sparespeed.sh status
+WORKER FAST MODE: on
+LUDICROUS MODE: on (overrides worker fast mode)
+
+exit=0
+$ FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/bin/fm-sparespeed.sh --ludicrous maybe
+Usage: fm-sparespeed.sh [--ludicrous] [on|off|status]
+
+exit=2
+$ FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/bin/fm-sparespeed.sh --ludicrous off
+LUDICROUS MODE: off
+
+exit=0
+$ FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.l /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/bin/fm-sparespeed.sh status
+WORKER FAST MODE: on
+
+exit=0
+
+OBSERVED LAUNCH RESULTS
+{"task": "ludicrous-live-ship", "kind": "ship", "model": "gpt-6.2-sol", "window": "primary:fm-ludicrous-live-ship", "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-ship/worktree", "branch": "fm/ludicrous-live-ship", "harness": "codex", "launch_service_control": "codex-fast-forced"}
+{"task": "ludicrous-live-scout", "kind": "scout", "model": "gpt-6.2-sol", "window": "primary:fm-ludicrous-live-scout", "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-scout/worktree", "branch": null, "harness": "codex", "launch_service_control": "codex-fast-forced"}
+launch-profile: requested_model=gpt-6.2-sol requested_effort=default model_control=flag effort_control=default service_control=codex-fast-forced effective_model=unverified effective_effort=unverified effective_service=unverified
+{"task": "ludicrous-live-omitted", "kind": "ship", "model": "default", "window": "primary:fm-ludicrous-live-omitted", "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-omitted/worktree", "branch": "fm/ludicrous-live-omitted", "harness": "codex", "launch_service_control": "codex-default"}
+warning: ludicrous mode requires an explicit non-default Codex model; launching with normal service
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+{"task": "ludicrous-live-default", "kind": "ship", "model": "default", "window": "primary:fm-ludicrous-live-default", "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-default/worktree", "branch": "fm/ludicrous-live-default", "harness": "codex", "launch_service_control": "codex-default"}
+warning: ludicrous mode requires an explicit non-default Codex model; launching with normal service
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+{"task": "ludicrous-live-prefix-guard", "kind": "ship", "model": "model:default", "window": "primary:fm-ludicrous-live-prefix-guard", "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-prefix-guard/worktree", "branch": "fm/ludicrous-live-prefix-guard", "harness": "codex", "launch_service_control": "codex-default"}
+warning: ludicrous mode requires an explicit non-default Codex model; launching with normal service
+launch-profile: requested_model=model:default requested_effort=default model_control=flag effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+{"task": "ludicrous-live-probe-failure", "kind": "ship", "model": "gpt-6.2-sol", "window": "primary:fm-ludicrous-live-probe-failure", "worktree": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8HWV4JV3662GJ2S7F1MSH6X/.validation-tmp/copies/ludicrous-live-probe-failure/worktree", "branch": "fm/ludicrous-live-probe-failure", "harness": "codex", "launch_service_control": "codex-default"}
+warning: ludicrous mode could not confirm Codex CLI fast-mode support in the worker environment; launching with normal service
+launch-profile: requested_model=gpt-6.2-sol requested_effort=default model_control=flag effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+
+EARLY-FORECAST REPRODUCTION
+Disposable quota snapshot: {"schemaVersion": 5, "providers": [{"provider": "codex", "state": {"status": "fresh", "stale": false}, "windows": [{"id": "weekly", "percentRemaining": 97, "resetsAt": "2099-01-01T00:00:00Z", "pace": {"burnMultiple": 0.5, "timeRemainingPercent": 99, "projectionConfidence": "early"}}], "quotaSemantics": {"status": "known", "effectiveAvailability": [{"scope": "all_models", "status": "known", "effectivePercentRemaining": 97, "boundedBy": ["weekly"], "runway": {"status": "through_reset", "projectionConfidence": "early"}}]}}]}
+Observed quota-call ledger: 'called\n'
+The source was not called during forced ship/scout launches. It was called once after /ludicrous off restored /sparespeed. The subsequent forced relaunch did not add a call.
+Forced and normal same-task terminal captures are attached. Both completed LIVE_LUDICROUS_OK.
+Relaunch assertions retained endpoint, worktree, and branch.
+
+PI HOST ROUTING (live host, input observer stops before model interpretation)
+{"type":"input","text":"/skill:ludicrous on","source":"extension"}
+{"type":"input","text":"/skill:ludicrous off","source":"extension"}
+{"type":"input","text":"/skill:ludicrous status","source":"extension"}
+{"type":"input","text":"/skill:ludicrous ","source":"extension"}
+
+Invalid arguments displayed Usage; a second real Pi process displayed the owning-session refusal and queued no skill message.
+
+SETUP CORRECTIONS
+Selected the installed model picker entry gpt-6.2-sol after gpt-6 was rejected by the account. Made the disposable quota source explicit in the worker shell PATH after its login shell reset PATH. model:default is not a Codex model id, so that additional adversarial input checks the normal-service warning only.
