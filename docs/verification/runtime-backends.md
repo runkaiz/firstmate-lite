@@ -105,6 +105,20 @@ The lifecycle suites preserve dirty native work across an allocator-setting chan
 These checks submit no model prompts and authorize no production allocator switch.
 The native cleanup contract is deliberately more conservative than pooled scout discard; the [configuration guide](../configuration.md#task-worktree-allocator-configworktree-allocator) records its supported limits and points to the cleanup owners.
 
+On 2026-11-29 UTC, the native regression suite ran with Git 2.56.1, GNU Bash 5.3.15 and tmux 3.8.
+The scout case fetched the bundle into a separate repository and compared its recovered HEAD to the moved source HEAD.
+The real tmux case verified that a dirty-work refusal closed the idle worker window and retained the copy and its records for retry.
+
+```sh
+bash bin/fm-test-run.sh --jobs 1 tests/fm-git-worktree.test.sh
+```
+
+```text
+ok - explicit native scout archive preserves exact committed or historical HEAD and leftovers and refuses ineligible tasks
+ok - native teardown automatically preserves project-ignored Java, Python and Next.js generated output
+ok - real native tmux worker owns one isolated copy; busy refusal and clean teardown preserve lifecycle guards
+```
+
 The native removal proof was refreshed on 2026-10-29 UTC with Git 2.56.0 and GNU Bash 5.3.9:
 
 ```sh

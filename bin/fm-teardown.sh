@@ -20,6 +20,9 @@
 # When none is named and every leftover root is recognised generated output
 # (fm_git_worktree_generated_roots), teardown names those roots itself in the
 # same pass; anything uncertain or unlanded still refuses.
+# A work refusal can close an exact, proven childless local endpoint if the
+# copy and task scratch have no other processes; the refusal still retains
+# the copy, branch and every task record.
 # A finished local native scout with a report and verified decision inventory
 # may retire tracked scratch only at its recorded base. After endpoint and
 # process checks, teardown saves staged and unstaged binary-capable patches
@@ -256,6 +259,11 @@
 #   after the captain decided that work stays on its branch unlanded. It pins
 #   refs/firstmate/retained-work/<id>, deletes no ref, keeps every dirt/owner
 #   gate, and the backlog note names the retained refs instead of a landing.
+#   --archive-scout-head (finished local native scouts with a report only)
+#   saves a moved HEAD as a verified bundle under data/<id>/ and detaches
+#   the clean copy at its recorded base before ordinary retirement.
+#   Name unclassified leftovers with --preserve-untracked as usual.
+#   It never combines with --force, --retain-branch or sibling proof.
 #   --force skips ordinary-task dirty and landed-work checks, skips scout report
 #   checks, and discards secondmate child work for kind=secondmate. Only use it
 #   when the captain has explicitly said to discard the work.
@@ -461,6 +469,7 @@ PRESERVE_PATHS=()
 SIBLING_PR=
 SIBLING_HEAD=
 RETAIN_BRANCH=0
+ARCHIVE_SCOUT_HEAD=0
 RETAINED_HEAD=
 shift
 while [ "$#" -gt 0 ]; do
@@ -475,6 +484,7 @@ while [ "$#" -gt 0 ]; do
     --landed-pr) SIBLING_PR=${2:?missing PR URL}; shift ;;
     --landed-head) SIBLING_HEAD=${2:?missing PR head}; shift ;;
     --retain-branch) RETAIN_BRANCH=1 ;;
+    --archive-scout-head) ARCHIVE_SCOUT_HEAD=1 ;;
     *)
       echo "error: invalid teardown request" >&2
       exit 2
@@ -493,6 +503,9 @@ if [ -n "$SIBLING_PR$SIBLING_HEAD" ]; then
 fi
 if [ "$RETAIN_BRANCH" = 1 ] && [ -n "$FORCE$SIBLING_PR$SIBLING_HEAD" ]; then
   echo 'REFUSED: --retain-branch never combines with --force or sibling landing proof' >&2; exit 1
+fi
+if [ "$ARCHIVE_SCOUT_HEAD" = 1 ] && { [ "$RETAIN_BRANCH" = 1 ] || [ -n "$FORCE$SIBLING_PR$SIBLING_HEAD" ]; }; then
+  echo 'REFUSED: --archive-scout-head never combines with --force, --retain-branch or sibling landing proof' >&2; exit 1
 fi
 fm_backlog_directory_present "$STATE" "state directory" || {
   echo "error: teardown refused: $FM_BACKLOG_TRANSITION_ERROR" >&2
@@ -524,6 +537,10 @@ teardown_stop_finished_native_worker() {
   [ "$allocator" = git ] || return 0
   kind=$(fm_meta_get "$meta" kind)
   case "${kind:-ship}" in ship|scout) ;; *) return 0 ;; esac
+  if [ "$ARCHIVE_SCOUT_HEAD" = 1 ]; then
+    [ "$kind" = scout ] && [ "$(fm_meta_get "$meta" backend)" != herdr-remote ] &&
+      [ -s "$DATA/$ID/report.md" ] && [ ! -L "$DATA/$ID/report.md" ] || return 0
+  fi
   current=$(status_current_line "$STATE/$ID.status" "${kind:-ship}")
   [ "$(status_line_verb "$current")" = "done" ] || return 0
   if out=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-control.sh" "$ID" exit 2>&1); then
@@ -836,6 +853,40 @@ if [ "${#PRESERVE_PATHS[@]}" -gt 0 ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
   echo 'REFUSED: --preserve-untracked supports only native task copies; nothing was changed' >&2
   exit 1
 fi
+if [ "$ARCHIVE_SCOUT_HEAD" = 1 ] && { [ "$WORKTREE_ALLOCATOR" != git ] || [ "$KIND" != scout ] || [ "$BACKEND" = herdr-remote ]; }; then
+  echo 'REFUSED: --archive-scout-head applies only to finished local native scouts' >&2; exit 1
+fi
+
+# An idle shell is the only process a refusal may close. Print its PID, or
+# succeed silently for a missing endpoint.
+teardown_idle_endpoint_pid() {
+  local state pid children_rc=0
+  [ "$TEARDOWN_WINDOWLESS" != 1 ] || return 0
+  state=$(fm_backend_agent_state "$BACKEND" "$T")
+  case "$state" in
+    missing) return 0 ;;
+    dead) ;;
+    *)
+      echo 'REFUSED: native copy has a live or unverified endpoint owner; stop it through task control first' >&2
+      [ -z "$TEARDOWN_STOP_NOTE" ] || printf 'teardown: the finished-worker stop through task control failed: %s\n' "$TEARDOWN_STOP_NOTE" >&2
+      return 1 ;;
+  esac
+  case "$BACKEND" in
+    herdr)
+      fm_backend_herdr_parse_target "$T" || return 1
+      fm_backend_herdr_pane_idle_shell_pid "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE" || {
+        echo 'REFUSED: native endpoint is not a proven idle childless shell; preserving copy' >&2; return 1
+      } ;;
+    tmux)
+      pid=$(tmux display-message -p -t "$T" '#{pane_pid}') || return 1
+      case "$pid" in ''|*[!0-9]*) echo 'REFUSED: native shell PID is unverified' >&2; return 1 ;; esac
+      pgrep -P "$pid" >/dev/null || children_rc=$?
+      [ "$children_rc" = 1 ] || {
+        echo 'REFUSED: native shell has children or child ownership is unreadable; preserving copy' >&2; return 1
+      }
+      printf '%s\n' "$pid" ;;
+  esac
+}
 # Leftover refusal advice: full list to data/<id>/teardown-leftovers.txt and the
 # exact command naming the minimal roots; the caller still inspects them.
 native_leftover_next_action() {  # <copy> [scout-scratch]
@@ -855,6 +906,7 @@ native_leftover_next_action() {  # <copy> [scout-scratch]
   [ -n "$roots" ] || return 0
   cmd=$(printf 'FM_HOME=%q %q %q' "$FM_HOME" "$FM_ROOT/bin/fm-teardown.sh" "$ID")
   [ "$RETAIN_BRANCH" != 1 ] || cmd="$cmd --retain-branch"
+  [ "$ARCHIVE_SCOUT_HEAD" != 1 ] || cmd="$cmd --archive-scout-head"
   if [ -n "$SIBLING_PR" ]; then
     cmd="$cmd --landed-pr $(printf '%q' "$SIBLING_PR") --landed-head $(printf '%q' "$SIBLING_HEAD")"
   fi
@@ -884,56 +936,7 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
     FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
       "$SCRIPT_DIR/fm-remote-task.sh" retire "$ID" prepare || exit 1
   fi
-  NATIVE_JOURNALED_ROOTS=$(fm_git_worktree_preservation_paths "$DATA/$ID/preserved-artifacts") || {
-    echo 'REFUSED: preservation journal is unreadable; retaining the copy and task records' >&2
-    exit 1
-  }
-  if [ "$KIND" = scout ] && [ "$BACKEND" != herdr-remote ] && [ -d "$WT" ]; then
-    NATIVE_SCOUT_TRACKED=$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none) || exit 1
-  fi
-  if [ -d "$WT" ] && { [ "${#PRESERVE_PATHS[@]}" = 0 ] || [ -n "$NATIVE_SCOUT_TRACKED" ]; } &&
-     NATIVE_GENERATED_ROOTS=$(fm_git_worktree_generated_roots "$WT" ${NATIVE_SCOUT_TRACKED:+scout-scratch} \
-       ${PRESERVE_PATHS[@]+"${PRESERVE_PATHS[@]}"}); then
-    while IFS= read -r NATIVE_GENERATED_ROOT; do
-      [ -z "$NATIVE_GENERATED_ROOT" ] || PRESERVE_PATHS+=("$NATIVE_GENERATED_ROOT")
-    done <<< "$NATIVE_GENERATED_ROOTS"
-    printf 'teardown: preserving recognised generated output after the landing proofs: %s\n' "${PRESERVE_PATHS[*]}" >&2
-  elif [ -d "$WT" ] && [ "${#PRESERVE_PATHS[@]}" = 0 ] && [ -z "$NATIVE_SCOUT_TRACKED" ] && ! fm_git_worktree_clean "$WT"; then
-    native_leftover_next_action "$WT"
-    exit 1
-  fi
-  while IFS= read -r NATIVE_JOURNALED_ROOT; do
-    [ -n "$NATIVE_JOURNALED_ROOT" ] || continue
-    NATIVE_PATH_KNOWN=0
-    for NATIVE_PRESERVE_PATH in ${PRESERVE_PATHS[@]+"${PRESERVE_PATHS[@]}"}; do
-      case "$NATIVE_JOURNALED_ROOT" in "$NATIVE_PRESERVE_PATH"|"$NATIVE_PRESERVE_PATH"/*) NATIVE_PATH_KNOWN=1 ;; esac
-    done
-    [ "$NATIVE_PATH_KNOWN" = 1 ] || PRESERVE_PATHS=("$NATIVE_JOURNALED_ROOT" ${PRESERVE_PATHS[@]+"${PRESERVE_PATHS[@]}"})
-  done <<< "$NATIVE_JOURNALED_ROOTS"
-  if [ "$TEARDOWN_WINDOWLESS" != 1 ]; then
-    native_endpoint_state=$(fm_backend_agent_state "$BACKEND" "$T")
-    case "$native_endpoint_state" in
-      dead|missing) ;;
-      *)
-        echo 'REFUSED: native copy has a live or unverified endpoint owner; stop it through task control first' >&2
-        [ -z "$TEARDOWN_STOP_NOTE" ] || printf 'teardown: the finished-worker stop through task control failed: %s\n' "$TEARDOWN_STOP_NOTE" >&2
-        exit 1 ;;
-    esac
-    if [ "$native_endpoint_state" = dead ] && [ "$BACKEND" = herdr ]; then
-      fm_backend_herdr_parse_target "$T" || exit 1
-      fm_backend_herdr_pane_idle_shell_pid "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE" >/dev/null || {
-        echo 'REFUSED: native endpoint is not a proven idle childless shell; preserving copy' >&2; exit 1;
-      }
-    elif [ "$native_endpoint_state" = dead ] && [ "$BACKEND" = tmux ]; then
-      native_pane_pid=$(tmux display-message -p -t "$T" '#{pane_pid}') || exit 1
-      case "$native_pane_pid" in ''|*[!0-9]*) echo 'REFUSED: native shell PID is unverified' >&2; exit 1 ;; esac
-      native_children_rc=0
-      pgrep -P "$native_pane_pid" >/dev/null || native_children_rc=$?
-      [ "$native_children_rc" = 1 ] || {
-        echo 'REFUSED: native shell has children or child ownership is unreadable; preserving copy' >&2; exit 1;
-      }
-    fi
-  fi
+  teardown_idle_endpoint_pid >/dev/null || exit 1
 fi
 TEARDOWN_POOL_SLOT_LOST=0
 EXPECTED_TREEHOUSE_PROJECT_LOCK=
@@ -2523,9 +2526,6 @@ teardown_native_branch_retained() {
   fi
   RETAINED_HEAD="refs/heads/$branch and refs/firstmate/retained-work/$ID at $head"
 }
-if [ -n "$SIBLING_PR" ] && [ -d "$WT" ]; then
-  sibling_pr_landed || { echo 'REFUSED: exact sibling PR landing is not proven; preserving copy' >&2; exit 1; }
-fi
 if [ "$RETAIN_BRANCH" = 1 ] && { [ "$WORKTREE_ALLOCATOR" != git ] || [ "$KIND" != ship ]; }; then
   echo 'REFUSED: --retain-branch applies only to native ship copies' >&2; exit 1
 fi
@@ -2614,6 +2614,39 @@ teardown_close_endpoint() {
   fi
 }
 
+# Work refusals retain every record. Only close a local endpoint whose
+# childless shell is the sole possible process under the copy.
+teardown_refuse_work() {
+  local idle_pid
+  case "$BACKEND" in
+    herdr|tmux)
+      if idle_pid=$(teardown_idle_endpoint_pid 2>/dev/null) && [ -n "$idle_pid" ] &&
+         task_pids_under_roots "$WT" "$TASK_TMP" &&
+         { [ -z "$TASK_PIDS" ] || [ "$TASK_PIDS" = "$idle_pid" ]; } &&
+         [ "$(teardown_idle_endpoint_pid 2>/dev/null)" = "$idle_pid" ]; then
+        teardown_close_endpoint
+        echo 'teardown: closed the idle endpoint; preserving the copy and task records' >&2
+      fi ;;
+  esac
+  exit 1
+}
+
+teardown_scout_finished() {
+  [ "$(status_line_verb "$(status_current_line "$STATE/$ID.status" scout)")" = "done" ]
+}
+
+teardown_scout_archive_next_action() {
+  local head base
+  [ "$KIND" = scout ] && [ "$BACKEND" != herdr-remote ] &&
+    [ "$ARCHIVE_SCOUT_HEAD" = 0 ] && [ -z "$NATIVE_SCOUT_TRACKED" ] &&
+    teardown_scout_finished || return 0
+  head=$(git -C "$WT" rev-parse --verify HEAD) || return 0
+  base=$(fm_git_worktree_field "$STATE/$ID.git-worktree" base) || return 0
+  if [ "$head" != "$base" ]; then
+    printf 'next: preserve the moved scout HEAD and retry with --archive-scout-head\n' >&2
+  fi
+}
+
 teardown_preserve_scout_scratch() {
   local scratch="$DATA/$ID/scratch" patches unmerged leftovers
   local diff_args=(--binary --no-color --no-ext-diff --no-textconv --unified=3
@@ -2655,6 +2688,44 @@ teardown_preserve_scout_scratch() {
   fi
 }
 
+if [ "$WORKTREE_ALLOCATOR" = git ]; then
+  NATIVE_JOURNALED_ROOTS=$(fm_git_worktree_preservation_paths "$DATA/$ID/preserved-artifacts") || {
+    echo 'REFUSED: preservation journal is unreadable; retaining the copy and task records' >&2
+    teardown_refuse_work
+  }
+  if [ "$KIND" = scout ] && [ "$BACKEND" != herdr-remote ] && [ -d "$WT" ]; then
+    NATIVE_SCOUT_TRACKED=$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none) || {
+      echo 'REFUSED: scout copy status is unreadable; preserving the copy and task records' >&2
+      teardown_refuse_work
+    }
+  fi
+  if [ -d "$WT" ] && { [ "${#PRESERVE_PATHS[@]}" = 0 ] || [ -n "$NATIVE_SCOUT_TRACKED" ]; } &&
+     NATIVE_GENERATED_ROOTS=$(fm_git_worktree_generated_roots "$WT" ${NATIVE_SCOUT_TRACKED:+scout-scratch} \
+       ${PRESERVE_PATHS[@]+"${PRESERVE_PATHS[@]}"}); then
+    while IFS= read -r NATIVE_GENERATED_ROOT; do
+      [ -z "$NATIVE_GENERATED_ROOT" ] || PRESERVE_PATHS+=("$NATIVE_GENERATED_ROOT")
+    done <<< "$NATIVE_GENERATED_ROOTS"
+    printf 'teardown: preserving recognised generated output after the landing proofs: %s\n' "${PRESERVE_PATHS[*]}" >&2
+  fi
+  while IFS= read -r NATIVE_JOURNALED_ROOT; do
+    [ -n "$NATIVE_JOURNALED_ROOT" ] || continue
+    NATIVE_PATH_KNOWN=0
+    for NATIVE_PRESERVE_PATH in ${PRESERVE_PATHS[@]+"${PRESERVE_PATHS[@]}"}; do
+      case "$NATIVE_JOURNALED_ROOT" in "$NATIVE_PRESERVE_PATH"|"$NATIVE_PRESERVE_PATH"/*) NATIVE_PATH_KNOWN=1 ;; esac
+    done
+    [ "$NATIVE_PATH_KNOWN" = 1 ] || PRESERVE_PATHS=("$NATIVE_JOURNALED_ROOT" ${PRESERVE_PATHS[@]+"${PRESERVE_PATHS[@]}"})
+  done <<< "$NATIVE_JOURNALED_ROOTS"
+  if [ -d "$WT" ] && [ -z "$NATIVE_SCOUT_TRACKED" ] &&
+     [ "${#PRESERVE_PATHS[@]}" = 0 ] && ! fm_git_worktree_clean "$WT"; then
+    native_leftover_next_action "$WT"
+    teardown_refuse_work
+  fi
+fi
+if [ -n "$SIBLING_PR" ] && [ -d "$WT" ] && ! sibling_pr_landed; then
+  echo 'REFUSED: exact sibling PR landing is not proven; preserving copy' >&2
+  teardown_refuse_work
+fi
+
 NATIVE_PROOF_ACCEPTED=0
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
   if [ -n "$SIBLING_PR" ]; then
@@ -2666,19 +2737,39 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
   elif [ "$KIND" = ship ]; then
     NATIVE_LANDING_CHECK=(teardown_native_pr_landed)
   fi
+  SCOUT_ARCHIVE_HEAD=
+  if [ "$ARCHIVE_SCOUT_HEAD" = 1 ]; then
+    if [ ! -s "$REPORT" ] || [ -L "$REPORT" ]; then
+      echo 'REFUSED: scout archive requires a written report in task data; preserving the copy' >&2
+      teardown_refuse_work
+    fi
+    if ! teardown_scout_finished; then
+      echo 'REFUSED: scout has not reported completion; preserving the copy' >&2
+      teardown_refuse_work
+    fi
+    if [ -d "$WT" ]; then
+      SCOUT_BASE=$(fm_git_worktree_field "$STATE/$ID.git-worktree" base) || teardown_refuse_work
+      SCOUT_ARCHIVE_HEAD=$(git -C "$WT" rev-parse --verify HEAD) || teardown_refuse_work
+      [ "$SCOUT_ARCHIVE_HEAD" != "$SCOUT_BASE" ] || SCOUT_ARCHIVE_HEAD=
+    fi
+  fi
   if [ -n "$NATIVE_SCOUT_TRACKED" ]; then
-    if [ "$(status_line_verb "$(status_current_line "$STATE/$ID.status" scout)")" != "done" ]; then
+    if ! teardown_scout_finished; then
       echo 'REFUSED: scout has tracked edits and has not reported completion; preserving the copy' >&2
-      exit 1
+      teardown_refuse_work
     fi
     if ! fm_git_worktree_unchanged_base "$STATE" "$ID" "$PROJ"; then
       echo 'REFUSED: scout with tracked edits is not proven to be at its recorded base; preserving the copy' >&2
-      exit 1
+      teardown_refuse_work
     fi
   fi
-  if [ -d "$WT" ] && { [ -n "$NATIVE_SCOUT_TRACKED" ] || [ "${#PRESERVE_PATHS[@]}" -gt 0 ]; }; then
-    fm_git_worktree_landed "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" \
-      "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}" || exit 1
+  if [ -d "$WT" ] && { [ -n "$SCOUT_ARCHIVE_HEAD$NATIVE_SCOUT_TRACKED" ] || [ "${#PRESERVE_PATHS[@]}" -gt 0 ]; }; then
+    if [ -z "$SCOUT_ARCHIVE_HEAD" ] &&
+       ! fm_git_worktree_landed "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" \
+         "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}"; then
+      teardown_scout_archive_next_action
+      teardown_refuse_work
+    fi
     teardown_close_endpoint
     task_pids_under_roots "$WT" || { echo 'REFUSED: cannot prove native copy is process-free; nothing preserved' >&2; exit 1; }
     stop_owned_browser_mcp "$WT" || { echo 'REFUSED: native copy still has processes; nothing preserved' >&2; exit 1; }
@@ -2690,9 +2781,17 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
       [ "${FM_GIT_WORKTREE_UNCOVERED:-0}" = 0 ] || native_leftover_next_action "$WT"
       exit 1
     fi
+    if [ -n "$SCOUT_ARCHIVE_HEAD" ] &&
+       ! fm_git_worktree_archive_scout_head "$WT" "$DATA/$ID" "$SCOUT_ARCHIVE_HEAD" "$SCOUT_BASE"; then
+      echo 'REFUSED: could not archive and return the scout copy to its recorded base; preserving the copy and task records' >&2
+      exit 1
+    fi
   fi
-  fm_git_worktree_safe "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" \
-    "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}" || exit 1
+  if ! fm_git_worktree_safe "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" \
+    "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}"; then
+    teardown_scout_archive_next_action
+    teardown_refuse_work
+  fi
   NATIVE_PROOF_ACCEPTED=1
   if [ "$BACKEND" = herdr-remote ]; then
     FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
@@ -2707,9 +2806,9 @@ if teardown_owns_worktree && [ -d "$WT" ] && [ "$FORCE" != "--force" ]; then
     safety_rc=$?
     if [ "$safety_rc" -eq "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED" ]; then
       cleanup_stale_lock_for_safety_check "$WT" || exit 1
-      validate_worktree_teardown_safety || exit 1
+      validate_worktree_teardown_safety || teardown_refuse_work
     else
-      exit 1
+      teardown_refuse_work
     fi
   fi
 fi
