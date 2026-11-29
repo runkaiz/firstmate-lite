@@ -1,0 +1,143 @@
+viewer attached to fm-lab-teardown-gate-347481-1836 (pid 347593)
+/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+{"id":"cli:workspace:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown","focused":false,"foreground_cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown","pane_id":"w2:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":39},"tab_id":"w2:t1","terminal_id":"term_66170c36319352","workspace_id":"w2"},"tab":{"agent_status":"unknown","focused":false,"label":"1","number":1,"pane_count":1,"tab_id":"w2:t1","workspace_id":"w2"},"type":"workspace_created","workspace":{"active_tab_id":"w2:t1","agent_status":"unknown","focused":false,"label":"teardown-lab-anchor","number":2,"pane_count":1,"tab_count":1,"workspace_id":"w2"}}}
+Preparing worktree (detached HEAD 52ad0a7)
+HEAD is now at 52ad0a7 newer
+TASK compatibility-patterns: pane=w2:p2 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/compatibility-patterns/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh compatibility-patterns 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+teardown: preserving recognised generated output after the landing proofs: scripts/.eslintcache scripts/.gradle scripts/.hypothesis scripts/.mypy_cache scripts/.next scripts/.nox scripts/.nuxt scripts/.parcel-cache scripts/.pytest_cache scripts/.ruff_cache scripts/.svelte-kit scripts/.tox scripts/.turbo scripts/.venv scripts/__pycache__ scripts/app.tsbuildinfo scripts/mod.pyc scripts/mod.pyo scripts/node_modules scripts/pkg.egg-info
+preserved: scripts/.eslintcache -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.eslintcache
+preserved: scripts/.gradle -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.gradle
+preserved: scripts/.hypothesis -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.hypothesis
+preserved: scripts/.mypy_cache -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.mypy_cache
+preserved: scripts/.next -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.next
+preserved: scripts/.nox -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.nox
+preserved: scripts/.nuxt -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.nuxt
+preserved: scripts/.parcel-cache -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.parcel-cache
+preserved: scripts/.pytest_cache -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.pytest_cache
+preserved: scripts/.ruff_cache -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.ruff_cache
+preserved: scripts/.svelte-kit -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.svelte-kit
+preserved: scripts/.tox -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.tox
+preserved: scripts/.turbo -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.turbo
+preserved: scripts/.venv -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/.venv
+preserved: scripts/__pycache__ -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/__pycache__
+preserved: scripts/app.tsbuildinfo -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/app.tsbuildinfo
+preserved: scripts/mod.pyc -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/mod.pyc
+preserved: scripts/mod.pyo -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/mod.pyo
+preserved: scripts/node_modules -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/node_modules
+preserved: scripts/pkg.egg-info -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/compatibility-patterns/preserved-artifacts/files/scripts/pkg.egg-info
+teardown compatibility-patterns complete (window fm-lab-teardown-gate-347481-1836:w2:p2, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/compatibility-patterns/worktree)
+Backlog: compatibility-patterns just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move compatibility-patterns to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p2 not found"},"id":"cli:pane:get"}
+1795986803	f9379edb03ed653b4827bcf60d6ffc77d544ee5fb1d1aeb9c725e22830c9d3b3	scripts/.eslintcache
+1795986803	08f59e214f464622a1cf95f974a7a541bea4fb5bad4c5fff1426bdad2d4016e6	scripts/.gradle
+1795986803	ed2d2774df73dbb1b23042b12b241096ebc25521e74f8b9da6a335b2eb9b87f8	scripts/.hypothesis
+1795986803	fc847971c6aeeb303abe30b426efb5571bfd0900eb083e89a85f2ee434deb95e	scripts/.mypy_cache
+1795986803	1d92e90b71ad97a94d6e8c571bfa2e42db28b13e38dde058bb254843fda6c13f	scripts/.next
+1795986803	26932ed9ffd3c1d4af8bc5463ba5436e2099379998112d9e8641f8317fcb6526	scripts/.nox
+1795986803	787fa40375c0fb2a065a9b3d906a97f7ff98abb849443371a595517c68a4c336	scripts/.nuxt
+1795986803	5e4dd3cf8025bd8652325ed9caa97d2bc6f02ccb5f45d06d6619980e59787dc3	scripts/.parcel-cache
+1795986803	c92af989d559d20d65e576f96cf98049b979b58e897c13e2545b6955e5cae995	scripts/.pytest_cache
+1795986803	9a2236d01feeafcfde88df4388968d1cd936c4c11b3c087bce05df39caa3c405	scripts/.ruff_cache
+1795986803	83cf0c4f9fd08cf7ffa17bea0d86986ca11b54289a7a5fbb96a3589c118db8e9	scripts/.svelte-kit
+1795986804	e9b43f138d8650e5afc71256e3c73b85581b603e0b95af013617353df89b10ec	scripts/.tox
+1795986804	c7707c7587b2663927f9578a2b59b5d5661f273451ce28b4faf8d313a53ad28b	scripts/.turbo
+1795986804	852a31c4937f3dc9ccc5c50d80bcb74ff484c083f513af9c760ed5299782bc8f	scripts/.venv
+1795986804	d9401d698ffd59253d88762420f9ff5ec895ac4efaa408053438012a2418e983	scripts/__pycache__
+1795986804	91900890100a6b8ce3b4ffa47a469d96a3f7204968f3d3cf620e38bfcb5ed5bc	scripts/app.tsbuildinfo
+1795986804	70acef6acd7f0ba781d5f098a716b1c4c9e42e5a6987eb5f14735ea4cc66d963	scripts/mod.pyc
+1795986804	09ca17585ec1fe9734825aabfdc707e588c952e3c438d3098439c4bb1bb6ba5f	scripts/mod.pyo
+1795986804	298c9bc4b0118244775b601aa179909b92fe1ae41691a624928e8423cb4ea733	scripts/node_modules
+1795986804	6e37a0330a2a59eaed560bc74d41cddcef8370bdd37ab0caf2c7dfc0390f33c0	scripts/pkg.egg-info
+SCENARIO PASS: all previously supported unignored generated directory and file patterns auto-preserve through real teardown
+Preparing worktree (detached HEAD 52ad0a7)
+HEAD is now at 52ad0a7 newer
+TASK process-copy: pane=w2:p3 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree
+INDEPENDENT PROCESS: 350858 location=copy cwd=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree
+COMMAND    PID   USER  FD   TYPE DEVICE SIZE/OFF        NODE NAME
+sleep   350858 runkai cwd    DIR   0,61       66 12070557890 /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh process-copy 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+next: tracked changes are unique work; land or deliberately recover them first - --preserve-untracked never moves them
+EXIT: 1
+{"id":"cli:pane:get","result":{"pane":{"agent_status":"unknown","cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree","focused":false,"foreground_cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree","pane_id":"w2:p3","revision":1,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":39},"tab_id":"w2:t3","terminal_id":"term_66170c38bff454","terminal_title":"runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree","terminal_title_stripped":"runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree","workspace_id":"w2"},"type":"pane_info"}}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh process-copy 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+next: tracked changes are unique work; land or deliberately recover them first - --preserve-untracked never moves them
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+{"error":{"code":"pane_not_found","message":"pane w2:p3 not found"},"id":"cli:pane:get"}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh process-copy 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown process-copy complete (window fm-lab-teardown-gate-347481-1836:w2:p3, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-copy/worktree)
+Backlog: process-copy just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move process-copy to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p3 not found"},"id":"cli:pane:get"}
+SCENARIO PASS: independent copy process blocks refused endpoint closure, remains alive, and removing only that process allows safe closure and retry
+Preparing worktree (detached HEAD 52ad0a7)
+HEAD is now at 52ad0a7 newer
+TASK process-scratch: pane=w2:p4 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree
+INDEPENDENT PROCESS: 356202 location=scratch cwd=/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/task-temp
+COMMAND    PID   USER  FD   TYPE DEVICE SIZE/OFF        NODE NAME
+sleep   356202 runkai cwd    DIR   0,61        0 12070558065 /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/task-temp
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh process-scratch 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+next: tracked changes are unique work; land or deliberately recover them first - --preserve-untracked never moves them
+EXIT: 1
+{"id":"cli:pane:get","result":{"pane":{"agent_status":"unknown","cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree","focused":false,"foreground_cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree","pane_id":"w2:p4","revision":1,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":39},"tab_id":"w2:t4","terminal_id":"term_66170c3b95e9f5","terminal_title":"runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree","terminal_title_stripped":"runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree","workspace_id":"w2"},"type":"pane_info"}}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh process-scratch 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+next: tracked changes are unique work; land or deliberately recover them first - --preserve-untracked never moves them
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+{"error":{"code":"pane_not_found","message":"pane w2:p4 not found"},"id":"cli:pane:get"}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh process-scratch 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown process-scratch complete (window fm-lab-teardown-gate-347481-1836:w2:p4, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/process-scratch/worktree)
+Backlog: process-scratch just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move process-scratch to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p4 not found"},"id":"cli:pane:get"}
+SCENARIO PASS: independent scratch process blocks refused endpoint closure, remains alive, and removing only that process allows safe closure and retry
+Preparing worktree (detached HEAD 52ad0a7)
+HEAD is now at 52ad0a7 newer
+TASK archive-conflict: pane=w2:p5 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/archive-conflict/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh archive-conflict --archive-scout-head --force
+REFUSED: --archive-scout-head never combines with --force, --retain-branch or sibling landing proof
+EXIT: 1
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh archive-conflict --archive-scout-head --retain-branch
+REFUSED: --archive-scout-head never combines with --force, --retain-branch or sibling landing proof
+EXIT: 1
+SCENARIO PASS: archive refuses incompatible force and branch-retention options before endpoint or copy changes
+ALL ADDITIONAL LIVE SCENARIOS COMPLETE
+CLEANUP: lab session deleted; default-session tripwire unchanged

@@ -1,0 +1,260 @@
+viewer attached to fm-lab-teardown-gate-314158-23008 (pid 314261)
+/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+{"id":"cli:workspace:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown","focused":false,"foreground_cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown","pane_id":"w2:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":39},"tab_id":"w2:t1","terminal_id":"term_66170c0a181d42","workspace_id":"w2"},"tab":{"agent_status":"unknown","focused":false,"label":"1","number":1,"pane_count":1,"tab_id":"w2:t1","workspace_id":"w2"},"type":"workspace_created","workspace":{"active_tab_id":"w2:t1","agent_status":"unknown","focused":false,"label":"teardown-lab-anchor","number":2,"pane_count":1,"tab_count":1,"workspace_id":"w2"}}}
+Preparing worktree (detached HEAD e4e5a08)
+HEAD is now at e4e5a08 newer
+TASK generated: pane=w2:p2 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/generated/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh generated 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+teardown: preserving recognised generated output after the landing proofs: .cache build scripts/__pycache__ web/.next web/next-env.d.ts web/node_modules web/out
+preserved: .cache -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/generated/preserved-artifacts/files/.cache
+preserved: build -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/generated/preserved-artifacts/files/build
+preserved: scripts/__pycache__ -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/generated/preserved-artifacts/files/scripts/__pycache__
+preserved: web/.next -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/generated/preserved-artifacts/files/web/.next
+preserved: web/next-env.d.ts -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/generated/preserved-artifacts/files/web/next-env.d.ts
+preserved: web/node_modules -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/generated/preserved-artifacts/files/web/node_modules
+preserved: web/out -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/generated/preserved-artifacts/files/web/out
+teardown generated complete (window fm-lab-teardown-gate-314158-23008:w2:p2, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/generated/worktree)
+Backlog: generated just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move generated to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p2 not found"},"id":"cli:pane:get"}
+1795986757	42c052dbb33c62de308910001c1794645f92d5462462bae540affbba2df0740d	.cache
+1795986757	1e3b1215437f2aabcc6eb98744029d313c5d5a8c7215a9edb5b93076cdc98400	build
+1795986757	91a668b76acd4f4c8295dc7bf087686a95630443f6380f25de53fc24ffb5eca9	scripts/__pycache__
+1795986757	2471eb2bb7d8891d30a8f83c99c1411653170ed626ceeb2ed64e8f18b2ddb1fa	web/.next
+1795986757	44ab9bfb0fe72f2154dcd2b5992ddb39d578f01148b8136c245de4a98eff563d	web/next-env.d.ts
+1795986757	fa4a20cd017474ea9c77db5f06823814634e7f81db9b7f667ef96d7017368bb4	web/node_modules
+1795986757	1ae5b7cd7a57f1b42f9236c7c57a12df383bc94ca28944687690b38b7c294588	web/out
+SCENARIO PASS: combined generated layout automatically preserved exactly, copy/records/tab retired, anchor survives
+Preparing worktree (detached HEAD e4e5a08)
+HEAD is now at e4e5a08 newer
+TASK dirty-refusal: pane=w2:p3 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/dirty-refusal/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh dirty-refusal 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/dirty-refusal/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+next: tracked changes are unique work; land or deliberately recover them first - --preserve-untracked never moves them
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+{"error":{"code":"pane_not_found","message":"pane w2:p3 not found"},"id":"cli:pane:get"}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh dirty-refusal 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown dirty-refusal complete (window fm-lab-teardown-gate-314158-23008:w2:p3, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/dirty-refusal/worktree)
+Backlog: dirty-refusal just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move dirty-refusal to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p3 not found"},"id":"cli:pane:get"}
+SCENARIO PASS: dirty refusal closes only idle endpoint; work and records survive; retry retires missing endpoint
+Preparing worktree (detached HEAD e4e5a08)
+HEAD is now at e4e5a08 newer
+TASK child-guard: pane=w2:p4 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/child-guard/worktree
+{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":323076,"foreground_processes":[{"argv":["sleep","300"],"cmdline":"sleep 300","cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/child-guard/worktree","name":"sleep","pid":323076}],"pane_id":"w2:p4","shell_pid":323001},"type":"pane_process_info"}}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh child-guard 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+REFUSED: native endpoint is not a proven idle childless shell; preserving copy
+EXIT: 1
+{"id":"cli:pane:get","result":{"pane":{"agent_status":"unknown","cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/child-guard/worktree","focused":false,"foreground_cwd":"/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/child-guard/worktree","pane_id":"w2:p4","revision":1,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":39},"tab_id":"w2:t4","terminal_id":"term_66170c0e1ce215","terminal_title":"runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/child-guard/worktree","terminal_title_stripped":"runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/child-guard/worktree","workspace_id":"w2"},"type":"pane_info"}}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh child-guard 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown child-guard complete (window fm-lab-teardown-gate-314158-23008:w2:p4, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/child-guard/worktree)
+Backlog: child-guard just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move child-guard to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p4 not found"},"id":"cli:pane:get"}
+SCENARIO PASS: live child prevents endpoint close and copy removal
+Preparing worktree (detached HEAD e4e5a08)
+HEAD is now at e4e5a08 newer
+TASK ambiguous: pane=w2:p5 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/ambiguous/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh ambiguous 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/ambiguous/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  .cache (1 file)
+  build (1 file)
+  web/out (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+full leftover list (3 path(s)): /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/ambiguous/teardown-leftovers.txt
+next: inspect those roots; only if every one is task-owned generated output, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/bin/fm-teardown.sh ambiguous --preserve-untracked .cache --preserve-untracked build --preserve-untracked web/out
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh ambiguous 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/ambiguous/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  .cache (1 file)
+  build (1 file)
+  web/out (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+full leftover list (3 path(s)): /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/ambiguous/teardown-leftovers.txt
+next: inspect those roots; only if every one is task-owned generated output, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/bin/fm-teardown.sh ambiguous --preserve-untracked .cache --preserve-untracked build --preserve-untracked web/out
+EXIT: 1
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh ambiguous 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown: preserving recognised generated output after the landing proofs: .cache build web/out
+preserved: .cache -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/ambiguous/preserved-artifacts/files/.cache
+preserved: build -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/ambiguous/preserved-artifacts/files/build
+preserved: web/out -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/ambiguous/preserved-artifacts/files/web/out
+teardown ambiguous complete (window fm-lab-teardown-gate-314158-23008:w2:p5, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/ambiguous/worktree)
+Backlog: ambiguous just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move ambiguous to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}
+SCENARIO PASS: global-only ignores and re-included manual file refuse; project-ignored ambiguous outputs auto-preserve
+Preparing worktree (detached HEAD 28ac06d)
+HEAD is now at 28ac06d fixture no ignores
+TASK nested-repo: pane=w2:p6 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/nested-repo/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh nested-repo 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/nested-repo/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  web/node_modules (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/nested-repo/teardown-leftovers.txt
+next: inspect those roots; only if every one is task-owned generated output, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/bin/fm-teardown.sh nested-repo --preserve-untracked web/node_modules
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+{"error":{"code":"pane_not_found","message":"pane w2:p6 not found"},"id":"cli:pane:get"}
+SCENARIO PASS: project-ignored generated name containing unique nested repository retains exact nested HEAD
+Preparing worktree (detached HEAD 28ac06d)
+HEAD is now at 28ac06d fixture no ignores
+TASK scout-committed: pane=w2:p7 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/scout-committed/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh scout-committed 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: unlanded HEAD is not contained in refs/heads/main; preserving copy
+next: preserve the moved scout HEAD and retry with --archive-scout-head
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+{"error":{"code":"pane_not_found","message":"pane w2:p7 not found"},"id":"cli:pane:get"}
+next: preserve the moved scout HEAD and retry with --archive-scout-head
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh scout-committed --archive-scout-head
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/scout-committed/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  observations.txt (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-committed/teardown-leftovers.txt
+next: inspect those roots; only if every one is task-owned generated output, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/bin/fm-teardown.sh scout-committed --archive-scout-head --preserve-untracked observations.txt
+EXIT: 1
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh scout-committed --archive-scout-head --preserve-untracked observations.txt
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+preserved: observations.txt -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-committed/preserved-artifacts/files/observations.txt
+/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-committed/scout-head.12k4GW/head.bundle is okay
+The bundle contains this ref:
+3b03ba0652b01ab13c6acc860692b59a9ae9cddf HEAD
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1
+teardown: saved scout HEAD 3b03ba0652b01ab13c6acc860692b59a9ae9cddf in /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-committed/scout-head.12k4GW/head.bundle
+HEAD is now at 28ac06d fixture no ignores
+teardown scout-committed complete (window fm-lab-teardown-gate-314158-23008:w2:p7, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/scout-committed/worktree)
+Backlog: scout-committed just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move scout-committed to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p7 not found"},"id":"cli:pane:get"}
+From /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-committed/scout-head.12k4GW/head.bundle
+ * branch            HEAD       -> FETCH_HEAD
+commit 3b03ba0652b01ab13c6acc860692b59a9ae9cddf
+Author: Lab <lab@example.invalid>
+Date:   Sun Nov 29 13:12:47 2026 -0800
+
+    diagnostic
+
+ diagnostic.txt | 1 +
+ 1 file changed, 1 insertion(+)
+SCENARIO PASS: committed scout archived exact moved HEAD, independently fetched bundle, kept report/scratch/branch, retired copy/records/tab
+Preparing worktree (detached HEAD 28ac06d)
+HEAD is now at 28ac06d fixture no ignores
+TASK scout-historical: pane=w2:p8 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/scout-historical/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh scout-historical --archive-scout-head
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/scout-historical/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  observations.txt (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-historical/teardown-leftovers.txt
+next: inspect those roots; only if every one is task-owned generated output, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/bin/fm-teardown.sh scout-historical --archive-scout-head --preserve-untracked observations.txt
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh scout-historical --archive-scout-head --preserve-untracked observations.txt
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+preserved: observations.txt -> /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-historical/preserved-artifacts/files/observations.txt
+/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-historical/scout-head.bdBZUZ/head.bundle is okay
+The bundle contains this ref:
+bdcb79c8c6a78132ca821608cf53c18d8b36bfad HEAD
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1
+teardown: saved scout HEAD bdcb79c8c6a78132ca821608cf53c18d8b36bfad in /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-historical/scout-head.bdBZUZ/head.bundle
+Previous HEAD position was bdcb79c initial
+HEAD is now at 28ac06d fixture no ignores
+teardown scout-historical complete (window fm-lab-teardown-gate-314158-23008:w2:p8, worktree /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/scout-historical/worktree)
+Backlog: scout-historical just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/backlog.md - move scout-historical to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+EXIT: 0
+{"error":{"code":"pane_not_found","message":"pane w2:p8 not found"},"id":"cli:pane:get"}
+From /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/scout-historical/scout-head.bdBZUZ/head.bundle
+ * branch            HEAD       -> FETCH_HEAD
+commit bdcb79c8c6a78132ca821608cf53c18d8b36bfad
+Author: Lab <lab@example.invalid>
+Date:   Sun Nov 29 13:12:36 2026 -0800
+
+    initial
+
+ .gitignore       | 4 ++++
+ README.md        | 1 +
+ scripts/run.py   | 1 +
+ web/package.json | 1 +
+ 4 files changed, 7 insertions(+)
+SCENARIO PASS: historical scout archived exact moved HEAD, independently fetched bundle, kept report/scratch/branch, retired copy/records/tab
+Preparing worktree (detached HEAD 28ac06d)
+HEAD is now at 28ac06d fixture no ignores
+TASK ineligible-unfinished: pane=w2:p9 copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/ineligible-unfinished/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh ineligible-unfinished --archive-scout-head
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+REFUSED: scout has not reported completion; preserving the copy
+teardown: closed the idle endpoint; preserving the copy and task records
+EXIT: 1
+SCENARIO PASS: unfinished task refuses archive without moving HEAD or removing records
+Preparing worktree (detached HEAD 28ac06d)
+HEAD is now at 28ac06d fixture no ignores
+TASK ineligible-no-report: pane=w2:pA copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/ineligible-no-report/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh ineligible-no-report --archive-scout-head
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+REFUSED: scout task ineligible-no-report has no report at /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home/data/ineligible-no-report/report.md.
+The report is the work product. Have the crewmate write it, or use --force after explicit discard approval.
+EXIT: 1
+SCENARIO PASS: no-report task refuses archive without moving HEAD or removing records
+Preparing worktree (detached HEAD 28ac06d)
+HEAD is now at 28ac06d fixture no ignores
+TASK ineligible-ship: pane=w2:pB copy=/var/home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/copies/ineligible-ship/worktree
+COMMAND: FM_HOME=<disposable-home> bash bin/fm-teardown.sh ineligible-ship --archive-scout-head
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/c4c55a3d9407/01M8MHTXZB5YT5VB8EM8KX13Z0/.test-live-teardown/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+REFUSED: --archive-scout-head applies only to finished local native scouts
+EXIT: 1
+SCENARIO PASS: ship task refuses archive without moving HEAD or removing records
+ALL LIVE SCENARIOS COMPLETE
+CLEANUP: lab session deleted; default-session tripwire unchanged

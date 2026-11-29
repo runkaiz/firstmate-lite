@@ -1,0 +1,241 @@
+FM_TEST_BEGIN 2026-11-29T21:10:03Z tests/fm-git-worktree.test.sh family=backend-dispatch expected_gate_skip=none
+Preparing worktree (detached HEAD 9524a34)
+HEAD is now at 9524a34 initial
+error: native worktree: recorded allocator conflicts with retained native reservation
+error: native worktree: ambiguous recorded allocator
+error: native worktree: requested base does not match source ref; inspect source before retrying
+error: native worktree: reserved base is missing or source history was rewritten; inspect reservation before retrying
+error: native worktree: reserved source changed; preserving copy rather than rebasing recovery
+error: native worktree: reservation identity cannot be proved; inspect /tmp/fm-git-worktree.qmHxb2/resume/home/state/resumed.git-worktree and its copy
+error: native worktree: foreign task/home/project ownership
+error: native worktree: reservation identity cannot be proved; inspect /tmp/fm-git-worktree.qmHxb2/resume/home/state/resumed.git-worktree and its copy
+error: native worktree: task metadata already exists; use guarded task relaunch
+error: native worktree: foreign task/home/project ownership
+error: native worktree: reservation identity cannot be proved; inspect /tmp/fm-git-worktree.qmHxb2/resume/home/state/resumed.git-worktree and its copy
+ok - native reservation resumes one copy, rejects foreign ownership and removes clean accepted copy
+Preparing worktree (detached HEAD 9524a34)
+HEAD is now at 9524a34 initial
+ok - native reservation interruption preserves ownership and resumes only clean creation
+Preparing worktree (detached HEAD 45d8744)
+HEAD is now at 45d8744 initial
+ok - native container interruption preserves ownership and resumes only clean creation
+Preparing worktree (detached HEAD 45d8744)
+HEAD is now at 45d8744 initial
+ok - native empty interruption preserves ownership and resumes only clean creation
+Preparing worktree (detached HEAD 45d8744)
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/interrupt-partial/copies/interrupted/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+D  README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: interrupted copy changed; preserving it for recovery
+ok - native partial interruption preserves ownership and resumes only clean creation
+Preparing worktree (detached HEAD faa3d0d)
+HEAD is now at faa3d0d initial
+error: native worktree: interrupted copy changed; preserving it for recovery
+ok - native recovery preserves a user branch even at the recorded base
+Preparing worktree (detached HEAD faa3d0d)
+HEAD is now at faa3d0d initial
+error: native worktree: reserved copy has a live process owner; stop its lifecycle before retrying
+error: native worktree: cannot prove reserved copy has no live owner (lsof failed); preserving copy
+ok - native recovery refuses live and unverified owners
+error: native worktree: task path already exists without this reservation
+error: native worktree: root is inside project/primary/home
+ok - native allocation refuses existing paths and primary roots before writing them
+Preparing worktree (detached HEAD faa3d0d)
+HEAD is now at faa3d0d initial
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/content/copies/content/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  untracked (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: interrupted copy changed; preserving it for recovery
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/content/copies/content/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  untracked (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/content/copies/content/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  ignored (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: interrupted copy changed; preserving it for recovery
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/content/copies/content/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  ignored (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/content/copies/content/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: interrupted copy changed; preserving it for recovery
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/content/copies/content/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: interrupted copy changed; preserving it for recovery
+error: native worktree: unlanded HEAD is not contained in refs/heads/main; preserving copy
+ok - native cleanup preserves untracked, ignored, dirty and unlanded content
+Preparing worktree (detached HEAD a7f2d6d)
+HEAD is now at a7f2d6d initial
+ok - native generated names classify unignored output while ambiguous names require project ignores and valid types
+Preparing worktree (detached HEAD 467f352)
+HEAD is now at 467f352 initial
+ok - native generated-output classification names recognised roots and refuses clean, unrecognised, unignored, or tracked-change copies
+Preparing worktree (detached HEAD 467f352)
+HEAD is now at 467f352 initial
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/replaced-base-local/copies/unchanged/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  .gitignore (1 file)
+  ignored (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: task delivery is not proven landed; preserving copy
+ok - unchanged local base retires after source replacement while retaining original commit custody
+Preparing worktree (detached HEAD 467f352)
+HEAD is now at 467f352 initial
+fatal: update_ref failed for ref 'refs/heads/main': trying to write ref 'refs/heads/main' with nonexistent object cec4b88583b745d09463f4d5c299abfa73e776ba
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/replaced-base-remote/copies/unchanged/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  .gitignore (1 file)
+  ignored (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+error: native worktree: task delivery is not proven landed; preserving copy
+ok - unchanged remote base retires after source replacement while retaining original commit custody
+Preparing worktree (detached HEAD 467f352)
+HEAD is now at 467f352 initial
+From file:///tmp/fm-git-worktree.qmHxb2/remote-landing/origin
+   467f352..a5fe6de  main       -> origin/main
+fatal: '/tmp/fm-git-worktree.qmHxb2/remote-landing/missing-remote' does not appear to be a git repository
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.
+error: native worktree: recorded remote source could not be refreshed; preserving copy
+ok - native safety refreshes only its recorded remote ref and fails closed on refresh failure
+Preparing worktree (detached HEAD de4a978)
+HEAD is now at de4a978 initial
+error: native worktree: unlanded HEAD is not contained in refs/heads/main; preserving copy
+error: native worktree: task delivery is not proven landed; preserving copy
+error: native worktree: dirty or untracked content at /tmp/fm-git-worktree.qmHxb2/rebased-delivery/copies/rebased/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  private (1 file)
+Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.
+ok - native cleanup accepts an explicit landed-work proof without weakening default ancestry or dirt gates
+ok - native ship selects exact accepted source on divergence and refuses duplicate spawn
+ok - native scout selects exact accepted source on divergence and refuses duplicate spawn
+Preparing worktree (detached HEAD 680d72e)
+HEAD is now at 680d72e remote divergence
+ok - native remote selects exact accepted source on divergence and refuses duplicate spawn
+Preparing worktree (detached HEAD 82104af)
+HEAD is now at 82104af initial
+REFUSED: archived task record: archive digest does not match
+REFUSED: archived task record: archive digest does not match
+REFUSED: archived task record: endpoint mismatch
+REFUSED: archived task record: generation mismatch
+REFUSED: archived task record: archive lacks exact busy generation
+REFUSED: archived task record: task lifecycle is busy
+REFUSED: archived task record: reservation identity mismatch
+Restored missing-endpoint metadata with sha256=e77335c27cee231df5c4c3166d257d35796e523a9da7ecb5048a1855a97a8fb4; endpoint and copy unchanged.
+Restored missing-endpoint metadata with sha256=e77335c27cee231df5c4c3166d257d35796e523a9da7ecb5048a1855a97a8fb4; endpoint and copy unchanged.
+REFUSED: archived task record: publication or replay could not be proved
+ok - archived native metadata restoration binds exact bytes, generation, endpoint and reservation
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+Preparing worktree (detached HEAD fa3535f)
+HEAD is now at fa3535f other base
+ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD 36cb411)
+HEAD is now at 36cb411 initial
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+Preparing worktree (detached HEAD 344dd04)
+HEAD is now at 344dd04 other base
+ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD 109a536)
+HEAD is now at 109a536 initial
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+ok - exact sibling PR landing retires a contained local producer without merging private divergence
+Preparing worktree (detached HEAD 6b97e5a)
+HEAD is now at 6b97e5a other base
+ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD 2649e9e)
+HEAD is now at 2649e9e initial
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+ok - legacy native local-only reservation accepts documented local default ancestry
+Preparing worktree (detached HEAD 335bb74)
+HEAD is now at 335bb74 other base
+ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD 5b7dc60)
+HEAD is now at 5b7dc60 initial
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+Preparing worktree (detached HEAD 3bf3285)
+HEAD is now at 3bf3285 other base
+ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD 7662224)
+HEAD is now at 7662224 initial
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+Preparing worktree (detached HEAD 372fea3)
+HEAD is now at 372fea3 other base
+ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD f23a691)
+HEAD is now at f23a691 initial
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+Preparing worktree (detached HEAD 6d8b1e4)
+HEAD is now at 6d8b1e4 other base
+ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD 09b9019)
+HEAD is now at 09b9019 initial
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+error: native worktree: task retirement is pending; finish teardown or its recorded replay first
+Preparing worktree (detached HEAD 1caf03c)
+HEAD is now at 1caf03c other base
+ok - native herdr teardown retries a missing endpoint but preserves unreadable and live owners
+Preparing worktree (detached HEAD cb7ccd2)
+HEAD is now at cb7ccd2 initial
+ok - native teardown preserves named generated leftovers, refuses unique or unnamed work, and resumes after interruption
+Preparing worktree (detached HEAD 3ecd5a0)
+HEAD is now at 3ecd5a0 initial
+Preparing worktree (detached HEAD 980ab2d)
+HEAD is now at 980ab2d initial
+Preparing worktree (detached HEAD a5379aa)
+HEAD is now at a5379aa initial
+Preparing worktree (detached HEAD 56f7d88)
+HEAD is now at 56f7d88 initial
+Preparing worktree (detached HEAD 56f7d88)
+HEAD is now at 56f7d88 initial
+Preparing worktree (detached HEAD cc3395b)
+HEAD is now at cc3395b initial
+Preparing worktree (detached HEAD cc3395b)
+HEAD is now at cc3395b initial
+Preparing worktree (detached HEAD cc3395b)
+HEAD is now at cc3395b initial
+Preparing worktree (detached HEAD b55fc83)
+HEAD is now at b55fc83 initial
+Preparing worktree (detached HEAD edca25f)
+HEAD is now at edca25f initial
+ok - native scout cleanup preserves tracked scratch after completion and refuses missing proof or failed preservation
+Preparing worktree (detached HEAD edca25f)
+HEAD is now at edca25f initial
+Preparing worktree (detached HEAD 1fc0843)
+HEAD is now at 1fc0843 newer
+Preparing worktree (detached HEAD 1c5b214)
+HEAD is now at 1c5b214 initial
+Preparing worktree (detached HEAD 69ae437)
+HEAD is now at 69ae437 initial
+Preparing worktree (detached HEAD 69ae437)
+HEAD is now at 69ae437 initial
+ok - explicit native scout archive preserves exact committed or historical HEAD and leftovers and refuses ineligible tasks
+Preparing worktree (detached HEAD 903e7f7)
+HEAD is now at 903e7f7 project layout
+ok - native teardown summarizes leftovers by root, keeps the full list, and prints the exact preservation command
+ok - native teardown expands a named tracked directory to its leftover roots and stops only a task-owned browser MCP server
+Preparing worktree (detached HEAD 903e7f7)
+HEAD is now at 903e7f7 project layout
+ok - native teardown automatically preserves unignored Python and Next.js output alongside project-ignored build output
+ok - real native tmux worker owns one isolated copy; busy refusal and clean teardown preserve lifecycle guards
+FM_TEST_END 2026-11-29T21:11:39Z tests/fm-git-worktree.test.sh exit=0 duration_ms=96869 gate_skip=false
+FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=96894
+FM_TEST_SUMMARY_FAMILY family=backend-dispatch count=1 duration_ms=96869 failed=0
+FM_TEST_SLOWEST rank=1 script=tests/fm-git-worktree.test.sh duration_ms=96869
