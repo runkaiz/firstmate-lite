@@ -187,6 +187,75 @@ pass 'native cleanup preserves untracked, ignored, dirty and unlanded content'
 
 # Generated-output classification names nested and file-pattern roots and
 # refuses a clean copy, an unrecognised root, or a tracked change.
+make_case generated-names
+allocate generated-names || fail 'generated-name fixture allocation failed'
+WT=$FM_GIT_WORKTREE_PATH
+mkdir -p "$WT/scripts"
+printf 'print(1)\n' > "$WT/scripts/run.py"
+git -C "$WT" add scripts/run.py
+git -C "$WT" -c user.name=Tests -c user.email=tests@example.invalid commit -qm scripts
+for name in node_modules __pycache__ .next .nuxt .svelte-kit .turbo .parcel-cache .pytest_cache \
+  .mypy_cache .ruff_cache .hypothesis .tox .nox .venv .gradle pkg.egg-info; do
+  path="$WT/scripts/$name"
+  mkdir "$path"
+  printf 'generated\n' > "$path/output"
+  roots=$(fm_git_worktree_generated_roots "$WT") || fail "unignored $name directory was not classified"
+  [ "$roots" = "scripts/$name" ] || fail "unexpected $name root: $roots"
+  rm -rf -- "$path"
+  printf 'work\n' > "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name regular file was classified as a directory"; fi
+  rm -- "$path"
+  ln -s "$CASE" "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name symlink was classified as a directory"; fi
+  rm -- "$path"
+done
+for name in mod.pyc mod.pyo app.tsbuildinfo .eslintcache; do
+  path="$WT/scripts/$name"
+  printf 'generated\n' > "$path"
+  roots=$(fm_git_worktree_generated_roots "$WT") || fail "unignored $name file was not classified"
+  [ "$roots" = "scripts/$name" ] || fail "unexpected $name root: $roots"
+  rm -- "$path"
+  mkdir "$path"
+  printf 'work\n' > "$path/notes"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name directory was classified as a file"; fi
+  rm -rf -- "$path"
+  ln -s "$WT/scripts/run.py" "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name symlink was classified as a file"; fi
+  rm -- "$path"
+done
+exclude=$(git -C "$WT" rev-parse --path-format=absolute --git-path info/exclude)
+git -C "$WT" config core.excludesFile "$CASE/global-ignore"
+for name in build .cache out dist target next-env.d.ts; do
+  path="$WT/scripts/$name"
+  if [ "$name" = next-env.d.ts ]; then
+    printf 'generated\n' > "$path"
+  else
+    mkdir "$path"
+    printf 'generated\n' > "$path/output"
+  fi
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "unignored $name was classified"; fi
+  printf '/scripts/%s\n' "$name" > "$CASE/global-ignore"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "global ignore classified $name"; fi
+  printf '/scripts/%s\n' "$name" > "$exclude"
+  roots=$(fm_git_worktree_generated_roots "$WT") || fail "project-ignored $name was not classified"
+  [ "$roots" = "scripts/$name" ] || fail "unexpected ignored $name root: $roots"
+  rm -rf -- "$path"
+  if [ "$name" = next-env.d.ts ]; then
+    mkdir "$path"
+    printf 'work\n' > "$path/notes"
+  else
+    printf 'work\n' > "$path"
+  fi
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "wrong file type classified for $name"; fi
+  rm -rf -- "$path"
+  ln -s "$WT/scripts/run.py" "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name symlink was classified"; fi
+  rm -- "$path"
+  : > "$exclude"
+  : > "$CASE/global-ignore"
+done
+pass 'native generated names classify unignored output while ambiguous names require project ignores and valid types'
+
 make_case generated
 allocate generated || fail 'generated fixture allocation failed'
 WT=$FM_GIT_WORKTREE_PATH
@@ -198,16 +267,22 @@ git -C "$WT" -c user.name='Firstmate Tests' -c user.email=tests@example.invalid 
 printf 'page\n' > "$WT/docs/.next/cache/page"
 printf 'meta\n' > "$WT/pkg.egg-info/PKG-INFO"
 printf 'build\n' > "$WT/docs/app.tsbuildinfo"
-if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'known names without project ignore rules were classified as generated'; fi
-printf '.next/\n*.tsbuildinfo\n*.egg-info/\n' > "$CASE/global-ignore"
-git -C "$WT" config core.excludesFile "$CASE/global-ignore"
-if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'global ignores were treated as project ignores'; fi
-exclude=$(git -C "$WT" rev-parse --path-format=absolute --git-path info/exclude)
-cat "$CASE/global-ignore" >> "$exclude"
 roots=$(fm_git_worktree_generated_roots "$WT") || fail 'recognised generated leftovers were not classified'
 [ "$roots" = "$(printf '%s\n' docs/.next docs/app.tsbuildinfo pkg.egg-info)" ] || fail "unexpected generated roots: $roots"
 fm_git_init_commit "$WT/docs/.next/cache/clone"
 if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'a recognised root holding a nested repository was classified as generated'; fi
+rm -rf -- "${WT:?}/docs/.next/cache/clone"
+fm_git_init_commit "$CASE/cache-origin"
+git clone -q "$CASE/cache-origin" "$WT/docs/.next/cache/clone"
+if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'an unignored nested clone was classified'; fi
+printf '.next/\n' > "$CASE/global-ignore"
+git -C "$WT" config core.excludesFile "$CASE/global-ignore"
+if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'global ignore authorized a nested clone'; fi
+exclude=$(git -C "$WT" rev-parse --path-format=absolute --git-path info/exclude)
+printf '.next/\n' >> "$exclude"
+fm_git_worktree_generated_roots "$WT" >/dev/null || fail 'project-ignored clone without unique commits was not classified'
+git -C "$WT/docs/.next/cache/clone" -c user.name=Tests -c user.email=tests@example.invalid commit --allow-empty -qm unique
+if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'project ignore authorized unique nested commits'; fi
 rm -rf -- "${WT:?}/docs/.next/cache/clone"
 printf 'mine\n' > "$WT/docs/draft.md"
 if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'an unrecognised leftover root was classified as generated'; fi
@@ -830,7 +905,7 @@ for scenario in reported generated explicit no-report no-inventory unfinished co
   git -C "$WT" add README.md
   printf 'unstaged scratch\n' >> "$WT/README.md"
   if [ "$scenario" = generated ] || [ "$scenario" = explicit ] || [ "$scenario" = untracked ]; then
-    printf 'build/\n__pycache__/\n' >> "$PROJ/.git/info/exclude"
+    printf 'build/\n' >> "$PROJ/.git/info/exclude"
     mkdir -p "$WT/build" "$WT/__pycache__"
     printf 'build artifact\n' > "$WT/build/output"
     printf 'bytecode\n' > "$WT/__pycache__/mod.pyc"
@@ -1093,13 +1168,13 @@ fm_write_meta "$HOME_DIR/state/$id.meta" \
   "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
   "worktree=$WT" "project=$PROJ" 'kind=ship' 'mode=local-only' \
   'spawn_gen=s1792922400.123.456' 'allocator=git'
-printf '/build/\n/web/node_modules/\n/web/.next/\n/web/out/\n/web/next-env.d.ts\n__pycache__/\n' >> "$PROJ/.git/info/exclude"
+printf '/build/\n/web/out/\n/web/next-env.d.ts\n' >> "$PROJ/.git/info/exclude"
 cp -R -- "$HOME_DIR/data/weave-leftovers/preserved-artifacts/files/." "$WT/"
 out=$(run_weave_teardown 2>&1) || fail "project-ignored build output needed manual names: $out"
 assert_absent "$WT" 'automatic preservation did not retire the copy'
 [ "$(cut -f3 "$KEEP/receipt" | LC_ALL=C sort | tr '\n' ' ')" = '.cache build scripts/__pycache__ web/.next web/next-env.d.ts web/node_modules web/out ' ] \
   || fail "automatic preservation did not preserve every generated root: $(cat "$KEEP/receipt")"
-pass 'native teardown automatically preserves project-ignored Java, Python and Next.js generated output'
+pass 'native teardown automatically preserves unignored Python and Next.js output alongside project-ignored build output'
 
 fm_live_gate default-on FM_NATIVE_TMUX_LIVE_E2E tmux pgrep lsof
 

@@ -421,7 +421,8 @@ Native cleanup guards dirty, untracked and ignored content through the removal p
 For finished local scouts, `bin/fm-teardown.sh` also owns guarded preservation of tracked scratch as patches and explicit `--archive-scout-head` retirement of a moved head using a verified Git bundle in task data.
 It first attempts to stop a finished native ship or scout through task control under `bin/fm-teardown.sh`'s header contract, then refuses any remaining live or unverified endpoint; it preserves foreign processes and does not support forced discard; task-owned browser MCP server shutdown follows `bin/fm-teardown.sh`'s `stop_owned_browser_mcp` ownership checks.
 Copies with worktree-local generated hooks or ignored dependencies remain until those artifacts are reconciled; the native path does not seed or scrub them, and preservation moves generated leftovers into the task's data directory rather than deleting them.
-When every leftover root is recognised generated output covered by the project's own ignore rules, teardown preserves those roots in the same pass after any eligible scout patches.
+When every leftover root is recognised generated output, teardown preserves those roots in the same pass after any eligible scout patches; names such as `node_modules`, `__pycache__`, `.next`, and the supported generated file patterns do not require ignore rules.
+Ambiguous names such as `build`, `.cache`, and `out` require project ignore rules covering their contents; the helper's header owns the full set and file-type and nested-repository safeguards.
 A refusal for uncertain or unlanded work can still close a verified idle local endpoint when the copy has no other processes, while retaining the copy and task records for retry.
 Otherwise teardown summarizes leftover roots and offers a preservation command.
 Its header and referenced helpers own the recognised set, the full-list location, directory expansion and custody mechanics.

@@ -108,6 +108,8 @@ The native cleanup contract is deliberately more conservative than pooled scout 
 On 2026-11-29 UTC, the native regression suite ran with Git 2.56.1, GNU Bash 5.3.15 and tmux 3.8.
 The scout case fetched the bundle into a separate repository and compared its recovered HEAD to the moved source HEAD.
 The real tmux case verified that a dirty-work refusal closed the idle worker window and retained the copy and its records for retry.
+The generated-output cases exercised unignored known names, project and global ignore rules for ambiguous names, invalid file types, re-included children, and nested clones with and without unique commits.
+The combined layout kept Python bytecode, `node_modules`, and `.next` unignored while explicitly ignoring the ambiguous output.
 
 ```sh
 bash bin/fm-test-run.sh --jobs 1 tests/fm-git-worktree.test.sh
@@ -115,7 +117,8 @@ bash bin/fm-test-run.sh --jobs 1 tests/fm-git-worktree.test.sh
 
 ```text
 ok - explicit native scout archive preserves exact committed or historical HEAD and leftovers and refuses ineligible tasks
-ok - native teardown automatically preserves project-ignored Java, Python and Next.js generated output
+ok - native generated names classify unignored output while ambiguous names require project ignores and valid types
+ok - native teardown automatically preserves unignored Python and Next.js output alongside project-ignored build output
 ok - real native tmux worker owns one isolated copy; busy refusal and clean teardown preserve lifecycle guards
 ```
 

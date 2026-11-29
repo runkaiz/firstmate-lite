@@ -180,17 +180,19 @@ fm_git_worktree_nested_clones() { # <copy> <root>
   local copy=$1 root=$2 nested dir
   nested=$(find "$copy/$root" -name .git -print) || return 1
   [ -n "$nested" ] || return 0
-  git -C "$copy" check-ignore -q -- "$root/" || return 1
+  git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
   while IFS= read -r dir; do
     fm_git_worktree_nested_clone "$dir" || return 1
   done <<< "$nested"
 }
 
 # Print the automatically classifiable leftover roots of <copy>, one per line.
-# Each root not overlapping an explicit name must have a known generated name,
-# the right file type, and an ignore rule from the project (including its
-# repository-local excludes). Global excludes do not establish that proof.
-# Nested repositories must be self-contained clones with no unique commits.
+# Each root not overlapping an explicit name must have a known generated name
+# and the right file type. Ambiguous directories (build, dist, out, target,
+# .cache) and next-env.d.ts also require project ignore rules covering all
+# content, including repository-local excludes but not global excludes.
+# Nested repositories require a project-ignored root and must be
+# self-contained clones with no unique commits.
 # Scout-scratch mode classifies before teardown saves the tracked patches.
 # Read-only.
 fm_git_worktree_generated_roots() { # <copy> [scout-scratch [<named-root>...]]
@@ -212,14 +214,19 @@ fm_git_worktree_generated_roots() { # <copy> [scout-scratch [<named-root>...]]
     done
     name=${root##*/}
     case "$name" in
-      node_modules|__pycache__|.next|.nuxt|.svelte-kit|.turbo|.parcel-cache|.cache|.pytest_cache|.mypy_cache|.ruff_cache|.hypothesis|.tox|.nox|.venv|.gradle|*.egg-info|build|dist|out|target)
+      node_modules|__pycache__|.next|.nuxt|.svelte-kit|.turbo|.parcel-cache|.pytest_cache|.mypy_cache|.ruff_cache|.hypothesis|.tox|.nox|.venv|.gradle|*.egg-info)
+        [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
+        fm_git_worktree_nested_clones "$copy" "$root" || return 1 ;;
+      build|dist|out|target|.cache)
         [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
         git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
         # A rule can match the trailing slash but re-include specific children.
         unignored=$(git -C "$copy" -c core.excludesFile=/dev/null ls-files --others --exclude-standard -- ":(literal)$root") || return 1
         [ -z "$unignored" ] || return 1
         fm_git_worktree_nested_clones "$copy" "$root" || return 1 ;;
-      *.pyc|*.pyo|*.tsbuildinfo|.eslintcache|next-env.d.ts)
+      *.pyc|*.pyo|*.tsbuildinfo|.eslintcache)
+        [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1 ;;
+      next-env.d.ts)
         [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
         git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root" || return 1 ;;
       *) return 1 ;;
