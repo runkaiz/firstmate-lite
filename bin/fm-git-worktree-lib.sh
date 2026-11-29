@@ -187,13 +187,20 @@ fm_git_worktree_nested_clones() { # <copy> <root>
 }
 
 # Print the automatically classifiable leftover roots of <copy>, one per line.
-# Each root not overlapping an explicit name must have a known generated name
-# and the right file type. Ambiguous directories (build, dist, out, target,
+# Succeed only when at least one qualifies and every root not overlapping an
+# explicit name is recognised. Known generated directories are node_modules,
+# __pycache__, .next, .nuxt, .svelte-kit, .turbo, .parcel-cache, .pytest_cache,
+# .mypy_cache, .ruff_cache, .hypothesis, .tox, .nox, .venv, .gradle and
+# *.egg-info; known generated files are *.pyc, *.pyo, *.tsbuildinfo and
+# .eslintcache. These names need no ignore rule, except for nested repositories
+# as below. All names require the matching file type and must not be symlinks.
+# Ambiguous directories (build, dist, out, target,
 # .cache) and next-env.d.ts also require project ignore rules covering all
 # content, including repository-local excludes but not global excludes.
 # Nested repositories require a project-ignored root and must be
 # self-contained clones with no unique commits.
-# Scout-scratch mode classifies before teardown saves the tracked patches.
+# Tracked changes refuse unless scout-scratch mode is selected to classify
+# before teardown saves the patches; explicit names use the coverage gate.
 # Read-only.
 fm_git_worktree_generated_roots() { # <copy> [scout-scratch [<named-root>...]]
   local copy=$1 changes roots count root name named unignored out=''

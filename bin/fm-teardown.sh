@@ -19,7 +19,7 @@
 # the copy is otherwise clean; no new --preserve-untracked arguments are needed.
 # When none is named and every leftover root is recognised generated output
 # (fm_git_worktree_generated_roots), teardown names those roots itself in the
-# same pass; anything uncertain or unlanded still refuses.
+# same pass; preservation still requires the retirement proofs below.
 # A work refusal can close an exact, proven childless local endpoint if the
 # copy and task scratch have no other processes; the refusal still retains
 # the copy, branch and every task record.
@@ -85,7 +85,8 @@
 # lift the deferral (it authorizes discarding unlanded WORK, never the
 # captain's question), and bin/fm-captain-hold.sh answer stays the only act
 # that closes the call.
-# Except for explicit native branch retention, REFUSES unlanded work, because cleanup
+# Outside the explicit native retention/archive paths documented below,
+# REFUSES unlanded work, because cleanup
 # hard-resets/removes the worktree and kills its processes. Work has landed when it is
 # proven by the task's own merged PR and contained local work, or, when no PR
 # is recorded, by equivalent content in the refreshed default branch.
