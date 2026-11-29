@@ -180,32 +180,30 @@ fm_git_worktree_nested_clones() { # <copy> <root>
   local copy=$1 root=$2 nested dir
   nested=$(find "$copy/$root" -name .git -print) || return 1
   [ -n "$nested" ] || return 0
-  git -C "$copy" check-ignore -q -- "$root/" || return 1
+  git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
   while IFS= read -r dir; do
     fm_git_worktree_nested_clone "$dir" || return 1
   done <<< "$nested"
 }
 
-# Print the automatically classifiable leftover roots of <copy>, one per line,
-# and succeed only when at least one qualifies and every root not overlapping
-# an explicit name is recognised
-# generated output: a real directory named node_modules, __pycache__, .next,
-# .nuxt, .svelte-kit, .turbo, .parcel-cache, .cache, .pytest_cache,
-# .mypy_cache, .ruff_cache, .hypothesis, .tox, .nox, .venv, .gradle, or
-# *.egg-info, or a regular file named *.pyc, *.pyo, *.tsbuildinfo, or
-# .eslintcache. A real directory named build, dist, out, or target, or a
-# regular file named next-env.d.ts, counts only when the project's own ignore
-# rules ignore that exact path, since those names alone are not proof.
-# A recognised directory holding a nested repository (any .git
-# entry) is uncertain, since it can carry unique commits, unless the project's
-# own ignore rules ignore that root and fm_git_worktree_nested_clone proves
-# every such repository a clone with none. Anything else, or an unreadable
-# copy, fails. Tracked changes refuse unless scout-scratch mode is selected
-# to classify before teardown saves the patches; roots overlapping explicit
-# names are left to the ordinary coverage gate.
+# Print the automatically classifiable leftover roots of <copy>, one per line.
+# Succeed only when at least one qualifies and every root not overlapping an
+# explicit name is recognised. Known generated directories are node_modules,
+# __pycache__, .next, .nuxt, .svelte-kit, .turbo, .parcel-cache, .pytest_cache,
+# .mypy_cache, .ruff_cache, .hypothesis, .tox, .nox, .venv, .gradle and
+# *.egg-info; known generated files are *.pyc, *.pyo, *.tsbuildinfo and
+# .eslintcache. These names need no ignore rule, except for nested repositories
+# as below. All names require the matching file type and must not be symlinks.
+# Ambiguous directories (build, dist, out, target,
+# .cache) and next-env.d.ts also require project ignore rules covering all
+# content, including repository-local excludes but not global excludes.
+# Nested repositories require a project-ignored root and must be
+# self-contained clones with no unique commits.
+# Tracked changes refuse unless scout-scratch mode is selected to classify
+# before teardown saves the patches; explicit names use the coverage gate.
 # Read-only.
 fm_git_worktree_generated_roots() { # <copy> [scout-scratch [<named-root>...]]
-  local copy=$1 changes roots count root name named out=''
+  local copy=$1 changes roots count root name named unignored out=''
   shift
   if [ "${1:-}" = scout-scratch ]; then
     shift
@@ -223,18 +221,21 @@ fm_git_worktree_generated_roots() { # <copy> [scout-scratch [<named-root>...]]
     done
     name=${root##*/}
     case "$name" in
-      node_modules|__pycache__|.next|.nuxt|.svelte-kit|.turbo|.parcel-cache|.cache|.pytest_cache|.mypy_cache|.ruff_cache|.hypothesis|.tox|.nox|.venv|.gradle|*.egg-info)
+      node_modules|__pycache__|.next|.nuxt|.svelte-kit|.turbo|.parcel-cache|.pytest_cache|.mypy_cache|.ruff_cache|.hypothesis|.tox|.nox|.venv|.gradle|*.egg-info)
         [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
         fm_git_worktree_nested_clones "$copy" "$root" || return 1 ;;
-      build|dist|out|target)
+      build|dist|out|target|.cache)
         [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
-        git -C "$copy" check-ignore -q -- "$root/" || return 1
+        git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
+        # A rule can match the trailing slash but re-include specific children.
+        unignored=$(git -C "$copy" -c core.excludesFile=/dev/null ls-files --others --exclude-standard -- ":(literal)$root") || return 1
+        [ -z "$unignored" ] || return 1
         fm_git_worktree_nested_clones "$copy" "$root" || return 1 ;;
       *.pyc|*.pyo|*.tsbuildinfo|.eslintcache)
         [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1 ;;
       next-env.d.ts)
         [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
-        git -C "$copy" check-ignore -q -- "$root" || return 1 ;;
+        git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root" || return 1 ;;
       *) return 1 ;;
     esac
     out="$out$root"$'\n'
@@ -426,6 +427,33 @@ fm_git_worktree_landed() { # same arguments as safe; landing proof only, no dirt
   if ! git -C "$FM_GIT_WORKTREE_PATH" merge-base --is-ancestor HEAD "$ref"; then
     fm_git_worktree_error "unlanded HEAD is not contained in $ref; preserving copy"; return 1
   fi
+}
+
+# Save a standalone bundle advertising exactly the copy's HEAD before moving
+# the copy to its recorded base. The caller proved ownership and quiescence
+# and preserved leftovers. No branch ref is moved.
+fm_git_worktree_archive_scout_head() { # <copy> <task-data> <head> <base>
+  local copy=$1 data=$2 head=$3 base=$4 archive bundle operation path
+  fm_git_worktree_clean "$copy" || return 1
+  for operation in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer; do
+    path=$(git -C "$copy" rev-parse --path-format=absolute --git-path "$operation") || return 1
+    [ ! -e "$path" ] && [ ! -L "$path" ] || return 1
+  done
+  [ ! -L "$data" ] && [ -d "$data" ] || return 1
+  [ "$(git -C "$copy" rev-parse --verify HEAD)" = "$head" ] || return 1
+  [ "$(git -C "$copy" rev-parse --verify "$base^{commit}")" = "$base" ] || return 1
+  archive=$(mktemp -d "$data/scout-head.XXXXXX") || return 1
+  bundle="$archive/head.bundle"
+  if ! git --no-replace-objects -C "$copy" bundle create "$bundle" HEAD ||
+     ! git -C "$copy" bundle verify "$bundle" ||
+     [ "$(git -C "$copy" bundle list-heads "$bundle")" != "$head HEAD" ]; then
+    rm -f -- "$bundle"
+    rmdir -- "$archive"
+    return 1
+  fi
+  printf 'teardown: saved scout HEAD %s in %s\n' "$head" "$bundle" >&2
+  [ "$(git -C "$copy" rev-parse --verify HEAD)" = "$head" ] &&
+    git -C "$copy" -c core.hooksPath=/dev/null checkout --no-overwrite-ignore --no-recurse-submodules --detach "$base"
 }
 
 fm_git_worktree_manifest() { # <path> - sorted custody manifest; unreadable entries fail

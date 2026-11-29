@@ -187,6 +187,75 @@ pass 'native cleanup preserves untracked, ignored, dirty and unlanded content'
 
 # Generated-output classification names nested and file-pattern roots and
 # refuses a clean copy, an unrecognised root, or a tracked change.
+make_case generated-names
+allocate generated-names || fail 'generated-name fixture allocation failed'
+WT=$FM_GIT_WORKTREE_PATH
+mkdir -p "$WT/scripts"
+printf 'print(1)\n' > "$WT/scripts/run.py"
+git -C "$WT" add scripts/run.py
+git -C "$WT" -c user.name=Tests -c user.email=tests@example.invalid commit -qm scripts
+for name in node_modules __pycache__ .next .nuxt .svelte-kit .turbo .parcel-cache .pytest_cache \
+  .mypy_cache .ruff_cache .hypothesis .tox .nox .venv .gradle pkg.egg-info; do
+  path="$WT/scripts/$name"
+  mkdir "$path"
+  printf 'generated\n' > "$path/output"
+  roots=$(fm_git_worktree_generated_roots "$WT") || fail "unignored $name directory was not classified"
+  [ "$roots" = "scripts/$name" ] || fail "unexpected $name root: $roots"
+  rm -rf -- "$path"
+  printf 'work\n' > "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name regular file was classified as a directory"; fi
+  rm -- "$path"
+  ln -s "$CASE" "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name symlink was classified as a directory"; fi
+  rm -- "$path"
+done
+for name in mod.pyc mod.pyo app.tsbuildinfo .eslintcache; do
+  path="$WT/scripts/$name"
+  printf 'generated\n' > "$path"
+  roots=$(fm_git_worktree_generated_roots "$WT") || fail "unignored $name file was not classified"
+  [ "$roots" = "scripts/$name" ] || fail "unexpected $name root: $roots"
+  rm -- "$path"
+  mkdir "$path"
+  printf 'work\n' > "$path/notes"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name directory was classified as a file"; fi
+  rm -rf -- "$path"
+  ln -s "$WT/scripts/run.py" "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name symlink was classified as a file"; fi
+  rm -- "$path"
+done
+exclude=$(git -C "$WT" rev-parse --path-format=absolute --git-path info/exclude)
+git -C "$WT" config core.excludesFile "$CASE/global-ignore"
+for name in build .cache out dist target next-env.d.ts; do
+  path="$WT/scripts/$name"
+  if [ "$name" = next-env.d.ts ]; then
+    printf 'generated\n' > "$path"
+  else
+    mkdir "$path"
+    printf 'generated\n' > "$path/output"
+  fi
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "unignored $name was classified"; fi
+  printf '/scripts/%s\n' "$name" > "$CASE/global-ignore"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "global ignore classified $name"; fi
+  printf '/scripts/%s\n' "$name" > "$exclude"
+  roots=$(fm_git_worktree_generated_roots "$WT") || fail "project-ignored $name was not classified"
+  [ "$roots" = "scripts/$name" ] || fail "unexpected ignored $name root: $roots"
+  rm -rf -- "$path"
+  if [ "$name" = next-env.d.ts ]; then
+    mkdir "$path"
+    printf 'work\n' > "$path/notes"
+  else
+    printf 'work\n' > "$path"
+  fi
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "wrong file type classified for $name"; fi
+  rm -rf -- "$path"
+  ln -s "$WT/scripts/run.py" "$path"
+  if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail "$name symlink was classified"; fi
+  rm -- "$path"
+  : > "$exclude"
+  : > "$CASE/global-ignore"
+done
+pass 'native generated names classify unignored output while ambiguous names require project ignores and valid types'
+
 make_case generated
 allocate generated || fail 'generated fixture allocation failed'
 WT=$FM_GIT_WORKTREE_PATH
@@ -202,6 +271,18 @@ roots=$(fm_git_worktree_generated_roots "$WT") || fail 'recognised generated lef
 [ "$roots" = "$(printf '%s\n' docs/.next docs/app.tsbuildinfo pkg.egg-info)" ] || fail "unexpected generated roots: $roots"
 fm_git_init_commit "$WT/docs/.next/cache/clone"
 if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'a recognised root holding a nested repository was classified as generated'; fi
+rm -rf -- "${WT:?}/docs/.next/cache/clone"
+fm_git_init_commit "$CASE/cache-origin"
+git clone -q "$CASE/cache-origin" "$WT/docs/.next/cache/clone"
+if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'an unignored nested clone was classified'; fi
+printf '.next/\n' > "$CASE/global-ignore"
+git -C "$WT" config core.excludesFile "$CASE/global-ignore"
+if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'global ignore authorized a nested clone'; fi
+exclude=$(git -C "$WT" rev-parse --path-format=absolute --git-path info/exclude)
+printf '.next/\n' >> "$exclude"
+fm_git_worktree_generated_roots "$WT" >/dev/null || fail 'project-ignored clone without unique commits was not classified'
+git -C "$WT/docs/.next/cache/clone" -c user.name=Tests -c user.email=tests@example.invalid commit --allow-empty -qm unique
+if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'project ignore authorized unique nested commits'; fi
 rm -rf -- "${WT:?}/docs/.next/cache/clone"
 printf 'mine\n' > "$WT/docs/draft.md"
 if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'an unrecognised leftover root was classified as generated'; fi
@@ -221,9 +302,12 @@ printf 'types\n' > "$WT/web/next-env.d.ts"
 if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'unignored build-output names were classified as generated'; fi
 exclude=$(git -C "$WT" rev-parse --path-format=absolute --git-path info/exclude)
 mkdir -p -- "${exclude%/*}"
-printf '/build/\n/web/out/\n/web/next-env.d.ts\n' >> "$exclude"
+printf '/build/**\n!/build/manual.txt\n/web/out/\n/web/next-env.d.ts\n' >> "$exclude"
 roots=$(fm_git_worktree_generated_roots "$WT") || fail 'project-ignored build output was not classified'
 [ "$roots" = "$(printf '%s\n' build docs/.next docs/app.tsbuildinfo pkg.egg-info web/next-env.d.ts web/out)" ] || fail "unexpected ignored build-output roots: $roots"
+printf 'manual work\n' > "$WT/build/manual.txt"
+if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'a re-included file was treated as generated'; fi
+rm -- "$WT/build/manual.txt"
 mkdir -p "$WT/dist"
 printf 'mine\n' > "$WT/dist/notes"
 if fm_git_worktree_generated_roots "$WT" >/dev/null; then fail 'an unignored dist directory was classified as generated'; fi
@@ -891,6 +975,77 @@ for scenario in reported generated explicit no-report no-inventory unfinished co
 done
 pass 'native scout cleanup preserves tracked scratch after completion and refuses missing proof or failed preservation'
 
+for scenario in committed historical unfinished no-report ship; do
+  make_case "archive-$scenario"
+  printf 'manual\n' > "$HOME_DIR/config/backlog-backend"
+  id=scout-archive
+  kind=scout
+  [ "$scenario" != ship ] || kind=ship
+  if [ "$scenario" = historical ]; then
+    older=$BASE
+    git -C "$PROJ" -c user.name=Tests -c user.email=tests@example.invalid commit --allow-empty -qm newer
+    BASE=$(git -C "$PROJ" rev-parse HEAD)
+  fi
+  allocate "$id" || fail 'scout archive allocation failed'
+  WT=$FM_GIT_WORKTREE_PATH
+  task_data="$HOME_DIR/data/$id"
+  meta="$HOME_DIR/state/$id.meta"
+  mkdir -p "$task_data"
+  fm_write_meta "$meta" \
+    "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
+    "worktree=$WT" "project=$PROJ" "kind=$kind" 'mode=local-only' \
+    'spawn_gen=s1792922400.123.456' 'allocator=git' 'decisions_reviewed=1'
+  [ "$scenario" = unfinished ] || printf 'done: scout report delivered\n' > "$HOME_DIR/state/$id.status"
+  [ "$scenario" = no-report ] || printf 'Scout report.\n' > "$task_data/report.md"
+  if [ "$scenario" = historical ]; then
+    git -C "$WT" checkout -q --detach "$older"
+  else
+    git -C "$WT" checkout -qb scout-diagnostic
+    printf 'diagnostic commit\n' > "$WT/diagnostic.txt"
+    git -C "$WT" add diagnostic.txt
+    git -C "$WT" -c user.name=Tests -c user.email=tests@example.invalid commit -qm diagnostic
+  fi
+  moved=$(git -C "$WT" rev-parse HEAD)
+  printf 'untracked scratch\n' > "$WT/observations.txt"
+  fakebin="$TMP_ROOT/preserve/fake"
+  case "$scenario" in
+    unfinished|no-report|ship)
+      if out=$(run_preserve_teardown --archive-scout-head --preserve-untracked observations.txt 2>&1); then
+        fail "ineligible $scenario copy was retired"
+      fi
+      case "$scenario" in
+        unfinished) diagnostic='has not reported completion' ;;
+        no-report) diagnostic='has no report' ;;
+        ship) diagnostic='only to finished local native scouts' ;;
+      esac
+      assert_contains "$out" "$diagnostic" "$scenario archive refused for the wrong reason"
+      [ "$(git -C "$WT" rev-parse HEAD)" = "$moved" ] || fail "$scenario lost its HEAD"
+      assert_present "$WT/observations.txt" "$scenario lost its untracked scratch"
+      assert_present "$meta" "$scenario lost its task record"
+      continue ;;
+    committed)
+      if out=$(run_preserve_teardown --preserve-untracked observations.txt 2>&1); then fail 'scout HEAD archived without opt-in'; fi
+      assert_contains "$out" 'unlanded HEAD' 'ordinary teardown did not preserve the unlanded scout HEAD'
+      assert_contains "$out" '--archive-scout-head' 'refusal did not offer the guarded next action' ;;
+  esac
+  if out=$(run_preserve_teardown --archive-scout-head 2>&1); then fail 'archive discarded an unnamed leftover'; fi
+  assert_contains "$out" '--archive-scout-head --preserve-untracked observations.txt' 'retry command lost the explicit archive flag'
+  [ "$(git -C "$WT" rev-parse HEAD)" = "$moved" ] || fail 'leftover refusal moved HEAD'
+  out=$(run_preserve_teardown --archive-scout-head --preserve-untracked observations.txt 2>&1) \
+    || fail "could not archive $scenario scout: $out"
+  assert_absent "$WT" 'archived scout copy was retained'
+  assert_absent "$meta" 'archived scout task record was retained'
+  assert_present "$task_data/report.md" 'archive removed the report'
+  assert_contains "$(cat "$task_data/preserved-artifacts/files/observations.txt")" 'untracked scratch' 'archive lost leftover content'
+  git init -q "$CASE/recovery"
+  git -C "$CASE/recovery" fetch -q "$task_data"/scout-head.*/head.bundle HEAD || fail 'bundle could not be restored independently'
+  [ "$(git -C "$CASE/recovery" rev-parse FETCH_HEAD)" = "$moved" ] || fail 'bundle did not recover the exact moved HEAD'
+  if [ "$scenario" = committed ]; then
+    [ "$(git -C "$PROJ" rev-parse refs/heads/scout-diagnostic)" = "$moved" ] || fail 'cleanup moved the scout branch'
+  fi
+done
+pass 'explicit native scout archive preserves exact committed or historical HEAD and leftovers and refuses ineligible tasks'
+
 make_case weave
 printf 'manual\n' > "$HOME_DIR/config/backlog-backend"
 mkdir -p "$PROJ/web" "$PROJ/scripts" "$PROJ/docs"
@@ -1005,6 +1160,22 @@ done
   || fail "receipt does not record each expanded root once: $(cat "$KEEP/receipt")"
 pass 'native teardown expands a named tracked directory to its leftover roots and stops only a task-owned browser MCP server'
 
+id=ignored-weave-output
+allocate "$id" || fail 'ignored output fixture allocation failed'
+WT=$FM_GIT_WORKTREE_PATH
+KEEP="$HOME_DIR/data/$id/preserved-artifacts"
+fm_write_meta "$HOME_DIR/state/$id.meta" \
+  "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
+  "worktree=$WT" "project=$PROJ" 'kind=ship' 'mode=local-only' \
+  'spawn_gen=s1792922400.123.456' 'allocator=git'
+printf '/build/\n/web/out/\n/web/next-env.d.ts\n' >> "$PROJ/.git/info/exclude"
+cp -R -- "$HOME_DIR/data/weave-leftovers/preserved-artifacts/files/." "$WT/"
+out=$(run_weave_teardown 2>&1) || fail "project-ignored build output needed manual names: $out"
+assert_absent "$WT" 'automatic preservation did not retire the copy'
+[ "$(cut -f3 "$KEEP/receipt" | LC_ALL=C sort | tr '\n' ' ')" = '.cache build scripts/__pycache__ web/.next web/next-env.d.ts web/node_modules web/out ' ] \
+  || fail "automatic preservation did not preserve every generated root: $(cat "$KEEP/receipt")"
+pass 'native teardown automatically preserves unignored Python and Next.js output alongside project-ignored build output'
+
 fm_live_gate default-on FM_NATIVE_TMUX_LIVE_E2E tmux pgrep lsof
 
 LAB_HOME_HELPER=${LAB_HOME_HELPER:-$ROOT/bin/fm-lab-home.sh}
@@ -1059,6 +1230,18 @@ for _ in $(seq 1 30); do
   sleep 0.1
 done
 [ "$state" = dead ] || fail 'native tmux marker did not return to idle shell'
+printf 'unique work\n' > "$WT/README.md"
+if out=$(env PATH="$tmux_shim:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" FM_TEARDOWN_GUARD_DONE=1 \
+  bash "$ROOT/bin/fm-teardown.sh" "$id" 2>&1); then fail 'native tmux teardown discarded dirty work'; fi
+assert_contains "$out" 'closed the idle endpoint' 'work refusal did not confirm the endpoint close'
+assert_contains "$out" 'tracked changes are unique work' 'work refusal omitted the next action'
+if env PATH="$tmux_shim:$PATH" tmux list-windows -t firstmate -F '#{window_name}' | grep -Fxq "fm-$id"; then
+  fail 'work refusal left the idle endpoint open'
+fi
+assert_present "$HOME_DIR/state/$id.meta" 'work refusal retired the task record'
+assert_present "$HOME_DIR/state/$id.git-worktree" 'work refusal retired the copy reservation'
+assert_contains "$(cat "$WT/README.md")" 'unique work' 'work refusal changed the copy'
+git -C "$WT" checkout -q -- README.md
 out=$(env PATH="$tmux_shim:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" FM_TEARDOWN_GUARD_DONE=1 \
   bash "$ROOT/bin/fm-teardown.sh" "$id" 2>&1)
 expect_code 0 "$?" "real clean native tmux teardown failed: $out"
