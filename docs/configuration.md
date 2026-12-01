@@ -420,12 +420,13 @@ After branch-retaining cleanup, [`fm-merge-local.sh`](../bin/fm-merge-local.sh) 
 Native cleanup guards dirty, untracked and ignored content through the removal proofs in `bin/fm-git-worktree-lib.sh` and `bin/fm-teardown.sh`.
 For finished local scouts, `bin/fm-teardown.sh` also owns guarded preservation of tracked scratch as patches and explicit `--archive-scout-head` retirement of a moved head using a verified Git bundle in task data.
 It first attempts to stop a finished native ship or scout through task control under `bin/fm-teardown.sh`'s header contract, then refuses any remaining live or unverified endpoint; it preserves foreign processes and does not support forced discard; task-owned browser MCP server shutdown follows `bin/fm-teardown.sh`'s `stop_owned_browser_mcp` ownership checks.
-Copies with worktree-local generated hooks or ignored dependencies remain until those artifacts are reconciled; the native path does not seed or scrub them, and preservation moves generated leftovers into the task's data directory rather than deleting them.
-When every leftover root is recognised generated output, teardown preserves those roots in the same pass after any eligible scout patches; names such as `node_modules`, `__pycache__`, `.next`, and the supported generated file patterns do not require ignore rules.
-Ambiguous names such as `build`, `.cache`, and `out` require project ignore rules covering their contents; the helper's header owns the full set and file-type and nested-repository safeguards.
+After the landing and process checks pass, teardown discards recognised output such as package caches, build output, model weights and runtime copies.
+Ambiguous roots require project ignore rules covering their contents, and nested clones must be clean and contain no unique commits.
+The script and library headers own the full set of recognised names and the classification safeguards.
 A refusal for uncertain or unlanded work can still close a verified idle local endpoint when the copy has no other processes, while retaining the copy and task records for retry.
-Otherwise teardown summarizes leftover roots and offers a preservation command.
-Its header and referenced helpers own the recognised set, the full-list location, directory expansion and custody mechanics.
+Teardown summarizes uncertain leftover roots and offers an explicit preservation command.
+Before moving any new artifacts, teardown checks the 64 MiB preservation budget and reports the largest paths if the request exceeds it.
+The [worker brief scaffold](../bin/fm-brief.sh) routes reports, logs and small evidence to task data and bulky regenerable output to temporary storage or a shared cache.
 Use the existing guarded entry points and the [runtime verification record](verification/runtime-backends.md#native-git-task-copies) to assess a candidate before activation.
 
 ## Runtime backend (config/backend / FM_BACKEND)
