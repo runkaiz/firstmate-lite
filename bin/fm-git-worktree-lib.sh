@@ -536,7 +536,7 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
   local copy=$1 root=$2 rel other part prefix entry changes others_file uncovered key journal src dst pre post sum
   local roots_out count journaled jfile
   local adds_preservation=0
-  local -a parts=() names=() found=() uncovered_paths=() keep=() discard=()
+  local -a parts=() names=() found=() uncovered_paths=() preserve_paths=() discard=()
   # shellcheck disable=SC2034 # Read by fm-teardown.sh after preservation fails.
   FM_GIT_WORKTREE_UNCOVERED=0
   shift 2
@@ -646,10 +646,10 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
       printf 'Retry without explicit names for generated output already discarded by a prior run.\n' >&2
       return 1
     fi
-    keep+=("$rel")
+    preserve_paths+=("$rel")
   done
-  if [ "${#keep[@]}" -gt 0 ]; then
-    if [ "$adds_preservation" = 1 ] && ! fm_git_worktree_preservation_budget "$copy" "$root/files" "${keep[@]}"; then
+  if [ "${#preserve_paths[@]}" -gt 0 ]; then
+    if [ "$adds_preservation" = 1 ] && ! fm_git_worktree_preservation_budget "$copy" "$root/files" "${preserve_paths[@]}"; then
       return 1
     fi
     mkdir -p -- "$root/files" "$root/journal" || return 1
@@ -657,7 +657,7 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
       fm_git_worktree_error 'preservation root is inside the copy'; return 1 ;;
     esac
   fi
-  for rel in ${keep[@]+"${keep[@]}"}; do
+  for rel in ${preserve_paths[@]+"${preserve_paths[@]}"}; do
     src=$copy/$rel dst=$root/files/$rel
     key=$(printf '%s' "$rel" | perl -MDigest::SHA=sha256_hex -0777 -ne 'print sha256_hex($_)') || return 1
     journal=$root/journal/$key
