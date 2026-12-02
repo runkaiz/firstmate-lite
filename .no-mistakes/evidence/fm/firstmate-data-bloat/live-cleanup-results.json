@@ -1,0 +1,30 @@
+[
+  {
+    "name": "Discard recognized generated output without copying it into task data",
+    "result": "pass"
+  },
+  {
+    "name": "Preserve explicitly named unique evidence while discarding caches",
+    "result": "pass"
+  },
+  {
+    "name": "Refuse over-budget preservation before moving or deleting anything, then retry",
+    "result": "pass"
+  },
+  {
+    "name": "Refuse deletion with tracked edits or unlanded commits",
+    "result": "pass"
+  },
+  {
+    "name": "Preserve ambiguous unignored model weights",
+    "result": "pass"
+  },
+  {
+    "name": "Preserve symlinks without touching their targets",
+    "result": "pass"
+  },
+  {
+    "name": "Retain nested clones with unique work; discard only remotely retained clean clones",
+    "result": "pass"
+  }
+]

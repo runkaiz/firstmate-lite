@@ -1,0 +1,68 @@
+ok - sibling-PR, retained-branch and legacy local-main notes survive serialization and repeated replay
+ok - malformed and foreign completion notes refuse without changing the queue or consuming the marker
+Preparing worktree (detached HEAD dab8455)
+HEAD is now at dab8455 initial
+Restored retire-scout metadata with sha256=f262efca0ecc8fee0fccda80a02a856c3a07308d22aa13a7a06ed92deb52c3fe; endpoint and copy unchanged.
+ok - archived scout record restores byte-exactly and an unchanged copy retires despite replaced source history
+Preparing worktree (detached HEAD 719ddec)
+HEAD is now at 719ddec initial
+ok - unchanged local-only copy retires with its base retained when the source history was replaced
+Preparing worktree (detached HEAD 9039e0e)
+HEAD is now at 9039e0e initial
+ok - local-only delivery landed as an identical patch retires, while a commit with no equivalent still refuses
+Preparing worktree (detached HEAD bd54f98)
+HEAD is now at bd54f98 initial
+ok - native and legacy teardown reject unlanded merge resolutions and accept ancestral merges
+Preparing worktree (detached HEAD 7ecd902)
+HEAD is now at 7ecd902 initial
+ok - branch-kept commits retire only by explicit retention, with the branch kept and the commit pinned
+ok - an approved local landing fast-forwards a retained branch after its task record is gone
+Preparing worktree (detached HEAD f7f398a)
+HEAD is now at f7f398a initial
+ok - a merged PR rewritten by its pipeline retires only when the pipeline binds this exact clean HEAD to the merged head
+Preparing worktree (detached HEAD d54ac1d)
+HEAD is now at d54ac1d initial
+ok - pipeline delivery proof permits covered leftovers while tracked edits and incorrect bindings refuse
+Preparing worktree (detached HEAD b5b5345)
+HEAD is now at b5b5345 initial
+ok - teardown discards recognised generated output in one pass and still refuses unrecognised, tracked, or symlinked leftovers
+Preparing worktree (detached HEAD bb32804)
+HEAD is now at bb32804 initial
+ok - teardown discards an ignored cache with a clean clone and retains copies when the clone holds uncommitted work
+Preparing worktree (detached HEAD 2ad7f91)
+HEAD is now at 2ad7f91 initial
+ok - a nested clone that could hold its own commits, is not self-contained, or is not ignored still refuses
+Preparing worktree (detached HEAD 913f7e0)
+HEAD is now at 913f7e0 initial
+ok - clean retry verifies preserved evidence before discarding generated output and retiring
+Preparing worktree (detached HEAD 205c2eb)
+HEAD is now at 205c2eb initial
+ok - partial retry verifies preserved evidence before discarding generated output and retiring
+Preparing worktree (detached HEAD 99f4f6e)
+HEAD is now at 99f4f6e initial
+ok - explicit retry verifies preserved evidence before discarding generated output and retiring
+Preparing worktree (detached HEAD f30f16d)
+HEAD is now at f30f16d initial
+Preparing worktree (detached HEAD f30f16d)
+HEAD is now at f30f16d initial
+Preparing worktree (detached HEAD f30f16d)
+HEAD is now at f30f16d initial
+ok - teardown stops a finished native worker through task control in one pass and never stops an unfinished one
+Preparing worktree (detached HEAD 54961c1)
+HEAD is now at 54961c1 initial
+ok - marked stock-layout lab stops only finished workers and discards generated output in one pass
+Preparing worktree (detached HEAD efd8414)
+HEAD is now at efd8414 initial
+ok - herdr-success closes the recorded shell before preserving and retiring the native copy
+Preparing worktree (detached HEAD 49020da)
+HEAD is now at 49020da initial
+ok - herdr-failed closes the recorded shell before preserving and retiring the native copy
+Preparing worktree (detached HEAD 8e0abec)
+HEAD is now at 8e0abec initial
+ok - herdr-unconfirmed closes the recorded shell before preserving and retiring the native copy
+Preparing worktree (detached HEAD db130ef)
+HEAD is now at db130ef initial
+ok - herdr-foreign closes the recorded shell before preserving and retiring the native copy
+Preparing worktree (detached HEAD f85e782)
+HEAD is now at f85e782 initial
+ok - tmux-success closes the recorded shell before preserving and retiring the native copy

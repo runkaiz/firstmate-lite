@@ -1,0 +1,219 @@
+$ tmux -f /dev/null -S /proc/self/cwd/.validation-data-bloat/socket new-session -d -s fm-lab-data-bloat -x 120 -y 40 -c /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00 sleep 600
+
+exit=0
+
+SCENARIO: Discard recognized generated output without copying it into task data
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh generated
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/generated/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+discarded generated output: .cache
+discarded generated output: __pycache__
+discarded generated output: build
+discarded generated output: node_modules
+discarded generated output: runtime-copies
+discarded generated output: weights
+teardown generated complete (window fm-lab-data-bloat:fm-generated, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/generated/copies/generated/worktree)
+Backlog: generated just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/generated/home/data/backlog.md - move generated to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+
+exit=0
+OBSERVED: 128 MiB model plus caches, runtime copies and build output removed; no preserved-artifacts directory.
+OBSERVED: all filesystem, content and command-result assertions passed.
+
+SCENARIO: Preserve explicitly named unique evidence while discarding caches
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh mixed
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/copies/mixed/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  .cache (1 file)
+  proof (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (2 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/home/data/mixed/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh mixed --preserve-untracked .cache --preserve-untracked proof
+
+exit=1
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh mixed --preserve-untracked proof
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+preserved: proof -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/home/data/mixed/preserved-artifacts/files/proof
+discarded generated output: .cache
+teardown mixed complete (window fm-lab-data-bloat:fm-mixed, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/copies/mixed/worktree)
+Backlog: mixed just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/mixed/home/data/backlog.md - move mixed to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+
+exit=0
+OBSERVED: unnamed evidence first refused; explicit evidence preserved byte-exactly with journal/receipt; generated cache discarded.
+1796169730	23e4d164f767c0f32101548130c4efb9a1397fc249c80b952c0aa26f2cae6649	proof
+OBSERVED: all filesystem, content and command-result assertions passed.
+
+SCENARIO: Refuse over-budget preservation before moving or deleting anything, then retry
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh budget --preserve-untracked proof
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/budget/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REFUSED: untracked preservation exceeds 64 MiB (68165632 estimated bytes); nothing moved. Largest paths:
+  68165632 bytes  proof
+REFUSED: leftover cleanup did not finish; the copy and task records remain
+
+exit=1
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh budget --preserve-untracked proof
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/budget/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+preserved: proof -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/budget/home/data/budget/preserved-artifacts/files/proof
+discarded generated output: node_modules
+teardown budget complete (window fm-lab-data-bloat:fm-budget, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/budget/copies/budget/worktree)
+Backlog: budget just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/budget/home/data/backlog.md - move budget to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+
+exit=0
+OBSERVED: over-budget request left both evidence and generated output untouched; retry with small evidence succeeded.
+OBSERVED: all filesystem, content and command-result assertions passed.
+
+SCENARIO: Refuse deletion with tracked edits or unlanded commits
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh unique-work
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/unique-work/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/unique-work/copies/unique-work/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Untracked or ignored leftovers, by top-level root:
+  node_modules (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+next: tracked changes are unique work; land or deliberately recover them first - --preserve-untracked never moves them
+
+exit=1
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh unique-work
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/unique-work/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: task delivery is not proven landed; preserving copy
+
+exit=1
+OBSERVED: dirty tracked file and then unlanded commit each prevented generated-output removal.
+OBSERVED: all filesystem, content and command-result assertions passed.
+
+SCENARIO: Preserve ambiguous unignored model weights
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh ambiguous
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/copies/ambiguous/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  weights (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/home/data/ambiguous/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh ambiguous --preserve-untracked weights
+
+exit=1
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh ambiguous --preserve-untracked weights
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+preserved: weights -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/home/data/ambiguous/preserved-artifacts/files/weights
+teardown ambiguous complete (window fm-lab-data-bloat:fm-ambiguous, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/copies/ambiguous/worktree)
+Backlog: ambiguous just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/ambiguous/home/data/backlog.md - move ambiguous to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+
+exit=0
+OBSERVED: unignored weights refused automatic deletion and were preserved on explicit request.
+OBSERVED: all filesystem, content and command-result assertions passed.
+
+SCENARIO: Preserve symlinks without touching their targets
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh symlink
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/copies/symlink/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  node_modules (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/home/data/symlink/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh symlink --preserve-untracked node_modules
+
+exit=1
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh symlink --preserve-untracked node_modules
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+preserved: node_modules -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/home/data/symlink/preserved-artifacts/files/node_modules
+teardown symlink complete (window fm-lab-data-bloat:fm-symlink, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/copies/symlink/worktree)
+Backlog: symlink just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/symlink/home/data/backlog.md - move symlink to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+
+exit=0
+OBSERVED: symlink was preserved without following or deleting its target.
+OBSERVED: all filesystem, content and command-result assertions passed.
+
+SCENARIO: Retain nested clones with unique work; discard only remotely retained clean clones
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh nested
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/copies/nested/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  runtime (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home/data/nested/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh nested --preserve-untracked runtime
+
+exit=1
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh nested
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/copies/nested/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  runtime (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home/data/nested/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh nested --preserve-untracked runtime
+
+exit=1
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-teardown.sh nested
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+discarded generated output: runtime
+teardown nested complete (window fm-lab-data-bloat:fm-nested, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/copies/nested/worktree)
+Backlog: nested just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/live/nested/home/data/backlog.md - move nested to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+
+exit=0
+OBSERVED: untracked clone evidence and unique commits each prevented discard; after remote custody was proven, clean clone discarded without preservation.
+OBSERVED: all filesystem, content and command-result assertions passed.
+$ tmux -S /proc/self/cwd/.validation-data-bloat/socket kill-server
+
+exit=0

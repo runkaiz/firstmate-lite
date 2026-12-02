@@ -1,0 +1,22 @@
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/home
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/home
+exit=0
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-brief.sh scout disposable-project --scout --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/intent.txt --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/spec.txt
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/home/data/scout/brief.md (scout)
+exit=0
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-brief.sh ship disposable-project --mode local-only --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/intent.txt --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/spec.txt
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/home/data/ship/brief.md (ship, mode=local-only)
+exit=0
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/bin/fm-promote.sh scout --mode local-only --yolo off
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+promoted scout to ship mode=local-only yolo=off (teardown protection restored)
+wrote ship instructions for mode=local-only: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/home/data/scout/ship-instructions.md
+next: FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/home bin/fm-send.sh fm-scout "$(cat /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/brief-world/home/data/scout/ship-instructions.md)"
+exit=0
+OBSERVED: generated scout and ship instructions reserve durable task data for small evidence and route bulky output to temporary storage/shared cache; promoted instructions retain those rules.

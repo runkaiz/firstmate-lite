@@ -1,0 +1,10 @@
+base: same request containing node_modules and 65 MiB unique proof
+preserved: node_modules -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/comparison/base-preserved/files/node_modules
+preserved: unique-proof.bin -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8T07VPWA2YSCYF3RR0SER00/.validation-data-bloat/comparison/base-preserved/files/unique-proof.bin
+exit=0
+OBSERVED: base moved generated dependencies and oversized proof into permanent task preservation.
+target: same request containing node_modules and 65 MiB unique proof
+REFUSED: untracked preservation exceeds 64 MiB (68157440 estimated bytes); nothing moved. Largest paths:
+  68157440 bytes  unique-proof.bin
+exit=1
+OBSERVED: target refused before moving or discarding either input, with no preservation directory created.
