@@ -1,0 +1,319 @@
+{
+  "harness": "agy",
+  "rows": [
+    {
+      "posture": "away",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "enter",
+        "--words",
+        "continue work"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "quiet-check"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start-native"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-contract.sh",
+        "enter"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-start.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": false,
+      "command": [
+        "bin/fm-supervise-daemon.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "enter",
+        "--words",
+        "continue work"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "quiet-check"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start-native"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-contract.sh",
+        "enter"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-start.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "away",
+      "existing": true,
+      "command": [
+        "bin/fm-supervise-daemon.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "enter",
+        "--words",
+        "continue work"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "quiet-check"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start-native"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-contract.sh",
+        "enter"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": false,
+      "command": [
+        "bin/fm-afk-start.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": false,
+      "command": [
+        "bin/fm-supervise-daemon.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "enter",
+        "--words",
+        "continue work"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "quiet-check"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-launch.sh",
+        "start-native"
+      ],
+      "exit": 3,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-contract.sh",
+        "enter"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": true,
+      "command": [
+        "bin/fm-afk-start.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    },
+    {
+      "posture": "quiet",
+      "existing": true,
+      "command": [
+        "bin/fm-supervise-daemon.sh"
+      ],
+      "exit": 1,
+      "output": "fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running\n",
+      "state_unchanged": true
+    }
+  ],
+  "startup_hook": {
+    "exit": 0,
+    "output": ""
+  },
+  "startup_complete": false,
+  "lock_exists": false
+}

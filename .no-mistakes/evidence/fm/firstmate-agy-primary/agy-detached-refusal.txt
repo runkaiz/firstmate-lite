@@ -1,0 +1,32 @@
+state=absent mode=away command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-afk-start.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged
+state=absent mode=away command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-supervise-daemon.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged
+state=absent mode=quiet command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-afk-start.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged
+state=absent mode=quiet command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-supervise-daemon.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged
+state=existing mode=away command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-afk-start.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged
+state=existing mode=away command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-supervise-daemon.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged
+state=existing mode=quiet command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-afk-start.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged
+state=existing mode=quiet command=FM_DAEMON_PRIMARY_HARNESS=agy bin/fm-supervise-daemon.sh
+fm-afk-contract: away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running
+exit=1
+Persisted supervision state unchanged

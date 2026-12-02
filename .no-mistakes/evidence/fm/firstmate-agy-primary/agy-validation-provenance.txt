@@ -1,0 +1,29 @@
+Validation target: 5677ed74304cbc6c81e413968cb0cb299744bb29
+
+Current-run product checks:
+- agy --version: 1.5.21.
+- Launched the actual agy executable with a disposable HOME in a private tmux server, 132x55. Native comm was antigravity; bin/fm-harness.sh ancestry <pane-pid> returned comm agy. Captured actual onboarding screen. Did not authenticate or copy operator configuration. Killed private server and removed lab.
+- Created a marked disposable lab using bin/fm-lab-home.sh create. Executed bin/fm-afk-start.sh and bin/fm-supervise-daemon.sh with the production detached-primary parameter FM_DAEMON_PRIMARY_HARNESS=agy, in both away and quiet modes, with fresh and preexisting posture/escalation state. Every invocation exited 1 with the unsupported-composer explanation. Recursive comparisons showed state remained identical. Removed lab.
+
+Supplied evidence accepted by the user's recorded Test decision (not re-driven in this invocation):
+Provenance: live verification 2026-12-02T21:05:29+00:00; agy 1.5.21; Linux; private tmux lab; product e0e399425f25709404e519a157a211bff9fdab24.
+- Startup: comm agy; lock and startup completion record matched the native pane PID; model reported Mode: Antigravity CLI background checkpoint.
+- PreToolUse: shell backgrounding denied with watcher-background; define_subagent denied with durable Firstmate-dispatch explanation.
+- Stop recovery: TURN WOULD END BLIND continuation drained wakes and started a tracked checkpoint; primary returned idle with watcher lock held.
+- Worker wake: separate worker appended done: AGY_FINAL_WORKER_COMPLETE; watcher logged signal; idle primary reported status without further input and acknowledged the durable wake.
+- Quiet attended checkpoint: after 180 seconds, primary reported exit 124 and checkpoint: no actionable wake within 180s without further input; watcher lock released.
+- The user's decision additionally records earlier real-harness detection and away/quiet refusal with persisted-state preservation as passed.
+
+Applicability to this target:
+git diff --quiet e0e399425f25709404e519a157a211bff9fdab24 HEAD -- bin .agents docs/supervision-protocols/agy.md exited 0. The entire intervening diff contains only docs/verification/agy.md and the preserved Pi startup-test fixture correction in tests/fm-sessionstart-nudge.test.sh.
+The supplied five live outcomes and reproducible commands are recorded in docs/verification/agy.md. No private account data or original lab transcripts were added to tracked files.
+
+Current-run portable behavioral checks, all exited 0:
+bash tests/fm-agy-harness.test.sh
+bash tests/fm-harness-precedence.test.sh
+bash tests/fm-sessionstart-nudge.test.sh
+bash tests/fm-supervision-instructions.test.sh
+bash tests/fm-watch-checkpoint.test.sh
+bash tests/fm-tmux-agent-liveness.test.sh
+
+These portable checks are supplementary and are not classified as live CLI scenarios. No linter, formatter, static analyzer, full repository suite, or pipeline-control command was run. No source edits were made.
