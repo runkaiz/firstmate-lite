@@ -1,0 +1,18 @@
+{
+  "firstmate-primary": {
+    "SessionStart": [
+      { "type": "command", "command": "exec ../bin/fm-agy-primary-hook.sh", "timeout": 180 }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "run_command|invoke_subagent|define_subagent",
+        "hooks": [
+          { "type": "command", "command": "exec ../bin/fm-agy-primary-hook.sh", "timeout": 10 }
+        ]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "exec ../bin/fm-agy-primary-hook.sh", "timeout": 30 }
+    ]
+  }
+}

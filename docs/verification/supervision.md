@@ -65,6 +65,8 @@ These deterministic checks do not prove model compliance or live vendor lifecycl
 
 ## Native session-start delivery
 
+[Antigravity CLI native startup evidence](agy.md#primary-startup-and-supervision) is recorded with the agy adapter.
+
 ### Separate homes
 
 On 2026-11-11 UTC, Claude Code 2.1.322, codex-cli 0.167.1, and Pi 1.5.2 each launched in a separate Git-free home initialized by `bin/fm-install.sh` from one shared checkout.
@@ -340,6 +342,8 @@ tests/fm-crew-state.test.sh
 ```
 
 ## Turn-end guard
+
+[Antigravity CLI Stop recovery and idle wake evidence](agy.md#primary-startup-and-supervision) is recorded with the agy adapter.
 
 The blocking and bounded-follow-up mechanisms were validated across seven harnesses on 2026-07-08 through 2026-09-21, with Claude's replacement Stop-owned path revalidated on 2026-09-21, Cursor's stop-hook park validated on 2026-08-13, and omp's blocking `session_stop` hook validated on 2026-09-05.
 

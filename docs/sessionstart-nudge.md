@@ -26,7 +26,7 @@ The tier is a property of the harness surface, not of the home.
 
 | Tier | What the adapter does | Used by |
 | --- | --- | --- |
-| Run | Executes `bin/fm-session-start.sh` through the native session-open adapter and gates its ordered digest into model context before the first turn. | Claude, `codex exec`, Pi / pi-signed, omp, Cursor |
+| Run | Executes `bin/fm-session-start.sh` through the native session-open adapter and gates its ordered digest into model context before the first turn. | Claude, `codex exec`, Pi / pi-signed, omp, Cursor, agy |
 | Nudge | Asks the agent to run the digest through the native adapter or the tracked session-start instruction. | Grok, OpenCode, and run-tier sources routed to the nudge |
 
 Codex's interactive TUI has no tracked session-open, compaction, or re-emit channel and is not covered by either tier.
@@ -43,6 +43,7 @@ Codex's interactive TUI has no tracked session-open, compaction, or re-emit chan
 | Grok | Nudge | [Grok](#grok) |
 | Cursor | Run | [Cursor](#cursor) |
 | omp | Run | [omp](#omp) |
+| Antigravity CLI TUI | Run | [Antigravity CLI](#antigravity-cli) |
 | Cursor compaction | Uncovered | [Cursor compaction](#cursor-compaction) |
 
 ### Why the run tier exists
@@ -364,6 +365,16 @@ So the source is derived following the Cursor precedent:
 
 A later in-process `clear` re-emits only when this lock owner completed a full startup.
 `before_agent_start` message delivery was verified to reach model context on 18.1.11.
+
+### Antigravity CLI
+
+The trusted workspace loads `.agents/hooks.json` and passes `SessionStart` to [`bin/fm-agy-primary-hook.sh`](../bin/fm-agy-primary-hook.sh).
+In a separate home, `bin/fm-install.sh` copies the registration when the file is absent because agy 1.5.21 skips symlinked hook files.
+If the home has a custom hook file, retain it and add the tracked `firstmate-primary` group to it.
+The adapter gives the shared run wrapper the source-free re-emit path, which runs the full digest unless this process already completed startup.
+The hook delivers the resulting digest as an injected system message and supplies the startup proof required to acquire a new agy lock.
+Start a new interactive conversation with workspace hooks enabled if the lock refuses that proof.
+The [agy record](verification/agy.md#primary-startup-and-supervision) covers the verified launch surface.
 
 ### Cursor compaction
 

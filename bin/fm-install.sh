@@ -2,7 +2,7 @@
 # Usage: fm-install.sh [home]
 # Install one shared checkout under ${XDG_DATA_HOME:-$HOME/.local/share}/firstmate
 # and link the launch surfaces into a private home (default: ~/firstmate).
-# Re-running initializes another home or fills in missing links in the same one.
+# Re-running initializes another home or fills in missing launch files and links.
 set -eu
 
 usage() { printf 'usage: fm-install.sh [home]\n'; }
@@ -55,5 +55,13 @@ for link in "${links[@]}"; do
   path=$home/${link%%:*}
   [ -L "$path" ] || ln -sn -- "$code/${link##*:}" "$path"
 done
+
+# agy 1.5.21 ignores a symlinked workspace hooks.json. Copy the registration
+# into a new slot and preserve any operator-owned hook configuration.
+agy_hooks="$home/.agents/hooks.json"
+if [ ! -e "$agy_hooks" ] && [ ! -L "$agy_hooks" ]; then
+  [ -f "$code/.agents/hooks.json" ] || die "missing $code/.agents/hooks.json"
+  (set -C; cat "$code/.agents/hooks.json" > "$agy_hooks") || die "could not install $agy_hooks"
+fi
 
 printf 'Start in your terminal workspace with:\n  cd %q && bin/fm-start.sh claude\n' "$home"

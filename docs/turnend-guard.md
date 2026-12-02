@@ -263,6 +263,7 @@ Each enabled primary harness adapts its own turn-end mechanism to the shared gua
 | Pi | `agent_settled` in `.pi/extensions/fm-primary-turnend-guard.ts` | Passive callback that schedules one follow-up |
 | omp | `session_stop` in `.omp/extensions/fm-primary-turnend-guard.ts` | Blocking hook that compels one continuation |
 | Cursor | `stop` hook in `.cursor/hooks.json` | Cannot block, so it parks and returns at most one follow-up |
+| Antigravity CLI | `Stop` hook in `.agents/hooks.json` | Requests one continuation with a JSON decision |
 | Grok | `Stop` hook in `.grok/hooks/fm-primary-turnend-guard.json` | Native blocking, or one legacy `grok --resume` fallback |
 
 The registrations in detail:
@@ -286,6 +287,9 @@ The registrations in detail:
   The guarded set is the `SessionStart` entry, the two `PreToolUse` Bash entries, and both `Stop` entries.
   Cursor 2026.08.11-e8db854 does not fire the Claude-shaped `Stop` entry at all, but it is guarded anyway because Cursor has no `asyncRewake`.
   If a later build did fire it, `bin/fm-claude-stop-autoarm.sh` would run synchronously inside Cursor's stop step and hold that turn open for its declared multi-hour timeout, exactly the wedge grok 1.0.0 produced.
+- Antigravity CLI forwards a normal first `Stop` from the lock-owning primary to the shared guard through [`bin/fm-agy-primary-hook.sh`](../bin/fm-agy-primary-hook.sh).
+  The adapter translates exit 2 into a JSON continuation and honors the CLI's cancellation and continuation fields.
+  The [agy protocol](supervision-protocols/agy.md) owns ordinary wake delivery.
 - Grok registers a `Stop` hook in `.grok/hooks/fm-primary-turnend-guard.json` and delegates capability selection to `bin/fm-turnend-guard-grok.sh`.
   The tracked Claude Stop entries are inert when `GROK_AGENT` or `GROK_HOOK_EVENT` is present, so Grok's Claude-compatible settings loading cannot create a second continuation path.
   Both markers are required because Grok does not inject the same variables into every process kind.

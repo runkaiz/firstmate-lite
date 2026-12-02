@@ -69,6 +69,7 @@ From a combined checkout, launch the agent directly:
 | Oh My Pi | `omp` | Use `FM_OMP_HARNESS=omp omp` when starting inside a Claude Code pane. |
 | Grok | `grok --trust` | `--trust` loads the project hooks. |
 | Cursor Agent | `cursor-agent --trust` | Run it interactively, not with `-p`. |
+| Antigravity CLI | `agy` | Verified on 1.5.21 with tmux. Trust the Firstmate workspace and enable its hooks. |
 | Codex, OpenCode | `codex`, `opencode` | See their [supervision limits](docs/turnend-guard.md). |
 
 ### 4. Say hello
