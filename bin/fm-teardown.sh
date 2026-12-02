@@ -9,17 +9,20 @@
 # A live/unverified owner remaining after the one-pass stop below refuses.
 # `--preserve-untracked <relative-path>` (repeatable, native copies only, never
 # with --force) is the guarded next action when that clean gate refuses solely
-# for task-owned generated leftovers the caller inspected, or the scout scratch
-# leftovers described below: after the endpoint, landed-work and process-free
-# proofs pass, each named path moves to data/<id>/preserved-artifacts/ through
-# fm_git_worktree_preserve, and the ordinary clean gate then runs unchanged.
-# A refusal or interruption leaves the copy, task records and journal in place,
-# and rerunning the same command completes the preservation idempotently.
+# for task-owned leftovers the caller inspected. After the endpoint,
+# landed-work and process-free proofs pass, fm_git_worktree_preserve discards
+# recognised generated output and moves the remaining named paths to
+# data/<id>/preserved-artifacts/ within its size budget. Oversize requests
+# refuse before moving or discarding leftovers and list the largest paths.
+# The ordinary clean gate then runs unchanged.
+# A refusal or interruption leaves the copy, task records and journal in place.
+# Preservation resumes idempotently on retry. Omit explicit names for any
+# generated paths already discarded by an interrupted run.
 # Journaled paths re-enter custody verification even when already moved and
 # the copy is otherwise clean; no new --preserve-untracked arguments are needed.
-# When none is named and every leftover root is recognised generated output
-# (fm_git_worktree_generated_roots), teardown names those roots itself in the
-# same pass; preservation still requires the retirement proofs below.
+# Teardown automatically names recognised generated roots when all other
+# leftover roots are explicitly covered. All roots still require the
+# retirement proofs below.
 # A work refusal can close an exact, proven childless local endpoint if the
 # copy and task scratch have no other processes; the refusal still retains
 # the copy, branch and every task record.
@@ -27,7 +30,7 @@
 # may retire tracked scratch only at its recorded base. After endpoint and
 # process checks, teardown saves staged and unstaged binary-capable patches
 # under data/<id>/scratch/teardown.* before reversing either in the copy.
-# Recognised generated output is preserved afterwards through the ordinary
+# Recognised generated output is discarded afterwards through the ordinary
 # leftover gate; other leftovers must be named with --preserve-untracked.
 # Unmerged paths refuse.
 # One-pass stop: a native ship or scout whose current status reads done, with
@@ -901,7 +904,7 @@ native_leftover_next_action() {  # <copy> [scout-scratch]
   fi
   mkdir -p -- "$DATA/$ID" || return 0
   roots=$(fm_git_worktree_leftover_roots "$copy" "" "$list") || {
-    echo "next: inspect each path; only for task-owned generated artifacts, rerun teardown with --preserve-untracked <root> per leftover root" >&2
+    echo "next: inspect each path; use --preserve-untracked <root> only for task-owned leftovers safe to move" >&2
     return 0
   }
   [ -n "$roots" ] || return 0
@@ -921,7 +924,7 @@ native_leftover_next_action() {  # <copy> [scout-scratch]
   if [ "${2:-}" = scout-scratch ]; then
     echo "next: inspect those roots before explicitly preserving them; to preserve all of them, run:" >&2
   else
-    echo "next: inspect those roots; only if every one is task-owned generated output, run:" >&2
+    echo "next: inspect those roots; only if each is task-owned output safe to move or discard, run:" >&2
   fi
   echo "  $cmd" >&2
 }
@@ -2700,13 +2703,12 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
       teardown_refuse_work
     }
   fi
-  if [ -d "$WT" ] && { [ "${#PRESERVE_PATHS[@]}" = 0 ] || [ -n "$NATIVE_SCOUT_TRACKED" ]; } &&
+  if [ -d "$WT" ] &&
      NATIVE_GENERATED_ROOTS=$(fm_git_worktree_generated_roots "$WT" ${NATIVE_SCOUT_TRACKED:+scout-scratch} \
        ${PRESERVE_PATHS[@]+"${PRESERVE_PATHS[@]}"}); then
     while IFS= read -r NATIVE_GENERATED_ROOT; do
       [ -z "$NATIVE_GENERATED_ROOT" ] || PRESERVE_PATHS+=("$NATIVE_GENERATED_ROOT")
     done <<< "$NATIVE_GENERATED_ROOTS"
-    printf 'teardown: preserving recognised generated output after the landing proofs: %s\n' "${PRESERVE_PATHS[*]}" >&2
   fi
   while IFS= read -r NATIVE_JOURNALED_ROOT; do
     [ -n "$NATIVE_JOURNALED_ROOT" ] || continue
@@ -2778,7 +2780,7 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
       teardown_preserve_scout_scratch || exit 1
     fi
     if [ "${#PRESERVE_PATHS[@]}" -gt 0 ] && ! fm_git_worktree_preserve "$WT" "$DATA/$ID/preserved-artifacts" "${PRESERVE_PATHS[@]}"; then
-      echo "REFUSED: leftovers were not all preserved; the copy and task records remain, and the same command resumes" >&2
+      echo "REFUSED: leftover cleanup did not finish; the copy and task records remain" >&2
       [ "${FM_GIT_WORKTREE_UNCOVERED:-0}" = 0 ] || native_leftover_next_action "$WT"
       exit 1
     fi

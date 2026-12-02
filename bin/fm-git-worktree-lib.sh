@@ -17,17 +17,22 @@
 # delivery proofs; those predicates run independently of source-ref refresh.
 # fm_git_worktree_pin is the only custody-ref writer: create-only, and an
 # existing ref must already name the same commit.
-# fm_git_worktree_preserve is the only way leftovers leave a copy: it renames
-# exactly the named untracked or ignored paths, on the same filesystem and never
-# over an existing destination, into a private preservation root, and refuses
+# fm_git_worktree_preserve reconciles named untracked or ignored paths after
+# teardown's landing and process proofs. It refuses
 # before moving anything when tracked edits exist, a name is tracked, unsafe or
 # missing, or any leftover is not covered by a name; a named directory holding
-# tracked content expands to its leftover roots. Each path's pre-move
-# manifest (relative path, inode, mode, size, sha256 or link target) is journaled
+# tracked content expands to its leftover roots. Recognised generated roots
+# are removed only after custody of the remaining paths is verified. Those
+# paths are renamed on the same filesystem into a private preservation root
+# without overwriting a destination. Before adding preservation, a 64 MiB
+# budget covers all paths to retain, including journaled paths, charging each
+# entry's apparent size or 4096 bytes, whichever is larger. Generated paths
+# selected for discard are excluded; journal-only recovery skips this budget.
+# Each preserved path's pre-move manifest (relative path, inode, mode, size,
+# sha256 or link target) is journaled
 # before the rename and must match after it before the path is receipted, so a
 # rerun after interruption verifies and receipts a moved path instead of
-# overwriting or losing it. Which leftovers are disposable task-owned generated
-# artifacts is the caller's judgment; this primitive only moves, never deletes.
+# overwriting or losing it.
 # Remote ancestry checks refresh only the recorded origin branch and refuse on
 # fetch failure; local refs are not fetched. Never deletes a branch. Task-record retirement/replay
 # in fm-backlog-transition-lib.sh owns final reservation retirement when task
@@ -156,13 +161,12 @@ fm_git_worktree_leftover_roots() { # <copy> [<paths-file>] [<full-list-file>]
 
 # Succeed only when <git-dir> is a self-contained clone holding no commit of its
 # own: a real directory whose objects and checkouts are all inside it, with a
-# remote, where everything reachable from HEAD, a branch, a stash, or any other
-# ref or reflog is also reachable from its remote-tracking refs. A tag neither
-# adds to nor proves that set, since clones fetch tags off every branch.
-# Uncommitted content needs no proof: preservation moves the whole clone.
+# remote, where everything reachable from HEAD, any ref, or any reflog is also
+# reachable from its remote-tracking refs.
+# A clone with uncommitted or untracked content is ineligible for discard.
 # Read-only, without fetching.
 fm_git_worktree_nested_clone() { # <git-dir>
-  local dir=$1 inside own
+  local dir=$1 inside own changes
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 1
   for inside in commondir worktrees modules objects/info/alternates; do
     [ ! -e "$dir/$inside" ] && [ ! -L "$dir/$inside" ] || return 1
@@ -170,40 +174,82 @@ fm_git_worktree_nested_clone() { # <git-dir>
   own=$(GIT_NO_LAZY_FETCH=1 git --no-replace-objects --git-dir="$dir" for-each-ref --count=1 refs/remotes) || return 1
   [ -n "$own" ] || return 1
   own=$(GIT_NO_LAZY_FETCH=1 git --no-replace-objects --git-dir="$dir" \
-    rev-list --max-count=1 --exclude='refs/tags/*' --all --reflog --not --remotes) || return 1
-  [ -z "$own" ]
+    rev-list --max-count=1 --all --reflog --not --remotes) || return 1
+  [ -z "$own" ] || return 1
+  changes=$(GIT_NO_LAZY_FETCH=1 git --git-dir="$dir" --work-tree="${dir%/.git}" \
+    status --porcelain --untracked-files=no --ignore-submodules=none) || return 1
+  [ -z "$changes" ] || return 1
+  changes=$(GIT_NO_LAZY_FETCH=1 git --git-dir="$dir" --work-tree="${dir%/.git}" ls-files --others) || return 1
+  [ -z "$changes" ]
 }
 
 # Succeed when <root> holds no nested repository, or is project-ignored and
-# every nested repository passes fm_git_worktree_nested_clone.
+# every nested repository passes fm_git_worktree_nested_clone. Treat a bare
+# repository as uncertain, since it cannot pass the checkout proof.
 fm_git_worktree_nested_clones() { # <copy> <root>
   local copy=$1 root=$2 nested dir
-  nested=$(find "$copy/$root" -name .git -print) || return 1
+  nested=$(find "$copy/$root" -name .git -print -prune -o -type d -name objects -print) || return 1
   [ -n "$nested" ] || return 0
-  git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
   while IFS= read -r dir; do
-    fm_git_worktree_nested_clone "$dir" || return 1
+    case "$dir" in
+      */.git)
+        git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
+        fm_git_worktree_nested_clone "$dir" || return 1 ;;
+      */objects) [ ! -e "${dir%/objects}/HEAD" ] || return 1 ;;
+      *) return 1 ;;
+    esac
   done <<< "$nested"
 }
 
-# Print the automatically classifiable leftover roots of <copy>, one per line.
-# Succeed only when at least one qualifies and every root not overlapping an
-# explicit name is recognised. Known generated directories are node_modules,
-# __pycache__, .next, .nuxt, .svelte-kit, .turbo, .parcel-cache, .pytest_cache,
-# .mypy_cache, .ruff_cache, .hypothesis, .tox, .nox, .venv, .gradle and
-# *.egg-info; known generated files are *.pyc, *.pyo, *.tsbuildinfo and
-# .eslintcache. These names need no ignore rule, except for nested repositories
+# Classify a validated untracked root by name and type using the cases below.
+# Known generated names need no ignore rule, except for nested repositories
 # as below. All names require the matching file type and must not be symlinks.
-# Ambiguous directories (build, dist, out, target,
-# .cache) and next-env.d.ts also require project ignore rules covering all
+# Ambiguous directories (build output, .cache, model weights, and runtime
+# copies) and next-env.d.ts also require project ignore rules covering all
 # content, including repository-local excludes but not global excludes.
 # Nested repositories require a project-ignored root and must be
-# self-contained clones with no unique commits.
+# clean, self-contained clones with no unique commits.
+fm_git_worktree_generated_root() { # <copy> <untracked-root>
+  local copy=$1 root=$2 unignored
+  case "$root" in *[[:cntrl:]]*) return 1 ;; esac
+  case "${root##*/}" in
+    node_modules|__pycache__|.next|.nuxt|.svelte-kit|.turbo|.parcel-cache|.pytest_cache|.mypy_cache|.ruff_cache|.hypothesis|.tox|.nox|.venv|.gradle|*.egg-info)
+      [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
+      fm_git_worktree_nested_clones "$copy" "$root" ;;
+    build|dist|out|target|.cache|weights|model-weights|model_weights|runtime|runtimes|runtime-copy|runtime-copies|*-runtime)
+      [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
+      git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
+      # A rule can match the trailing slash but re-include specific children.
+      unignored=$(git -C "$copy" -c core.excludesFile=/dev/null ls-files --others --exclude-standard -- ":(literal)$root") || return 1
+      [ -z "$unignored" ] || return 1
+      fm_git_worktree_nested_clones "$copy" "$root" ;;
+    *.pyc|*.pyo|*.tsbuildinfo|.eslintcache)
+      [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] ;;
+    next-env.d.ts)
+      [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
+      git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Explicit names may select only part of a generated root.
+fm_git_worktree_generated_path() { # <copy> <validated-untracked-path>
+  local copy=$1 path=$2 candidate=$2 tracked
+  while ! fm_git_worktree_generated_root "$copy" "$candidate"; do
+    case "$candidate" in */*) candidate=${candidate%/*} ;; *) return 1 ;; esac
+  done
+  [ "$candidate" != "$path" ] || return 0
+  tracked=$(git -C "$copy" ls-files -- ":(literal)$candidate") || return 1
+  [ -z "$tracked" ]
+}
+
+# Print recognised leftover roots, one per line. Succeed only when at least
+# one qualifies and every root not overlapping an explicit name is recognised.
 # Tracked changes refuse unless scout-scratch mode is selected to classify
 # before teardown saves the patches; explicit names use the coverage gate.
 # Read-only.
 fm_git_worktree_generated_roots() { # <copy> [scout-scratch [<named-root>...]]
-  local copy=$1 changes roots count root name named unignored out=''
+  local copy=$1 changes roots count root named out=''
   shift
   if [ "${1:-}" = scout-scratch ]; then
     shift
@@ -219,25 +265,7 @@ fm_git_worktree_generated_roots() { # <copy> [scout-scratch [<named-root>...]]
       case "$root" in "$named"|"$named"/*) continue 2 ;; esac
       case "$named" in "$root"/*) continue 2 ;; esac
     done
-    name=${root##*/}
-    case "$name" in
-      node_modules|__pycache__|.next|.nuxt|.svelte-kit|.turbo|.parcel-cache|.pytest_cache|.mypy_cache|.ruff_cache|.hypothesis|.tox|.nox|.venv|.gradle|*.egg-info)
-        [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
-        fm_git_worktree_nested_clones "$copy" "$root" || return 1 ;;
-      build|dist|out|target|.cache)
-        [ -d "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
-        git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root/" || return 1
-        # A rule can match the trailing slash but re-include specific children.
-        unignored=$(git -C "$copy" -c core.excludesFile=/dev/null ls-files --others --exclude-standard -- ":(literal)$root") || return 1
-        [ -z "$unignored" ] || return 1
-        fm_git_worktree_nested_clones "$copy" "$root" || return 1 ;;
-      *.pyc|*.pyo|*.tsbuildinfo|.eslintcache)
-        [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1 ;;
-      next-env.d.ts)
-        [ -f "$copy/$root" ] && [ ! -L "$copy/$root" ] || return 1
-        git -C "$copy" -c core.excludesFile=/dev/null check-ignore -q -- "$root" || return 1 ;;
-      *) return 1 ;;
-    esac
+    fm_git_worktree_generated_root "$copy" "$root" || return 1
     out="$out$root"$'\n'
   done <<< "$roots"
   [ -n "$out" ] || return 1
@@ -282,7 +310,7 @@ fm_git_worktree_clean() { # <path> - unknown ignored files are work too
       printf 'Untracked or ignored leftovers, by top-level root:\n' >&2
       fm_git_worktree_leftover_roots "$1" | fm_git_worktree_print_roots
     fi
-    printf 'Inspect these paths, including ignored session evidence; only task-owned generated artifacts may be preserved through fm-teardown.sh --preserve-untracked.\n' >&2
+    printf 'Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.\n' >&2
     return 1
   fi
 }
@@ -478,10 +506,37 @@ fm_git_worktree_manifest() { # <path> - sorted custody manifest; unreadable entr
   ' "$1"
 }
 
+fm_git_worktree_preservation_budget() { # <copy> <preserved-files> <relative-path>...
+  perl -MFile::Find -e '
+    use strict; use warnings;
+    local $SIG{__WARN__} = sub { die @_ };
+    my ($copy, $preserved) = splice @ARGV, 0, 2;
+    my %size;
+    my $total = 0;
+    for my $rel (@ARGV) {
+      my $path = "$copy/$rel";
+      $path = "$preserved/$rel" unless -e $path || -l $path;
+      find({no_chdir => 1, wanted => sub {
+        my @s = lstat($_) or die "cannot size $_: $!\n";
+        # Charge at least one block per entry, including empty files.
+        $size{$rel} += $s[7] > 4096 ? $s[7] : 4096;
+      }}, $path);
+      $total += $size{$rel};
+    }
+    exit 0 if $total <= 64 * 1024 * 1024;
+    print STDERR "REFUSED: untracked preservation exceeds 64 MiB ($total estimated bytes); nothing moved. Largest paths:\n";
+    my @largest = sort { $size{$b} <=> $size{$a} || $a cmp $b } keys %size;
+    splice @largest, 5 if @largest > 5;
+    printf STDERR "  %d bytes  %s\n", $size{$_}, $_ for @largest;
+    exit 1;
+  ' "$@"
+}
+
 fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - caller proved identity, landing, quiescence
-  local copy=$1 root=$2 rel other part prefix entry status=0 status_file others_file uncovered=0 key journal src dst pre post sum
+  local copy=$1 root=$2 rel other part prefix entry changes others_file uncovered key journal src dst pre post sum
   local roots_out count journaled jfile
-  local -a leftovers=() parts=() names=() found=() uncovered_paths=()
+  local adds_preservation=0
+  local -a parts=() names=() found=() uncovered_paths=() preserve_paths=() discard=()
   # shellcheck disable=SC2034 # Read by fm-teardown.sh after preservation fails.
   FM_GIT_WORKTREE_UNCOVERED=0
   shift 2
@@ -546,33 +601,25 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
     entry=$(git -C "$copy" ls-files -- ":(literal)$rel") || return 1
     [ -z "$entry" ] || { fm_git_worktree_error "'$rel' names tracked content; nothing moved"; return 1; }
   done
-  status_file=$(mktemp) || return 1
-  others_file=$(mktemp) || { rm -f "$status_file"; return 1; }
-  if ! git -C "$copy" status --porcelain=v1 -z --untracked-files=all > "$status_file" \
-     || ! git -C "$copy" ls-files -z --others > "$others_file"; then
-    rm -f "$status_file" "$others_file"
+  changes=$(git -C "$copy" status --porcelain --untracked-files=no --ignore-submodules=none) || {
+    fm_git_worktree_error 'cannot read tracked status; nothing moved'; return 1
+  }
+  [ -z "$changes" ] || { fm_git_worktree_error 'tracked changes are unique work; nothing moved'; return 1; }
+  others_file=$(mktemp) || return 1
+  if ! git -C "$copy" ls-files -z --others > "$others_file"; then
+    rm -f "$others_file"
     fm_git_worktree_error 'cannot read copy leftovers; nothing moved'; return 1
   fi
-  status=0
   while IFS= read -r -d '' entry; do
-    case "$entry" in
-      '?? '*) leftovers+=("${entry#?? }") ;;
-      *) status=1 ;;
-    esac
-  done < "$status_file"
-  while IFS= read -r -d '' entry; do leftovers+=("$entry"); done < "$others_file"
-  rm -f "$status_file" "$others_file"
-  [ "$status" = 0 ] || { fm_git_worktree_error 'tracked changes are unique work; nothing moved'; return 1; }
-  for entry in ${leftovers[@]+"${leftovers[@]}"}; do
     entry=${entry%/}
     for rel in "$@"; do
       case "$entry" in "$rel"|"$rel"/*) continue 2 ;; esac
     done
     uncovered_paths+=("$entry")
-    uncovered=$((uncovered + 1))
-  done
-  if [ "$uncovered" != 0 ]; then
-    uncovered=$(printf '%s\n' "${uncovered_paths[@]}" | LC_ALL=C sort -u | wc -l | tr -d ' ')
+  done < "$others_file"
+  rm -f "$others_file"
+  uncovered=${#uncovered_paths[@]}
+  if [ "$uncovered" -gt 0 ]; then
     # shellcheck disable=SC2034 # Read by fm-teardown.sh after preservation fails.
     FM_GIT_WORKTREE_UNCOVERED=$uncovered
     printf 'Leftovers not covered by any name, by top-level root:\n' >&2
@@ -582,10 +629,6 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
     rm -f "$others_file"
     fm_git_worktree_error "$uncovered leftover(s) above are not named; nothing moved"; return 1
   fi
-  mkdir -p -- "$root/files" "$root/journal" || return 1
-  case "$(cd "$root" && pwd -P)/" in "$(cd "$copy" && pwd -P)"/*)
-    fm_git_worktree_error 'preservation root is inside the copy'; return 1 ;;
-  esac
   for rel in "$@"; do
     src=$copy/$rel dst=$root/files/$rel
     key=$(printf '%s' "$rel" | perl -MDigest::SHA=sha256_hex -0777 -ne 'print sha256_hex($_)') || return 1
@@ -593,11 +636,28 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
       if [ -e "$dst" ] || [ -L "$dst" ]; then
         fm_git_worktree_error "preserved '$rel' already exists; nothing overwritten or moved"; return 1
       fi
+      if [ ! -e "$root/journal/$key" ] && fm_git_worktree_generated_path "$copy" "$rel"; then
+        discard+=("$rel")
+        continue
+      fi
+      adds_preservation=1
     elif [ ! -e "$dst" ] && [ ! -L "$dst" ] || [ ! -f "$root/journal/$key" ]; then
-      fm_git_worktree_error "'$rel' is neither in the copy nor a journaled preservation; nothing moved"; return 1
+      fm_git_worktree_error "'$rel' is neither in the copy nor a journaled preservation; nothing moved"
+      printf 'Retry without explicit names for generated output already discarded by a prior run.\n' >&2
+      return 1
     fi
+    preserve_paths+=("$rel")
   done
-  for rel in "$@"; do
+  if [ "${#preserve_paths[@]}" -gt 0 ]; then
+    if [ "$adds_preservation" = 1 ] && ! fm_git_worktree_preservation_budget "$copy" "$root/files" "${preserve_paths[@]}"; then
+      return 1
+    fi
+    mkdir -p -- "$root/files" "$root/journal" || return 1
+    case "$(cd "$root" && pwd -P)/" in "$(cd "$copy" && pwd -P)"/*)
+      fm_git_worktree_error 'preservation root is inside the copy'; return 1 ;;
+    esac
+  fi
+  for rel in ${preserve_paths[@]+"${preserve_paths[@]}"}; do
     src=$copy/$rel dst=$root/files/$rel
     key=$(printf '%s' "$rel" | perl -MDigest::SHA=sha256_hex -0777 -ne 'print sha256_hex($_)') || return 1
     journal=$root/journal/$key
@@ -618,6 +678,10 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
         && mv -- "$root/receipt.tmp" "$root/receipt" || return 1
     fi
     printf 'preserved: %s -> %s\n' "$rel" "$dst" >&2
+  done
+  for rel in ${discard[@]+"${discard[@]}"}; do
+    rm -rf -- "${copy:?}/${rel:?}" || { fm_git_worktree_error "could not discard generated '$rel'"; return 1; }
+    printf 'discarded generated output: %s\n' "$rel" >&2
   done
 }
 

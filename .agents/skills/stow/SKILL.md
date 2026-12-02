@@ -285,7 +285,7 @@ The helper and guarded commands own the mechanical proofs, so treat each line as
 
 - `captain-held`: leave the task, its copy and its hold untouched.
 - `landed`: run the printed teardown.
-  Before keeping any `--preserve-untracked` path, inspect it and keep it only if it is a task-owned generated artifact; any other leftover is evidence, so surface it instead.
+  Inspect any `--preserve-untracked` paths and apply the [ship landing](../ship-landing/SKILL.md) rules for native cleanup.
   A delivered scout without a task record gets the printed queue close with its report link when eligible under the helper's contract.
 - `record-archived`: confirm the archive is the task's own record, run the printed restore, then rerun the helper and act on the new class.
 - `ongoing` with a relaunch: load `stuck-crewmate-recovery` and recover through its relaunch path with a progress note; a live worker is left to ordinary supervision.

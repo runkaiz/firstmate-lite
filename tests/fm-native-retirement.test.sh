@@ -339,7 +339,7 @@ leftovers_untouched() {
 }
 if out=$(pipeline_teardown 2>&1); then fail 'plain pipeline teardown discarded leftovers'; fi
 leftovers_untouched || fail 'plain teardown changed leftovers'
-if out=$(pipeline_teardown --preserve-untracked build 2>&1); then fail 'pipeline preservation accepted unnamed ignored content'; fi
+if out=$(pipeline_teardown --preserve-untracked .cache 2>&1); then fail 'pipeline preservation accepted unnamed content'; fi
 assert_contains "$out" 'not named' 'coverage refusal did not reach the preservation gate'
 leftovers_untouched || fail 'incomplete preservation coverage moved artifacts'
 for staged in no yes; do
@@ -372,11 +372,11 @@ out=$(pipeline_teardown --preserve-untracked build --preserve-untracked .cache 2
 expect_code 0 "$?" "pipeline leftovers were not preserved: $out"
 retired || fail 'pipeline preservation left the copy or records'
 [ "$(cat "$keep/files/build/output")" = 'generated output' ] || fail 'pipeline preservation lost build output'
-[ "$(cat "$keep/files/.cache/cache")" = 'ignored cache' ] || fail 'pipeline preservation lost ignored cache'
+assert_absent "$keep/files/.cache" 'pipeline cleanup preserved the ignored cache'
 pass 'pipeline delivery proof permits covered leftovers while tracked edits and incorrect bindings refuse'
 
 # One-pass cleanup: leftovers that are all recognised generated output are
-# preserved in the same teardown, while an unrecognised, tracked, or symlinked
+# discarded in the same teardown, while an unrecognised, tracked, or symlinked
 # leftover keeps the ordinary refusal with nothing moved.
 make_case generated ship local-only
 keep="$HOME_DIR/data/$ID/preserved-artifacts"
@@ -410,13 +410,11 @@ exclude=$(git -C "$WT" rev-parse --path-format=absolute --git-path info/exclude)
 mkdir -p -- "${exclude%/*}"
 printf '/build/\n' >> "$exclude"
 out=$(teardown 2>&1)
-expect_code 0 "$?" "recognised generated leftovers were not preserved in one pass: $out"
-assert_contains "$out" 'preserving recognised generated output' 'one-pass preservation was not announced'
-retired || fail 'one-pass preservation left the copy or records'
-[ "$(cat "$keep/files/node_modules/pkg/index.js")" = 'module' ] || fail 'one-pass preservation lost node_modules'
-[ "$(cat "$keep/files/__pycache__/mod.pyc")" = 'bytecode' ] || fail 'one-pass preservation lost __pycache__'
-[ "$(cat "$keep/files/build/app.o")" = 'object' ] || fail 'one-pass preservation lost project-ignored build output'
-pass 'teardown preserves recognised generated output in one pass and still refuses unrecognised, tracked, or symlinked leftovers'
+expect_code 0 "$?" "recognised generated leftovers were not discarded in one pass: $out"
+assert_contains "$out" 'discarded generated output: node_modules' 'one-pass discard was not announced'
+retired || fail 'one-pass discard left the copy or records'
+assert_absent "$keep" 'one-pass discard created preservation data'
+pass 'teardown discards recognised generated output in one pass and still refuses unrecognised, tracked, or symlinked leftovers'
 
 # The Weave layout: every leftover is project-ignored build output, and the
 # ignored .cache holds the pinned upstream clone the build patches and compiles.
@@ -435,10 +433,6 @@ weave_case() { # <name> - a landed local-only ship with that layout
   git -C "$PROJ" merge -q --ff-only "$(git -C "$WT" rev-parse HEAD)"
   fm_git_init_commit "$upstream"
   commit_in "$upstream" Engine.java 'upstream source' 'pinned release'
-  git -C "$upstream" checkout -q --detach
-  commit_in "$upstream" release.txt 'side release' 'release off every branch'
-  git -C "$upstream" tag side-release
-  git -C "$upstream" checkout -q -
   commit_in "$upstream" later.txt 'later' 'after the pin'
   git clone -q "$upstream" "$clone"
   git -C "$clone" checkout -q --detach HEAD~1
@@ -461,16 +455,15 @@ refuses_clone() { # <reason>
 }
 
 weave_case weave
+refuses_clone 'with tracked and untracked changes'
+git -C "$clone" checkout -q -- Engine.java
+refuses_clone 'with an untracked file'
+rm -- "$clone/Engine.class"
 out=$(teardown 2>&1)
 expect_code 0 "$?" "landed work with only project-ignored build output was not cleaned up in one pass: $out"
 retired || fail 'Weave-layout cleanup left the copy or records'
-[ "$(tail -1 "$keep/files/.cache/CoffeeMud/Engine.java")" = 'patched by the build' ] \
-  && [ "$(cat "$keep/files/.cache/CoffeeMud/Engine.class")" = 'compiled' ] \
-  || fail 'Weave-layout cleanup lost the nested clone content'
-git -C "$keep/files/.cache/CoffeeMud" rev-parse -q --verify HEAD >/dev/null || fail 'Weave-layout cleanup broke the nested clone'
-[ "$(cat "$keep/files/web/out/index.html")" = 'page' ] && [ "$(cat "$keep/files/.cache/jdk/bin/java")" = 'java' ] \
-  || fail 'Weave-layout cleanup lost build output'
-pass 'teardown cleans up landed work in one pass when an ignored cache holds a clone with no commit of its own'
+assert_absent "$keep" 'Weave-layout cleanup preserved generated output'
+pass 'teardown discards an ignored cache with a clean clone and retains copies when the clone holds uncommitted work'
 
 weave_case weave-refusals
 commit_in "$clone" own.txt 'own work' 'commit only this clone holds'
@@ -485,6 +478,13 @@ git -C "$clone" checkout -q -
 rm -rf -- "${clone:?}/.git/logs"
 refuses_clone 'with an unpublished branch'
 git -C "$clone" branch -qD local-work
+git -C "$clone" checkout -q --detach
+git -C "$clone" "${GIT_ID[@]}" commit -q --allow-empty -m 'tag-only work'
+git -C "$clone" tag local-work
+git -C "$clone" checkout -q -
+rm -rf -- "${clone:?}/.git/logs"
+refuses_clone 'with a commit held only by a tag'
+git -C "$clone" tag -d local-work >/dev/null
 printf 'stashed\n' >> "$clone/Engine.java"
 git -C "$clone" "${GIT_ID[@]}" stash -q
 refuses_clone 'with a stash'
@@ -502,6 +502,9 @@ rm -rf -- "${clone:?}"
 git -C "$CASE/upstream" worktree add -q --detach "$clone"
 refuses_clone 'that is a linked checkout of another repository'
 git -C "$CASE/upstream" worktree remove --force "$clone"
+git clone -q --bare "$CASE/upstream" "$clone"
+refuses_clone 'that is a bare repository'
+rm -rf -- "${clone:?}"
 git clone -q "$CASE/upstream" "$clone"
 printf '%s\n' '/build/' '__pycache__/' '/web/.next/' '/web/next-env.d.ts' '/web/node_modules/' '/web/out/' > "$WT/.gitignore"
 git -C "$WT" "${GIT_ID[@]}" commit -qam 'stop ignoring the cache'
@@ -512,13 +515,10 @@ pass 'a nested clone that could hold its own commits, is not self-contained, or 
 for scenario in clean partial explicit; do
   make_case "generated-retry-$scenario" ship local-only
   keep="$HOME_DIR/data/$ID/preserved-artifacts"
-  mkdir -p "$WT/__pycache__"
-  printf 'bytecode\n' > "$WT/__pycache__/mod.pyc"
-  expected_receipts='__pycache__ '
+  printf 'review evidence\n' > "$WT/evidence.txt"
   if [ "$scenario" != clean ]; then
     mkdir -p "$WT/node_modules/pkg"
     printf 'module\n' > "$WT/node_modules/pkg/index.js"
-    expected_receipts='__pycache__ node_modules '
   fi
   real_mv=$(command -v mv)
   cat > "$FAKE/mv" <<'SH'
@@ -529,12 +529,12 @@ done
 exec "${FM_TEST_REAL_MV:?}" "$@"
 SH
   chmod +x "$FAKE/mv"
-  if out=$(FM_TEST_REAL_MV="$real_mv" FM_TEST_FAIL_MV_TARGET="$keep/receipt" teardown 2>&1); then
-    fail "$scenario automatic preservation ignored a receipt interruption"
+  if out=$(FM_TEST_REAL_MV="$real_mv" FM_TEST_FAIL_MV_TARGET="$keep/receipt" teardown --preserve-untracked evidence.txt 2>&1); then
+    fail "$scenario preservation ignored a receipt interruption"
   fi
   "$real_mv" "$FAKE/mv" "$CASE/mv-shim"
   assert_contains "$out" 'fixture interruption' 'fixture did not interrupt receipt publication'
-  retained && [ ! -e "$WT/__pycache__" ] && [ -f "$keep/files/__pycache__/mod.pyc" ] \
+  retained && [ ! -e "$WT/evidence.txt" ] && [ -f "$keep/files/evidence.txt" ] \
     && [ ! -e "$keep/receipt" ] || fail "$scenario interruption lost custody or retired records"
   if [ "$scenario" = clean ]; then
     [ -z "$(git -C "$WT" ls-files --others)" ] || fail 'clean retry still has leftovers'
@@ -543,13 +543,13 @@ SH
   fi
   retry_args=()
   [ "$scenario" != explicit ] || retry_args=(--preserve-untracked node_modules)
-  printf 'corrupted\n' > "$keep/files/__pycache__/mod.pyc"
+  printf 'corrupted\n' > "$keep/files/evidence.txt"
   if out=$(teardown "${retry_args[@]+"${retry_args[@]}"}" 2>&1); then
     fail "$scenario retry retired an unverified journaled artifact"
   fi
   assert_contains "$out" 'does not match its journaled manifest' 'retry skipped custody verification'
   retained && [ ! -e "$keep/receipt" ] || fail 'manifest refusal retired records or published a receipt'
-  printf 'bytecode\n' > "$keep/files/__pycache__/mod.pyc"
+  printf 'review evidence\n' > "$keep/files/evidence.txt"
   if [ "$scenario" = clean ]; then
     printf 'unique tracked edit\n' >> "$WT/README.md"
     if out=$(teardown 2>&1); then fail 'journal recovery discarded tracked edits'; fi
@@ -567,13 +567,10 @@ SH
   out=$(teardown "${retry_args[@]+"${retry_args[@]}"}" 2>&1)
   expect_code 0 "$?" "$scenario automatic preservation did not resume: $out"
   retired || fail "$scenario preservation retry left the copy or records"
-  [ "$(cat "$keep/files/__pycache__/mod.pyc")" = bytecode ] || fail 'retry lost the already-moved artifact'
-  if [ "$scenario" != clean ]; then
-    [ "$(cat "$keep/files/node_modules/pkg/index.js")" = module ] || fail 'retry lost the remaining artifact'
-  fi
-  [ "$(cut -f3 "$keep/receipt" | sort | tr '\n' ' ')" = "$expected_receipts" ] \
-    || fail "$scenario retry did not receipt each artifact exactly once"
-  pass "$scenario preservation retry verifies moved artifacts before retiring and receipts every path once"
+  [ "$(cat "$keep/files/evidence.txt")" = 'review evidence' ] || fail 'retry lost the already-moved artifact'
+  assert_absent "$keep/files/node_modules" 'retry preserved the remaining generated output'
+  [ "$(cut -f3 "$keep/receipt")" = evidence.txt ] || fail "$scenario retry did not receipt the artifact exactly once"
+  pass "$scenario retry verifies preserved evidence before discarding generated output and retiring"
 done
 
 # One-pass stop: a native task whose status reads done is stopped through task
@@ -681,13 +678,12 @@ SH
     fail 'caller override was dropped before task control'
   fi
   out=$(bash "$ROOT/bin/fm-teardown.sh" "$ID" 2>&1)
-  expect_code 0 "$?" "marked lab did not stop, preserve and retire in one pass: $out"
+  expect_code 0 "$?" "marked lab did not stop, discard generated output and retire in one pass: $out"
   [ "$(cat "$CASE/control.log")" = /quit ] || fail 'lab worker was not stopped exactly once'
   keep="$HOME_DIR/data/$ID/preserved-artifacts"
-  [ "$(cat "$keep/files/node_modules/pkg/index.js")" = module ] && [ -s "$keep/receipt" ] \
-    || fail 'lab one-pass stop lost generated output or its receipt'
+  assert_absent "$keep" 'lab one-pass stop preserved generated output'
   retired || fail 'lab one-pass stop left the copy or records'
-  pass 'marked stock-layout lab stops only finished workers and preserves generated output in one pass'
+  pass 'marked stock-layout lab stops only finished workers and discards generated output in one pass'
 )
 test_stop_marked_lab || exit 1
 
