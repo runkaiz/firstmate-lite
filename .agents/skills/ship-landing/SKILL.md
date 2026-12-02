@@ -32,7 +32,7 @@ A teardown refusal for uncommitted or unlanded work is a stop-and-investigate re
 Native teardown handles the routine cases in one pass: it stops a worker whose status reads done through task control and discards recognised generated output after the retirement proofs in its header.
 When a native copy still refuses only for untracked or ignored leftovers, inspect each listed root read-only; if every one is a task-owned generated artifact and nothing else blocks, run the exact `--preserve-untracked` command the refusal printed, whose script header owns the size limit, custody check and resume.
 Ignored status alone never proves an artifact disposable: unlanded ship commits, anything untracked that could be unique work or session evidence, and uncertain ownership stay stop-and-escalate; tracked edits and moved native scout heads follow `bin/fm-teardown.sh`'s header contract.
-With proactive mode on, take that preservation as part of the approved wrap-up without asking; with it off, report the classification and the exact command as the proposed next action.
+With proactive mode on, take that cleanup as part of the approved wrap-up without asking; with it off, report the classification and the exact command as the proposed next action.
 Never force teardown without explicit discard authority.
 After successful teardown, record completion, retain only the configured recent Done history, and re-evaluate queued work whose blockers and time gates have cleared.
 Treat the recorded worker, tab and disposable copy as one wrap-up through `bin/fm-teardown.sh`; an endpoint-only control exit is not task cleanup.

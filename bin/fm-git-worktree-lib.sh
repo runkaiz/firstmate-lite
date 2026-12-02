@@ -24,7 +24,10 @@
 # tracked content expands to its leftover roots. Recognised generated roots
 # are removed only after custody of the remaining paths is verified. Those
 # paths are renamed on the same filesystem into a private preservation root
-# without overwriting a destination, subject to a 64 MiB preservation budget.
+# without overwriting a destination. Before adding preservation, a 64 MiB
+# budget covers all paths to retain, including journaled paths, charging each
+# entry's apparent size or 4096 bytes, whichever is larger. Generated paths
+# selected for discard are excluded; journal-only recovery skips this budget.
 # Each preserved path's pre-move manifest (relative path, inode, mode, size,
 # sha256 or link target) is journaled
 # before the rename and must match after it before the path is receipted, so a
@@ -198,11 +201,8 @@ fm_git_worktree_nested_clones() { # <copy> <root>
   done <<< "$nested"
 }
 
-# Classify a validated untracked root by name and type. Known directories are
-# node_modules, __pycache__, .next, .nuxt, .svelte-kit, .turbo, .parcel-cache, .pytest_cache,
-# .mypy_cache, .ruff_cache, .hypothesis, .tox, .nox, .venv, .gradle and
-# *.egg-info; known generated files are *.pyc, *.pyo, *.tsbuildinfo and
-# .eslintcache. These names need no ignore rule, except for nested repositories
+# Classify a validated untracked root by name and type using the cases below.
+# Known generated names need no ignore rule, except for nested repositories
 # as below. All names require the matching file type and must not be symlinks.
 # Ambiguous directories (build output, .cache, model weights, and runtime
 # copies) and next-env.d.ts also require project ignore rules covering all
