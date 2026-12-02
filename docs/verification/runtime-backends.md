@@ -358,6 +358,8 @@ Run on the host under Claude Code 2.1.252 with the same two markers set, the sam
 
 ### Real harness process names behind the walk
 
+[Antigravity CLI 1.5.21](agy.md#primary-startup-and-supervision) reported `antigravity` in the tmux pane and `comm agy` from Firstmate's ancestry probe on 2026-12-02.
+
 The detection half of the opt-in drift guard asks the ancestry walk what it makes of each INSTALLED harness's real running process:
 
 ```sh

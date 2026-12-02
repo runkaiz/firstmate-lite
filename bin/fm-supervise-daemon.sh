@@ -1757,6 +1757,7 @@ trim_log() {
 # ============================================================================
 
 fm_super_main() {
+  fm_afk_require_supported_primary "$(fm_daemon_primary_harness)" || return 1
   local STATE
   STATE="$(_state_root)"
   mkdir -p "$STATE"

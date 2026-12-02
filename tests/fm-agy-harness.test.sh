@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Behavior tests for the verified Antigravity CLI crewmate/scout adapter.
+# Behavior tests for the Antigravity CLI primary and crewmate/scout adapters.
 #
 # The facts pinned here are the ones an agy release could silently change and
 # the ones a wrong guess would make dangerous:
@@ -22,8 +22,8 @@
 #      ready on an unregistered path until the dialog has been answered (the
 #      Herdr native-busy-before-dialog race), and fails the spawn with endpoint
 #      cleanup when the brief cannot be confirmed to run in the worktree.
-#   5. agy is a crewmate/scout adapter only: a secondmate launch is refused,
-#      and nothing is armed as busy wiring because no writer could clear it.
+#   5. The primary's workspace hooks run only in its own home and a
+#      secondmate launch is refused; workers do not arm agy busy wiring.
 #   6. The busy signature is the pinned `esc to cancel` status row alone; the
 #      free-floating `Generating...` word must never read busy on its own.
 #   7. Herdr's registry already tracks agy, and exit detection proves the
@@ -50,6 +50,8 @@ unset CLAUDECODE PI_CODING_AGENT FM_PI_HARNESS GROK_AGENT CURSOR_AGENT CURSOR_IN
 . "$ROOT/bin/fm-busy-lib.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-composer-lib.sh"
+# shellcheck source=/dev/null
+. "$ROOT/bin/fm-timeout-lib.sh"
 
 HARNESS="$ROOT/bin/fm-harness.sh"
 SPAWN="$ROOT/bin/fm-spawn.sh"
@@ -143,6 +145,172 @@ SH
   [ "$out" = agy ] \
     || fail "a structural agy ancestor must outrank an inherited CLAUDECODE, got '$out'"
   pass "fm-harness.sh: no inherited launcher marker claims the agy identity"
+}
+
+test_agy_primary_hooks_and_lock() (
+  local home adapter alias verdict payload
+  home="$TMP_ROOT/primary"
+  mkdir -p "$home/state"
+  git -C "$home" init -q || fail "could not initialize primary fixture"
+  touch "$home/AGENTS.md" "$home/state/demo.meta"
+  ln -s "$ROOT/bin" "$home/bin"
+  # shellcheck disable=SC2030 # Each test intentionally exports its own isolated home.
+  export FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_STATE_OVERRIDE="$home/state"
+  unset FM_TASK_ID NO_MISTAKES_GATE FM_ALLOW_SUBAGENT
+
+  adapter="$ROOT/bin/fm-agy-primary-hook.sh"
+  cat > "$home/probe.sh" <<'SH'
+"$1" ancestry "$$"
+:
+SH
+  for alias in agy antigravity; do
+    ln -s /bin/bash "$home/$alias"
+    verdict=$("$home/$alias" "$home/probe.sh" "$HARNESS")
+    assert_equals "$verdict" 'comm agy' "real process name $alias did not resolve to agy"
+  done
+  ln -s /bin/bash "$home/antigravityd"
+  verdict=$("$home/antigravityd" "$home/probe.sh" "$HARNESS")
+  assert_not_contains "$verdict" 'comm agy' 'a name with a suffix must not resolve to agy'
+
+  payload=$(jq -n --arg cwd "$home" \
+    '{hookEventName:"Stop",cwd:$cwd,continuationActive:false,terminationReason:"NO_TOOL_CALL"}')
+  cat > "$home/owner.sh" <<'SH'
+set -eu
+set -o pipefail
+adapter=$1
+if "$FM_HOME/bin/fm-lock.sh" >"$FM_HOME/manual-lock.log" 2>&1; then exit 1; fi
+grep -q "agy session-start hook did not run" "$FM_HOME/manual-lock.log"
+FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
+[ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
+"$FM_HOME/bin/fm-lock.sh" >/dev/null
+"$adapter" <<< "$AGY_STOP_PAYLOAD" |
+  jq -e '.decision == "continue" and (.reason | contains("TURN WOULD END BLIND"))' >/dev/null
+for payload in "$(jq '.continuationActive=true' <<< "$AGY_STOP_PAYLOAD")" \
+  "$(jq '.terminationReason="USER_CANCELED"' <<< "$AGY_STOP_PAYLOAD")"; do
+  "$adapter" <<< "$payload" | jq -e '. == {}' >/dev/null
+done
+[ -z "$(FM_TASK_ID=worker "$adapter" <<< "$AGY_STOP_PAYLOAD")" ]
+# A different live agy process cannot acquire the lock, invoke Stop repair,
+# or run a checkpoint while this owner is alive.
+if "$FM_HOME/agy" -c '"$FM_HOME/bin/fm-lock.sh"; rc=$?; exit "$rc"' >/dev/null 2>&1; then
+  exit 1
+fi
+"$FM_HOME/agy" -c '"$1" <<< "$AGY_STOP_PAYLOAD"; :' _ "$adapter" | jq -e '. == {}' >/dev/null
+if "$FM_HOME/agy" -c '"$FM_HOME/bin/fm-watch-checkpoint.sh" --seconds 1; rc=$?; exit "$rc"' >"$FM_HOME/checkpoint.log" 2>&1; then
+  exit 1
+fi
+grep -q "agy does not own" "$FM_HOME/checkpoint.log"
+SH
+  AGY_STOP_PAYLOAD="$payload" "$home/antigravity" "$home/owner.sh" "$adapter" \
+    || fail "agy primary lock or Stop contract failed"
+
+  payload=$(jq -n --arg cwd "$home" \
+    '{hookEventName:"PreToolUse",cwd:$cwd,toolCall:{name:"run_command",args:{CommandLine:"bin/fm-watch-checkpoint.sh --seconds 180 &"}}}')
+  verdict=$("$adapter" <<< "$payload") || fail "PreToolUse must exit zero for agy"
+  jq -e '.decision == "deny" and (.reason | contains("watcher-background"))' <<< "$verdict" >/dev/null \
+    || fail "PreToolUse failed to translate the shared watcher command denial: $verdict"
+  verdict=$(FM_TASK_ID=worker "$adapter" <<< "$payload")
+  assert_equals "$(jq -r .decision <<< "$verdict")" allow 'a worker was subject to the primary PreToolUse hook'
+  verdict=$(jq '.cwd="/"' <<< "$payload" | "$adapter")
+  assert_equals "$(jq -r .decision <<< "$verdict")" allow 'another workspace was subject to the primary PreToolUse hook'
+  verdict=$(jq '.toolCall.name="invoke_subagent"' <<< "$payload" | "$adapter")
+  assert_equals "$(jq -r .decision <<< "$verdict")" deny 'native delegated work bypassed Firstmate dispatch'
+  pass "agy primary hooks scope recovery and tool policy to the right home and session"
+)
+
+test_agy_primary_refuses_away_and_quiet() (
+  local home mode state_kind action out rc script artifact
+  home="$TMP_ROOT/unsupported-postures"
+  mkdir -p "$home"
+  ln -s /bin/bash "$home/agy"
+  cat > "$home/run.sh" <<'SH'
+# Keep the harness-named Bash ancestor alive while the command runs.
+"$@"
+rc=$?
+exit "$rc"
+SH
+  # shellcheck disable=SC2031 # This test replaces the prior subshell's isolated home.
+  export FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_TEST_HARNESS=agy
+  unset FM_DAEMON_PRIMARY_HARNESS FM_AFK_STATE_PREPARED
+  for state_kind in absent existing; do
+    if [ "$state_kind" = existing ]; then
+      mkdir -p "$home/state"
+      printf 'quiet\n123\n' > "$home/state/.afk"
+      printf 'standing record\n' > "$home/state/.afk-contract"
+      printf 'pending escalation\n' > "$home/state/.subsuper-escalations"
+      cp -R "$home/state" "$home/before"
+    fi
+    for mode in away quiet; do
+      export FM_AFK_MODE="$mode"
+      for action in enter default start start-native quiet-check contract direct prepared daemon; do
+        case "$action" in
+          enter) set -- "$ROOT/bin/fm-afk-launch.sh" enter --words 'continue the prepared work' ;;
+          default) set -- "$ROOT/bin/fm-afk-launch.sh" ;;
+          start|start-native|quiet-check) set -- "$ROOT/bin/fm-afk-launch.sh" "$action" ;;
+          contract) set -- "$ROOT/bin/fm-afk-contract.sh" enter ;;
+          direct) set -- "$ROOT/bin/fm-afk-start.sh" ;;
+          prepared) set -- env FM_AFK_STATE_PREPARED=1 "$ROOT/bin/fm-afk-start.sh" ;;
+          daemon) set -- "$ROOT/bin/fm-supervise-daemon.sh" ;;
+        esac
+        out=$(fm_run_timed 10 "$home/agy" "$home/run.sh" "$@" 2>&1)
+        rc=$?
+        case "$action" in
+          enter|default|start|start-native|quiet-check) expect_code 3 "$rc" "$mode $action must refuse agy" ;;
+          *) expect_code 1 "$rc" "$mode $action must refuse agy" ;;
+        esac
+        assert_contains "$out" 'away/quiet supervision is unsupported on an agy primary' "$mode $action omitted the support boundary"
+        assert_contains "$out" 'cannot safely deliver escalations' "$mode $action omitted the refusal reason"
+        if [ "$state_kind" = absent ]; then
+          for artifact in "$home/state"/* "$home/state"/.[!.]* "$home/state"/..?*; do
+            assert_absent "$artifact" "$mode $action wrote supervision state before refusing"
+          done
+        else
+          diff -r "$home/before" "$home/state" >/dev/null || fail "$mode $action changed existing supervision state"
+        fi
+      done
+    done
+  done
+  for script in fm-afk-start.sh fm-supervise-daemon.sh; do
+    out=$(FM_DAEMON_PRIMARY_HARNESS=agy fm_run_timed 10 "$ROOT/bin/$script" 2>&1)
+    expect_code 1 "$?" "$script must refuse a detached agy primary"
+    assert_contains "$out" 'cannot safely deliver escalations' "$script ignored the detached primary identity"
+    diff -r "$home/before" "$home/state" >/dev/null || fail "$script changed detached primary state"
+  done
+  rm -rf "$home/state"
+  ln -s /bin/bash "$home/claude"
+  out=$(FM_TEST_HARNESS=claude "$home/claude" "$home/run.sh" \
+    "$ROOT/bin/fm-afk-launch.sh" enter --words 'continue the prepared work' 2>&1)
+  expect_code 0 "$?" 'a supported primary must still enter quiet mode'
+  assert_present "$home/state/.afk-contract" 'supported entry did not write the record'
+  out=$("$home/agy" "$home/run.sh" "$ROOT/bin/fm-afk-launch.sh" stop 2>&1)
+  expect_code 0 "$?" 'agy must still be able to stop a previously recorded posture'
+  assert_absent "$home/state/.afk-contract" 'agy cleanup did not archive the record'
+  pass 'agy primary refuses away/quiet entry, refresh, and daemon startup without changing state'
+)
+
+test_agy_split_home_installs_a_regular_hook_file() {
+  local shared home
+  shared="$TMP_ROOT/install-store/firstmate"
+  home="$TMP_ROOT/install-home"
+  mkdir -p "$shared"/{bin,docs,.agents/skills,.claude,.codex,.pi/extensions}
+  git -C "$shared" init -q || fail "could not initialize the shared install fixture"
+  git -C "$shared" config remote.origin.url https://github.com/runkaiz/firstmate-lite.git
+  touch "$shared"/{AGENTS.md,.claude/settings.json,.codex/hooks.json}
+  ln -s ../.agents/skills "$shared/.claude/skills"
+  cp "$ROOT/.agents/hooks.json" "$shared/.agents/hooks.json"
+  XDG_DATA_HOME="$TMP_ROOT/install-store" "$ROOT/bin/fm-install.sh" "$home" >/dev/null \
+    || fail "could not install the split-home fixture"
+
+  [ -f "$home/.agents/hooks.json" ] && [ ! -L "$home/.agents/hooks.json" ] \
+    || fail "agy only discovers a regular workspace hook file"
+  jq -e '.["firstmate-primary"] | has("SessionStart") and has("PreToolUse") and has("Stop")' \
+    "$home/.agents/hooks.json" >/dev/null || fail "the installed hook registration is incomplete"
+  printf '%s\n' '{"operator":{"enabled":false}}' > "$home/.agents/hooks.json"
+  XDG_DATA_HOME="$TMP_ROOT/install-store" "$ROOT/bin/fm-install.sh" "$home" >/dev/null \
+    || fail "could not repeat the split-home installation"
+  jq -e '. == {"operator":{"enabled":false}}' "$home/.agents/hooks.json" >/dev/null \
+    || fail "installation replaced the operator's hook configuration"
+  pass "fm-install: a split home receives a regular agy hook file and preserves existing hooks"
 }
 
 test_agy_control_mechanics_are_the_verified_ones() {
@@ -890,6 +1058,9 @@ test_agy_spawn_arms_no_busy_wiring() {
 test_agy_ancestry_detects_the_native_command_name
 test_agy_ancestry_rejects_unrelated_mentions
 test_agy_claims_no_inherited_launcher_marker
+test_agy_primary_hooks_and_lock || exit 1
+test_agy_primary_refuses_away_and_quiet || exit 1
+test_agy_split_home_installs_a_regular_hook_file
 test_agy_control_mechanics_are_the_verified_ones
 test_agy_busy_tail_needs_the_pinned_status_row
 test_agy_busy_signatures_are_harness_scoped

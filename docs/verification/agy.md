@@ -1,11 +1,11 @@
-# Verification: the agy (Antigravity CLI) crewmate/scout adapter
+# Verification: Antigravity CLI
 
 Local user and workspace paths in the retained evidence are normalized for public distribution.
 
 Active empirical facts for firstmate's agy adapter.
 The skill tree rooted at [`.agents/skills/harness-adapters/SKILL.md`](../../.agents/skills/harness-adapters/SKILL.md) owns the operating facts through [`references/harness/agy.md`](../../.agents/skills/harness-adapters/references/harness/agy.md); this record owns how they were established and what is still unproven.
 
-## Subject
+## Worker subject
 
 | Field | Value |
 |---|---|
@@ -28,8 +28,9 @@ $ agy --version
 A live TUI's `/proc/<pid>/environ` carries no `AGY_*` or `ANTIGRAVITY_*` variable.
 It does carry `AGENT=1` and `CLAUDECODE=1`, both inherited from the launching environment, so neither is an agy identity and neither is promoted to a marker.
 Herdr's `pane process-info` for the same pane reports the foreground process as `name=agy` with `argv=["agy", ...]`, and `ps -o comm=` reports `agy`.
-`bin/fm-harness.sh` therefore matches the anchored process name `agy` alone, and the spawn clears `CLAUDECODE`, `PI_CODING_AGENT`, `GROK_AGENT`, and `FM_PI_HARNESS` at the launch boundary.
-`tests/fm-agy-harness.test.sh` pins the anchored match, the rejection of unrelated names containing the fragment, and that an inherited `CLAUDECODE` never outranks a real `agy` ancestor once the spawn clears it.
+This worker probe established the exact `agy` identity; the [primary verification](#primary-startup-and-supervision) records the additional executable name.
+The spawn clears `CLAUDECODE`, `PI_CODING_AGENT`, `GROK_AGENT`, and `FM_PI_HARNESS` at the launch boundary.
+`tests/fm-agy-harness.test.sh` pins exact executable-name matching, rejects unrelated names containing the fragment, and verifies that a structural agy ancestor outranks an inherited `CLAUDECODE` even without launch-boundary clearing.
 
 ## Launch: positional prompt-interactive with auto-submit
 
@@ -135,7 +136,7 @@ $ herdr agent get w2:p1 --session fm-lab-firstmate-agy-ad-1599574-8823
 
 Herdr tracks agy natively (`antigravity-cli` integration, detected as `agent=agy`), so `fm_backend_herdr_pane_agent_state` returns `live` for every registered agy status and no exit-detection hardening was needed.
 The tmux adapter classifies the anchored process name `agy` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`, the muse/omp precedent for short bare-word names.
-agy stays out of the session-lock name vocabulary in `bin/fm-session-lock-lib.sh`, where the other crewmate-only adapters are also absent.
+This worker verification predates the primary session-lock integration below.
 
 ## Composer: unknown by design
 
@@ -160,7 +161,7 @@ No automatic quota failover was exercised or claimed; every handoff above was an
 The unauthenticated failure mode was never observed; this host's agy runs signed in, so any auth prompt is a fail-loud credential blocker, not a handled dialog.
 No slash-skill invocation form was verified, so skill invocation stays natural language.
 `--continue` and `--conversation` resume were never exercised; recovery uses deterministic relaunch from the brief on disk.
-No primary or secondmate behavior was built or tested, and none is claimed.
+Primary evidence is recorded separately below.
 
 ## Refreshing this record
 
@@ -170,3 +171,75 @@ Run the portable suite and the live guard after any agy upgrade, because the pro
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
 FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 ```
+
+## Primary startup and supervision
+
+Live verification completed at `2026-12-02T21:05:29+00:00` with Antigravity CLI 1.5.21 on Linux against product revision `e0e399425f25709404e519a157a211bff9fdab24`.
+The supplied live results came from a private tmux server with a read-only Git export into a fresh plain lab home, separate from the running Firstmate home and gate worktree.
+The launcher execs `antigravity`; the CLI name on PATH remains `agy`.
+`bin/fm-harness.sh ancestry <pane-pid>` returned `comm agy`, and the startup and completion records named the same pane process.
+A portable lock test also confirmed that a concurrent session is refused and that a fresh manual lock with no native startup hook is refused.
+
+To reproduce startup, shell-backgrounding denial, Stop recovery, and worker acknowledgement, run the credentialed guard from a standalone export of that revision with agy already authenticated:
+
+```sh
+lab=$(mktemp -d)
+git archive e0e399425f25709404e519a157a211bff9fdab24 | tar -x -C "$lab"
+cd "$lab"
+FM_AGY_PRIMARY_LIVE=1 bash bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
+```
+
+The guard owns its disposable tmux server, home, CLI profile, and cleanup; remove the export after verification.
+Keep the active gate's scope checks enabled; its worktree is deliberately ineligible for primary startup.
+The guard launched an interactive session in the lab with `agy --effort low --dangerously-skip-permissions --prompt-interactive <probe>`.
+It ran the first prompt with the injected digest, including `Mode: Antigravity CLI background checkpoint.`.
+A shell-backgrounded checkpoint was rejected with `[watcher-background]`, and the normal Stop event recovered from a missing watcher.
+The model started the checkpoint as a tracked background command and returned to its idle composer.
+A lab worker status append caused the checkpoint to close with a `signal:` and started an agy turn without further terminal input.
+The model drained the wake, reported the status contents, and ran the acknowledgement.
+
+```text
+ok - agy 1.5.21 native SessionStart owns the isolated home
+ok - agy 1.5.21 injected the startup protocol, denied shell backgrounding, and restored supervision through Stop
+ok - agy 1.5.21 woke from an idle background checkpoint and acknowledged the worker signal
+```
+
+A quiet checkpoint launched with `WaitMsBeforeAsync: 1000` and `NotificationTimeoutSeconds: 300` also woke the idle session on exit 124 with `checkpoint: no actionable wake within 180s`.
+In a separate home, `bin/fm-start.sh agy` acquired that home's lock with a regular `.agents/hooks.json` file, and the `define_subagent` probe returned `tool call denied by pre-tool hook: Use Firstmate dispatch for project work so it has a durable task record.`
+With the same registration symlinked instead, agy reported `loaded 0 named hooks from 0 hooks.json file(s)`.
+
+For the supplemental delegation and timeout probes, launch `bin/fm-start.sh agy --effort low --dangerously-skip-permissions` in a separate disposable plain home with an isolated CLI profile, the regular hook file, and a tracked lab worker.
+Request one `define_subagent` call and record the hook denial before execution.
+For Stop recovery, end a turn without a watcher, then follow the `TURN WOULD END BLIND` continuation by draining and starting the checkpoint.
+Run the checkpoint through agy's native `run_command` interface with these arguments:
+
+```json
+{"CommandLine":"bin/fm-watch-checkpoint.sh --seconds 180","WaitMsBeforeAsync":1000,"NotificationTimeoutSeconds":300,"IsDaemon":false}
+```
+
+For a worker wake, append the completion from a separate lab worker while the primary is idle, with `FM_HOME` explicitly addressing the disposable home and `demo` registered as the lab worker:
+
+```sh
+printf '%s\n' 'done: AGY_FINAL_WORKER_COMPLETE' >> "$FM_HOME/state/demo.status"
+```
+
+The guard uses the same status path with its own completion marker.
+For a quiet timeout, leave the checkpoint undisturbed for 180 seconds and observe the completion notification without terminal input.
+Here, a quiet checkpoint means an attended wait with no actionable wake; it does not enter `/quiet` mode.
+
+Observed live results for that revision:
+
+| Scenario | Observed result |
+|---|---|
+| Startup | `comm agy`; lock and startup completion record matched the real pane PID; model reported `Mode: Antigravity CLI background checkpoint.` |
+| PreToolUse | Shell backgrounding denied with `[watcher-background]`; `define_subagent` denied with `Use Firstmate dispatch for project work so it has a durable task record.` |
+| Stop recovery | `TURN WOULD END BLIND` continuation drained and started a tracked checkpoint; primary returned idle while the watcher held the lock |
+| Worker wake | Worker appended `done: AGY_FINAL_WORKER_COMPLETE`; watcher logged `signal`; agy reported it without further input and acknowledged it out of the durable queue |
+| Quiet checkpoint timeout | After 180 seconds, agy reported exit 124 and `checkpoint: no actionable wake within 180s` without further input; watcher lock released |
+
+The two separately recorded live scenarios also passed: real-harness detection, and away/quiet entry plus direct daemon refusal with persisted state preserved.
+The live test covers a fresh interactive session and the attended watcher.
+Native resume and compaction are unproven, as are remote or headless primaries and non-tmux primary sessions.
+Away/quiet supervision is unsupported on an agy primary, as specified by the [agy supervision protocol](../supervision-protocols/agy.md), and no supervision-host integration is verified.
+The portable `tests/fm-agy-harness.test.sh` exercises refusal through the entry, quiet-check, and daemon executables.
+The worker verification above remains scoped to its recorded worker versions.

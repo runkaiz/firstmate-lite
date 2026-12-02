@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Run one bounded foreground watcher checkpoint for harnesses that should not
-# rely on background-task completion to wake the model.
+# rely on background-task completion to wake the model, or as a bounded
+# tracked background task under agy.
 #
-# SUPERVISION HOST. A home opted in with config/supervision-host
+# SUPERVISION HOST (Codex path). A home opted in with config/supervision-host
 # (docs/configuration.md "Supervision host" owns the gate;
 # config/supervision-host-off opts out, and a Codex home without the file does not run the host) runs
 # bin/fm-supervision-host.sh in the watcher's place for the checkpoint's bound,
@@ -147,7 +148,19 @@ positive_or() {  # <value> <default>
 
 # shellcheck source=bin/fm-supervision-engine-lib.sh
 . "$SCRIPT_DIR/fm-supervision-engine-lib.sh"
-if fm_supervision_host_enabled "$CONFIG" codex; then
+# agy uses the direct watcher in a tracked terminal task. Its bounded
+# notification window does not cover the supervision host's longer park.
+PRIMARY=codex
+if [ "$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null)" = agy ]; then
+  PRIMARY=agy
+  # shellcheck source=bin/fm-session-lock-lib.sh
+  . "$SCRIPT_DIR/fm-session-lock-lib.sh"
+  if [ -n "${FM_TASK_ID:-}" ] || ! fm_session_lock_owned_by_self "$STATE"; then
+    echo "checkpoint: agy does not own this home's session lock" >&2
+    exit 1
+  fi
+fi
+if [ "$PRIMARY" = codex ] && fm_supervision_host_enabled "$CONFIG" codex; then
   BOUND=$SECONDS_ARG
   if [ -f "$STATE/.afk-contract" ] \
     && [ "$(FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-afk-contract.sh" mode 2>/dev/null)" != quiet ]; then

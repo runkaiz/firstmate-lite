@@ -37,7 +37,8 @@ Run it again with a different home path to share the same installation.
 
 From a separate home, run `bin/fm-start.sh claude`, `bin/fm-start.sh codex`, or `bin/fm-start.sh pi` in the terminal workspace you want Firstmate to use.
 The launcher passes through agent arguments and sets `FM_HOME` and `FM_ROOT_OVERRIDE` while the agent works from the home.
-The home contains the four private directories and links for commands, instructions, skills, and project hooks.
+The home contains the four private directories and launch files and links for commands, instructions, skills, and project hooks.
+Antigravity's regular hook file follows the [agy startup setup](sessionstart-nudge.md#antigravity-cli).
 Approve the agent's workspace and hook prompts when it asks.
 From outside a session, use `FM_HOME=/path/to/home /path/to/install/bin/fm-<command>.sh`.
 Self-update advances the shared checkout, and every linked home sees the new code.
@@ -753,7 +754,8 @@ muse also needs a worker-reachable credential before spawning, and the portable 
 gemini is likewise refused for secondmates because it has no primary supervision protocol; [its adapter reference](../.agents/skills/harness-adapters/references/harness/gemini.md) owns the credential precondition, canonical-launch wiring, and raw-launch limitations.
 rovo is likewise verified for crewmate and scout launches ONLY, refused for a secondmate for the same reason - no turn-end hook and no primary supervision protocol; [`docs/verification/rovo.md`](verification/rovo.md) owns that evidence, including the OAuth token's silent background refresh from a stored refresh token and both tmux and herdr pane liveness (herdr placement is verified live, with a Herdr-side agent-detection gap left open for recovery classification).
 
-agy is likewise verified for crewmate and scout launches ONLY, refused for a secondmate for the same reason - no hook surface and no primary supervision protocol; [`docs/verification/agy.md`](verification/agy.md) owns that evidence, including the spawn-time worktree trust pre-registration through `bin/fm-agy-trust.sh` and Herdr's native agy pane recognition.
+Antigravity CLI primary sessions use the [agy supervision protocol](supervision-protocols/agy.md).
+The [agy verification record](verification/agy.md) covers the primary integration and the separate crew launch path.
 devin is verified for crewmate and scout launches only; a secondmate is refused because Devin has no verified primary supervision protocol.
 
 Its private worker config disables Claude Code imports (including the captain's hooks) and, unless the home sets `config/keep-ai-trailers` (see "Commit attribution"), Devin commit attribution without editing user or project config; [`fm-devin-config.sh`](../bin/fm-devin-config.sh) owns these enforced settings and [Devin verification](verification/devin.md) owns the live evidence and observed model availability.
@@ -773,8 +775,6 @@ Enabled primary-session turn-end guard integrations are tracked as repo-level ho
 
 Kimi remains outside the primary turn-end guard integrations; [`docs/turnend-guard.md`](turnend-guard.md#compatibility-limits) owns its separate captain-approved crew wake hook.
 Primary-session watcher wake protocols are rendered at session start by [`bin/fm-supervision-instructions.sh`](../bin/fm-supervision-instructions.sh) from [`docs/supervision-protocols/`](supervision-protocols/).
-
-Claude's Stop `asyncRewake` hook owns tokenless re-arm cycles, Cursor's stop hook parks on the watcher, Grok uses background-notify cycles, Codex uses bounded foreground checkpoints, Pi and pi-signed use the same two tracked primary extensions, omp uses its own two tracked `.omp/extensions/` files with a blocking `session_stop` turn-end hook, and OpenCode uses its TUI plugin.
 
 ### Choose the worker harness
 

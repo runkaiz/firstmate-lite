@@ -200,6 +200,18 @@ if [ -f "$LOCK" ] && [ ! -L "$LOCK" ]; then
   fi
 fi
 
+# A fresh Antigravity CLI primary must have loaded the workspace hook.
+# Without that hook a manual startup could take the helm without Stop repair.
+if [ "${FM_AGY_SESSION_START_HOOK:-}" != 1 ]; then
+  comm=$(ps -o comm= -p "$me" 2>/dev/null)
+  case "${comm##*/}" in
+    agy|antigravity)
+      echo "error: agy session-start hook did not run; launch a new agy conversation in the trusted Firstmate home with workspace hooks enabled, and operate read-only until then" >&2
+      exit 1
+      ;;
+  esac
+fi
+
 if ! fm_lock_try_acquire "$CLAIM_LOCK"; then
   sweep_pid=$(sed -n 's/^pid=//p' "$STATE/.startup-network.status" 2>/dev/null | tail -1)
   if [ -n "${FM_LOCK_HELD_PID:-}" ] && [ "$FM_LOCK_HELD_PID" = "$sweep_pid" ]; then
