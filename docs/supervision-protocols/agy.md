@@ -1,6 +1,9 @@
 Mode: Antigravity CLI background checkpoint.
 
-When this session owns supervision and away mode is not active:
+Away/quiet supervision is unsupported on an agy primary: its idle composer is `unknown`, so the daemon cannot safely deliver escalations.
+Refuse `/afk` and `/quiet` with that reason and keep attended checkpoints running.
+
+When this session owns supervision:
 1. Drain first with `bin/fm-wake-drain.sh`.
    After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.
 2. First cycle: run `bin/fm-watch-checkpoint.sh --seconds 180` as its own agy `run_command` call with `WaitMsBeforeAsync: 1000`, `NotificationTimeoutSeconds: 300`, and `IsDaemon: false`.

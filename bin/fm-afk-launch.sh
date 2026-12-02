@@ -13,7 +13,7 @@
 # read-back, which is informational and never waits for a go
 # (bin/fm-afk-contract.sh owns the record schema; the words are the whole
 # mandate and no script parses them). The record is the posture in every
-# harness.
+# supported harness.
 # A successful away entry or refresh queues `check: away-entry-review` after
 # the record exists. The ordinary watcher surfaces it on its next poll through
 # the existing branch, host, or daemon path; no second supervisor is launched.
@@ -28,7 +28,9 @@
 # runs the supervision host (fm_supervision_host_enabled: by default on
 # Claude, by config/supervision-host elsewhere), where the host runs the away
 # session; `enter` there adds one line when the host has no
-# engine, because every away wake then reaches main. Every other harness still
+# engine, because every away wake then reaches main. An agy primary refuses
+# away/quiet entry and daemon startup because escalation delivery is unsupported.
+# Every other harness still
 # runs the daemon for now, so `start` and `start-native` require the record
 # `enter` wrote before they launch the daemon.
 # QUIET MODE on a home that runs the supervision host needs nothing
@@ -101,7 +103,8 @@
 #                              nothing; exit 1 when quiet mode enters through
 #                              `enter` and the daemon, with one line naming why
 #                              only on a home that runs the host; exit 2 with one
-#                              line naming a live away record on that home.
+#                              line naming a live away record on that home;
+#                              exit 3 when away/quiet is unsupported.
 #
 # Supported backends: herdr, tmux.
 #
@@ -909,6 +912,10 @@ fm_afk_launch_quiet_rollback() {  # <status>
 
 fm_afk_launch_main() {
   local result
+  case "${1:-start}" in
+    enter|start|start-native|quiet-check)
+      fm_afk_require_supported_primary "$(fm_afk_launch_primary_harness)" || return 3 ;;
+  esac
   # Traps first, lock second. Acquiring before the handlers exist leaves a
   # window where a signal terminates this process by default action and leaks
   # the lock directory, which then blocks the next away-mode launch until the

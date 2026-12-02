@@ -19,6 +19,8 @@ Typing `/afk` is itself the go: the captain may not look at the screen again, so
 
 ## Entering: `/afk [words]`
 
+On an agy primary, refuse entry as required by the [agy supervision protocol](../../../docs/supervision-protocols/agy.md).
+
 1. **Write the record first, in this same turn.**
    Before any other work, run `bin/fm-afk-launch.sh enter --words-file <path>` (or `--words <text>`).
    It writes `state/.afk-contract` at once, with no separate confirmation step, then prints the entry announcement and the record's read-back.

@@ -50,6 +50,8 @@ unset CLAUDECODE PI_CODING_AGENT FM_PI_HARNESS GROK_AGENT CURSOR_AGENT CURSOR_IN
 . "$ROOT/bin/fm-busy-lib.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-composer-lib.sh"
+# shellcheck source=/dev/null
+. "$ROOT/bin/fm-timeout-lib.sh"
 
 HARNESS="$ROOT/bin/fm-harness.sh"
 SPAWN="$ROOT/bin/fm-spawn.sh"
@@ -213,6 +215,69 @@ SH
   verdict=$(jq '.toolCall.name="invoke_subagent"' <<< "$payload" | "$adapter")
   assert_equals "$(jq -r .decision <<< "$verdict")" deny 'native delegated work bypassed Firstmate dispatch'
   pass "agy primary hooks scope recovery and tool policy to the right home and session"
+)
+
+test_agy_primary_refuses_away_and_quiet() (
+  local home mode state_kind action out rc script artifact
+  home="$TMP_ROOT/unsupported-postures"
+  mkdir -p "$home"
+  ln -s /bin/bash "$home/agy"
+  export FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_TEST_HARNESS=agy
+  unset FM_DAEMON_PRIMARY_HARNESS FM_AFK_STATE_PREPARED
+  for state_kind in absent existing; do
+    if [ "$state_kind" = existing ]; then
+      mkdir -p "$home/state"
+      printf 'quiet\n123\n' > "$home/state/.afk"
+      printf 'standing record\n' > "$home/state/.afk-contract"
+      printf 'pending escalation\n' > "$home/state/.subsuper-escalations"
+      cp -R "$home/state" "$home/before"
+    fi
+    for mode in away quiet; do
+      export FM_AFK_MODE="$mode"
+      for action in enter default start start-native quiet-check contract direct prepared daemon; do
+        case "$action" in
+          enter) set -- "$ROOT/bin/fm-afk-launch.sh" enter --words 'continue the prepared work' ;;
+          default) set -- "$ROOT/bin/fm-afk-launch.sh" ;;
+          start|start-native|quiet-check) set -- "$ROOT/bin/fm-afk-launch.sh" "$action" ;;
+          contract) set -- "$ROOT/bin/fm-afk-contract.sh" enter ;;
+          direct) set -- "$ROOT/bin/fm-afk-start.sh" ;;
+          prepared) set -- env FM_AFK_STATE_PREPARED=1 "$ROOT/bin/fm-afk-start.sh" ;;
+          daemon) set -- "$ROOT/bin/fm-supervise-daemon.sh" ;;
+        esac
+        out=$(fm_run_timed 10 "$home/agy" -c '"$@"; rc=$?; exit "$rc"' _ "$@" 2>&1)
+        rc=$?
+        case "$action" in
+          enter|default|start|start-native|quiet-check) expect_code 3 "$rc" "$mode $action must refuse agy" ;;
+          *) expect_code 1 "$rc" "$mode $action must refuse agy" ;;
+        esac
+        assert_contains "$out" 'away/quiet supervision is unsupported on an agy primary' "$mode $action omitted the support boundary"
+        assert_contains "$out" 'cannot safely deliver escalations' "$mode $action omitted the refusal reason"
+        if [ "$state_kind" = absent ]; then
+          for artifact in "$home/state"/* "$home/state"/.[!.]* "$home/state"/..?*; do
+            assert_absent "$artifact" "$mode $action wrote supervision state before refusing"
+          done
+        else
+          diff -r "$home/before" "$home/state" >/dev/null || fail "$mode $action changed existing supervision state"
+        fi
+      done
+    done
+  done
+  for script in fm-afk-start.sh fm-supervise-daemon.sh; do
+    out=$(FM_DAEMON_PRIMARY_HARNESS=agy fm_run_timed 10 "$ROOT/bin/$script" 2>&1)
+    expect_code 1 "$?" "$script must refuse a detached agy primary"
+    assert_contains "$out" 'cannot safely deliver escalations' "$script ignored the detached primary identity"
+    diff -r "$home/before" "$home/state" >/dev/null || fail "$script changed detached primary state"
+  done
+  rm -rf "$home/state"
+  ln -s /bin/bash "$home/claude"
+  out=$(FM_TEST_HARNESS=claude "$home/claude" -c '"$@"; rc=$?; exit "$rc"' _ \
+    "$ROOT/bin/fm-afk-launch.sh" enter --words 'continue the prepared work' 2>&1)
+  expect_code 0 "$?" 'a supported primary must still enter quiet mode'
+  assert_present "$home/state/.afk-contract" 'supported entry did not write the record'
+  out=$("$home/agy" -c '"$@"; rc=$?; exit "$rc"' _ "$ROOT/bin/fm-afk-launch.sh" stop 2>&1)
+  expect_code 0 "$?" 'agy must still be able to stop a previously recorded posture'
+  assert_absent "$home/state/.afk-contract" 'agy cleanup did not archive the record'
+  pass 'agy primary refuses away/quiet entry, refresh, and daemon startup without changing state'
 )
 
 test_agy_split_home_installs_a_regular_hook_file() {
@@ -986,6 +1051,7 @@ test_agy_ancestry_detects_the_native_command_name
 test_agy_ancestry_rejects_unrelated_mentions
 test_agy_claims_no_inherited_launcher_marker
 test_agy_primary_hooks_and_lock || exit 1
+test_agy_primary_refuses_away_and_quiet || exit 1
 test_agy_split_home_installs_a_regular_hook_file
 test_agy_control_mechanics_are_the_verified_ones
 test_agy_busy_tail_needs_the_pinned_status_row

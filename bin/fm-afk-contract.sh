@@ -225,6 +225,14 @@ fm_afk_contract_lock_release() {
 
 fm_afk_contract_log() { printf 'fm-afk-contract: %s\n' "$*" >&2; }
 
+fm_afk_require_supported_primary() {
+  local harness
+  harness=${1:-$("$FM_AFK_CONTRACT_DIR/fm-harness.sh" 2>/dev/null || printf 'unknown')}
+  [ "$harness" = agy ] || return 0
+  fm_afk_contract_log 'away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running'
+  return 1
+}
+
 fm_afk_contract_usage() {
   sed -n '/^# Usage:/,/^# CROSS-SUBSYSTEM LOCK/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'
 }
@@ -560,6 +568,7 @@ fm_afk_contract_main() {
   shift
   case "$cmd" in
     enter)
+      fm_afk_require_supported_primary || return 1
       fm_afk_contract_parse_inputs "$@" || return 2
       fm_afk_contract_locked_cmd fm_afk_contract_cmd_enter ;;
     propose|confirm)

@@ -203,5 +203,6 @@ With the same registration symlinked instead, agy reported `loaded 0 named hooks
 
 The live test covers a fresh interactive session and the attended watcher.
 Native resume and compaction are unproven, as are remote or headless primaries and non-tmux primary sessions.
-The primary uses the normal daemon path in away or quiet mode and has no verified supervision-host integration.
+Away/quiet supervision is unsupported on an agy primary, as specified by the [agy supervision protocol](../supervision-protocols/agy.md), and no supervision-host integration is verified.
+The portable `tests/fm-agy-harness.test.sh` exercises refusal through the entry, quiet-check, and daemon executables.
 The worker verification above remains scoped to its recorded worker versions.
