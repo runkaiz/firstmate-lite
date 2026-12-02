@@ -10,7 +10,7 @@ Primary startup and supervision are verified with agy 1.5.21 on Linux in an isol
 |---|---|
 | Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` on the worker verification build and `antigravity` on the 1.5.21 primary verification build. |
 | Launch | `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions`, with the resolved absolute binary; the brief auto-submits with no extra Enter. The spawn pre-registers the worktree in agy's trust store first, then waits for a busy turn (answering the folder-trust dialog if it renders anyway) before reporting success. |
-| Busy state | No hook or plugin writer, so nothing is armed and no record is seeded; on Herdr the native `working` status classifies busy, and everywhere else the `agy-regex` rendered-tail fallback in `../../../../../bin/fm-busy-lib.sh` does. |
+| Busy state | Workers have no hook or plugin writer, so nothing is armed and no record is seeded; on Herdr the native `working` status classifies busy, and everywhere else the `agy-regex` rendered-tail fallback in `../../../../../bin/fm-busy-lib.sh` does. |
 | Rendered tail | Busy status row carries `esc to cancel` on the left; the idle row shows `? for shortcuts` instead. The `Generating...` word beside the braille spinner is free-floating output and is not a signal. |
 | Turn end | For workers, completion arrives through the worker status protocol and, on Herdr, the native return to `idle`. |
 | Exit | `/quit`, one Enter; the process exits. |
@@ -51,5 +51,6 @@ Teardown removes nothing agy-specific because the spawn leaves nothing behind.
 ## Primary integration
 
 Launch an interactive session in the trusted Firstmate home with workspace hooks enabled.
+Secondmate launches remain refused by `../../../../../bin/fm-spawn.sh`.
 `../../../../../docs/sessionstart-nudge.md` owns startup delivery, and `../../../../../docs/supervision-protocols/agy.md` owns the background checkpoint and its completion notification.
 `../../../../../docs/turnend-guard.md` owns the Stop backstop.

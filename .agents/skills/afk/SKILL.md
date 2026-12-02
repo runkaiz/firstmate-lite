@@ -102,7 +102,7 @@ afk changes how the captain is informed and what happens at a captain-owned deci
 
 ## The daemon, where it still runs
 
-On the harnesses that still launch the daemon (every verified harness except Pi and pi-signed, and except away mode on a home that runs the supervision host), the mechanics below are unchanged.
+Where `bin/fm-afk-launch.sh` selects the daemon, the mechanics below apply.
 
 ### Operational prefix contract
 

@@ -37,7 +37,8 @@ Run it again with a different home path to share the same installation.
 
 From a separate home, run `bin/fm-start.sh claude`, `bin/fm-start.sh codex`, or `bin/fm-start.sh pi` in the terminal workspace you want Firstmate to use.
 The launcher passes through agent arguments and sets `FM_HOME` and `FM_ROOT_OVERRIDE` while the agent works from the home.
-The home contains the four private directories and links for commands, instructions, skills, and project hooks.
+The home contains the four private directories and launch files and links for commands, instructions, skills, and project hooks.
+Antigravity's regular hook file follows the [agy startup setup](sessionstart-nudge.md#antigravity-cli).
 Approve the agent's workspace and hook prompts when it asks.
 From outside a session, use `FM_HOME=/path/to/home /path/to/install/bin/fm-<command>.sh`.
 Self-update advances the shared checkout, and every linked home sees the new code.
@@ -774,8 +775,6 @@ Enabled primary-session turn-end guard integrations are tracked as repo-level ho
 
 Kimi remains outside the primary turn-end guard integrations; [`docs/turnend-guard.md`](turnend-guard.md#compatibility-limits) owns its separate captain-approved crew wake hook.
 Primary-session watcher wake protocols are rendered at session start by [`bin/fm-supervision-instructions.sh`](../bin/fm-supervision-instructions.sh) from [`docs/supervision-protocols/`](supervision-protocols/).
-
-Claude's Stop `asyncRewake` hook owns tokenless re-arm cycles, Cursor's stop hook parks on the watcher, Grok uses background-notify cycles, agy uses background checkpoints, Codex uses bounded foreground checkpoints, Pi and pi-signed use the same two tracked primary extensions, omp uses its own two tracked `.omp/extensions/` files with a blocking `session_stop` turn-end hook, and OpenCode uses its TUI plugin.
 
 ### Choose the worker harness
 

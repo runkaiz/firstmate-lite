@@ -277,7 +277,7 @@ Each mapped session generation starts one native prerequisite.
 
 #### Pi message delivery
 
-Pi is the only adapter that injects a message rather than hook stdout.
+Pi delivers the digest through an extension message result rather than hook stdout.
 Its injected messages follow the [operational-input protocol](../bin/fm-operational-input.sh).
 
 For `session_start`, the extension does the following:
