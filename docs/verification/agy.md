@@ -173,17 +173,23 @@ FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 
 ## Primary startup and supervision
 
-Verified on 2026-12-02 with Antigravity CLI 1.5.21 on Linux on a private tmux server with an isolated Firstmate home and CLI profile.
+Live verification completed at `2026-12-02T21:05:29+00:00` with Antigravity CLI 1.5.21 on Linux against product revision `e0e399425f25709404e519a157a211bff9fdab24`.
+The supplied live results came from a private tmux server with a read-only Git export into a fresh plain lab home, separate from the running Firstmate home and gate worktree.
 The launcher execs `antigravity`; the CLI name on PATH remains `agy`.
 `bin/fm-harness.sh ancestry <pane-pid>` returned `comm agy`, and the startup and completion records named the same pane process.
 A portable lock test also confirmed that a concurrent session is refused and that a fresh manual lock with no native startup hook is refused.
 
-Run the credentialed guard:
+To reproduce startup, shell-backgrounding denial, Stop recovery, and worker acknowledgement, run the credentialed guard from a standalone export of that revision with agy already authenticated:
 
 ```sh
-FM_AGY_PRIMARY_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
+lab=$(mktemp -d)
+git archive e0e399425f25709404e519a157a211bff9fdab24 | tar -x -C "$lab"
+cd "$lab"
+FM_AGY_PRIMARY_LIVE=1 bash bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 ```
 
+The guard owns its disposable tmux server, home, CLI profile, and cleanup; remove the export after verification.
+Keep the active gate's scope checks enabled; its worktree is deliberately ineligible for primary startup.
 The guard launched an interactive session in the lab with `agy --effort low --dangerously-skip-permissions --prompt-interactive <probe>`.
 It ran the first prompt with the injected digest, including `Mode: Antigravity CLI background checkpoint.`.
 A shell-backgrounded checkpoint was rejected with `[watcher-background]`, and the normal Stop event recovered from a missing watcher.
@@ -201,6 +207,36 @@ A quiet checkpoint launched with `WaitMsBeforeAsync: 1000` and `NotificationTime
 In a separate home, `bin/fm-start.sh agy` acquired that home's lock with a regular `.agents/hooks.json` file, and the `define_subagent` probe returned `tool call denied by pre-tool hook: Use Firstmate dispatch for project work so it has a durable task record.`
 With the same registration symlinked instead, agy reported `loaded 0 named hooks from 0 hooks.json file(s)`.
 
+For the supplemental delegation and timeout probes, launch `bin/fm-start.sh agy --effort low --dangerously-skip-permissions` in a separate disposable plain home with an isolated CLI profile, the regular hook file, and a tracked lab worker.
+Request one `define_subagent` call and record the hook denial before execution.
+For Stop recovery, end a turn without a watcher, then follow the `TURN WOULD END BLIND` continuation by draining and starting the checkpoint.
+Run the checkpoint through agy's native `run_command` interface with these arguments:
+
+```json
+{"CommandLine":"bin/fm-watch-checkpoint.sh --seconds 180","WaitMsBeforeAsync":1000,"NotificationTimeoutSeconds":300,"IsDaemon":false}
+```
+
+For a worker wake, append the completion from a separate lab worker while the primary is idle, with `FM_HOME` explicitly addressing the disposable home and `demo` registered as the lab worker:
+
+```sh
+printf '%s\n' 'done: AGY_FINAL_WORKER_COMPLETE' >> "$FM_HOME/state/demo.status"
+```
+
+The guard uses the same status path with its own completion marker.
+For a quiet timeout, leave the checkpoint undisturbed for 180 seconds and observe the completion notification without terminal input.
+Here, a quiet checkpoint means an attended wait with no actionable wake; it does not enter `/quiet` mode.
+
+Observed live results for that revision:
+
+| Scenario | Observed result |
+|---|---|
+| Startup | `comm agy`; lock and startup completion record matched the real pane PID; model reported `Mode: Antigravity CLI background checkpoint.` |
+| PreToolUse | Shell backgrounding denied with `[watcher-background]`; `define_subagent` denied with `Use Firstmate dispatch for project work so it has a durable task record.` |
+| Stop recovery | `TURN WOULD END BLIND` continuation drained and started a tracked checkpoint; primary returned idle while the watcher held the lock |
+| Worker wake | Worker appended `done: AGY_FINAL_WORKER_COMPLETE`; watcher logged `signal`; agy reported it without further input and acknowledged it out of the durable queue |
+| Quiet checkpoint timeout | After 180 seconds, agy reported exit 124 and `checkpoint: no actionable wake within 180s` without further input; watcher lock released |
+
+The two separately recorded live scenarios also passed: real-harness detection, and away/quiet entry plus direct daemon refusal with persisted state preserved.
 The live test covers a fresh interactive session and the attended watcher.
 Native resume and compaction are unproven, as are remote or headless primaries and non-tmux primary sessions.
 Away/quiet supervision is unsupported on an agy primary, as specified by the [agy supervision protocol](../supervision-protocols/agy.md), and no supervision-host integration is verified.
