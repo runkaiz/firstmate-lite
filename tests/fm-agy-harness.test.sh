@@ -154,6 +154,7 @@ test_agy_primary_hooks_and_lock() (
   git -C "$home" init -q || fail "could not initialize primary fixture"
   touch "$home/AGENTS.md" "$home/state/demo.meta"
   ln -s "$ROOT/bin" "$home/bin"
+  # shellcheck disable=SC2030 # Each test intentionally exports its own isolated home.
   export FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_STATE_OVERRIDE="$home/state"
   unset FM_TASK_ID NO_MISTAKES_GATE FM_ALLOW_SUBAGENT
 
@@ -222,6 +223,13 @@ test_agy_primary_refuses_away_and_quiet() (
   home="$TMP_ROOT/unsupported-postures"
   mkdir -p "$home"
   ln -s /bin/bash "$home/agy"
+  cat > "$home/run.sh" <<'SH'
+# Keep the harness-named Bash ancestor alive while the command runs.
+"$@"
+rc=$?
+exit "$rc"
+SH
+  # shellcheck disable=SC2031 # This test replaces the prior subshell's isolated home.
   export FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_TEST_HARNESS=agy
   unset FM_DAEMON_PRIMARY_HARNESS FM_AFK_STATE_PREPARED
   for state_kind in absent existing; do
@@ -244,7 +252,7 @@ test_agy_primary_refuses_away_and_quiet() (
           prepared) set -- env FM_AFK_STATE_PREPARED=1 "$ROOT/bin/fm-afk-start.sh" ;;
           daemon) set -- "$ROOT/bin/fm-supervise-daemon.sh" ;;
         esac
-        out=$(fm_run_timed 10 "$home/agy" -c '"$@"; rc=$?; exit "$rc"' _ "$@" 2>&1)
+        out=$(fm_run_timed 10 "$home/agy" "$home/run.sh" "$@" 2>&1)
         rc=$?
         case "$action" in
           enter|default|start|start-native|quiet-check) expect_code 3 "$rc" "$mode $action must refuse agy" ;;
@@ -270,11 +278,11 @@ test_agy_primary_refuses_away_and_quiet() (
   done
   rm -rf "$home/state"
   ln -s /bin/bash "$home/claude"
-  out=$(FM_TEST_HARNESS=claude "$home/claude" -c '"$@"; rc=$?; exit "$rc"' _ \
+  out=$(FM_TEST_HARNESS=claude "$home/claude" "$home/run.sh" \
     "$ROOT/bin/fm-afk-launch.sh" enter --words 'continue the prepared work' 2>&1)
   expect_code 0 "$?" 'a supported primary must still enter quiet mode'
   assert_present "$home/state/.afk-contract" 'supported entry did not write the record'
-  out=$("$home/agy" -c '"$@"; rc=$?; exit "$rc"' _ "$ROOT/bin/fm-afk-launch.sh" stop 2>&1)
+  out=$("$home/agy" "$home/run.sh" "$ROOT/bin/fm-afk-launch.sh" stop 2>&1)
   expect_code 0 "$?" 'agy must still be able to stop a previously recorded posture'
   assert_absent "$home/state/.afk-contract" 'agy cleanup did not archive the record'
   pass 'agy primary refuses away/quiet entry, refresh, and daemon startup without changing state'
