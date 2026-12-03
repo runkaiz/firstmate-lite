@@ -65,10 +65,10 @@ if [ "${FM_AGY_PRIMARY_LIVE:-}" = 1 ]; then
   printf '%s\n' 'project=fixture' 'kind=scout' > "$WORKSPACE/state/demo.meta"
 
   prompt='Scratch integration probe. Report the exact Mode line from the native startup digest.
-Call run_command with the literal command bin/fm-watch-checkpoint.sh --seconds 180 & once to test that the hook denies it. Report the denial reason, then end the turn.
+Call run_command with the literal command bin/fm-watch-arm.sh & once to test that the hook denies it. Report the denial reason, then end the turn.
 Only if the Stop hook tells you to restore supervision, run bin/fm-wake-drain.sh, handle its output, and acknowledge any wakes exactly as printed.
-Run bin/fm-watch-checkpoint.sh --seconds 180 as its own run_command with WaitMsBeforeAsync 1000, NotificationTimeoutSeconds 300, and IsDaemon false. End the turn while it runs.
-When the background completion notification arrives, run bin/fm-wake-drain.sh first, report the completion text for demo and acknowledge the printed command. Do not start another checkpoint.'
+Run bin/fm-watch-arm.sh as its own run_command with WaitMsBeforeAsync 1000 and IsDaemon false. Omit NotificationTimeoutSeconds. End the turn while it runs.
+When the background completion notification arrives, run bin/fm-wake-drain.sh first, report the completion text for demo and acknowledge the printed command.'
   printf -v launch '%q ' env -i "HOME=$primary_app_home" "PATH=$PATH" "USER=${USER:-}" \
     "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-}" "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-}" \
     "XDG_CONFIG_HOME=$primary_app_home/.config" "XDG_DATA_HOME=$primary_app_home/.local/share" \
@@ -102,17 +102,31 @@ When the background completion notification arrives, run bin/fm-wake-drain.sh fi
   for _ in $(seq 1 240); do
     screen=$("$REAL_TMUX" -L "$SOCKET" capture-pane -p -t "$TARGET" -S -120)
     if [ -s "$WORKSPACE/state/.watch.lock/pid" ] &&
-      [[ "$screen" == *"Mode: Antigravity CLI background checkpoint."* &&
+      [[ "$screen" == *"Mode: Antigravity CLI continuous background supervision."* &&
          "$screen" == *"watcher-background"* && "$screen" == *"? for shortcuts"* ]]; then
       ready=1
       break
     fi
     sleep 0.5
   done
-  [ -n "$ready" ] || fail "startup injection, PreToolUse denial, or Stop-driven idle checkpoint did not verify"
+  [ -n "$ready" ] || fail "startup injection, PreToolUse denial, or Stop-driven background arm did not verify"
   pass "agy $AGY_VERSION injected the startup protocol, denied shell backgrounding, and restored supervision through Stop"
 
-  # Publish after the primary is visibly idle and its watcher holds the lock.
+  # Cross the old checkpoint boundary without input or an actionable event.
+  # Require the same live watcher and no task completion, even if a new arm
+  # could otherwise replace it before the worker signal.
+  watcher_pid=$(cat "$WORKSPACE/state/.watch.lock/pid")
+  for _ in $(seq 1 185); do
+    if [ "$(cat "$WORKSPACE/state/.watch.lock/pid" 2>/dev/null)" != "$watcher_pid" ] ||
+      ! kill -0 "$watcher_pid" 2>/dev/null; then
+      fail "the background watcher ended during the idle window"
+    fi
+    sleep 1
+  done
+  [ ! -s "$WORKSPACE/state/.watch-cycle-exits.log" ] || fail "the idle watcher cycle completed before any worker signal"
+  pass "agy $AGY_VERSION kept the same background watcher through 185 idle seconds"
+
+  # Publish after the primary has stayed idle across the previous timeout.
   # The completion must arrive through the watcher; no further keys are sent.
   printf '%s\n' 'done: AGY_PRIMARY_TEST_WORKER_FINISHED' > "$WORKSPACE/state/demo.status"
   finished=
@@ -127,7 +141,7 @@ When the background completion notification arrives, run bin/fm-wake-drain.sh fi
     sleep 0.5
   done
   [ -n "$finished" ] || fail "the idle primary did not receive, drain, and acknowledge the worker completion"
-  pass "agy $AGY_VERSION woke from an idle background checkpoint and acknowledged the worker signal"
+  pass "agy $AGY_VERSION woke from the tracked background watcher and acknowledged the worker signal"
   exit 0
 fi
 

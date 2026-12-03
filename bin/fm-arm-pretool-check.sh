@@ -12,7 +12,7 @@
 #
 # Usage:
 #   <PreToolUse JSON on stdin> | bin/fm-arm-pretool-check.sh
-#   bin/fm-arm-pretool-check.sh --command '<cmd>' [--background true|false]
+#   bin/fm-arm-pretool-check.sh --command '<cmd>' [--background true|false] [--daemon]
 #
 # Stdin mode extracts .toolInput.command for Grok or .tool_input.command for
 # Claude and Codex. Cursor delivers the same .tool_input.command shape with
@@ -24,6 +24,7 @@
 # command string.
 # --background remains accepted for compatibility, but harness-native tracked
 # background execution is not itself a policy signal.
+# --daemon marks an untracked native task, which cannot deliver watcher wakes.
 #
 # Exit/output contract:
 #   ALLOW - exit 0 and no output.
@@ -47,10 +48,11 @@ CMD_SET=0
 BACKGROUND=""
 CLAUDE_MODE=0
 CURSOR_MODE=0
+DAEMON=0
 
 usage() {
   cat <<'EOF'
-Usage: fm-arm-pretool-check.sh [--command <cmd>] [--background true|false] [--claude|--cursor]
+Usage: fm-arm-pretool-check.sh [--command <cmd>] [--background true|false] [--daemon] [--claude|--cursor]
 
 With no --command, reads a PreToolUse-style JSON payload on stdin (Grok
 toolInput.command, or Claude/Codex/Cursor tool_input.command).
@@ -83,6 +85,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --background=*)
       BACKGROUND=${1#--background=}
+      shift
+      ;;
+    --daemon)
+      DAEMON=1
       shift
       ;;
     --claude)
@@ -173,7 +179,9 @@ POLICY="$ROOT/bin/fm-arm-command-policy.mjs"
 command -v node >/dev/null 2>&1 || exit 0
 [ -f "$POLICY" ] || exit 0
 
-POLICY_OUTPUT=$(node "$POLICY" --command "$CMD" --root "$ROOT" --home "$ACTIVE_HOME" 2>/dev/null) || exit 0
+set -- --command "$CMD" --root "$ROOT" --home "$ACTIVE_HOME"
+[ "$DAEMON" -eq 0 ] || set -- "$@" --daemon
+POLICY_OUTPUT=$(node "$POLICY" "$@" 2>/dev/null) || exit 0
 [ -n "$POLICY_OUTPUT" ] || exit 0
 
 TAB=$(printf '\t')

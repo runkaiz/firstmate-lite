@@ -45,7 +45,11 @@ case "$event" in
         ;;
       run_command)
         cmd=$(jq -er '.toolCall.args.CommandLine | strings' <<< "$payload" 2>/dev/null) || cmd=
-        decision=$("$SCRIPT_DIR/fm-arm-pretool-check.sh" --command "$cmd" 2>/dev/null)
+        set -- --command "$cmd"
+        if jq -e '.toolCall.args.IsDaemon == true' <<< "$payload" >/dev/null 2>&1; then
+          set -- "$@" --daemon
+        fi
+        decision=$("$SCRIPT_DIR/fm-arm-pretool-check.sh" "$@" 2>/dev/null)
         if [ "$?" -eq 2 ] && [ -n "$decision" ]; then
           printf '%s\n' "$decision"
           exit 0

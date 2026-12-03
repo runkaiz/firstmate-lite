@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Run one bounded foreground watcher checkpoint for harnesses that should not
-# rely on background-task completion to wake the model, or as a bounded
-# tracked background task under agy.
+# rely on background-task completion to wake the model.
 #
 # SUPERVISION HOST (Codex path). A home opted in with config/supervision-host
 # (docs/configuration.md "Supervision host" owns the gate;
@@ -148,8 +147,8 @@ positive_or() {  # <value> <default>
 
 # shellcheck source=bin/fm-supervision-engine-lib.sh
 . "$SCRIPT_DIR/fm-supervision-engine-lib.sh"
-# agy uses the direct watcher in a tracked terminal task. Its bounded
-# notification window does not cover the supervision host's longer park.
+# An older agy session may still call the checkpoint. Retain its lock boundary
+# and direct watcher path. Current agy primaries use fm-watch-arm.sh.
 PRIMARY=codex
 if [ "$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null)" = agy ]; then
   PRIMARY=agy

@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 
 const REASONS = {
   "watcher-background": "a protected watcher command cannot run in an asynchronous shell list or through nohup/disown",
+  "watcher-daemon": "a protected watcher command must use a tracked task that notifies on completion",
   "watcher-pipeline": "a protected watcher command must not participate in a pipeline",
   "watcher-redirection": "a protected watcher command must not use shell redirection",
   "watcher-bundled": "a protected watcher command must be the sole final command after approved setup nodes",
@@ -32,6 +33,10 @@ function parseArguments(argv) {
   const result = { command: "", root: "", home: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const name = argv[i];
+    if (name === "--daemon") {
+      result.daemon = true;
+      continue;
+    }
     if (name === "--command" || name === "--root" || name === "--home") {
       if (i + 1 >= argv.length) throw new Error(`${name} requires a value`);
       result[name.slice(2)] = argv[i + 1];
@@ -905,7 +910,7 @@ function blessedProgram(analysis, context) {
   return true;
 }
 
-function decision(command, root, home) {
+function decision(command, root, home, daemon) {
   const context = { root: path.normalize(root), home: path.normalize(home), protectedVariables: new Set(), watcherPatterns: new Set(), watcherPids: new Set() };
   const analysis = analyzeProgram(command, context);
   if (analysis.broadKill) return deny("broad-watcher-kill");
@@ -921,7 +926,7 @@ function decision(command, root, home) {
   if (separators.includes("|") || separators.includes("|&")) return deny("watcher-pipeline");
   if (analysis.nodeInfos.some((info) => info.redirection)) return deny("watcher-redirection");
   if (analysis.nodeInfos.some((info) => info.substitution)) return deny("watcher-nested");
-  if (blessedProgram(analysis, context)) return { decision: "allow" };
+  if (blessedProgram(analysis, context)) return daemon ? deny("watcher-daemon") : { decision: "allow" };
   if (analysis.nodeInfos.some((info) => info.position.prefixAssignments > 0 || info.position.wrappers.some((wrapper) => wrapper !== "exec"))) {
     return deny("watcher-nested");
   }
@@ -952,7 +957,7 @@ if (invokedDirectly()) {
     if (!args.command) {
       process.stdout.write("allow\n");
     } else {
-      const result = decision(args.command, args.root, args.home);
+      const result = decision(args.command, args.root, args.home, args.daemon);
       if (result.decision === "allow") {
         process.stdout.write("allow\n");
       } else {
