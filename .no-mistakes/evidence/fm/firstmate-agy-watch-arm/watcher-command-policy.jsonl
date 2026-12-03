@@ -1,0 +1,9 @@
+{"name": "tracked standalone arm", "command": "bin/fm-watch-arm.sh", "daemon": false, "exit": 0, "response": {"decision": "allow"}}
+{"name": "native tracked background flag", "command": "bin/fm-watch-arm.sh", "daemon": false, "exit": 0, "response": {"decision": "allow"}}
+{"name": "untracked daemon", "command": "bin/fm-watch-arm.sh", "daemon": true, "exit": 2, "response": {"decision": "deny", "reason": "[watcher-daemon] a protected watcher command must use a tracked task that notifies on completion"}}
+{"name": "untracked restart daemon", "command": "bin/fm-watch-arm.sh --restart", "daemon": true, "exit": 2, "response": {"decision": "deny", "reason": "[watcher-daemon] a protected watcher command must use a tracked task that notifies on completion"}}
+{"name": "shell background", "command": "bin/fm-watch-arm.sh &", "daemon": false, "exit": 2, "response": {"decision": "deny", "reason": "[watcher-background] a protected watcher command cannot run in an asynchronous shell list or through nohup/disown"}}
+{"name": "pipeline", "command": "bin/fm-watch-arm.sh | cat", "daemon": false, "exit": 2, "response": {"decision": "deny", "reason": "[watcher-pipeline] a protected watcher command must not participate in a pipeline"}}
+{"name": "bundled trailing command", "command": "bin/fm-watch-arm.sh; echo after", "daemon": false, "exit": 2, "response": {"decision": "deny", "reason": "[watcher-bundled] a protected watcher command must be the sole final command after approved setup nodes"}}
+{"name": "redirected command", "command": "bin/fm-watch-arm.sh > /dev/null", "daemon": false, "exit": 2, "response": {"decision": "deny", "reason": "[watcher-redirection] a protected watcher command must not use shell redirection"}}
+{"name": "unrelated daemon", "command": "echo unrelated", "daemon": true, "exit": 0, "response": {"decision": "allow"}}

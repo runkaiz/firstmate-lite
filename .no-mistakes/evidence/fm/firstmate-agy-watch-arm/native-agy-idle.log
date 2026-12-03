@@ -1,0 +1,8 @@
+2026-12-03T00:42:10-0800 elapsed=0.0s Starting native agy idle monitor: primary lock=3468815; watcher pid=3483433.
+2026-12-03T00:43:10-0800 elapsed=60.0s Idle 60s: original watcher still alive; no cycle completion.
+2026-12-03T00:44:10-0800 elapsed=120.1s Idle 120s: original watcher still alive; no cycle completion.
+2026-12-03T00:45:15-0800 elapsed=185.1s Idle 185s: original watcher still alive; no cycle completion.
+2026-12-03T00:45:15-0800 elapsed=185.1s Sent ordinary chat while the original tracked background task is running.
+2026-12-03T00:45:28-0800 elapsed=197.1s Chat returned to idle; original watcher identity unchanged. Inspect captured answer to distinguish prompt from reply.
+2026-12-03T00:45:28-0800 elapsed=197.1s Published real actionable demo.status. No further input sent to primary.
+Native emitted trace: 227 seconds between setup reply and ordinary chat, with zero intervening events or model replies.
