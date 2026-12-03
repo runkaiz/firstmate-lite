@@ -198,20 +198,22 @@ Flags and environment values alone do not establish which model or service a pro
 
 ## Pi preservation command scheduling
 
-Verified on 2026-10-25 UTC with installed Pi 1.4.0, Node 22.23.2, and TypeScript 5.9.3 using isolated provider-free fixtures.
+Verified on 2026-12-03 UTC with installed Pi 1.7.0, Node 26.13.0, and TypeScript 5.9.3 using isolated provider-free fixtures.
 `tests/fm-pi-primary-types.test.sh` checks the real declarations and runs `tests/assets/fm-stow-harness.mjs` through public extension callbacks, the real model-aware settings resolver and budget reader, Pi's in-memory session tree, and Pi's manual compact entry point stopped at a fixture abort before any summary.
 Simulated threshold and overflow success events between request and receipt retain branch ownership even when the request is outside projected context; the receipt still requires complete capture, valid owners and budget, and retires only after sibling-result checks.
 Refresh with `bash tests/fm-pi-primary-types.test.sh` and select an installed package with `FM_PI_PACKAGE_DIR` when it is not in npm's global location.
 Representative output:
 
 ```text
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 1.4.0
+ok - tracked Pi extensions pass strict no-emit typecheck against Pi 1.7.0
 ok - installed Pi manual compact aborts input arriving after idle; forced dispatch remains disabled
 ok - early model-aware stow is one native boundary continuation; verified save and compact failure remain distinct
 ok - overflow keeps native retry and queued input ownership; incomplete save does not retry
+ok - receipt diagnostics name each invalid field, missing owner path, and budget verification failure
 ok - same-run threshold/overflow compaction preserves the pending receipt across the real Pi tree, retires after the batch, and queues no replay
 ok - compaction alone verifies nothing; incomplete capture, owner, budget and sibling failures still refuse completion
 ok - compacted requests still reject resumed, foreign-session, foreign-lock and settled receipts
+ok - real Pi exec verifies budget from the operational home for relative and absolute owners in a separate workspace
 ```
 
 This proves the tested interface and refusal behavior, not a live provider run, an atomic idle-only compaction API, a bound on semantic curation cost, or crash-proof exactly-once delivery.
