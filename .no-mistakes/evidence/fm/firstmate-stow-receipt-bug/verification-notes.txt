@@ -1,0 +1,9 @@
+Receipt verification used installed Pi 1.7.0 / Node 26.13.0.
+The disposable workspace copied tracked extension files without modifying them, linked installed Pi dependencies, and linked repository bin scripts.
+The base extension was extracted with git show 47a91b0ab215feae3f829f491d82456a8501c200:.pi/extensions/fm-stow.ts.
+Each scenario created a real AgentSession with DefaultResourceLoader and a fresh SessionManager; the driver invoked /stow through session.prompt. A driver extension submitted the receipt through firstmate:native-tools discovery during before_agent_start using the real ExtensionContext. No Pi API, budget executable, session manager or provider was stubbed.
+No model was configured and no credentials were read. After receipt verification the subsequent provider turn ended with Unknown provider, as expected for this provider-free driver. Receipt state and outputs were checked before and after settling.
+State evidence exports the actual custom entries returned by SessionManager.getEntries(); it is not a fabricated session transcript or proof of on-disk vendor session persistence.
+The behavioral portion of tests/fm-pi-primary-types.test.sh was staged and run separately via tests/assets/fm-stow-harness.mjs; the wrapper typecheck was not run because this phase forbids static analysis. Its synthetic Pi callbacks are supplemental regression evidence, not the live scenarios.
+No UI layout changed; the changed user surface is receipt tool text, captured verbatim in the logs. No screenshot was needed.
+All disposable source copies, fixture homes, config, data and sessions were removed from the worktree after capture. No source changes were made in this test phase.

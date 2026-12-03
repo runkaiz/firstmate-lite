@@ -1,0 +1,59 @@
+Real Pi 1.7.0 AgentSession; TARGET extension; isolated operational home and separate workspace; no model, provider, credential or Pi API stub.
+Shell from home:
+estimator=ceil(UTF-8 bytes / 3) conservative-local-estimate
+role=primary
+effective_budget_tokens=7500
+file=data/captain.md bytes=0 estimated_tokens=0 status=absent
+file=data/captain-shared.md bytes=0 estimated_tokens=0 status=absent
+file=data/learnings.md bytes=20778 estimated_tokens=6926 status=present
+total_estimated_tokens=6926
+budget_status=within-budget
+
+Shell from workspace: exit=2 startup-memory-budget: invalid config/startup-memory-budget - config directory is not a directory
+
+SCENARIO receipt without an active stow request
+{"check":"no active stow request","result":{"content":[{"type":"text","text":"Receipt refused: no matching stow request on the active session branch. No work replayed."}],"isError":true,"details":{}}}
+
+SCENARIO normal stow with all five relative owner paths
+{"check":"valid relative","result":{"content":[{"type":"text","text":"Saved and budget verified. Native compaction follows Pi settings; immediate compaction was not requested because safe idle dispatch is unproven. No separate resume request queued."}],"isError":false,"details":{}},"phase":"saved"}
+{"check":"duplicate success","result":{"content":[{"type":"text","text":"Receipt refused: stow episode is already saved. No work replayed."}],"isError":true,"details":{}},"phase":"saved"}
+Recorded final phase: saved
+
+SCENARIO save-only with all five absolute owner paths
+{"check":"valid absolute save-only","result":{"content":[{"type":"text","text":"Saved and budget verified. Save-only complete. No separate resume request queued."}],"isError":false,"details":{}},"phase":"saved"}
+Recorded final phase: saved
+
+SCENARIO one rejected receipt lists every false or blank field and pending capture
+{"check":"invalid fields","result":{"content":[{"type":"text","text":"Save incomplete; compaction not requested. Failed checks: complete is false; pending captures: \"unreachable memory tier\", \"unfiled capture\"; openRecords is blank; memoryActions is blank; owners is empty. Preserve pending captures, exceptions and partial work; do not claim reset-safe or retry automatically."}],"isError":true,"details":{}},"phase":"incomplete"}
+{"check":"retry after rejection","result":{"content":[{"type":"text","text":"Receipt refused: stow episode is already incomplete. No work replayed."}],"isError":true,"details":{}},"phase":"incomplete"}
+Recorded final phase: incomplete
+
+SCENARIO missing and blank relative and absolute owners are named
+{"check":"missing owners","result":{"content":[{"type":"text","text":"Save incomplete; compaction not requested. Failed checks: missing or blank owner paths: \"missing-relative\", \"\", \"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M8WY9VZS79TPCHXP9ZR0T896/.stow-validation/product-home/missing-absolute\". Preserve pending captures, exceptions and partial work; do not claim reset-safe or retry automatically."}],"isError":true,"details":{}},"phase":"incomplete"}
+Recorded final phase: incomplete
+
+SCENARIO missing budget configuration names exit code and underlying error
+{"check":"budget command error","result":{"content":[{"type":"text","text":"Save incomplete; compaction not requested. Failed checks: budget command exited with code 2: startup-memory-budget: invalid config/startup-memory-budget - file is absent. Preserve pending captures, exceptions and partial work; do not claim reset-safe or retry automatically."}],"isError":true,"details":{}},"phase":"incomplete"}
+Recorded final phase: incomplete
+
+SCENARIO over-budget receipt names the returned budget status
+{"check":"over-budget","result":{"content":[{"type":"text","text":"Save incomplete; compaction not requested. Failed checks: budget report returned budget_status=\"over-budget\". Preserve pending captures, exceptions and partial work; do not claim reset-safe or retry automatically."}],"isError":true,"details":{}},"phase":"incomplete"}
+Recorded final phase: incomplete
+
+SCENARIO concurrent receipt is refused while the first real budget process finishes
+{"check":"concurrent receipt","result":{"content":[{"type":"text","text":"Receipt refused: another receipt is being verified. No work replayed."}],"isError":true,"details":{}},"phase":"requested"}
+{"check":"first receipt","result":{"content":[{"type":"text","text":"Saved and budget verified. Save-only complete. No separate resume request queued."}],"isError":false,"details":{}},"phase":"saved"}
+Recorded final phase: saved
+
+SCENARIO lock lost during real budget execution names the lost ownership
+{"check":"lock lost during verification","result":{"content":[{"type":"text","text":"Receipt refused: the Firstmate session lock was lost during verification. No work replayed."}],"isError":true,"details":{}},"phase":"requested"}
+{"check":"ownership restored receipt","result":{"content":[{"type":"text","text":"Saved and budget verified. Save-only complete. No separate resume request queued."}],"isError":false,"details":{}},"phase":"saved"}
+Recorded final phase: saved
+
+SCENARIO wrong episode and foreign lock refuse without consuming the valid request
+{"check":"wrong episode","result":{"content":[{"type":"text","text":"Receipt refused: episode id does not match the active stow request. No work replayed."}],"isError":true,"details":{}},"phase":"requested"}
+{"check":"foreign lock","result":{"content":[{"type":"text","text":"Receipt refused: the Firstmate session lock is not owned. No work replayed."}],"isError":true,"details":{}},"phase":"requested"}
+{"check":"valid after refused guards","result":{"content":[{"type":"text","text":"Saved and budget verified. Save-only complete. No separate resume request queued."}],"isError":false,"details":{}},"phase":"saved"}
+Recorded final phase: saved
+
+No extension errors. All receipt assertions passed. Receipt submission used native tool discovery in before_agent_start; no model configured, so the subsequent provider turn ended with Unknown provider before any network request.

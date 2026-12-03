@@ -1,0 +1,332 @@
+{
+  "target-concurrent-receipt-is-refused-while-the-first-real-budget-process-finishes": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "b9ad4f47-ffb0-4216-b85c-e92c3f3c6d5d",
+        "session": "01a239ea-5789-77ae-b62e-c78a0e77d5b7",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "87452f04",
+      "parentId": "9d1f5536",
+      "timestamp": "2026-12-03T03:19:48.881Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "b9ad4f47-ffb0-4216-b85c-e92c3f3c6d5d",
+        "session": "01a239ea-5789-77ae-b62e-c78a0e77d5b7",
+        "phase": "saved",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "c3944958",
+      "parentId": "87452f04",
+      "timestamp": "2026-12-03T03:19:48.893Z"
+    }
+  ],
+  "target-lock-lost-during-real-budget-execution-names-the-lost-ownership": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "ddb7e88a-4a08-483e-b86a-c259db33f418",
+        "session": "01a239ea-57a0-77ae-b62e-c78c092f8eb0",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "a3b4d920",
+      "parentId": "c5ab88e1",
+      "timestamp": "2026-12-03T03:19:48.899Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "ddb7e88a-4a08-483e-b86a-c259db33f418",
+        "session": "01a239ea-57a0-77ae-b62e-c78c092f8eb0",
+        "phase": "saved",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "be89fb83",
+      "parentId": "a3b4d920",
+      "timestamp": "2026-12-03T03:19:48.915Z"
+    }
+  ],
+  "target-missing-and-blank-relative-and-absolute-owners-are-named": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "85f4605d-a6c2-4135-ae0f-97f457d41214",
+        "session": "01a239ea-575c-77ae-b62e-c78537245428",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "89e9e260",
+      "parentId": "3bd44179",
+      "timestamp": "2026-12-03T03:19:48.831Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "85f4605d-a6c2-4135-ae0f-97f457d41214",
+        "session": "01a239ea-575c-77ae-b62e-c78537245428",
+        "phase": "incomplete",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "cba0a053",
+      "parentId": "89e9e260",
+      "timestamp": "2026-12-03T03:19:48.841Z"
+    }
+  ],
+  "target-missing-budget-configuration-names-exit-code-and-underlying-error": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "b7292d43-ede7-4d37-b7d6-752385ce0131",
+        "session": "01a239ea-576d-77ae-b62e-c786a9b1adaa",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "ea206396",
+      "parentId": "729fa56a",
+      "timestamp": "2026-12-03T03:19:48.848Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "b7292d43-ede7-4d37-b7d6-752385ce0131",
+        "session": "01a239ea-576d-77ae-b62e-c786a9b1adaa",
+        "phase": "incomplete",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "c511a009",
+      "parentId": "ea206396",
+      "timestamp": "2026-12-03T03:19:48.854Z"
+    }
+  ],
+  "target-normal-stow-with-all-five-relative-owner-paths": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "82a0edc1-392a-4f69-81dd-78710f806efc",
+        "session": "01a239ea-571c-77ae-b62e-c77f2352c3d2",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": false
+      },
+      "id": "b4fa4ee8",
+      "parentId": "c6b43931",
+      "timestamp": "2026-12-03T03:19:48.769Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "82a0edc1-392a-4f69-81dd-78710f806efc",
+        "session": "01a239ea-571c-77ae-b62e-c77f2352c3d2",
+        "phase": "saved",
+        "automatic": false,
+        "saveOnly": false
+      },
+      "id": "659334f1",
+      "parentId": "b4fa4ee8",
+      "timestamp": "2026-12-03T03:19:48.781Z"
+    }
+  ],
+  "target-one-rejected-receipt-lists-every-false-or-blank-field-and-pending-capture": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "a4f9dee0-5423-452e-812b-2dd2e24dffcf",
+        "session": "01a239ea-5748-77ae-b62e-c782d32087a4",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "dae44550",
+      "parentId": "83e05b7b",
+      "timestamp": "2026-12-03T03:19:48.814Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "a4f9dee0-5423-452e-812b-2dd2e24dffcf",
+        "session": "01a239ea-5748-77ae-b62e-c782d32087a4",
+        "phase": "incomplete",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "d4af765c",
+      "parentId": "dae44550",
+      "timestamp": "2026-12-03T03:19:48.824Z"
+    }
+  ],
+  "target-over-budget-receipt-names-the-returned-budget-status": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "d24dbc1e-999e-45b8-8918-3ec8378b2b08",
+        "session": "01a239ea-5779-77ae-b62e-c7891b3f33cf",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "f5443576",
+      "parentId": "9d7315d7",
+      "timestamp": "2026-12-03T03:19:48.861Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "d24dbc1e-999e-45b8-8918-3ec8378b2b08",
+        "session": "01a239ea-5779-77ae-b62e-c7891b3f33cf",
+        "phase": "incomplete",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "61b75209",
+      "parentId": "f5443576",
+      "timestamp": "2026-12-03T03:19:48.870Z"
+    }
+  ],
+  "target-save-only-with-all-five-absolute-owner-paths": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "d9d7898f-8efe-415d-8be1-17c610815150",
+        "session": "01a239ea-5735-77ae-b62e-c781718cda99",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "54cb8478",
+      "parentId": "388aa0aa",
+      "timestamp": "2026-12-03T03:19:48.794Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "d9d7898f-8efe-415d-8be1-17c610815150",
+        "session": "01a239ea-5735-77ae-b62e-c781718cda99",
+        "phase": "saved",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "587da895",
+      "parentId": "54cb8478",
+      "timestamp": "2026-12-03T03:19:48.804Z"
+    }
+  ],
+  "target-wrong-episode-and-foreign-lock-refuse-without-consuming-the-valid-request": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "7de468a6-b391-4ef0-a11a-e31012419582",
+        "session": "01a239ea-57b7-77ae-b62e-c78f64fe9594",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "706b8053",
+      "parentId": "43691c46",
+      "timestamp": "2026-12-03T03:19:48.922Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "7de468a6-b391-4ef0-a11a-e31012419582",
+        "session": "01a239ea-57b7-77ae-b62e-c78f64fe9594",
+        "phase": "saved",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "f37fccb4",
+      "parentId": "706b8053",
+      "timestamp": "2026-12-03T03:19:48.931Z"
+    }
+  ],
+  "base-valid-absolute-save-only-receipt-on-base": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "3bc06818-a7b7-496b-9102-a68f5949c4a0",
+        "session": "01a239e9-a847-710e-94cf-01430657ddc1",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "12fb012e",
+      "parentId": "58fbbc31",
+      "timestamp": "2026-12-03T03:19:04.014Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "3bc06818-a7b7-496b-9102-a68f5949c4a0",
+        "session": "01a239e9-a847-710e-94cf-01430657ddc1",
+        "phase": "incomplete",
+        "automatic": false,
+        "saveOnly": true
+      },
+      "id": "d24fb27c",
+      "parentId": "12fb012e",
+      "timestamp": "2026-12-03T03:19:04.022Z"
+    }
+  ],
+  "base-valid-relative-receipt-on-base": [
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "4517009e-6f91-476f-8dc9-18554554db30",
+        "session": "01a239e9-a829-710e-94cf-0141e771f17d",
+        "phase": "requested",
+        "automatic": false,
+        "saveOnly": false
+      },
+      "id": "2f291a34",
+      "parentId": "d3c56b4d",
+      "timestamp": "2026-12-03T03:19:03.991Z"
+    },
+    {
+      "type": "custom",
+      "customType": "firstmate-stow-state",
+      "data": {
+        "id": "4517009e-6f91-476f-8dc9-18554554db30",
+        "session": "01a239e9-a829-710e-94cf-0141e771f17d",
+        "phase": "incomplete",
+        "automatic": false,
+        "saveOnly": false
+      },
+      "id": "e1aebceb",
+      "parentId": "2f291a34",
+      "timestamp": "2026-12-03T03:19:03.998Z"
+    }
+  ]
+}
