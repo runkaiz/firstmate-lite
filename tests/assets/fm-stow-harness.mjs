@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { writeFileSync, rmSync, readFileSync } from "node:fs";
-import { AgentSession, SessionManager } from "@earendil-works/pi-coding-agent";
+import { writeFileSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { AgentSession, discoverAndLoadExtensions, SessionManager } from "@earendil-works/pi-coding-agent";
 import install from "./fm-stow.ts";
 
 const home = process.env.FM_HOME;
@@ -12,7 +14,7 @@ const run = promisify(execFile);
 const hooks = new Map(), commands = new Map(), tools = new Map();
 const branch = [], messages = [], prompts = [], notices = [];
 let settings = {}, usage, pending = false, idle = true, sid = "test-session", waits = 0;
-let onWait = () => {}, compactCalls = 0, budgetFailure = false;
+let onWait = () => {}, compactCalls = 0, budgetOverride;
 let sdkSession;
 const pi = {
   on: (name, callback) => hooks.set(name, callback),
@@ -25,10 +27,14 @@ const pi = {
   getSettings: () => settings,
   sendMessage: (message, options) => messages.push({ message, options }),
   sendUserMessage: (text, options) => prompts.push({ text, options }),
-  exec: async (cmd, args) => {
-    if (budgetFailure) return { code: 2, stdout: "", stderr: "budget unreadable" };
-    const result = await run(cmd, args, { env: process.env });
-    return { code: 0, ...result };
+  exec: async (cmd, args, { cwd }) => {
+    if (budgetOverride) return budgetOverride();
+    try {
+      return { code: 0, ...await run(cmd, args, { cwd }) };
+    } catch (error) {
+      if (typeof error.code !== "number") throw error;
+      return { code: error.code, stdout: error.stdout, stderr: error.stderr };
+    }
   },
 };
 const ctx = {
@@ -49,6 +55,10 @@ const receipt = (overrides = {}) => tools.get("fm_stow_complete").execute("recei
   openRecords: "all current open records filed; no others held", memoryActions: "learnings.md unchanged, captain files absent",
   ...overrides,
 }, undefined, undefined, ctx);
+const expectRejected = (result, ...reasons) => {
+  assert.equal(result.isError, true);
+  for (const reason of reasons) assert.match(result.content[0].text, reason);
+};
 writeFileSync(`${home}/data/learnings.md`, "fixture learning\n");
 
 // Reproduce why waitForIdle + compact cannot promise idle-only dispatch using
@@ -108,7 +118,7 @@ assert.equal(await fire("turn_end", turn), undefined);
 assert.equal(prompts.length, 2); // no competing synthetic user turn
 assert.equal((await receipt()).isError, false);
 assert.equal(latest().phase, "saved");
-assert.equal((await receipt()).isError, true);
+expectRejected(await receipt(), /stow episode is already saved/);
 await fire("session_compact_failed", { reason: "threshold", aborted: true });
 assert.match(notices.at(-1), /^Saved; native compaction failed/);
 assert.equal(latest().phase, "saved");
@@ -134,20 +144,41 @@ assert.equal(messages.length, 1); assert.equal(latest().saveOnly, true);
 assert.equal(messages[0].options.triggerTurn, true);
 await commands.get("stow").handler("", ctx);
 assert.equal(messages.length, 1);
-budgetFailure = true;
-assert.equal((await receipt()).isError, true); budgetFailure = false;
+rmSync(`${home}/config/startup-memory-budget`);
+expectRejected(await receipt(), /budget command exited with code 2/, /startup-memory-budget.*file is absent/);
+writeFileSync(`${home}/config/startup-memory-budget`, "18000\n");
 assert.equal(latest().phase, "incomplete");
+expectRejected(await receipt(), /stow episode is already incomplete/);
 await commands.get("stow").handler("", ctx);
 assert.equal(messages.length, 2);
-assert.equal((await receipt({ pending: ["unreachable memory tier"] })).isError, true);
+expectRejected(await receipt({ complete: false, pending: ["unreachable memory tier"], openRecords: " ", memoryActions: "", owners: [] }),
+  /complete is false/, /pending captures: "unreachable memory tier"/, /openRecords is blank/, /memoryActions is blank/, /owners is empty/);
 assert.equal(latest().phase, "incomplete");
 await commands.get("stow").handler("", ctx);
 writeFileSync(`${home}/config/startup-memory-budget`, "1\n");
-assert.equal((await receipt()).isError, true);
+expectRejected(await receipt(), /budget_status="over-budget"/);
 writeFileSync(`${home}/config/startup-memory-budget`, "18000\n");
 await commands.get("stow").handler("", ctx);
-assert.equal((await receipt({ owners: ["missing-file"] })).isError, true);
-console.log("ok - save-only, duplicate request, unreachable tier, unreadable/over budget and missing owners fail safely");
+expectRejected(await receipt({ owners: ["missing-file", "data/learnings.md", "", `${home}/missing-absolute`] }),
+  /missing or blank owner paths: "missing-file", "", "[^"]*\/missing-absolute"/);
+await commands.get("stow").handler("", ctx);
+budgetOverride = () => ({ code: 0, stdout: "effective_budget_tokens=18000\n", stderr: "" });
+expectRejected(await receipt(), /budget report omitted budget_status/);
+await commands.get("stow").handler("", ctx);
+budgetOverride = () => { throw new Error("fixture could not start"); };
+expectRejected(await receipt(), /budget command failed to run: fixture could not start/);
+await commands.get("stow").handler("", ctx);
+expectRejected(await receipt({ episode: "other-episode" }), /episode id does not match/);
+let finishBudget;
+budgetOverride = () => new Promise(resolveBudget => { finishBudget = resolveBudget; });
+const inFlight = receipt();
+expectRejected(await receipt(), /another receipt is being verified/);
+await fire("agent_settled");
+finishBudget({ code: 0, stdout: "budget_status=within-budget\n", stderr: "" });
+expectRejected(await inFlight, /stow episode became incomplete during verification/);
+assert.equal(latest().phase, "incomplete");
+budgetOverride = undefined;
+console.log("ok - receipt diagnostics name each invalid field, missing owner path, and budget verification failure");
 
 onWait = () => { pending = true; };
 const count = messages.length;
@@ -230,9 +261,9 @@ for (const overrides of [{ complete: false }, { pending: ["unfiled capture"] }, 
   assert.equal((await receipt()).isError, true);
 }
 await compactDuringSave();
-budgetFailure = true;
-assert.equal((await receipt()).isError, true);
-budgetFailure = false;
+writeFileSync(`${home}/config/startup-memory-budget`, "1\n");
+expectRejected(await receipt(), /budget_status="over-budget"/);
+writeFileSync(`${home}/config/startup-memory-budget`, "18000\n");
 assert.equal(latest().phase, "incomplete");
 await compactDuringSave();
 assert.equal((await receipt()).isError, false);
@@ -246,7 +277,7 @@ await fire("session_start", { reason: "resume" });
 assert.equal((await receipt({ episode: stale })).isError, true);
 const owned = await compactDuringSave();
 writeFileSync(`${home}/state/.lock`, "1\n");
-assert.equal((await receipt({ episode: owned })).isError, true);
+expectRejected(await receipt({ episode: owned }), /Firstmate session lock is not owned/);
 writeFileSync(`${home}/state/.lock`, `${process.pid}\n`);
 const ownedSession = sdkSession;
 sdkSession = SessionManager.inMemory(home);
@@ -257,3 +288,35 @@ assert.equal(latest().phase, "incomplete");
 assert.equal((await receipt({ episode: owned })).isError, true);
 assert.equal(compactCalls, 0);
 console.log("ok - compacted requests still reject resumed, foreign-session, foreign-lock and settled receipts");
+
+// Reproduce the divergent shell and Pi budget paths with Pi's actual exec.
+// The relative overrides are valid from home, while Pi loads from the code root.
+const codeRoot = process.env.FM_ROOT_OVERRIDE;
+process.env.FM_CONFIG_OVERRIDE = "config";
+process.env.FM_DATA_OVERRIDE = "data";
+const budgetScript = resolve(codeRoot, "bin/fm-startup-memory-budget.sh");
+const shellBudget = await run("bash", [budgetScript, "report"], { cwd: home });
+assert.match(shellBudget.stdout, /^budget_status=within-budget$/m);
+await assert.rejects(run("bash", [budgetScript, "report"], { cwd: codeRoot }),
+  { code: 2, stderr: /config directory is not a directory/ });
+const loaded = await discoverAndLoadExtensions(
+  [fileURLToPath(new URL("./fm-stow.ts", import.meta.url))], codeRoot, resolve(codeRoot, "agent"),
+);
+assert.deepEqual(loaded.errors, []);
+const [stow] = loaded.extensions;
+const nativeSession = SessionManager.inMemory(home);
+loaded.runtime.appendEntry = (customType, data) => nativeSession.appendCustomEntry(customType, data);
+loaded.runtime.sendMessage = () => {};
+const nativeCtx = { ...ctx, sessionManager: nativeSession };
+for (const owners of [["data/learnings.md"], [resolve(home, "data/learnings.md")]]) {
+  await stow.commands.get("stow").handler("save-only", nativeCtx);
+  const request = nativeSession.getBranch().at(-1).data;
+  const result = await stow.tools.get("fm_stow_complete").definition.execute("receipt", {
+    episode: request.id, complete: true, pending: [], owners,
+    openRecords: "fixture records filed", memoryActions: "fixture memory verified",
+  }, undefined, undefined, nativeCtx);
+  assert.equal(result.isError, false, result.content[0].text);
+  assert.match(result.content[0].text, /Saved and budget verified\. Save-only complete\./);
+  assert.equal(nativeSession.getBranch().at(-1).data.phase, "saved");
+}
+console.log("ok - real Pi exec verifies budget from the operational home for relative and absolute owners in a separate workspace");

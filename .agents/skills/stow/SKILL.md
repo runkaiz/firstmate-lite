@@ -20,7 +20,8 @@ Pi's native `/stow [save-only]` handler requests this same filing pass; an inter
 An early automatic request runs only in the owning attended primary session after a complete tool batch and uses the same procedure and completion receipt below.
 Do not issue nested `/stow`, `/compact`, a separate resume prompt, or a paid second agent to satisfy that request.
 After the full receipt, call `fm_stow_complete` with its episode id, authoritative owner paths, memory actions, open-record accounting, and every pending capture or exception.
-The tool verifies named owners exist and independently reads the memory budget; this checks receipt structure and budget, not the semantic completeness of the agent's curation.
+The tool verifies named owners exist, resolving relative paths from the operational home and accepting absolute paths, and independently reads the memory budget from that same home; this checks receipt structure and budget, not the semantic completeness of the agent's curation.
+Rejections name the failed ownership or session check, or list the failed receipt fields, missing owner paths, and budget command or status checks.
 Never claim complete when a tier is unreachable, a record is unfiled without reason, or budget exceptions remain.
 A partial or failed pass keeps its captures and exceptions; no automatic retry loop follows.
 

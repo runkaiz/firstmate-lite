@@ -11,8 +11,8 @@ import { lockOwnership } from "./fm-primary-turnend-guard.ts";
 import { registerFirstmateTool } from "./lib/fm-native-contract.ts";
 import { encodeFirstmateOperationalInput } from "./lib/fm-operational-input.ts";
 
-const root = process.env.FM_ROOT_OVERRIDE || resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const home = process.env.FM_HOME || process.env.FM_ROOT_OVERRIDE || root;
+const root = resolve(process.env.FM_ROOT_OVERRIDE || resolve(dirname(fileURLToPath(import.meta.url)), "../.."));
+const home = resolve(process.env.FM_HOME || root);
 const state = process.env.FM_STATE_OVERRIDE || `${home}/state`;
 const entryType = "firstmate-stow-state";
 type Episode = {
@@ -155,30 +155,49 @@ export default function (pi: ExtensionAPI) {
     }),
     async execute(_id, params, _signal, _update, ctx) {
       const reply = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError, details: {} });
-      if (!eligible() || !matches(ctx) || !episode || episode.id !== params.episode || episode.phase !== "requested" || receiving) {
-        return reply("Receipt is stale, duplicated, or not owned; no work replayed.", true);
-      }
+      const refuse = (reason: string) => reply(`Receipt refused: ${reason}. No work replayed.`, true);
+      if (!eligible()) return refuse("the Firstmate session lock is not owned");
+      if (!episode || !matches(ctx)) return refuse("no matching stow request on the active session branch");
+      if (episode.id !== params.episode) return refuse("episode id does not match the active stow request");
+      if (episode.phase !== "requested") return refuse(`stow episode is already ${episode.phase}`);
+      if (receiving) return refuse("another receipt is being verified");
       const active = episode;
       const token = generation;
       receiving = true;
       try {
-        const report = await pi.exec("bash", [resolve(root, "bin/fm-startup-memory-budget.sh"), "report"], { timeout: 10000 });
-        if (token !== generation || episode !== active || !eligible() || !matches(ctx)) return reply("Session changed; receipt ignored.", true);
-        const owners = params.owners.map(path => resolve(home, path));
-        const valid = params.complete && params.pending.length === 0 &&
-          params.openRecords.trim() && params.memoryActions.trim() && owners.length > 0 && owners.every(path => existsSync(path)) &&
-          report.code === 0 && /^budget_status=within-budget$/m.test(report.stdout);
-        episode.phase = valid ? "saved" : "incomplete";
-        persist();
-        return reply(valid
-          ? `Saved and budget verified. ${active.compactedDuringSave ? "Native compaction already occurred during this save." : active.saveOnly ? "Save-only complete." : "Native compaction follows Pi settings; immediate compaction was not requested because safe idle dispatch is unproven."} No separate resume request queued.`
-          : "Save incomplete; compaction not requested. Preserve pending captures, exceptions and partial work; do not claim reset-safe or retry automatically.", !valid);
-      } catch {
-        if (token === generation && episode === active) {
-          episode.phase = "incomplete";
-          persist();
+        const failures: string[] = [];
+        try {
+          // Pi defaults to the extension workspace. Relative budget overrides
+          // must resolve from the same operational home as the receipt owners.
+          const report = await pi.exec("env", [
+            `FM_HOME=${home}`, `FM_ROOT_OVERRIDE=${root}`,
+            "bash", resolve(root, "bin/fm-startup-memory-budget.sh"), "report",
+          ], { cwd: home, timeout: 10000 });
+          const stderr = report.stderr.trim();
+          const detail = stderr ? `: ${stderr}` : "";
+          const status = /^budget_status=([^\r\n]*)$/m.exec(report.stdout)?.[1];
+          if (report.code !== 0) failures.push(`budget command exited with code ${report.code}${detail}`);
+          else if (status === undefined) failures.push(`budget report omitted budget_status${detail}`);
+          else if (status !== "within-budget") failures.push(`budget report returned budget_status=${JSON.stringify(status)}${detail}`);
+        } catch (error) {
+          failures.push(`budget command failed to run: ${error instanceof Error ? error.message : String(error)}`);
         }
-        return reply("Save incomplete: budget verification failed; captures retained, no compaction requested.", true);
+        if (token !== generation || episode !== active || !matches(ctx)) return refuse("session or branch changed during verification");
+        if (!eligible()) return refuse("the Firstmate session lock was lost during verification");
+        if (active.phase !== "requested") return refuse(`stow episode became ${active.phase} during verification`);
+        if (!params.complete) failures.push("complete is false");
+        if (params.pending.length) failures.push(`pending captures: ${params.pending.map(item => JSON.stringify(item)).join(", ")}`);
+        if (!params.openRecords.trim()) failures.push("openRecords is blank");
+        if (!params.memoryActions.trim()) failures.push("memoryActions is blank");
+        if (!params.owners.length) failures.push("owners is empty");
+        const missingOwners = params.owners.filter(path => !path.trim() || !existsSync(resolve(home, path)));
+        if (missingOwners.length) failures.push(`missing or blank owner paths: ${missingOwners.map(path => JSON.stringify(path)).join(", ")}`);
+        active.phase = failures.length ? "incomplete" : "saved";
+        persist();
+        if (failures.length) {
+          return reply(`Save incomplete; compaction not requested. Failed checks: ${failures.join("; ")}. Preserve pending captures, exceptions and partial work; do not claim reset-safe or retry automatically.`, true);
+        }
+        return reply(`Saved and budget verified. ${active.compactedDuringSave ? "Native compaction already occurred during this save." : active.saveOnly ? "Save-only complete." : "Native compaction follows Pi settings; immediate compaction was not requested because safe idle dispatch is unproven."} No separate resume request queued.`);
       } finally { if (token === generation) receiving = false; }
     },
   });
