@@ -122,6 +122,17 @@ fi
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
 
+# agy terminal tasks inherit the interactive session's ancestry. Only the
+# lock-owning primary can start, attach to, or stop its supervision cycle.
+if [ "$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null)" = agy ]; then
+  # shellcheck source=bin/fm-session-lock-lib.sh
+  . "$SCRIPT_DIR/fm-session-lock-lib.sh"
+  if [ -n "${FM_TASK_ID:-}" ] || ! fm_session_lock_owned_by_self "$STATE"; then
+    echo "watcher: FAILED - agy does not own this home's session lock" >&2
+    exit 1
+  fi
+fi
+
 WATCH="$SCRIPT_DIR/fm-watch.sh"
 WATCH_LOCK="$STATE/.watch.lock"
 BEAT="$STATE/.last-watcher-beat"

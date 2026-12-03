@@ -148,7 +148,7 @@ SH
 }
 
 test_agy_primary_hooks_and_lock() (
-  local home adapter alias verdict payload
+  local home adapter alias verdict payload cmd daemon expected
   home="$TMP_ROOT/primary"
   mkdir -p "$home/state"
   git -C "$home" init -q || fail "could not initialize primary fixture"
@@ -184,28 +184,69 @@ FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
 [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
 "$FM_HOME/bin/fm-lock.sh" >/dev/null
 "$adapter" <<< "$AGY_STOP_PAYLOAD" |
-  jq -e '.decision == "continue" and (.reason | contains("TURN WOULD END BLIND"))' >/dev/null
+  jq -e '.decision == "continue" and (.reason | contains("TURN WOULD END BLIND") and contains("bin/fm-watch-arm.sh"))' >/dev/null
 for payload in "$(jq '.continuationActive=true' <<< "$AGY_STOP_PAYLOAD")" \
   "$(jq '.terminationReason="USER_CANCELED"' <<< "$AGY_STOP_PAYLOAD")"; do
   "$adapter" <<< "$payload" | jq -e '. == {}' >/dev/null
 done
 [ -z "$(FM_TASK_ID=worker "$adapter" <<< "$AGY_STOP_PAYLOAD")" ]
 # A different live agy process cannot acquire the lock, invoke Stop repair,
-# or run a checkpoint while this owner is alive.
+# or arm a watcher while this owner is alive.
 if "$FM_HOME/agy" -c '"$FM_HOME/bin/fm-lock.sh"; rc=$?; exit "$rc"' >/dev/null 2>&1; then
   exit 1
 fi
 "$FM_HOME/agy" -c '"$1" <<< "$AGY_STOP_PAYLOAD"; :' _ "$adapter" | jq -e '. == {}' >/dev/null
-if "$FM_HOME/agy" -c '"$FM_HOME/bin/fm-watch-checkpoint.sh" --seconds 1; rc=$?; exit "$rc"' >"$FM_HOME/checkpoint.log" 2>&1; then
+if "$FM_HOME/agy" -c '"$FM_HOME/bin/fm-watch-arm.sh"; rc=$?; exit "$rc"' >"$FM_HOME/arm.log" 2>&1; then
   exit 1
 fi
-grep -q "agy does not own" "$FM_HOME/checkpoint.log"
+grep -q "agy does not own" "$FM_HOME/arm.log"
+if FM_TASK_ID=worker "$FM_HOME/bin/fm-watch-arm.sh" >"$FM_HOME/arm.log" 2>&1; then exit 1; fi
+grep -q "agy does not own" "$FM_HOME/arm.log"
+[ ! -e "$FM_STATE_OVERRIDE/.watch.lock" ]
+
+# Supply a real status event after the arm is confirmed and still waiting
+# beyond a one-second checkpoint. Timeout cleanup owns this isolated tree.
+FM_CODEX_WATCH_CHECKPOINT=1 FM_POLL=1 FM_SIGNAL_GRACE=1 "$FM_HOME/bin/fm-watch-arm.sh" >"$FM_HOME/arm.log" 2>&1 &
+arm=$!
+for ((i=0; i<100; i++)); do
+  grep -q '^watcher: started pid=.*(beacon fresh)' "$FM_HOME/arm.log" && break
+  kill -0 "$arm"
+  sleep 0.1
+done
+grep -q '^watcher: started pid=.*(beacon fresh)' "$FM_HOME/arm.log"
+sleep 2
+kill -0 "$arm"
+"$adapter" <<< "$AGY_STOP_PAYLOAD" | jq -e '. == {}' >/dev/null
+printf '%s\n' 'done: agy arm fixture finished' > "$FM_STATE_OVERRIDE/demo.status"
+wait "$arm"
+grep -q '^signal: .*demo.status' "$FM_HOME/arm.log"
 SH
-  AGY_STOP_PAYLOAD="$payload" "$home/antigravity" "$home/owner.sh" "$adapter" \
+  AGY_STOP_PAYLOAD="$payload" fm_run_timed 20 "$home/antigravity" "$home/owner.sh" "$adapter" \
     || fail "agy primary lock or Stop contract failed"
 
+  for expected in allow watcher-pipeline watcher-bundled watcher-daemon; do
+    daemon=false
+    case "$expected" in
+      allow) cmd='bin/fm-watch-arm.sh' ;;
+      watcher-pipeline) cmd='bin/fm-watch-arm.sh | cat' ;;
+      watcher-bundled) cmd='bin/fm-watch-arm.sh; echo after' ;;
+      watcher-daemon) cmd='bin/fm-watch-arm.sh'; daemon=true ;;
+    esac
+    payload=$(jq -n --arg cwd "$home" --arg cmd "$cmd" --argjson daemon "$daemon" \
+      '{hookEventName:"PreToolUse",cwd:$cwd,toolCall:{name:"run_command",args:{CommandLine:$cmd,WaitMsBeforeAsync:1000,IsDaemon:$daemon}}}')
+    verdict=$("$adapter" <<< "$payload") || fail "PreToolUse must exit zero for agy"
+    if [ "$expected" = allow ]; then
+      assert_equals "$(jq -r .decision <<< "$verdict")" allow 'the tracked watcher arm was denied'
+    else
+      jq -e --arg expected "[$expected]" '.decision == "deny" and (.reason | startswith($expected))' <<< "$verdict" >/dev/null \
+        || fail "PreToolUse did not enforce $expected: $verdict"
+    fi
+  done
+  verdict=$(jq '.toolCall.args.CommandLine="echo unrelated"' <<< "$payload" | "$adapter")
+  assert_equals "$(jq -r .decision <<< "$verdict")" allow 'an unrelated daemon task was denied'
+
   payload=$(jq -n --arg cwd "$home" \
-    '{hookEventName:"PreToolUse",cwd:$cwd,toolCall:{name:"run_command",args:{CommandLine:"bin/fm-watch-checkpoint.sh --seconds 180 &"}}}')
+    '{hookEventName:"PreToolUse",cwd:$cwd,toolCall:{name:"run_command",args:{CommandLine:"bin/fm-watch-arm.sh &",IsDaemon:false}}}')
   verdict=$("$adapter" <<< "$payload") || fail "PreToolUse must exit zero for agy"
   jq -e '.decision == "deny" and (.reason | contains("watcher-background"))' <<< "$verdict" >/dev/null \
     || fail "PreToolUse failed to translate the shared watcher command denial: $verdict"

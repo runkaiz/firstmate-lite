@@ -229,7 +229,7 @@ fm_afk_require_supported_primary() {
   local harness
   harness=${1:-$("$FM_AFK_CONTRACT_DIR/fm-harness.sh" 2>/dev/null || printf 'unknown')}
   [ "$harness" = agy ] || return 0
-  fm_afk_contract_log 'away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended checkpoints running'
+  fm_afk_contract_log 'away/quiet supervision is unsupported on an agy primary: its idle composer is unknown, so the daemon cannot safely deliver escalations; keep attended supervision running'
   return 1
 }
 

@@ -52,5 +52,5 @@ Teardown removes nothing agy-specific because the spawn leaves nothing behind.
 
 Launch an interactive session in the trusted Firstmate home with workspace hooks enabled.
 Secondmate launches remain refused by `../../../../../bin/fm-spawn.sh`.
-`../../../../../docs/sessionstart-nudge.md` owns startup delivery, and `../../../../../docs/supervision-protocols/agy.md` owns the background checkpoint and its completion notification.
+`../../../../../docs/sessionstart-nudge.md` owns startup delivery, and `../../../../../docs/supervision-protocols/agy.md` owns the tracked background watcher and its completion notification.
 `../../../../../docs/turnend-guard.md` owns the Stop backstop.

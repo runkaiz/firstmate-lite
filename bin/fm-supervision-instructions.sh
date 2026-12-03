@@ -164,7 +164,7 @@ repair_line() {
       printf '%s%s\n' "$prefix" 'watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn.'
       ;;
     agy)
-      printf '%s%s\n' "$prefix" 'repair missing watcher supervision with one agy background checkpoint as directed by the session-start block.'
+      printf '%s%s\n' "$prefix" 'repair missing watcher supervision with bin/fm-watch-arm.sh as one tracked agy run_command (WaitMsBeforeAsync: 1000, IsDaemon: false, omit NotificationTimeoutSeconds).'
       ;;
     codex)
       printf '%s%s%s%s\n' "$prefix" 'repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds ' "$checkpoint_seconds" '.'
@@ -196,7 +196,7 @@ ordinary_wake_line() {
       printf '%s\n' '- Ordinary wake: the Stop-owned auto-arm (bin/fm-claude-stop-autoarm.sh) already owns watcher continuity; drain and handle the wake, and do not arm another cycle yourself.'
       ;;
     agy)
-      printf '%s\n' '- Ordinary wake: drain and handle it, then start the next agy background checkpoint if supervision is still required.'
+      printf '%s\n' '- Ordinary wake: drain and handle it, then re-arm with bin/fm-watch-arm.sh as a tracked agy background command if supervision is still required.'
       ;;
     codex)
       printf '%s\n' '- Ordinary wake: take the next foreground bin/fm-watch-checkpoint.sh checkpoint as directed below.'

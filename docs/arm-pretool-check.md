@@ -26,6 +26,7 @@ It tokenizes the bytes and classifies lexical execution positions only.
 - Stdin JSON at `.toolInput.command` for Grok.
 - `--command <exact string>` for OpenCode, Pi, pi-signed, and omp.
 - `--background` as a compatibility-only field that never changes the decision.
+- `--daemon` for a native task that cannot notify on completion.
 - `--claude` to preserve Claude's stderr-only deny requirement.
 
 The wrapper discovers the code root from its own location.
@@ -131,6 +132,7 @@ Every semantic deny includes one stable code in square brackets before its prose
 | Code | Meaning |
 | --- | --- |
 | `watcher-background` | A protected execution is in an asynchronous list or uses `nohup` or `disown`. |
+| `watcher-daemon` | A protected watcher command would run as an untracked native daemon task. |
 | `watcher-pipeline` | A protected execution participates in any pipeline. |
 | `watcher-redirection` | A protected execution uses shell redirection. |
 | `watcher-bundled` | The outer command list is not the blessed setup-plus-final tree. |
@@ -158,7 +160,7 @@ Prose may improve without changing adapter behavior.
 | --- | --- | --- |
 | Codex | `.tool_input.command` | The `.codex/hooks.json` command forwards the complete stdin payload and Codex blocks on exit 2. |
 | Claude | `.tool_input.command` | `.claude/settings.json` forwards stdin with `--claude`, leaving stdout empty and returning the stderr deny object. |
-| Antigravity CLI | `.toolCall.args.CommandLine` | The workspace adapter passes the command to this checker and returns its stdout deny object with exit 0. |
+| Antigravity CLI | `.toolCall.args.CommandLine`, `.toolCall.args.IsDaemon` | The workspace adapter passes the command and flags daemon tasks before returning the stdout deny object with exit 0. |
 | Grok | `.toolInput.command` | `.grok/hooks/fm-primary-pretool-check.json` forwards stdin and Grok consumes the stdout `decision=deny` object. |
 | OpenCode | `output.args.command` | `.opencode/plugins/fm-primary-pretool-check.js` passes one `--command` argument and throws only for exit 2. |
 | Pi / pi-signed | `event.input.command` | `.pi/extensions/fm-primary-turnend-guard.ts` passes one `--command` argument and returns `{block: true}` only for exit 2. |
