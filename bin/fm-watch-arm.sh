@@ -52,6 +52,8 @@
 # failure. Neither is ever a clean empty completion. On FAILED it exits non-zero
 # so the failure is loud. A live cycle already present means re-arm attaches - do
 # not start a second watcher.
+# An agy-owned cycle also has an explicit idle completion, shared with
+# bin/fm-watch.sh, so agy never keeps a tracked task for an idle home.
 #
 # Every observed watcher cycle appends one tab-separated lifecycle record to
 # state/.watch-cycle-exits.log. The arm layer owns that bounded ledger; it records
@@ -121,9 +123,12 @@ if [ "${FM_GATE_REFUSE_BYPASS:-}" != 1 ]; then
 fi
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-supervision-lib.sh
+. "$SCRIPT_DIR/fm-supervision-lib.sh"
 
 # agy terminal tasks inherit the interactive session's ancestry. Only the
 # lock-owning primary can start, attach to, or stop its supervision cycle.
+AGY_PRIMARY=0
 if [ "$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null)" = agy ]; then
   # shellcheck source=bin/fm-session-lock-lib.sh
   . "$SCRIPT_DIR/fm-session-lock-lib.sh"
@@ -131,6 +136,7 @@ if [ "$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null)" = agy ]; then
     echo "watcher: FAILED - agy does not own this home's session lock" >&2
     exit 1
   fi
+  AGY_PRIMARY=1
 fi
 
 WATCH="$SCRIPT_DIR/fm-watch.sh"
@@ -456,11 +462,16 @@ trap 'handle_attached_signal INT 130' INT
 
 watch_output_has_wake() {
   local out=$1
-  grep -Eq '^(signal:|stale:|check:|heartbeat($|:))' "$out" 2>/dev/null
+  grep -Eq '^(signal:|stale:|check:|heartbeat($|:))' "$out" 2>/dev/null \
+    || { [ "$AGY_PRIMARY" -eq 1 ] && grep -Fxq "$FM_SUP_IDLE_NOTICE" "$out"; }
 }
 
 watch_output_reason_type() {
   local out=$1 line
+  if [ "$AGY_PRIMARY" -eq 1 ] && grep -Fxq "$FM_SUP_IDLE_NOTICE" "$out"; then
+    printf 'idle'
+    return
+  fi
   line=$(grep -E '^(signal:|stale:|check:|heartbeat($|:))' "$out" 2>/dev/null | head -1 || true)
   case "$line" in
     signal:*) printf 'actionable-signal' ;;
@@ -557,6 +568,14 @@ if [ "$mode" = stop ]; then
     echo "watcher: none running"
   fi
   exit 0
+fi
+
+if [ "$AGY_PRIMARY" -eq 1 ]; then
+  if ! fm_supervision_needed "$STATE" "$GRACE"; then
+    printf '%s\n' "$FM_SUP_IDLE_NOTICE"
+    exit 0
+  fi
+  export FM_WATCH_EXIT_WHEN_IDLE=1
 fi
 
 # Stop the watcher the named arm owns, by its locked identity, and wait for it

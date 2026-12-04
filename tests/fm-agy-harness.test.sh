@@ -204,6 +204,27 @@ if FM_TASK_ID=worker "$FM_HOME/bin/fm-watch-arm.sh" >"$FM_HOME/arm.log" 2>&1; th
 grep -q "agy does not own" "$FM_HOME/arm.log"
 [ ! -e "$FM_STATE_OVERRIDE/.watch.lock" ]
 
+# An empty fleet declines to arm. An already-running cycle also stops when the
+# last ordinary task retires without a status wake.
+mv "$FM_STATE_OVERRIDE/demo.meta" "$FM_HOME/demo.meta"
+"$FM_HOME/bin/fm-watch-arm.sh" >"$FM_HOME/idle.log" 2>&1
+grep -qx 'watcher: idle - no work needs supervision' "$FM_HOME/idle.log"
+[ ! -e "$FM_STATE_OVERRIDE/.watch.lock" ]
+mv "$FM_HOME/demo.meta" "$FM_STATE_OVERRIDE/demo.meta"
+FM_POLL=1 "$FM_HOME/bin/fm-watch-arm.sh" >"$FM_HOME/idle.log" 2>&1 &
+idle_arm=$!
+for ((i=0; i<100; i++)); do
+  grep -q '^watcher: started pid=' "$FM_HOME/idle.log" && break
+  kill -0 "$idle_arm"
+  sleep 0.1
+done
+grep -q '^watcher: started pid=' "$FM_HOME/idle.log"
+mv "$FM_STATE_OVERRIDE/demo.meta" "$FM_HOME/demo.meta"
+wait "$idle_arm"
+grep -qx 'watcher: idle - no work needs supervision' "$FM_HOME/idle.log"
+[ ! -e "$FM_STATE_OVERRIDE/.watch.lock" ]
+mv "$FM_HOME/demo.meta" "$FM_STATE_OVERRIDE/demo.meta"
+
 # Supply a real status event after the arm is confirmed and still waiting
 # beyond a one-second checkpoint. Timeout cleanup owns this isolated tree.
 FM_CODEX_WATCH_CHECKPOINT=1 FM_POLL=1 FM_SIGNAL_GRACE=1 "$FM_HOME/bin/fm-watch-arm.sh" >"$FM_HOME/arm.log" 2>&1 &

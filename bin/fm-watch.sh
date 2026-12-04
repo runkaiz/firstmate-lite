@@ -193,6 +193,8 @@ WATCH_HOME_EXISTED=0
 # runtime needlessly spends per-root CI lint memory while adding no uncovered file.
 # shellcheck source=/dev/null
 . "$SCRIPT_DIR/fm-push-transition-lib.sh"
+# shellcheck source=bin/fm-supervision-lib.sh
+. "$SCRIPT_DIR/fm-supervision-lib.sh"
 # shellcheck source=bin/fm-pr-lib.sh
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # Only for the arm-time check on FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS below;
@@ -3217,6 +3219,12 @@ EOF
       echo $(( $(cat "$STATE/.heartbeat-streak" 2>/dev/null || echo 0) + 1 )) > "$STATE/.heartbeat-streak"
       triage_log "absorbed heartbeat (no captain-relevant change)"
     fi
+  fi
+
+  # The tracked agy command ends when its home becomes idle. Sweep first so
+  # already-observed status and check results keep their ordinary delivery.
+  if [ "${FM_WATCH_EXIT_WHEN_IDLE:-0}" = 1 ] && ! fm_supervision_needed "$STATE"; then
+    wake "$FM_SUP_IDLE_NOTICE"
   fi
 
   # Terminal wait: a bounded native-event wait for push-capable homes (herdr),

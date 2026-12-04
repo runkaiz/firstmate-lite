@@ -168,15 +168,17 @@ fm_nm_run_status_class() {  # <status_word>
 # executing status, or active pipeline custody before using its steps.
 # Never reuse another run's gate detail.
 # This is a read-only selection, not teardown authorization.
+# Pass require-inactive as $5 when any live same-branch row must prevent
+# an inactivity verdict, including a live row older than the selected row.
 #
 # Prints selected|id|status|candidate-ids, unknown|reason, absent (no row
 # for this branch), or unavailable (CLI has no overview table). Malformed or
 # structurally truncated tables report unknown, retaining every readable
 # same-branch candidate id.
 fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs]
-  local selection inventory available_ids timeout_secs=${4:-10}
+  local selection inventory available_ids timeout_secs=${4:-10} live_policy=${5:-}
   case "$timeout_secs" in ''|*[!0-9]*) timeout_secs=10 ;; esac
-  selection=$(printf '%s\n' "$2" | awk -v branch="$1" '
+  selection=$(printf '%s\n' "$2" | awk -v branch="$1" -v live_policy="$live_policy" '
     function scalar(s) {
       sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s)
       if (s ~ /^".*"$/) s = substr(s, 2, length(s)-2)
@@ -240,6 +242,8 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs]
       else if (invalid_run) print "unknown|unreadable runs table; run ids: " ids
       else if (unknown_status) print "unknown|unrecognized run status; run ids: " ids
       else if (first == "") print "absent"
+      else if (live_policy == "require-inactive" && live > 0)
+        print "unknown|live run prevents inactivity; run ids: " ids
       else if ((first_status == "running" || first_status == "pending") && live > 1)
         print "unknown|competing live runs; run ids: " ids
       else print "selected|" first "|" first_status "|" ids
@@ -300,7 +304,7 @@ PY
   fi
   case "$inventory" in
     unknown\|*) selection=$inventory ;;
-    *) selection=$(fm_nm_select_run "$1" "$inventory" "$3" "$timeout_secs") ;;
+    *) selection=$(fm_nm_select_run "$1" "$inventory" "$3" "$timeout_secs" "$live_policy") ;;
   esac
   case "$selection" in
     selected\|*|unknown\|*|absent) printf '%s\n' "$selection" ;;

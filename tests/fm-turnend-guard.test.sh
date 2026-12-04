@@ -167,6 +167,104 @@ test_predicate_task_pr_poll_is_not_a_custom_check() {
 
 
 
+test_predicate_retained_held_tasks() (
+  command -v tmux >/dev/null 2>&1 || { printf 'skip: tmux not found\n'; return; }
+  local home="$TMP_ROOT/retained" state out status
+  state="$home/state"
+  mkdir -p "$state" "$home/data" "$home/config" "$home/tools"
+  git init -q -b main "$home"
+  touch "$home/AGENTS.md"
+  ln -s "$ROOT/bin" "$home/bin"
+  export FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_STATE_OVERRIDE="$state"
+  export FM_CONFIG_OVERRIDE="$home/config" FM_DATA_OVERRIDE="$home/data"
+  export FM_TEST_REAL_TMUX FM_TEST_SOCKET="$home/tmux.sock"
+  FM_TEST_REAL_TMUX=$(command -v tmux)
+  cat > "$home/tools/tmux" <<'SH'
+#!/usr/bin/env bash
+exec "$FM_TEST_REAL_TMUX" -S "$FM_TEST_SOCKET" "$@"
+SH
+  chmod +x "$home/tools/tmux"
+  tmux -f /dev/null new-session -d -s test -n anchor || fail "could not start private tmux"
+  trap 'tmux kill-server 2>/dev/null || true' EXIT
+  printf 'markdown\n' > "$home/config/backlog-backend"
+  "$ROOT/bin/fm-captain-hold.sh" hold parked --title "Parked worker" --reason "Awaiting a decision" >/dev/null \
+    || fail "could not record a durable hold"
+  # Keep the endpoint name, including after the corresponding window closes.
+  tmux new-window -d -t test: -n fm-parked 'exec -a codex sleep 60' || fail "could not start live worker"
+  printf 'window=test:fm-parked\nproject=%s\nworktree=%s\nkind=scout\n' "$home" "$home" > "$state/parked.meta"
+  out=$(bash -c '. "$1/bin/fm-backend.sh"; fm_backend_agent_state tmux test:fm-parked' _ "$ROOT")
+  [ "$out" = alive ] || fail "test worker did not classify as alive: $out"
+  fm_supervision_needed "$state" || fail "live held worker lost supervision"
+  tmux kill-window -t test:fm-parked || fail "could not close held worker"
+  if fm_supervision_needed "$state"; then
+    fail "a stopped, durably held worker kept supervision active"
+  fi
+  [ "$FM_SUP_IN_FLIGHT" -eq 0 ] || fail "the retained task was counted in flight"
+  out=$(bash "$ROOT/bin/fm-guard.sh" 2>&1)
+  [ -z "$out" ] || fail "guard warned on a held-only home: $out"
+  out=$(printf '{}' | bash "$ROOT/bin/fm-turnend-guard.sh" 2>&1); status=$?
+  [ "$status" -eq 0 ] && [ -z "$out" ] || fail "turn-end guard refused on a held-only home: $out"
+
+  printf 'window=test:fm-crashed\nproject=%s\nworktree=%s\nkind=scout\n' "$home" "$home" > "$state/crashed.meta"
+  fm_supervision_needed "$state" || fail "dead unheld worker lost recovery supervision"
+  tmux new-window -d -t test: -n fm-crashed 'exec -a codex sleep 60' || fail "could not start unheld worker"
+  fm_supervision_needed "$state" || fail "live unheld worker lost supervision"
+  tmux kill-window -t test:fm-crashed || fail "could not close unheld worker"
+  rm "$state/crashed.meta"
+
+  register_custom_check "$state" custom
+  fm_supervision_needed "$state" || fail "registered custom check lost supervision"
+  rm "$state/custom.check.sh" "$state/custom.check-trust"
+  mkdir "$state/procevent"
+  touch "$state/procevent/watch.source"
+  fm_supervision_needed "$state" || fail "registered process-event source lost supervision"
+  rm "$state/procevent/watch.source"
+  FM_WAKE_QUEUE="$state/.wake-queue" bash -c '. "$1/bin/fm-wake-lib.sh"; fm_wake_append check test "check: test"' _ "$ROOT" \
+    || fail "could not queue a wake"
+  fm_supervision_needed "$state" || fail "queued wake lost supervision"
+  rm "$state/.wake-queue"
+
+  # Keep the same held and stopped task, but make it a ship with a run on its
+  # recorded branch. Stub only the installed CLI's local overview protocol.
+  cp "$state/parked.meta" "$home/scout.meta"
+  sed 's/^kind=scout$/kind=ship/' "$home/scout.meta" > "$state/parked.meta"
+  printf 'branch=main\nmode=no-mistakes\n' >> "$state/parked.meta"
+  cat > "$home/tools/no-mistakes" <<'SH'
+#!/usr/bin/env bash
+[ "$*" = axi ] || exit 2
+cat "$FM_HOME/run-overview"
+SH
+  chmod +x "$home/tools/no-mistakes"
+  {
+    printf 'repo: %s\ncurrent_branch: main\ncount: 1 of 1 total\n' "$home"
+    printf 'runs[1]{id,branch,status,head,pr}:\n  active,main,running,123abcd,""\n'
+  } > "$home/run-overview"
+  fm_supervision_needed "$state" || fail "active pipeline lost supervision after its held worker stopped"
+  sed 's/,running,/,completed,/' "$home/run-overview" > "$home/terminal-overview"
+  mv "$home/terminal-overview" "$home/run-overview"
+  if fm_supervision_needed "$state"; then
+    fail "a terminal pipeline kept a stopped, held task active"
+  fi
+  {
+    printf 'repo: %s\ncurrent_branch: main\ncount: 2 of 2 total\n' "$home"
+    printf 'runs[2]{id,branch,status,head,pr}:\n  terminal,main,completed,123abcd,""\n'
+    printf '  active,main,running,123abcd,""\n'
+  } > "$home/run-overview"
+  fm_supervision_needed "$state" || fail "a terminal row hid an older live pipeline"
+  printf 'current_branch: main\n' > "$home/run-overview"
+  fm_supervision_needed "$state" || fail "ambiguous pipeline inventory discontinued supervision"
+  mv "$home/scout.meta" "$state/parked.meta"
+
+  cp "$state/parked.meta" "$home/saved.meta"
+  printf 'window=test:fm-other\n' >> "$state/parked.meta"
+  fm_supervision_needed "$state" || fail "ambiguous endpoint discontinued supervision"
+  mv "$home/saved.meta" "$state/parked.meta"
+  mv "$home/data/backlog.md" "$home/saved-backlog.md"
+  mkdir "$home/data/backlog.md"
+  fm_supervision_needed "$state" || fail "unreadable backlog discontinued supervision"
+  pass "shared supervision and both guards distinguish retained holds from active or uncertain work"
+)
+
 # --- HOOK: bin/fm-turnend-guard.sh ------------------------------------------
 #
 # Each scenario gets its own directory carrying a copy of the two guard scripts
@@ -2170,6 +2268,7 @@ test_predicate_registered_check_needs_supervision
 test_predicate_registered_check_survives_rebinding_drift
 test_predicate_unregistered_check_needs_nothing
 test_predicate_task_pr_poll_is_not_a_custom_check
+PATH="$TMP_ROOT/retained/tools:$PATH" test_predicate_retained_held_tasks || exit 1
 test_hook_silent_when_no_work_in_flight
 test_hook_blocks_when_fresh_beacon_has_no_live_lock
 test_hook_blocks_source_only_home
