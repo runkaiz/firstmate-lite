@@ -18,7 +18,7 @@ FM_SUP_IDLE_NOTICE='watcher: idle - no work needs supervision'
 # Runs in a bounded subprocess. A hold is permission to preserve the task,
 # while the endpoint and validation records decide whether work is still live.
 fm_sup_task_parked() {
-  local state=$1 meta=$2 id=$3 kind backend target branch worktree overview run before
+  local state=$1 meta=$2 id=$3 kind mode backend target branch worktree overview run before
   local control="$state/.control-$id.lock"
   [ ! -e "$control" ] && [ ! -L "$control" ] || return 1
   before=$(cat "$meta") || return 1
@@ -40,7 +40,8 @@ fm_sup_task_parked() {
     *) return 1 ;;
   esac
 
-  if [ "$kind" = ship ]; then
+  mode=$(fm_backend_meta_exact_value "$meta" mode) || mode=
+  if [ "$kind" = ship ] && [ "$mode" != local-only ] && [ "$mode" != direct-PR ]; then
     # A ship's pipeline can outlive its worker. Ask the local run inventory,
     # which also resolves the repository identity for linked worktrees.
     # shellcheck source=/dev/null

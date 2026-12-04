@@ -169,7 +169,7 @@ test_predicate_task_pr_poll_is_not_a_custom_check() {
 
 test_predicate_retained_held_tasks() (
   command -v tmux >/dev/null 2>&1 || { printf 'skip: tmux not found\n'; return; }
-  local home="$TMP_ROOT/retained" state out status
+  local home="$TMP_ROOT/retained" state out status mode_record
   state="$home/state"
   mkdir -p "$state" "$home/data" "$home/config" "$home/tools"
   git init -q -b main "$home"
@@ -253,6 +253,38 @@ SH
   fm_supervision_needed "$state" || fail "a terminal row hid an older live pipeline"
   printf 'current_branch: main\n' > "$home/run-overview"
   fm_supervision_needed "$state" || fail "ambiguous pipeline inventory discontinued supervision"
+
+  sed '/^mode=/d' "$state/parked.meta" > "$home/ship.meta"
+  rm "$home/run-overview"
+  for mode_record in 'mode=local-only' 'mode=direct-PR'; do
+    cp "$home/ship.meta" "$state/parked.meta"
+    printf '%s\n' "$mode_record" >> "$state/parked.meta"
+    if fm_supervision_needed "$state"; then
+      fail "a stopped held ship with $mode_record required an unavailable pipeline inventory"
+    fi
+    [ "$FM_SUP_IN_FLIGHT" -eq 0 ] || fail "$mode_record ship was counted in flight"
+    out=$(bash "$ROOT/bin/fm-guard.sh" 2>&1)
+    [ -z "$out" ] || fail "guard warned on a held $mode_record ship: $out"
+    out=$(printf '{}' | bash "$ROOT/bin/fm-turnend-guard.sh" 2>&1); status=$?
+    [ "$status" -eq 0 ] && [ -z "$out" ] || fail "turn-end guard refused a held $mode_record ship: $out"
+  done
+
+  for mode_record in '' 'mode=' 'mode=no-mistakes' 'mode=unknown' \
+    'mode=local-only ' 'mode=direct-pr' \
+    $'mode=local-only\nmode=local-only' $'mode=direct-PR\nmode=direct-PR' \
+    $'mode=local-only\nmode=no-mistakes'; do
+    cp "$home/ship.meta" "$state/parked.meta"
+    printf '%s\n' "$mode_record" >> "$state/parked.meta"
+    rm -f "$home/run-overview"
+    fm_supervision_needed "$state" || fail "$mode_record bypassed required pipeline evidence"
+    {
+      printf 'repo: %s\ncurrent_branch: main\ncount: 0 of 0 total\n' "$home"
+      printf 'runs[0]{id,branch,status,head,pr}:\n'
+    } > "$home/run-overview"
+    if fm_supervision_needed "$state"; then
+      fail "positive inactive pipeline evidence did not park a ship with $mode_record"
+    fi
+  done
   mv "$home/scout.meta" "$state/parked.meta"
 
   cp "$state/parked.meta" "$home/saved.meta"
