@@ -177,7 +177,7 @@ FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 Live startup verification on `2026-12-02T21:05:29+00:00` used Antigravity CLI 1.5.21 on Linux in a disposable tmux home.
 The launcher execs `antigravity`; the CLI name on PATH remains `agy`.
 `bin/fm-harness.sh ancestry <pane-pid>` returned `comm agy`, and the startup and completion records named the same pane process.
-The portable `tests/fm-agy-harness.test.sh` verifies lock ownership, worker refusal, and Stop recovery.
+The portable `tests/fm-agy-harness.test.sh` verifies lock ownership, worker refusal, Stop recovery, empty-fleet arm refusal, and a running cycle's idle completion after the last task retires.
 
 The same version delivered a completion notification without terminal input when the former 180-second checkpoint returned exit 124 with `checkpoint: no actionable wake within 180s`.
 That idle notification is the regression covered by the continuous watcher guard.
