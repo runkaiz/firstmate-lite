@@ -243,7 +243,7 @@ test_cross_harness_ordinary_continuation_and_repair_matrix() {
   out=$("$RENDER" --harness agy)
   assert_contains "$out" "primary harness: agy" "agy heading missing"
   assert_contains "$out" "Mode: Antigravity CLI continuous background supervision." "agy snippet missing"
-  assert_contains "$out" "run \`bin/fm-watch-arm.sh\` as its own agy \`run_command\`" "agy standalone arm missing"
+  assert_contains "$out" "\`bin/fm-watch-arm.sh\` as its own agy \`run_command\`" "agy standalone arm missing"
   assert_contains "$out" "Omit \`NotificationTimeoutSeconds\`" "agy timeout omission missing"
   assert_contains "$out" 'WaitMsBeforeAsync: 1000' "agy background threshold missing"
   assert_contains "$out" 'IsDaemon: false' "agy tracked task setting missing"

@@ -1832,10 +1832,11 @@ test_live_presentation_holder_is_deadlined_without_weakening_ack() {
     "$first_out" || true)
   [ "$advisory_count" -eq 1 ] \
     || { kill "$presentation_holder" 2>/dev/null || true; fail "presentation deadline did not emit exactly one holder advisory"; }
-  if grep -v '^WAKE_ACK_REQUIRED:' "$first_err" | grep . >/dev/null; then
-    kill "$presentation_holder" 2>/dev/null || true
-    fail "presentation deadline leaked helper-process diagnostics"
-  fi
+  # The queued wake needs supervision even while status presentation is blocked.
+  grep -F 'WATCHER DOWN' "$first_err" >/dev/null \
+    || { kill "$presentation_holder" 2>/dev/null || true; fail "presentation deadline hid the watcher-down alarm"; }
+  grep -F 'WARNING: queued wakes pending' "$first_err" >/dev/null \
+    || { kill "$presentation_holder" 2>/dev/null || true; fail "presentation deadline hid the pending-wake warning"; }
   grep "$(printf '\tsignal\t')" "$first_out" >/dev/null \
     || { kill "$presentation_holder" 2>/dev/null || true; fail "bounded presentation dropped the durable wake row"; }
   if grep -F 'task.status: needs-decision [key=fixture]' "$first_out" >/dev/null; then

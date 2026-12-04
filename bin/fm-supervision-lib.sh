@@ -13,6 +13,7 @@
 # the beacon-age details used in their messages.
 
 FM_SUP_LIB_DIR=${BASH_SOURCE[0]%/*}
+# shellcheck disable=SC2034 # Read by fm-watch-arm.sh and fm-watch.sh after sourcing.
 FM_SUP_IDLE_NOTICE='watcher: idle - no work needs supervision'
 
 # Runs in a bounded subprocess. A hold is permission to preserve the task,
