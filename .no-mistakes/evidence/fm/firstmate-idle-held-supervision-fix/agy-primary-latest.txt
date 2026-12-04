@@ -1,0 +1,55 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.24
+     ▀▀▀▀▀▀       [signed-in test account] (Google AI Ultra)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Carbon (Low)
+   ▄▀▀    ▀▀▄     /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> This is a bounded live integration test of the actual Antigravity primary and Firstmate watcher in a disposable FM_HOME. You are
+  the product under test, not a developer. Do not delegate, inspect the fleet, run session startup, or edit any files. Run exactly
+  these steps with run_command:
+  1. Run `FM_AGY_SESSION_START_HOOK=1 bin/fm-lock.sh` to acquire the disposable home's session lock. This explicit marker is needed
+  because native startup stands down in this gate worktree.
+  2. Run `bin/fm-watch-arm.sh` as its own run_command, with WaitMsBeforeAsync:1000 and IsDaemon:false. Omit
+  NotificationTimeoutSeconds. This is expected to stay running initially. Reply briefly that it is armed, and let the composer
+  become idle.
+  3. When that background command completes, report its exact output. The external test driver retires the final unresolved record.
+  If it says `watcher: idle - no work needs supervision`, run `bin/fm-watch-arm.sh` once more as its own run_command with the same
+  parameters. It should immediately return the same idle line. Then reply TEST_COMPLETE and stop. Never rearm again. Do not run any
+  other commands.
+
+● Ran 2 commands (FM_AGY_SESSION_START_HOOK=1 bin/fm-lock.sh · bin/fm-watch-arm.sh) (ctrl+o to expand)
+
+  Session lock acquired and the watcher (bin/fm-watch-arm.sh) is armed and running in the background. Waiting for it to finish.
+
+● Ran (bin/fm-watch-arm.sh) (ctrl+o to expand)
+
+  Background command exact output:
+
+    watcher: started pid=3804715 (beacon fresh)
+    watcher: idle - no work needs supervision
+
+  Follow-up bin/fm-watch-arm.sh exact output:
+
+    watcher: idle - no work needs supervision
+
+  TEST_COMPLETE
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                         auto · Gemini 4 Carbon · low
+
+
+
+
+
+
+
+
+
+
+
+
+

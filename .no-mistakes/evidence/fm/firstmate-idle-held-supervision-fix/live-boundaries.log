@@ -1,0 +1,230 @@
+Actual Firstmate interfaces and installed no-mistakes CLI against disposable task and inventory datasets. Inventory rows are synthetic test data; no pipeline is launched.
+Real no-mistakes overview for seeded disposable inventory:
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+runs: 0 runs yet in this repository
+help[4]: "Run `no-mistakes axi run --intent \"<what the user set out to accomplish>\"` to validate your changes","Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+Legacy CLI without a runs table conservatively retains supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  "01LABTERMINAL",main,completed,6f020ec0,""
+help[4]: "Run `no-mistakes axi run --intent \"<what the user set out to accomplish>\"` to validate your changes","Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+Required pipeline: completed permits idle: needed=false in_flight=0 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  "01LABTERMINAL",main,failed,6f020ec0,""
+help[4]: "Run `no-mistakes axi run --intent \"<what the user set out to accomplish>\"` to validate your changes","Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+Required pipeline: failed permits idle: needed=false in_flight=0 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  "01LABTERMINAL",main,cancelled,6f020ec0,""
+help[4]: "Run `no-mistakes axi run --intent \"<what the user set out to accomplish>\"` to validate your changes","Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+Required pipeline: cancelled permits idle: needed=false in_flight=0 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+active_run:
+  id: "01LABACTIVE"
+  branch: main
+  status: pending
+  head: 6f020ec0
+  head_sha: 6f020ec0c65fc12803cf2f3aea05b1881e600a31
+  verification_plan: none
+  findings: none
+  steps[0]:
+count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  "01LABACTIVE",main,pending,6f020ec0,""
+help[4]: Run `no-mistakes axi status` to inspect the active run,"Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+Required pipeline: pending retains supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+active_run:
+  id: "01LABACTIVE"
+  branch: main
+  status: running
+  head: 6f020ec0
+  head_sha: 6f020ec0c65fc12803cf2f3aea05b1881e600a31
+  verification_plan: none
+  findings: none
+  steps[0]:
+count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  "01LABACTIVE",main,running,6f020ec0,""
+help[4]: Run `no-mistakes axi status` to inspect the active run,"Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+Required pipeline: running retains supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+active_run:
+  id: "01LABOLDER"
+  branch: main
+  status: running
+  head: 6f020ec0
+  head_sha: 6f020ec0c65fc12803cf2f3aea05b1881e600a31
+  verification_plan: none
+  findings: none
+  steps[0]:
+count: 2 of 2 total
+runs[2]{id,branch,status,head,pr}:
+  "01LABNEWER",main,completed,6f020ec0,""
+  "01LABOLDER",main,running,6f020ec0,""
+help[4]: Run `no-mistakes axi status` to inspect the active run,"Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+A newer terminal run cannot hide an older active run: needed=true in_flight=1 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+active_run:
+  id: "01LABHIDDEN"
+  branch: main
+  status: running
+  head: 6f020ec0
+  head_sha: 6f020ec0c65fc12803cf2f3aea05b1881e600a31
+  verification_plan: none
+  findings: none
+  steps[0]:
+count: 10 of 26 total
+runs[10]{id,branch,status,head,pr}:
+  "01LABRECENT24",main,completed,6f020ec0,""
+  "01LABRECENT23",main,completed,6f020ec0,""
+  "01LABRECENT22",main,completed,6f020ec0,""
+  "01LABRECENT21",main,completed,6f020ec0,""
+  "01LABRECENT20",main,completed,6f020ec0,""
+  "01LABRECENT19",main,completed,6f020ec0,""
+  "01LABRECENT18",main,completed,6f020ec0,""
+  "01LABRECENT17",main,completed,6f020ec0,""
+  "01LABRECENT16",main,completed,6f020ec0,""
+  "01LABRECENT15",main,completed,6f020ec0,""
+help[4]: Run `no-mistakes axi status` to inspect the active run,"Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+A capped CLI overview cannot hide an older active run: needed=true in_flight=1 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+other_branch_active_run:
+  id: "01LABOTHER"
+  branch: other-branch
+  status: running
+  head: 6f020ec0
+  head_sha: 6f020ec0c65fc12803cf2f3aea05b1881e600a31
+  verification_plan: none
+  findings: none
+  steps[0]:
+count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  "01LABOTHER",other-branch,running,6f020ec0,""
+help[5]: "Run `no-mistakes axi run --intent \"<what the user set out to accomplish>\"` to validate your changes",Another active run is on other-branch; leave it alone unless you are working on that branch,"Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+An unrelated branch does not retain this stopped ship: needed=false in_flight=0 sources=0 checks=0 queue=false
+Unusable actual CLI inventory:
+error: repo not initialized (run 'no-mistakes init' first)
+help[1]: Run `no-mistakes init` to set up the gate in this repository
+
+Exact mode=local-only does not require a pipeline: needed=false in_flight=0 sources=0 checks=0 queue=false
+Exact mode=direct-PR does not require a pipeline: needed=false in_flight=0 sources=0 checks=0 queue=false
+Unavailable inventory with '' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=\n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=no-mistakes\n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=unknown\n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=local-only \n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=direct-pr\n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=local-only\nmode=local-only\n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=direct-PR\nmode=direct-PR\n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Unavailable inventory with 'mode=local-only\nmode=no-mistakes\n' conservatively stays supervised: needed=true in_flight=1 sources=0 checks=0 queue=false
+Real no-mistakes overview for seeded disposable inventory:
+[33mA new version of no-mistakes is available: v1.84.0 -> v1.106.1
+Run "no-mistakes update" to update[0m
+bin: /var/home/runkai/.no-mistakes/bin/no-mistakes
+description: "Validate your code changes through the no-mistakes pipeline - automated code review, tests, lint, docs, push, PR, and CI - before they reach the configured push target. Use when the user asks to run no-mistakes, gate or ship or validate their changes, push safely, asks you to do a task and then validate it, or invokes /no-mistakes."
+repo: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E/.test-idle/matrix-project
+current_branch: main
+daemon: stopped
+count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  "01LABTERMINAL",main,completed,6f020ec0,""
+help[4]: "Run `no-mistakes axi run --intent \"<what the user set out to accomplish>\"` to validate your changes","Commit post-pipeline follow-up work on top of the existing branch so every pipeline fix commit remains present. Never abort-and-restart, reset, or replace the branch in a way that drops prior gate-fix commits.",The calling agent drives AXI gates but does not replace the configured pipeline agent; run `no-mistakes doctor` if no native agent or ACP runner is available,"How to drive the pipeline: `no-mistakes axi run --help`, or the `/no-mistakes` skill (loaded when you invoke `/no-mistakes`)"
+
+Positive inactive evidence permits idle for '': needed=false in_flight=0 sources=0 checks=0 queue=false
+Positive inactive evidence permits idle for 'mode=unknown\n': needed=false in_flight=0 sources=0 checks=0 queue=false
+Positive inactive evidence permits idle for 'mode=local-only\nmode=local-only\n': needed=false in_flight=0 sources=0 checks=0 queue=false
+Positive inactive evidence permits idle for 'mode=direct-PR\nmode=no-mistakes\n': needed=false in_flight=0 sources=0 checks=0 queue=false
+Baseline stopped held local ship: needed=false in_flight=0 sources=0 checks=0 queue=false
+An unacknowledged wake prevents idle: needed=true in_flight=0 sources=0 checks=0 queue=true
+registered: state/lab.check.sh
+An intentionally registered custom check prevents idle: needed=true in_flight=0 sources=0 checks=1 queue=false
+unregistered: state/lab.check.sh
+registered: lab-source (ci)
+A registered process-event source prevents idle: needed=true in_flight=0 sources=1 checks=0 queue=false
+retired: lab-source
+Pending stopped.pr-poll prevents suppressing supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+Pending stopped.pr-poll-registration prevents suppressing supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+Pending stopped.pr-poll-retirement prevents suppressing supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+Pending .control-stopped.lock prevents suppressing supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+A duplicate endpoint cannot be mistaken for stopped work: needed=true in_flight=1 sources=0 checks=0 queue=false
+An unreadable hold inventory prevents idle: needed=true in_flight=1 sources=0 checks=0 queue=false
+A deliberately deferred stopped ship remains idle: needed=false in_flight=0 sources=0 checks=0 queue=false
+All boundary fixtures retired; held copy is still idle: needed=false in_flight=0 sources=0 checks=0 queue=false
+Same retained held fixture with executable base implementation: needed=true in_flight=1
+Same retained held fixture with target implementation: needed=false in_flight=0 sources=0 checks=0 queue=false
+LIVE_BOUNDARIES_PASS
+Disposed private server, task home, repository, and synthetic inventory dataset.

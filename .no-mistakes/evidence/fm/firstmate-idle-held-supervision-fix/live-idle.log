@@ -1,0 +1,129 @@
+Real product lab: isolated home, real tmux and Antigravity CLI; no fake harness or inventory.
+Waiting for actual agy watcher: 0s; screen tail: 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Waiting for actual agy watcher: 15s; screen tail: space:
+
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E
+
+Do you trust the contents of this project?
+
+Antigravity CLI requires permission to read, edit, and execute files here.
+
+> Yes, I trust this folder
+  No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                                                                                                        auto · Gemini 4 Carbon · low
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Actual primary ancestry: comm agy
+Session lock: 3801767
+Armed watcher pid=3804715; actual primary pid=3801767
+Unheld stopped record must keep recovery supervision: needed=true in_flight=1 sources=0 checks=0 queue=false
+A hold cannot hide a real live Antigravity process: needed=true in_flight=1 sources=0 checks=0 queue=false
+Same watcher remained armed while the held endpoint was alive.
+Only stopped held scout/local-only/direct-PR records remain: needed=false in_flight=0 sources=0 checks=0 queue=false
+Running watcher delivered idle and removed its lock.
+Real Antigravity received background completion and re-arm returned idle.
+All three held metadata records and their unlanded local files remain intact.
+Required-pipeline inventory query:
+error: repo not initialized (run 'no-mistakes init' first)
+help[1]: Run `no-mistakes init` to set up the gate in this repository
+
+LIVE_PRIMARY_PASS
+Disposed lab primary, private tmux server, profile, task copies, and home.

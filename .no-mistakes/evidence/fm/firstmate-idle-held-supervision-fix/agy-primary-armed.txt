@@ -1,0 +1,55 @@
+Accessing workspace:
+
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M918HX79ZN2EGV4Z2FB48M6E
+
+Do you trust the contents of this project?
+
+Antigravity CLI requires permission to read, edit, and execute files here.
+
+> Yes, I trust this folder
+  No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                                                                                   auto · Gemini 4 Carbon · low · 1 task(s) · /tasks
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
