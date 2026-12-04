@@ -6,12 +6,12 @@ Refuse `/afk` and `/quiet` with that reason and keep attended supervision runnin
 When this session owns supervision:
 1. Drain first with `bin/fm-wake-drain.sh`.
    After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.
-2. Start or re-arm only while the shared supervision predicate requires a watcher.
+2. Start or re-arm only while the shared [supervision-need predicate](../turnend-guard.md#supervision-need) requires a watcher.
    Run `bin/fm-watch-arm.sh` as its own agy `run_command` call with `WaitMsBeforeAsync: 1000` and `IsDaemon: false`.
    Omit `NotificationTimeoutSeconds`.
    Once agy reports the task is running in the background, let it wait for an actionable wake while the composer remains available for chat.
 3. On a completion notification, drain first and read the task result if needed.
-   An idle completion means the watcher stood down after the home stopped needing supervision.
+   The explicit `watcher: idle - no work needs supervision` completion means the arm declined to start or the running watcher stood down after the home stopped needing supervision.
 4. On a failure, drain first and inspect the failure before starting a replacement.
    Keep an existing healthy background task through ordinary chat turns.
 5. Never use shell `&`, pipe or bundle the arm command, or use a daemon task for it.

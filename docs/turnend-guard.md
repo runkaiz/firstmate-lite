@@ -34,7 +34,7 @@ The turn-end guard closes the remaining gap at the primary's own turn boundary.
 
 The guard acts at that boundary when both of these hold:
 
-- Work, a process-event source, a registered custom check needs supervision.
+- The shared [supervision-need predicate](#supervision-need) requires supervision.
 - No identity-matched watcher has a fresh beacon.
 
 The beacon is `state/.last-watcher-beat`, which `bin/fm-watch.sh` touches every cycle, as [Guard grace and the poll cadence](#guard-grace-and-the-poll-cadence) describes.
@@ -74,12 +74,18 @@ The code root must also contain `AGENTS.md` and `bin/`, and the effective state 
 
 ### Supervision need
 
-For an in-scope primary, the guard counts in-flight work from `state/*.meta`.
+For an in-scope primary, `bin/fm-supervision-lib.sh` owns the shared supervision-need predicate.
+Task metadata under `state/*.meta` normally counts as in-flight work, but a durably captain-held task can retain its local copy without requiring supervision once its local worker is provably stopped and any required pipeline is inactive.
+A held ship needs no pipeline evidence only when recorded with exactly one `mode=local-only` or `mode=direct-PR`; absent, duplicate, or unknown modes still require positive inactive-run evidence.
+Live or uncertain endpoints, lifecycle transitions, PR-poll records, and unreadable or ambiguous evidence keep the task counted conservatively.
+Excluding a retained task from this count never authorizes deleting its metadata or worktree.
 These sources also count toward supervision need:
 
 - Registered `state/procevent/*.source` records require supervision even though they have no task metadata.
-- Every mode treats `state/x-watch.check.sh` as supervision need, so Relay polling remains guarded without an in-flight task.
 - A custom check registered with `bin/fm-check-register.sh` counts the same way, so an operator's home-level poll keeps running after the last task is torn down.
+- A non-empty durable wake queue requires supervision until its pending records are handled and acknowledged.
+
+The retired `state/x-watch.check.sh` shim does not count as a registered custom check.
 
 The default cross-harness mode exits silently with no supervision need.
 
@@ -530,7 +536,7 @@ That warning uses `bin/fm-supervision-instructions.sh --repair-line`, so it alwa
 
 - Child crewmate and scout worktrees are outside scope.
 - A valid secondmate home is in scope.
-  An idle secondmate endpoint with no Relay poll remains healthy because it has no supervision need.
+  An idle secondmate endpoint remains healthy when the shared predicate reports no supervision need.
 - The blocking and bounded-follow-up mechanisms are limited to the primary integrations listed above.
 - OpenCode headless mode and untrusted Grok project hooks remain fail-open at the host boundary.
 - Cursor's `stop` step does not fire in headless `cursor-agent -p`, the same class of limit as OpenCode headless; firstmate primaries run interactive.
@@ -550,7 +556,8 @@ That warning uses `bin/fm-supervision-instructions.sh --repair-line`, so it alwa
 
 `tests/fm-turnend-guard.test.sh` covers:
 
-- The predicate.
+- The shared predicate's retained-hold exclusion through both guards, including exact delivery-mode handling and conservative active, ambiguous, and unavailable pipeline evidence.
+- Continued supervision for unheld stopped workers, live workers, registered checks, process-event sources, and queued wakes.
 - Main and secondmate primary scope.
 - Child-worktree exclusion.
 - `FM_HOME` and `FM_STATE_OVERRIDE` precedence.

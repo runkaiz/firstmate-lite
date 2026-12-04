@@ -175,7 +175,7 @@ fm_nm_run_status_class() {  # <status_word>
 # for this branch), or unavailable (CLI has no overview table). Malformed or
 # structurally truncated tables report unknown, retaining every readable
 # same-branch candidate id.
-fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs]
+fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [require-inactive]
   local selection inventory available_ids timeout_secs=${4:-10} live_policy=${5:-}
   case "$timeout_secs" in ''|*[!0-9]*) timeout_secs=10 ;; esac
   selection=$(printf '%s\n' "$2" | awk -v branch="$1" -v live_policy="$live_policy" '

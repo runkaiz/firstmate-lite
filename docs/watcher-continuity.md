@@ -367,12 +367,14 @@ Branch acknowledgement retiring the check-row receipts of exactly its granted se
 ## Arm-layer cycle contract
 
 `bin/fm-watch-arm.sh` never returns a clean empty success.
+An agy-owned arm can instead complete explicitly on idle; the [Antigravity protocol](supervision-protocols/agy.md) owns that stand-down and re-arm behavior.
 
 ### How an arm resolves a close
 
 | Child return | What the arm does |
 | --- | --- |
 | Actionable output | Returns that reason normally. |
+| Explicit agy idle output | Returns normally without a successor. |
 | Zero/empty | Rechecks the home lock and beacon, attaches to a verified healthy successor when one exists, or resolves the close against the watcher's bounded terminal-delivery ledger. |
 
 An attached arm follows verified identity-matched successors and resolves the same way when that chain ends without one.
@@ -380,7 +382,7 @@ It does this because it holds no handle on the watcher's stdout and cannot read 
 
 ### Terminal-delivery ledger
 
-Before releasing its singleton lock after printing an actionable reason, the watcher records that reason with its PID and process identity in `state/.watch-deliveries.log`.
+Before releasing its singleton lock after printing a reason, the watcher records that reason with its PID and process identity in `state/.watch-deliveries.log`.
 A matching PID and identity lets an attached arm report the delivered reason and exit zero, even after its durable wake was handled and acknowledged.
 An unrelated queue producer or a recycled PID cannot satisfy the match.
 Only a cycle with no matching delivery record emits `watcher: FAILED - cycle ended without an actionable reason` and exits nonzero.
