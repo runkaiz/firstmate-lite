@@ -1,0 +1,42 @@
+composer=empty identity=agy	idle
+PASS idle live agy composer is empty
+composer=pending identity=agy	idle
+extracted=doorbell draft wrapped input remains safe wrapped input remains safe wrapped input remains safe wrapped input remains safe wrapped input remains safe wrapped input remains safe wrapped input remains safe wrapped input remains safe
+inbox composer_holds rc=0
+
+PASS wrapped draft extraction exactly equals typed text
+draft exit rc=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.l
+error: task probe's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'
+
+PASS exit refuses and preserves pending draft
+composer=empty identity=agy	idle
+busy composer=unknown identity=agy	working
+interrupt rc=0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.l
+interrupt-delivered probe harness=agy backend=tmux verified=agent-alive cancel=unconfirmed
+
+composer=empty identity=agy	idle
+PASS active agy is not mistaken for an empty idle composer; interruption restores empty
+idle exit rc=0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.l
+stopped probe harness=agy backend=tmux endpoint=primary:fm-probe worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.l/workspace
+
+composer=unknown identity=
+PASS real fm-control exit stops agy; stale rules over shell remain unknown
+composer=unknown identity=
+PASS a real shell using the > prompt cannot borrow the stale agy rules as identity
+automatic cleanup rc=0
+teardown: finished worker stopped through task control: stopped cleanup harness=agy backend=tmux endpoint=primary:fm-cleanup worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.c/cleanup/worktree
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.l
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  2 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+teardown cleanup complete (window primary:fm-cleanup, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.c/cleanup/worktree)
+Backlog: cleanup just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9PWNHJ89WQM5V531DJYQ202/.l/data/backlog.md - move cleanup to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+
+PASS fm-teardown automatically stops idle agy, removes its copy and retires records

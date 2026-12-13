@@ -1,0 +1,3 @@
+Attempted bin/fm-herdr-lab.sh prepare fm-lab-agy-286785 with HOME and all XDG directories inside the disposable worktree lab.
+Result (exit 1): fm-herdr-lab: fleet-state tripwire requires exactly one running default session
+No Herdr server was provisioned. Starting or altering a default session is forbidden by this runbook. All disposable preparation files were removed.
