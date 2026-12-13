@@ -1631,10 +1631,6 @@ SH
   chmod +x "$case_dir/fakebin/treehouse"
 }
 
-# The remote host runs exactly this forced secondmate teardown for
-# `fm-remote-secondmate-control.sh retire --force`; the local side finishes the
-# route, record, and reply-source cleanup when it exits 0 or 4 (lost slot).
-
 
 test_return_that_removes_copy_warns_cannot_verify() {
   local case_dir wt rc

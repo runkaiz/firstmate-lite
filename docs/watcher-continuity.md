@@ -452,7 +452,7 @@ They also prove that a legacy or handoff-phase watcher marker from an absent rep
 `tests/fm-watch-arm.test.sh` covers:
 
 - Durable queue replay.
-- Real remote parent-replies ingestion into the authoritative status log.
+- Recovery of a keyed open decision already present in the authoritative status log.
 - Silent empty re-arms, with open decisions folded by the next ordinary drain and new status written during downtime still waking the watcher.
 - Interrupted handling replay.
 - Generation-bound acknowledgement.

@@ -476,7 +476,7 @@ setup_remote_home() {  # <name> -> echoes home dir with remote meta + registry
   home=$(setup_home "$1")
   mkdir -p "$home/data"
   fm_write_meta "$home/state/rsm.meta" \
-    "window=fm-remote:w1:p1" \
+    "window=fm-legacy:w1:p1" \
     "endpoint_task_id=rsm" \
     "harness=claude" \
     "kind=secondmate" \
@@ -485,8 +485,8 @@ setup_remote_home() {  # <name> -> echoes home dir with remote meta + registry
     "remote_host=remote-mac" \
     "remote_root=/remote/root" \
     "remote_backend=herdr" \
-    "remote_herdr_session=fm-remote" \
-    "remote_target=fm-remote:w1:p1"
+    "remote_herdr_session=fm-legacy" \
+    "remote_target=fm-legacy:w1:p1"
   cat > "$home/data/secondmates.md" <<EOF
 - rsm - remote test domain (host: remote-mac; root: /remote/root; home: /remote/home; scope: remote testing; projects: alpha; added 2026-08-02)
 EOF

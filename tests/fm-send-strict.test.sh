@@ -171,16 +171,16 @@ test_unmatched_single_colon_target_must_exist() {
 
 test_fm_prefixed_herdr_session_is_an_explicit_target() {
   local dir fb home err log herdr_log rc
-  dir="$TMP_ROOT/fm-remote-explicit"; mkdir -p "$dir"
-  fb=$(make_stubs "$dir"); home=$(setup_home fmremote); err="$dir/send.err"; log="$dir/tmux.log"; herdr_log="$dir/herdr.log"
+  dir="$TMP_ROOT/fm-named-explicit"; mkdir -p "$dir"
+  fb=$(make_stubs "$dir"); home=$(setup_home fmnamed); err="$dir/send.err"; log="$dir/tmux.log"; herdr_log="$dir/herdr.log"
   : > "$log"
   : > "$herdr_log"
 
   PATH="$fb:$PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_TMUX_LOG="$log" FM_HERDR_LOG="$herdr_log" FM_SEND_SETTLE=0 \
-    "$SEND" fm-remote:w1:p2 --key Enter >/dev/null 2>"$err"; rc=$?
+    "$SEND" fm-named:w1:p2 --key Enter >/dev/null 2>"$err"; rc=$?
   expect_code 0 "$rc" "an fm-prefixed Herdr session target should be accepted as explicit"
-  assert_grep 'pane get w1:p2 --session fm-remote' "$herdr_log" "fm-prefixed Herdr target was not verified in its session"
-  assert_grep 'pane send-keys w1:p2 enter --session fm-remote' "$herdr_log" "fm-prefixed Herdr target was not sent its key in its session"
+  assert_grep 'pane get w1:p2 --session fm-named' "$herdr_log" "fm-prefixed Herdr target was not verified in its session"
+  assert_grep 'pane send-keys w1:p2 enter --session fm-named' "$herdr_log" "fm-prefixed Herdr target was not sent its key in its session"
   assert_no_grep '--session default' "$herdr_log" "fm-prefixed Herdr target fell back to the default session"
   pass "fm-send strict: fm-prefixed Herdr sessions remain explicit backend targets"
 }

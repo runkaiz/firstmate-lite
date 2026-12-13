@@ -123,10 +123,10 @@ The old `/bearings` alias and `/ahoy file` mode are retired.
 
 ## Honest limits
 
-[Verification records](docs/verification/runtime-backends.md) cover only their stated versions and scopes, including the remote-worker pilot.
+[Verification records](docs/verification/runtime-backends.md) cover only their stated versions and scopes.
 They do not establish general macOS compatibility, fresh-install behavior, or provider login and service-tier behavior.
-Nested supervision, Relay, alternate forges, and the bundled dashboard are outside this fork's scope.
-[Remote workers](docs/remote-workers.md) have their own opt-in setup and supported limits, separate from the retained remote command transport.
+Nested supervision, remote workers, Relay, alternate forges, and the bundled dashboard are outside this fork's scope.
+Firstmate's internal remote command transport is removed; workers can still run the system's ordinary `ssh` command for project work.
 How well it runs still depends on your agent, your terminal backend, and the tools above; it is lean, not dependency-free.
 If something breaks, tell the first mate what you saw - diagnosing its own setup is part of the job.
 

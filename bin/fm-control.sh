@@ -90,8 +90,6 @@
 #              the prior durable record in place and reports the concrete
 #              state; it never leaves a half-transitioned task claiming to be
 #              running.
-#              Remote workers refuse --harness, --model, and --effort overrides;
-#              docs/remote-workers.md owns their separate lifecycle contract.
 #
 # Teardown and discard are NOT verbs here and never will be. `exit` stops an
 # agent and preserves everything else; removing a worktree, killing an
@@ -347,15 +345,8 @@ if [ ! -f "$META" ]; then
   die "no task '$ID' in $STATE (fm-control resolves an exact task id only)"
 fi
 
-# A remotely placed secondmate records its endpoint on ANOTHER host, so every
-# postcondition this plane verifies - the agent-state classification, the busy
-# verdict, the endpoint's existence - would be read here for an endpoint that
-# does not live here. Endpoint validation already refuses such a record, since
-# `window=remote:<id>` can never match a local backend's required shape, so
-# nothing can be delivered to a wrong endpoint either way. What that refusal
-# cannot say is WHY, and "malformed metadata" is the wrong thing to tell an
-# operator about a correctly configured remote route. Name the placement
-# instead, using the same `remote_host` signal bin/fm-send.sh routes on.
+# Refuse retired supervisor records before interpreting their endpoint as local;
+# a historical remote endpoint cannot supply a local lifecycle postcondition.
 if [ -n "$(fm_meta_get "$META" remote_host)" ] || [ "$(fm_meta_get "$META" kind)" = secondmate ]; then
   die "persistent supervisor lifecycle control is unsupported; its private record and endpoint are preserved"
 fi
@@ -378,10 +369,6 @@ fm_backend_validate "$BACKEND" || exit 1
 # --- shared helpers ---------------------------------------------------------
 
 agent_state() {
-  if [ "$BACKEND" = herdr-remote ]; then
-    rm -f -- "$STATE/$ID.remote-procs"
-    "$SCRIPT_DIR/fm-remote-task.sh" sync "${T%%:*}" >/dev/null 2>&1 || true
-  fi
   fm_backend_agent_state "$BACKEND" "$T"
 }
 
@@ -1040,14 +1027,6 @@ do_relaunch() {
   local -a spawn_args
 
   require_state_verified_backend relaunch
-  if [ "$BACKEND" = herdr-remote ]; then
-    [ "$HARNESS_SET$MODEL_SET$EFFORT_SET" = 000 ] || die "remote relaunch uses the recorded Claude launch; runtime overrides are unsupported"
-    [ "$NOTE_SET" = 1 ] && [ -n "$NOTE" ] || die "remote relaunch requires a progress note"
-    "$SCRIPT_DIR/fm-send.sh" "$ID" "$NOTE" >/dev/null || die "could not queue the remote relaunch progress note"
-    do_exit >/dev/null || return $?
-    "$SCRIPT_DIR/fm-remote-task.sh" relaunch "$ID"
-    return $?
-  fi
   resolve_relaunch_profile
 
   case "$KIND" in

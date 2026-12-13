@@ -349,10 +349,6 @@
       "audience": "maintainer-architecture"
     },
     {
-      "path": "docs/remote-workers.md",
-      "audience": "operator-current"
-    },
-    {
       "path": "docs/scripts.md",
       "audience": "operator-current"
     },

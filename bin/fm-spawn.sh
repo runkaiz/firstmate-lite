@@ -8,7 +8,6 @@
 # refs/heads/<base/default>, without an origin fetch. Other native tasks keep
 # origin freshness semantics; relaunch never reallocates or refreshes its copy.
 # Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>] [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--backend <name>] [--herdr-resume-lock-wait]
-#        fm-spawn.sh <task-id> <project-dir> --machine <label> --mode <local-only|direct-PR> --yolo <on|off> [--branch-prefix <prefix>] [--base-branch <branch>]
 #        fm-spawn.sh <task-id> <project-dir> --scout [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--backend <name>] [--herdr-resume-lock-wait]
 #   --mode and --yolo are this task's delivery contract, REQUIRED for every ship
 #   spawn and refused on --scout spawns. Firstmate resolves both
@@ -42,10 +41,6 @@
 #   Local-only ships start at the current committed local default branch in
 #   the project clone, without fetching origin. PR delivery retains the origin
 #   freshness path below. Slot ownership and clean-copy checks precede either.
-#   --machine <label> launches a remote worker on a machine listed in
-#   config/remote-machines instead (Claude ships, local-only or direct-PR only);
-#   this script hands the whole spawn to bin/fm-remote-task.sh, whose header and
-#   docs/remote-workers.md own that contract.
 #   --base-branch is the optional branch selected at intake for a ship or scout
 #   to start from and target instead of origin's default branch. A fresh launch
 #   resets its pooled copy to origin/<branch>, refusing when the project has no
@@ -256,9 +251,6 @@
 #   --scout records kind=scout in the task's meta (report deliverable, scratch worktree;
 #   see AGENTS.md task lifecycle); --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
-#   Before a secondmate launch, the home is fast-forwarded to the primary's
-#   default-branch commit when safe: directly for a local home, or through the
-#   configured host for a remote home. Skipped syncs warn and launch unchanged.
 #   Ship/scout spawns refuse to launch unless the resolved task path is a real
 #   git worktree root distinct from both the spawning project and its repository's
 #   primary checkout, including when the spawning project is a linked worktree.
@@ -542,13 +534,10 @@
 # one W3C traceparent= carrier, the same value injected into the pane as
 # TRACEPARENT; the default-off path writes neither, leaving the generated meta
 # and launch environment unchanged.
-#   --traceparent <carrier> delivers a carrier that a REMOTE parent already
-#   resolved and will record, instead of resolving one from this home's frozen
-#   decision. It is accepted only for --secondmate spawns, only as a strictly
-#   validated W3C traceparent, and exists because a remote secondmate's task
-#   identity is owned by the parent home that holds its task metadata, while the
-#   pane export happens on the remote host (bin/fm-remote-secondmate-control.sh).
-#   Local spawns never pass it and resolve their own carrier exactly as before.
+#   --traceparent <carrier> delivers a pre-validated W3C traceparent carrier
+#   for legacy parent-forwarded spawns instead of resolving one from this home's
+#   frozen decision. Local ship and scout spawns never pass it and resolve their
+#   own carrier from this home's frozen decision.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -569,25 +558,6 @@ esac
 
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
-
-# A remote worker (--machine <label>) is a separate, much smaller launch path:
-# bin/fm-remote-task.sh owns it and refuses every option it does not support.
-# A relaunch of a recorded remote task is that script's relaunch.
-for spawn_arg in "$@"; do
-  case "$spawn_arg" in
-  --machine | --machine=*) export FM_HOME; exec "$SCRIPT_DIR/fm-remote-task.sh" spawn "$@" ;;
-  --relaunch)
-    if grep -qx 'backend=herdr-remote' "${FM_STATE_OVERRIDE:-$FM_HOME/state}/${1:-}.meta" 2>/dev/null; then
-      [ "$#" -eq 2 ] && [ "$2" = --relaunch ] || {
-        echo "error: remote relaunch accepts only <task-id> --relaunch; runtime overrides are unsupported" >&2
-        exit 1
-      }
-      export FM_HOME
-      exec "$SCRIPT_DIR/fm-remote-task.sh" relaunch "$1"
-    fi
-    ;;
-  esac
-done
 
 # shellcheck source=bin/fm-tasks-axi-lib.sh
 . "$SCRIPT_DIR/fm-tasks-axi-lib.sh"
@@ -836,6 +806,10 @@ for a in "$@"; do
     exit 2
     ;;
   --relaunch) RELAUNCH=1 ;;
+  --machine|--machine=*)
+    echo "error: remote workers are no longer supported; use a local worker" >&2
+    exit 1
+    ;;
   --herdr-resume-lock-wait) HERDR_RESUME_LOCK_WAIT=1 ;;
   --harness) want_value=harness ;;
   --harness=*)
@@ -4696,11 +4670,8 @@ fi
 # The session-start path owns input resolution. Spawn consumes only the frozen
 # home-session state and reuses it for the carrier and Secondmate launch prefix.
 #
-# A remote secondmate launch is the one case where this process is not the home
-# that owns the task's identity: the parent home resolved and will record the
-# carrier, and this host only delivers it. The validated --traceparent value
-# then IS the decision, so the enablement snapshot handed to the new Secondmate
-# agrees with the carrier it receives exactly as on the local path.
+# The legacy --traceparent argument remains validated, but ship and scout spawns
+# refuse it and resolve their own carrier from the frozen home-session state.
 if [ "$TRACEPARENT_SET" -eq 1 ]; then
   SPAWN_TRACE_EFFECTIVE=on
   SPAWN_TRACEPARENT=$TRACEPARENT_ARG
@@ -5156,8 +5127,7 @@ fi
 # spawn and on a relaunch alike - runs with the compact-adviser kill switch on.
 # This is an export statement rather than a forwarded ambient name or a
 # command-prefix assignment, so it carries the value across an entire compound
-# raw launch expression. A pane that never had it, and a remote host whose
-# transport never carried it, both still start the agent with it set. It is
+# raw launch expression. A pane that never had it still starts the agent with it set. It is
 # unconditional, with no config file or flag gating it, and is inserted outside
 # every generated launch prefix; relaunch trace cleanup may execute first but
 # cannot change this value. The cleared-environment floor in the

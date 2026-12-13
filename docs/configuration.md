@@ -12,8 +12,6 @@ Start with the directory layout, then use the setting reference for the behavior
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), and [Calm preference](#calm-preference-configcalm) |
-| Remote command routes | [Remote command routes](#remote-commands-configremote-routes) |
-| Workers on another machine | [`docs/remote-workers.md`](remote-workers.md) (`config/remote-machines`) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -403,7 +401,7 @@ Neither a configuration compatibility check nor merging this code authorizes rew
 
 The default remains Treehouse for new task copies.
 Set `config/worktree-allocator` to `git` only after reviewing a native candidate and approving activation for that home.
-The native allocator supports local tmux and Herdr tasks; [remote workers](remote-workers.md) use it for their landing copies here.
+The native allocator supports local tmux and Herdr tasks.
 Native reservation recovery and cleanup require `lsof`; tmux additionally uses `pgrep` to refuse a shell with child processes.
 
 Native allocation also requires `config/git-worktree-root`, containing one absolute directory path outside the project, its primary checkout and the active Firstmate home.
@@ -438,7 +436,6 @@ For spawn-capable adapters, the runtime session-provider backend controls where 
 | --- | --- | --- |
 | `herdr` | Default and recommended; has its own required CI lane | [`docs/herdr-backend.md`](herdr-backend.md) |
 | `tmux` | Simple fallback; verified reference backend | [`docs/tmux-backend.md`](tmux-backend.md) |
-| `herdr-remote` | A worker in another machine's Herdr, opted in per machine by `config/remote-machines` and per task by `--machine`; never selected by the order below | [`docs/remote-workers.md`](remote-workers.md) |
 
 Worktree providers are selected separately as described in [Task worktree allocator](#task-worktree-allocator-configworktree-allocator).
 
@@ -458,8 +455,7 @@ Every step is silent; select a backend by putting its name in a local `config/ba
 
 ### Accepted backends
 
-The local backend selector accepts `herdr` and `tmux`; any other value is rejected.
-The separate [remote-worker dispatch path](remote-workers.md#dispatch) selects `herdr-remote`.
+The backend selector accepts `herdr` and `tmux`; any other value is rejected.
 The Zellij, Orca, and cmux backends were removed; a home still configured for one gets a message to switch to `herdr` or `tmux`, and a task record left on one is preserved and refused rather than cleaned up, so close its endpoint by hand before removing the record.
 
 `codex-app` is not an accepted runtime backend yet; [`docs/codex-app-backend.md`](codex-app-backend.md) owns the Codex App boundary.
@@ -910,9 +906,6 @@ A home that authenticates Claude through environment credentials on purpose shou
 A malformed file, a root that is not a readable directory, or a signed-out account refuses the launch and names the file to fix; Firstmate never falls back to the ambient account and never changes a global login or copies a credential.
 The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and records the same fields in the task record, so the session-start digest shows which account each worker launched on.
 
-Pins are not inherited into secondmate homes: a local secondmate agent launches on the launching home's pin, while the secondmate's own workers read the secondmate home's files.
-A remote secondmate is launched on its host from its own home's configuration, so create the file in that remote home.
-
 [`bin/fm-worker-account-lib.sh`](../bin/fm-worker-account-lib.sh) owns parsing, the sign-in check, and the full list of credentials a Claude launch unsets; [runtime backend verification](verification/runtime-backends.md#worker-account-pin-sign-in-check) records the check against the real runners.
 
 ## Lavish server address (config/lavish-axi-host)
@@ -1067,7 +1060,7 @@ This guarantee also covers raw launch commands and launches filtered by `config/
 Firstmate provides no configuration or flag to change this value.
 This applies only to agents Firstmate launches; the captain's own primary Firstmate session is never given the variable.
 
-[`fm-spawn.sh --help`](../bin/fm-spawn.sh) owns the delivery mechanics, with focused regression coverage in [`tests/fm-spawn-compact-adviser-disable.test.sh`](../tests/fm-spawn-compact-adviser-disable.test.sh) and the retained route-only remote transport tests.
+[`fm-spawn.sh --help`](../bin/fm-spawn.sh) owns the delivery mechanics, with focused regression coverage in [`tests/fm-spawn-compact-adviser-disable.test.sh`](../tests/fm-spawn-compact-adviser-disable.test.sh).
 
 ### Worker fast mode
 
@@ -1569,27 +1562,10 @@ bin/fm-extension.sh verify org.firstmate.example.file-signal
 Use an absent destination for the copy so the source identity remains inspectable and reproducible.
 For a non-default home, set `FM_HOME=<that-home>` on every command; each execution home binds the package independently.
 
-**Bind through a remote execution route**
-
-For an explicitly configured remote route, keep the package at the controller and transfer it through the authenticated `fm-on` route:
-
-```sh
-bin/fm-extension.sh remote-bind <route-id> \
-  /absolute/controller/path/to/file-signal \
-  --adapter file-signal \
-  --trust-same-user-code \
-  --consent artifact-references
-```
-
-The command serializes only the validated extension package, stages it below the addressed remote home's fixed extension staging root, binds it there, and prints transfer and binding digests.
-Registration uses `bin/fm-on.sh <route-id> fm-procevent.sh ...`.
-
 **Retire a binding**
 
-After retiring every registration with its printed owner token and handling every captured result, retire the enabled remote binding and its exact staged transfer together with `bin/fm-on.sh <route-id> fm-extension.sh retire-transfer <extension-id> --if-transfer-digest <transfer-digest> --if-binding-digest <binding-digest>`.
-For a direct local binding, use `bin/fm-extension.sh retire-binding <extension-id> --if-binding-digest <binding-digest>` after the same process-event retirement and handling steps.
-
-Both commands retain the retired identity reversibly and leave unrelated bindings and content-addressed installed packages unchanged.
+After retiring every registration with its printed owner token and handling every captured result, retire the enabled local binding with `bin/fm-extension.sh retire-binding <extension-id> --if-binding-digest <binding-digest>`.
+This command retains the retired identity reversibly and leaves unrelated bindings and content-addressed installed packages unchanged.
 
 **Register a completion source**
 
@@ -2177,10 +2153,3 @@ A live lock, a missing `lsof`, any failed check, or any other fetch failure keep
 Every wait, retry, and removal is printed to stderr, and a successful recovery also prints one `recovered:` summary line to stdout so a session-start refresh - which discards fleet-sync stderr and relays only stdout - still surfaces it.
 
 The shared staleness proof lives in `bin/fm-lock-lib.sh`, which both `fm-teardown.sh` and `fm-fleet-sync.sh` use.
-
-## Remote commands (config/remote-routes)
-
-`config/remote-routes` explicitly selects SSH routes for tracked remote commands; [`bin/fm-on.sh`](../bin/fm-on.sh)'s header owns the row format and validation.
-Each route retains a remote execution home for command state and does not create or manage a supervisor agent.
-Legacy `data/secondmates.md` files remain private history and are never used as a fallback or rewritten automatically; missing explicit configuration refuses with reconfiguration guidance.
-This capability executes tracked commands through the bounded remote job queue; it does not provide standalone remote coding-agent dispatch.

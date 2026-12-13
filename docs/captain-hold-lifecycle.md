@@ -329,11 +329,9 @@ A subject whose state cannot be established is kept, because a wrongly shown car
 The validator's reservation scope must equal the adapter's reconcile-classification scope.
 That scope is all card types, because the captured payload carries no card type.
 
-### Remote-secondmate cards
+### Cards absent from the local backlog
 
-Owner-aware routing for remote-secondmate decision cards is tracked separately.
-That follow-up must query landedness and route reconciliation in the authoritative secondmate home while honoring the remote and local consistency principle.
-Until then, an absent main-home task passes through this hygiene check unchanged.
+An absent main-home task passes through this hygiene check unchanged.
 Its Reconcile selection remains announced but cannot create a main-home request, because the main intake refuses an absent task.
 For a main-home call, the reconcile option is the recovery path for whatever still slips through.
 
@@ -345,21 +343,13 @@ For a main-home call, the reconcile option is the recovery path for whatever sti
 It resolves every repeated `blocked-by:` edge against the observation's completed identities and keeps missing blockers unresolved.
 Its [header](../bin/fm-fleet-snapshot.sh) owns the total, mutually exclusive structured hold buckets, including conditional deferral, blocker precedence, actionability, and legacy aging fallback.
 
-The fleet snapshot's secondmate-home summary classifies an actionable captain hold as `captain_decision`.
-It preserves every captain hold in the bounded queued inventory of the owning home.
-
 ### Ahoy placement
 
 The [snapshot header and help](../bin/fm-bearings-snapshot.sh) own projection fields and reveal behavior; the [Ahoy chat contract](../.agents/skills/ahoy/SKILL.md#chat-contract) owns presentation, including deferred-call notes and empty-section omission.
 
 ### Accepted limits
 
-Three accepted limits remain deliberate:
-
-- A remote or secondmate hold retains the producer home's age and aging decision from the summary's capture time and threshold rather than being recomputed by the parent.
-- A rare concurrent answer-close and re-hold race can leave the newly re-held task without its age basis.
-- Cross-home summaries remain bounded by `FM_SNAPSHOT_SECONDMATE_DECISIONS` and `FM_SNAPSHOT_SECONDMATE_QUEUED`.
-  A remote deferred hold beyond those bounds is not exported, so it can be neither gated nor revealed.
+A rare concurrent answer-close and re-hold race can leave the newly re-held task without its age basis.
 
 The [captain-hold lifecycle policy](../.agents/skills/captain-hold-lifecycle/SKILL.md#policy) owns durable deferral instead of relying on the aging safety net.
 
@@ -580,7 +570,7 @@ Projection regressions live in two suites:
 | Suite | What it covers |
 | --- | --- |
 | `tests/fm-fleet-snapshot-view.test.sh` | The total structured-only bucket classifier, hold-until parsing, kind-independent captain actionability, undated-hold aging, and title stripping. |
-| `tests/fm-bearings-snapshot.test.sh` | Default and expanded decision-bucket membership, deferral explanations, blocker-overflow disclosure, working-hold dual surfaces, remote-summary schema invalidation, exact leading-kind inference, artifact-kind mismatch and answered-question exclusion, kind-bearing and kindless local-only landings publishing their recorded note, and scout-report precedence over competing pull-request links. |
+| `tests/fm-bearings-snapshot.test.sh` | Default and expanded decision-bucket membership, deferral explanations, blocker-overflow disclosure, working-hold dual surfaces, exact leading-kind inference, artifact-kind mismatch and answered-question exclusion, kind-bearing and kindless local-only landings publishing their recorded note, and scout-report precedence over competing pull-request links. |
 
 ### Refreshing this record
 

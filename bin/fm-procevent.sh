@@ -15,8 +15,8 @@
 #   fm-procevent.sh retire <source-id> [--if-absent|--if-matches <adapter> -- <argv>...|--if-owner <registration-token>]
 #   fm-procevent.sh sweep-home [--preflight]
 #   fm-procevent.sh binding-retirement-preflight <binding-digest>
-#   fm-procevent.sh extension-retirement <binding|transfer> <retirement-arguments...>
-#   fm-procevent.sh extension-bind <bind|receive-transfer-bind> <binding-arguments...>
+#   fm-procevent.sh extension-retirement binding <retirement-arguments...>
+#   fm-procevent.sh extension-bind bind <binding-arguments...>
 #   fm-procevent.sh extension-process-event <process-event-arguments...>
 #   fm-procevent.sh list
 #
@@ -124,7 +124,7 @@
 #            still owns the exact enabled binding digest. Called by the tracked
 #            extension host before identity-conditional binding retirement.
 # extension-retirement
-#            Serialize one tracked binding or transfer retirement against
+#            Serialize one tracked binding retirement against
 #            extension resolution and registration publication in this home.
 # extension-bind
 #            Serialize tracked binding publication against extension resolution,
@@ -170,8 +170,7 @@
 # Built-in announcement is adapter-owned through one more seam of the same kind. An
 # adapter that answers exit 0 to `bin/fm-procevent-<adapter>.sh self-announcing`
 # declares that every result its autohandle fully applies is announced through a
-# durable downstream channel of its own (for remote-reply, the mirrored parent
-# status append the watcher's signal scan detects). For such an adapter, `start`
+# durable downstream channel of its own. For such an adapter, `start`
 # runs autohandle FIRST and publishes a check wake only for what remains
 # unhandled afterwards, so a fully autohandled capture never produces a second
 # announcement and a byte-identical replay produces none at all. Every other
@@ -2511,7 +2510,7 @@ cmd_extension_retirement() {
   local mode=${1-} owner
   [ "$#" -ge 1 ] || die "extension-retirement requires a retirement mode"
   shift
-  case "$mode" in binding|transfer) ;; *) die "unsupported extension retirement mode: $mode" ;; esac
+  case "$mode" in binding) ;; *) die "unsupported extension retirement mode: $mode" ;; esac
   extension_lifecycle_lock_acquire || die "cannot lock the extension lifecycle"
   owner=${FM_LOCK_OWNER_DIR:-}
   [ -n "$owner" ] || die "extension lifecycle lock has no owner identity"
@@ -2523,7 +2522,7 @@ cmd_extension_retirement() {
 
 cmd_extension_bind() {
   local binding_command=${1-} owner
-  case "$binding_command" in bind|receive-transfer-bind) ;; *) die "unsupported extension binding command: $binding_command" ;; esac
+  case "$binding_command" in bind) ;; *) die "unsupported extension binding command: $binding_command" ;; esac
   extension_lifecycle_lock_acquire || die "cannot lock the extension lifecycle"
   owner=${FM_LOCK_OWNER_DIR:-}
   [ -n "$owner" ] || die "extension lifecycle lock has no owner identity"

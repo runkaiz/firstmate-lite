@@ -16,9 +16,7 @@
 #   3. that turn's end arms onto the successor, and a second main-only event is
 #      delivered the same way; it closes that successor, so the successor's own
 #      close is read instead of left in an unread capture;
-#   4. a remote-reply listener, reading a local append-only log that stands in
-#      for a remote home, stays owned throughout and delivers a third event;
-#   5. a routine close on another task that the host accepts for the
+#   4. a routine close on another task that the host accepts for the
 #      supervision session, and hands to its successor as handling, but that
 #      turns main-only (a decision lands) before its turn starts, is handed
 #      back to main and delivered the same way, with no engine turn.
@@ -101,10 +99,9 @@ wait_until() {  # <polls of 0.1s> <command...>
 # --- one lab ------------------------------------------------------------------
 
 make_lab() {  # <name> [host-ref]
-  local lab="$LAB/$1" ref=${2:-} fm remote
+  local lab="$LAB/$1" ref=${2:-} fm
   fm="$lab/fm"
-  remote="$lab/remote"
-  mkdir -p "$fm" "$remote/state" "$lab/bin" "$lab/claims" "$lab/remote-jobs"
+  mkdir -p "$fm" "$lab/bin" "$lab/claims"
   git -C "$ROOT" ls-files -z -co --exclude-standard \
     | (cd "$ROOT" && tar --null -T - -cf -) | (cd "$fm" && tar -xf -)
   if [ -n "$ref" ]; then
@@ -120,25 +117,10 @@ make_lab() {  # <name> [host-ref]
   : > "$fm/state/demo.status"
   printf 'project=demo2\nwindow=fm-demo2\nharness=claude\n' > "$fm/state/demo2.meta"
   : > "$fm/state/demo2.status"
-  printf -- '- labremote - lab stand-in for a remote home (host: lab-remote; root: %s; home: %s; scope: lab only; projects: none; added 2026-09-27)\n' \
-    "$fm" "$remote" > "$fm/data/secondmates.md"
-  : > "$remote/state/parent-replies.status"
   # An unreachable tmux: the watcher reads no endpoint, so the only wakes are
   # the events this guard appends.
   printf '#!/usr/bin/env bash\nexit 1\n' > "$lab/bin/tmux"
-  # The stand-in remote: only the reply listener's delta read reaches the local
-  # remote home; every other remote operation reads as an unreachable host.
-  cat > "$lab/bin/ssh" <<SH
-#!/usr/bin/env bash
-while [ "\$#" -gt 0 ]; do
-  case "\$1" in -o) shift 2 ;; --) shift; break ;; *) exit 255 ;; esac
-done
-[ "\${1:-}" = lab-remote ] && [ "\${2:-}" = fm-remote-entrypoint.sh ] || exit 255
-printf '%s' "\${6:-}" | base64 --decode 2>/dev/null | tr '\\0' '\\n' | head -n 1 | grep -qx fm-remote-delta-read.sh || exit 255
-shift 2
-exec "$fm/bin/fm-remote-entrypoint.sh" "\$@"
-SH
-  chmod +x "$lab/bin/tmux" "$lab/bin/ssh"
+  chmod +x "$lab/bin/tmux"
   printf '#!/usr/bin/env bash\nexec %s "$@"\n' \
     "$(fm_test_credentialed_command "$fm/config" "$REAL_CLAUDE")" > "$lab/bin/claude"
   chmod +x "$lab/bin/claude"
@@ -146,15 +128,9 @@ SH
 export FM_HOME='$fm'
 export FM_POLL=1 FM_SIGNAL_GRACE=0 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999
 export FM_PROCEVENT_CLAIM_ROOT='$lab/claims'
-export FM_SSH_BIN='$lab/bin/ssh'
-export FM_REMOTE_JOB_PLATFORM_OVERRIDE=Linux FM_REMOTE_JOB_STATE_ROOT='$lab/remote-jobs'
-export FM_REMOTE_REPLY_WAIT_SECONDS=10
 export CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0
 export PATH='$lab/bin':"\$PATH"
 ENV
-  # shellcheck source=/dev/null
-  (. "$lab/env"; "$fm/bin/fm-procevent-remote-reply.sh" arm labremote >/dev/null) \
-    || fail "$1: could not arm the stand-in remote listener"
   printf '%s\n' "$lab"
 }
 
@@ -211,16 +187,6 @@ watcher_live() { local pid; pid=$(watcher_pid "$1") && [ -n "$pid" ] && kill -0 
 ledger() { head -n 1 "$1/fm/state/.claude-autoarm-epoch" 2>/dev/null; }
 marker() { cat "$1/fm/state/.watcher-down" 2>/dev/null; }
 captain_prompts() { jq -r 'select(.tag == "captain") | .seq' "$1/fm/state/.host-mirror.jsonl" 2>/dev/null | wc -l | tr -d ' '; }
-# The stand-in listener's claim is active and its runner alive.
-listener_pid() {
-  local claim pid
-  # shellcheck source=/dev/null
-  claim="$1/claims/$(. "$1/env"; "$1/fm/bin/fm-procevent-remote-reply.sh" source-id labremote).claim"
-  [ "$(sed -n '7p' "$claim" 2>/dev/null)" = active ] || return 1
-  pid=$(sed -n '2p' "$claim" 2>/dev/null)
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && printf '%s\n' "$pid"
-}
-listener_live() { listener_pid "$1" >/dev/null; }
 diagnose() {  # <lab>
   printf -- '--- host log\n%s\n--- cycle exits\n%s\n--- queue\n%s\n--- ledger: %s\n--- marker: %s\n--- screen\n%s\n' \
     "$(tail -n 8 "$1/fm/state/.supervision-host.log" 2>/dev/null)" \
@@ -293,11 +259,10 @@ start_primary() {  # <lab>
     || fail "$(basename "$lab"): the setup turn's Stop hook never started the supervision host"$'\n'"$(diagnose "$lab")"
   wait_until 300 watcher_live "$lab" || fail "$(basename "$lab"): the host never started a watcher"$'\n'"$(diagnose "$lab")"
   wait_until "$TURN_POLLS" turn_idle "$lab" "$started" || fail "$(basename "$lab"): the setup turn never ended"$'\n'"$(diagnose "$lab")"
-  wait_until 300 listener_live "$lab" || fail "$(basename "$lab"): the stand-in remote listener is not owned"$'\n'"$(diagnose "$lab")"
   jq -e '[.hooks.Stop[]?.hooks[]? | select(.type == "command" and .asyncRewake == true and (.command | endswith("/bin/fm-claude-stop-autoarm.sh") or endswith("/bin/fm-claude-stop-autoarm.sh\"")))] | length == 1' \
     "$lab/fm/.claude/settings.json" >/dev/null \
     || fail "$(basename "$lab"): the lab lacks the tracked Stop hook registration"
-  evidence "$(basename "$lab") step 1: primary idle (claude pid $(cat "$lab/fm/state/.lock"), $CLAUDE_VERSION, model $MODEL); tracked Stop hook registered; config/supervision-host present; host pid $(awk -F '\t' '$1 == "host" { print $2; exit }' "$lab/fm/state/.supervision-host") parked on watcher $(watcher_pid "$lab"); listener runner $(listener_pid "$lab"); captain prompts so far: $(captain_prompts "$lab")"
+  evidence "$(basename "$lab") step 1: primary idle (claude pid $(cat "$lab/fm/state/.lock"), $CLAUDE_VERSION, model $MODEL); tracked Stop hook registered; config/supervision-host present; host pid $(awk -F '\t' '$1 == "host" { print $2; exit }' "$lab/fm/state/.supervision-host") parked on watcher $(watcher_pid "$lab"); captain prompts so far: $(captain_prompts "$lab")"
   evidence "$(basename "$lab") transcript: $(transcript "$lab")"
 }
 
@@ -335,12 +300,11 @@ decide_at_handoff() { # <lab> <status-file> <line>
     exit 1' "$1/fm/state/.watcher-down" "$2" "$3" 600
 }
 
-# Steps 2-5 on the host under test: every hand-off reaches the idle primary.
+# Steps 2-4 on the host under test: every hand-off reaches the idle primary.
 run_positive() {
-  local lab e1 e2 e3 e4 successor listener_start pass line injector handoff
+  local lab e1 e2 e4 successor pass line injector handoff
   lab=$(make_lab positive)
   start_primary "$lab"
-  listener_start=$(listener_pid "$lab")
 
   e1=$(fire "$lab" "$lab/fm/state/demo.status" lab-e1 'pick export format A or B')
   evidence "positive step 2: event 1 appended at $e1 (demo.status needs-decision)"
@@ -375,24 +339,11 @@ run_positive() {
   # The turn end's arm follows the successor rather than owning it, so its
   # delivery of the successor's close reads attached-delivered-wake.
   case "$line" in *'reason=attached-delivered-wake'*) ;; *) fail "positive: the arm following successor $successor did not deliver its close on event 2: $line" ;; esac
-  evidence "positive step 3/4: successor $successor closed: $(printf '%s' "$line" | cut -f1-8 | tr '\t' ' ')"
-  evidence "positive step 3/4: its close was delivered: rewake at $(rewakes_since "$lab" "$e2" | head -n 1); host log: $(host_log_since "$lab" "$e2" '	pass-through	' | head -n 1 | cut -f1-4)"
-  listener_live "$lab" || fail "positive: the stand-in remote listener lost its owner by event 2"$'\n'"$(diagnose "$lab")"
+  evidence "positive step 3: successor $successor closed: $(printf '%s' "$line" | cut -f1-8 | tr '\t' ' ')"
+  evidence "positive step 3: its close was delivered: rewake at $(rewakes_since "$lab" "$e2" | head -n 1); host log: $(host_log_since "$lab" "$e2" '	pass-through	' | head -n 1 | cut -f1-4)"
   wait_until "$TURN_POLLS" turn_idle "$lab" "$e2" || fail "positive: the event 2 turn never ended"$'\n'"$(diagnose "$lab")"
   wait_until "$TURN_POLLS" host_log_since "$lab" "$e2" '	start	gen=' >/dev/null \
     || fail "positive: the event 2 turn end did not arm again"$'\n'"$(diagnose "$lab")"
-
-  sleep 3
-  e3=$(fire "$lab" "$lab/remote/state/parent-replies.status" lab-e3 'remote asks: approve the lab deploy?')
-  evidence "positive step 4: event 3 appended to the stand-in remote log at $e3"
-  wait_until "$TURN_POLLS" acked_since "$lab" "$e3" \
-    || fail "positive: the remote event was not delivered to the idle primary"$'\n'"$(diagnose "$lab")"
-  grep -q 'lab-e3' "$lab/fm/state/labremote.status" || fail "positive: the listener did not mirror the remote event"
-  listener_live "$lab" || fail "positive: the stand-in remote listener lost its owner by event 3"
-  evidence "positive step 4: listener mirrored it ($(find "$lab/fm/state/remote-replies" -name '*.ingested' | wc -l | tr -d ' ') ingested) and it was delivered at $(rewakes_since "$lab" "$e3" | head -n 1); listener runner $listener_start -> $(listener_pid "$lab"), owned at every check"
-  wait_until "$TURN_POLLS" turn_idle "$lab" "$e3" || fail "positive: the event 3 turn never ended"$'\n'"$(diagnose "$lab")"
-  wait_until "$TURN_POLLS" host_log_since "$lab" "$e3" $'\tstart\tgen=' >/dev/null \
-    || fail "positive: the event 3 turn end did not arm again"$'\n'"$(diagnose "$lab")"
 
   sleep 3
   case "$(marker "$lab")" in
@@ -426,12 +377,11 @@ run_positive() {
   wait_until "$TURN_POLLS" host_log_since "$lab" "$e4" $'\tstart\tgen=' >/dev/null \
     || fail "positive: the event 4 turn end did not arm again"$'\n'"$(diagnose "$lab")"
   wait_until 300 watcher_live "$lab" || fail "positive: no watcher after the event 4 turn"$'\n'"$(diagnose "$lab")"
-  listener_live "$lab" || fail "positive: the stand-in remote listener lost its owner by event 4"
-  evidence "positive step 5: turn end re-armed: $(host_log_since "$lab" "$e4" $'\tstart\tgen=' | tail -n 1 | cut -f1-3); watcher $(watcher_pid "$lab") live; listener runner $(listener_pid "$lab") still owned"
+  evidence "positive step 4: turn end re-armed: $(host_log_since "$lab" "$e4" $'\tstart\tgen=' | tail -n 1 | cut -f1-3); watcher $(watcher_pid "$lab") live"
   [ "$(captain_prompts "$lab")" = 1 ] || fail "positive: a captain prompt was submitted after setup"
   evidence "positive: captain prompts after setup: 0 (mirror holds only the setup prompt)"
   stop_lab "$lab"
-  pass "attended live ($CLAUDE_VERSION): an idle primary is woken for four hand-offs, the successor's own close and a close that turned main-only at its turn included, with the listener owned throughout"
+  pass "attended live ($CLAUDE_VERSION): an idle primary is woken for three hand-offs, the successor's own close and a close that turned main-only at its turn included"
 }
 
 # The negative control: the same first event on the control ref's host must

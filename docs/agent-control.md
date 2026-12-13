@@ -73,8 +73,6 @@ Unknown worker liveness remains counted, and arbitrary background jobs keep thei
 
 ## Transactional relaunch
 
-This transaction applies to local workers; [remote-worker dispatch and lifecycle](remote-workers.md#dispatch) owns the separate remote path.
-
 `exit` records confirmed-stop evidence; `relaunch` replaces the runtime identity and runs as a transaction with a journal at `state/<id>.control-relaunch`, the prior record preserved beside it, and a ship or scout's prior instructions preserved when a progress note is appended.
 
 1. **Resolve the profile.**
