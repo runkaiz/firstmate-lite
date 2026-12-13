@@ -1,0 +1,144 @@
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/home
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/home
+[exit 0]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-on.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-on.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-task.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-task.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-job-worker.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-job-worker.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-doctor.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-doctor.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-file.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-file.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-delta-read.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-delta-read.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-entrypoint.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-entrypoint.sh: No such file or directory
+[exit 127]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-brief.sh ship demo --mode local-only --machine retired
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/home/data/ship/brief.md (ship, mode=local-only; replace {TASK} and {FIRSTMATE_SPEC})
+[exit 0]
+Traceback (most recent call last):
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 29, in scenario
+    fn();RESULTS.append(dict(name=name,result='pass',live=True,evidence='live-cli-transcript.txt',reason=''))
+    ~~^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 41, in removed
+    cmd('fm-brief.sh',*args,expect='nonzero')
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 34, in cmd
+    def cmd(script,*args,**kwargs): return run([ROOT/'bin'/script,*args],**kwargs)
+                                           ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 23, in run
+    if expect=='nonzero': assert p.returncode!=0,'unexpected success'
+                                 ^^^^^^^^^^^^^^^
+AssertionError: unexpected success
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-send.sh legacy continue
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: unknown backend 'herdr-remote' (known: tmux herdr)
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-control.sh legacy interrupt
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/home
+REFUSED: task legacy has a missing, ambiguous, or unknown backend identity; preserving task state.
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-teardown.sh legacy
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/home
+REFUSED: task legacy has a missing, ambiguous, or unknown backend identity; preserving task state.
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-crew-state.sh legacy
+state: unknown · source: none · unsupported backend: herdr-remote
+[exit 0]
+Legacy remote metadata and worktree preserved; no steering inbox created.
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-send.sh old-supervisor continue
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: persistent supervisor targets are unsupported; private metadata and endpoints are preserved
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-crew-state.sh old-supervisor
+state: unknown · source: retired-supervisor · persistent supervisor records are preserved but no longer supervised
+[exit 0]
+SCENARIO PASS: Legacy remote worker and supervisor records refuse lifecycle and preserve private state
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh bind /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/package --adapter file-signal --trust-same-user-code --consent artifact-references
+error[binding-failed]: error[path-unsafe]: package root traverses a symbolic link: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r/package
+[exit 1]
+Traceback (most recent call last):
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 29, in scenario
+    fn();RESULTS.append(dict(name=name,result='pass',live=True,evidence='live-cli-transcript.txt',reason=''))
+    ~~^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 75, in extensions
+    cmd('fm-extension.sh','bind',package,'--adapter','file-signal','--trust-same-user-code','--consent','artifact-references')
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 34, in cmd
+    def cmd(script,*args,**kwargs): return run([ROOT/'bin'/script,*args],**kwargs)
+                                           ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 24, in run
+    elif expect is not None: assert p.returncode==expect,'unexpected exit'
+                                    ^^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpected exit
+
+$ tmux new-session -d -x 120 -y 40 -s primary 'bash --noprofile --norc'
+
+[exit 0]
+$ bash -c '. bin/fm-backend.sh; fm_backend_source tmux && fm_backend_tmux_create_task primary fm-ssh /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-skfdus1r'
+@1
+[exit 0]
+$ bash -c '. bin/fm-backend.sh; fm_backend_tmux_send_text_line primary:fm-ssh '"'"'printf '"'"'"'"'"'"'"'"'local-worker-%s\n'"'"'"'"'"'"'"'"' ready'"'"''
+bash: line 1: fm_backend_tmux_send_text_line: command not found
+[exit 127]
+Traceback (most recent call last):
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 29, in scenario
+    fn();RESULTS.append(dict(name=name,result='pass',live=True,evidence='live-cli-transcript.txt',reason=''))
+    ~~^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 113, in tmuxssh
+    backend('fm_backend_tmux_send_text_line primary:fm-ssh '+shlex.quote("printf 'local-worker-%s\\n' ready"))
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 111, in backend
+    def backend(code): return run(['bash','-c','. bin/fm-backend.sh; '+code],env=tenv)
+                              ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 24, in run
+    elif expect is not None: assert p.returncode==expect,'unexpected exit'
+                                    ^^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpected exit
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh name remove-remote
+fm-lab-remove-remote-1727726-27631
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh prepare fm-lab-remove-remote-1727726-27631
+
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh provision fm-lab-remove-remote-1727726-27631
+fm-herdr-lab: tripwire already exists for 'fm-lab-remove-remote-1727726-27631'; refusing ambiguous ownership
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh teardown fm-lab-remove-remote-1727726-27631
+
+[exit 0]
+Traceback (most recent call last):
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 29, in scenario
+    fn();RESULTS.append(dict(name=name,result='pass',live=True,evidence='live-cli-transcript.txt',reason=''))
+    ~~^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 154, in herdr
+    cmd('fm-herdr-lab.sh','provision',SESSION,env=henv)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 34, in cmd
+    def cmd(script,*args,**kwargs): return run([ROOT/'bin'/script,*args],**kwargs)
+                                           ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 24, in run
+    elif expect is not None: assert p.returncode==expect,'unexpected exit'
+                                    ^^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpected exit
+
+Disposable home, local keys, SSH daemon, tmux server and workspace fixtures removed.

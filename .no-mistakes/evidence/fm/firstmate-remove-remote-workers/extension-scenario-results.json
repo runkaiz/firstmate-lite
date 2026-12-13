@@ -1,0 +1,9 @@
+[
+  {
+    "name": "Local extension binds, captures a real event, classifies and retires",
+    "result": "pass",
+    "live": true,
+    "evidence": "extension-cli-transcript.txt",
+    "reason": ""
+  }
+]

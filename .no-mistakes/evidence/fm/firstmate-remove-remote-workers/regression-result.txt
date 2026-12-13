@@ -1,0 +1,4 @@
+Before fix: tests/fm-remote-removal.test.sh failed: brief accepted retired selector --machine.
+After fix: --machine and --machine=retired refused by both brief and spawn before publishing a brief or worker metadata.
+Positive control: local-only brief creation succeeded.
+Command: TMPDIR="$PWD/.validation-tmp" FM_TEST_SKIP_ORPHAN_REAP=1 bash tests/fm-remote-removal.test.sh

@@ -1,0 +1,82 @@
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/home
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/home
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh bind ../../../evidence/01M9RKNH49TBGPSEPQFF37QEMN/extension-package --adapter file-signal --trust-same-user-code --consent artifact-references
+bound: org.firstmate.example.file-signal@1.0.0
+binding: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/home/config/extensions.d/org.firstmate.example.file-signal.json
+binding-digest: sha256:af75e794662052884b3bcae8c5997b17c98480be6eec14e545e294a2391b175f
+package: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/home/data/extensions/packages/org.firstmate.example.file-signal/1.0.0/a670d3f1353bbfa659564b86f6af7783cd47d32ae9a04e7962b28aedf5bc0e76
+package-digest: sha256:a670d3f1353bbfa659564b86f6af7783cd47d32ae9a04e7962b28aedf5bc0e76
+verified: process-event-adapter/1 (file-signal)
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh list
+EXTENSION VERSION CAPABILITY ADAPTERS PACKAGE_DIGEST
+org.firstmate.example.file-signal 1.0.0 process-event-adapter/1 file-signal sha256:a670d3f1353bbfa659564b86f6af7783cd47d32ae9a04e7962b28aedf5bc0e76
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh verify org.firstmate.example.file-signal
+verified: org.firstmate.example.file-signal@1.0.0 sha256:a670d3f1353bbfa659564b86f6af7783cd47d32ae9a04e7962b28aedf5bc0e76
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh inspect org.firstmate.example.file-signal
+{
+  "capabilities": [
+    {
+      "adapter_names": [
+        "file-signal"
+      ],
+      "name": "process-event-adapter",
+      "version": 1
+    }
+  ],
+  "consents": {
+    "artifact_references": true,
+    "credential_store": false,
+    "network": false,
+    "task_metadata": false,
+    "trusted_same_user_code": true
+  },
+  "entrypoint": "file-signal.mjs",
+  "entrypoint_sha256": "sha256:fa90eeea9f90e84afe07cd44797216fdd6196c0aefd9f0d3add25f2354eff82a",
+  "extension_id": "org.firstmate.example.file-signal",
+  "extension_version": "1.0.0",
+  "host_protocol": 1,
+  "manifest_sha256": "sha256:bc8f76ad0cb19e6d9e492eb3cab4c983938f57f40ea75def895d184274f7e32c",
+  "package_digest": "sha256:a670d3f1353bbfa659564b86f6af7783cd47d32ae9a04e7962b28aedf5bc0e76",
+  "package_root": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/home/data/extensions/packages/org.firstmate.example.file-signal/1.0.0/a670d3f1353bbfa659564b86f6af7783cd47d32ae9a04e7962b28aedf5bc0e76",
+  "schema": "firstmate.extension-binding.v1",
+  "source": {
+    "kind": "local-directory",
+    "path": "/var/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/extension-package"
+  },
+  "timeout_ms": 300000
+}
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-procevent.sh register-extension file-signal live-file --config-ref file:/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/signal.txt
+registered: live-file (file-signal from org.firstmate.example.file-signal@1.0.0)
+owner-token: sha256:3feb5fc4b1492110f75681b13fe04c909859ad5d5fe2ee654521f51d4eceaf58
+retire: bin/fm-procevent.sh retire live-file --if-owner sha256:3feb5fc4b1492110f75681b13fe04c909859ad5d5fe2ee654521f51d4eceaf58
+[exit 0]
+fm-procevent start output:
+not-autohandled: live-file (left for the handler; still unacknowledged)
+captured: ./live-file.1.result
+
+CAPTURE /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/home/state/procevent-inbox/live-file.1.result
+project build 42 completed through a local extension
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-procevent.sh classify .lv-lqyt9x2a/home/state/procevent-inbox/live-file.1.result
+file-signal
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-procevent.sh handled live-file 1
+handled: live-file 1
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-procevent.sh retire live-file --if-owner sha256:3feb5fc4b1492110f75681b13fe04c909859ad5d5fe2ee654521f51d4eceaf58
+retired: live-file
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh retire-binding org.firstmate.example.file-signal --if-binding-digest sha256:af75e794662052884b3bcae8c5997b17c98480be6eec14e545e294a2391b175f
+retired-binding: org.firstmate.example.file-signal sha256:af75e794662052884b3bcae8c5997b17c98480be6eec14e545e294a2391b175f
+retained-at: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-lqyt9x2a/home/data/extensions/retired-bindings/org.firstmate.example.file-signal/af75e794662052884b3bcae8c5997b17c98480be6eec14e545e294a2391b175f.json
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh list
+no extension bindings
+[exit 0]
+SCENARIO PASS: Local extension binds, captures a real event, classifies and retires
+Disposable home, local keys, SSH daemon, tmux server and workspace fixtures removed.

@@ -1,0 +1,40 @@
+printf 'local-worker-%s\n' ready
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$ printf 'local-worker-%s\n'
+ ready
+local-worker-ready
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$ ssh -F /dev/null -i /home/
+runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/client -p 36157 -o BatchMode=yes -o I
+dentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M
+9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/known_hosts runkai@127.0.0.1 'printf '"'"'ordinary-ssh-%s\n'"'"' executed'
+Warning: Permanently added '[127.0.0.1]:36157' (ED25519) to the list of known hosts.
+ordinary-ssh-executed
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

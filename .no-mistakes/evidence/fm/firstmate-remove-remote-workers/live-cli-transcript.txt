@@ -1,0 +1,243 @@
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+[exit 0]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-on.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-on.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-task.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-task.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-job-worker.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-job-worker.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-doctor.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-doctor.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-file.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-file.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-delta-read.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-delta-read.sh: No such file or directory
+[exit 127]
+$ bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-entrypoint.sh --help
+bash: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-remote-entrypoint.sh: No such file or directory
+[exit 127]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-brief.sh ship demo --mode local-only --machine retired
+error: remote workers are no longer supported; use a local worker
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-brief.sh ship demo --mode local-only --machine=retired
+error: remote workers are no longer supported; use a local worker
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-spawn.sh ship /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/project --mode local-only --yolo off --machine retired
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+error: remote workers are no longer supported; use a local worker
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-spawn.sh ship /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/project --mode local-only --yolo off --backend herdr-remote
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+error: unknown backend 'herdr-remote' (known: tmux herdr)
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh remote-bind
+error[usage]: unknown command: remote-bind
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh pack-transfer
+error[usage]: unknown command: pack-transfer
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh receive-transfer-bind
+error[usage]: unknown command: receive-transfer-bind
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh retire-transfer
+error[usage]: unknown command: retire-transfer
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-procevent.sh extension-bind receive-transfer-bind
+error: unsupported extension binding command: receive-transfer-bind
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-procevent.sh extension-retirement transfer
+error: unsupported extension retirement mode: transfer
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-procevent.sh register remote-reply legacy-reply -- /usr/bin/true
+error: no installed adapter for: remote-reply
+[exit 1]
+No worker metadata or brief was published by rejected remote requests.
+SCENARIO PASS: Removed remote commands, launch flags, transfer commands and reply adapter refuse requests
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-send.sh legacy continue
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: unknown backend 'herdr-remote' (known: tmux herdr)
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-control.sh legacy interrupt
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+REFUSED: task legacy has a missing, ambiguous, or unknown backend identity; preserving task state.
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-teardown.sh legacy
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+REFUSED: task legacy has a missing, ambiguous, or unknown backend identity; preserving task state.
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-crew-state.sh legacy
+state: unknown · source: none · unsupported backend: herdr-remote
+[exit 0]
+Legacy remote metadata and worktree preserved; no steering inbox created.
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-send.sh old-supervisor continue
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: persistent supervisor targets are unsupported; private metadata and endpoints are preserved
+[exit 1]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-crew-state.sh old-supervisor
+state: unknown · source: retired-supervisor · persistent supervisor records are preserved but no longer supervised
+[exit 0]
+SCENARIO PASS: Legacy remote worker and supervisor records refuse lifecycle and preserve private state
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-extension.sh bind .lv-r1kr89w1/package --adapter file-signal --trust-same-user-code --consent artifact-references
+error[binding-failed]: error[path-unsafe]: package source must not be inside a Git project or task copy
+[exit 1]
+Traceback (most recent call last):
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 29, in scenario
+    fn();RESULTS.append(dict(name=name,result='pass',live=True,evidence='live-cli-transcript.txt',reason=''))
+    ~~^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 75, in extensions
+    cmd('fm-extension.sh','bind',package.relative_to(ROOT),'--adapter','file-signal','--trust-same-user-code','--consent','artifact-references')
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 34, in cmd
+    def cmd(script,*args,**kwargs): return run([ROOT/'bin'/script,*args],**kwargs)
+                                           ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runkai/.no-mistakes/evidence/01M9RKNH49TBGPSEPQFF37QEMN/live-validation.py", line 24, in run
+    elif expect is not None: assert p.returncode==expect,'unexpected exit'
+                                    ^^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpected exit
+
+$ tmux new-session -d -x 120 -y 40 -s primary 'bash --noprofile --norc'
+
+[exit 0]
+$ bash -c '. bin/fm-backend.sh; fm_backend_source tmux; fm_backend_source tmux && fm_backend_tmux_create_task primary fm-ssh /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1'
+@1
+[exit 0]
+$ bash -c '. bin/fm-backend.sh; fm_backend_source tmux; fm_backend_tmux_send_text_line primary:fm-ssh '"'"'printf '"'"'"'"'"'"'"'"'local-worker-%s\n'"'"'"'"'"'"'"'"' ready'"'"''
+
+[exit 0]
+$ bash -c '. bin/fm-backend.sh; fm_backend_source tmux; fm_backend_capture tmux primary:fm-ssh 80'
+printf 'local-worker-%s\n' ready
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$ printf 'local-worker-%s\n'
+ ready
+local-worker-ready
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$
+[exit 0]
+$ ssh-keygen -q -t ed25519 -N '' -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/host
+
+[exit 0]
+$ ssh-keygen -q -t ed25519 -N '' -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/client
+
+[exit 0]
+$ /usr/bin/sshd -t -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/sshd_config
+
+[exit 0]
+$ bash -c '. bin/fm-backend.sh; fm_backend_source tmux; fm_backend_tmux_send_text_line primary:fm-ssh '"'"'ssh -F /dev/null -i /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/client -p 36157 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/known_hosts runkai@127.0.0.1 '"'"'"'"'"'"'"'"'printf '"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'ordinary-ssh-%s\n'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"'"' executed'"'"'"'"'"'"'"'"''"'"''
+
+[exit 0]
+WORKER PANE CAPTURE:
+printf 'local-worker-%s\n' ready
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$ printf 'local-worker-%s\n'
+ ready
+local-worker-ready
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$ ssh -F /dev/null -i /home/
+runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/client -p 36157 -o BatchMode=yes -o I
+dentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M
+9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/known_hosts runkai@127.0.0.1 'printf '"'"'ordinary-ssh-%s\n'"'"' executed'
+Warning: Permanently added '[127.0.0.1]:36157' (ED25519) to the list of known hosts.
+ordinary-ssh-executed
+runkai@griffin:~/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+DISPOSABLE SSH SERVER:
+Server listening on 127.0.0.1 port 36157.
+WARNING: 'UsePAM no' is not supported in this build and may cause several problems.
+Connection from 127.0.0.1 port 47064 on 127.0.0.1 port 36157 rdomain ""
+kex_exchange_identification: Connection closed by remote host [preauth]
+Connection closed by 127.0.0.1 port 47064 [preauth]
+srclimit_penalise: ipv4: new 127.0.0.1/32 deferred penalty of 1.000 seconds for penalty: connections without attempting authentication
+WARNING: 'UsePAM no' is not supported in this build and may cause several problems.
+Connection from 127.0.0.1 port 47080 on 127.0.0.1 port 36157 rdomain ""
+Accepted key ED25519 SHA256:/4j3UTxevitC7g9RIxKQtDLwYQgp/X6+NVd7VXo7wjw found at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/authorized_keys:1
+Postponed publickey for runkai from 127.0.0.1 port 47080 ssh2 [preauth]
+Accepted key ED25519 SHA256:/4j3UTxevitC7g9RIxKQtDLwYQgp/X6+NVd7VXo7wjw found at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/authorized_keys:1
+Accepted publickey for runkai from 127.0.0.1 port 47080 ssh2: ED25519 SHA256:/4j3UTxevitC7g9RIxKQtDLwYQgp/X6+NVd7VXo7wjw
+User child is on pid 1743352
+Starting session: command for runkai from 127.0.0.1 port 47080 id 0
+Close session: user runkai from 127.0.0.1 port 47080 id 0
+Received disconnect from 127.0.0.1 port 47080:11: disconnected by user
+Disconnected from user runkai 127.0.0.1 port 47080
+
+$ bash -c '. bin/fm-backend.sh; fm_backend_source tmux; fm_backend_kill tmux primary:fm-ssh'
+
+[exit 0]
+$ tmux list-windows -t primary -F '#{window_name}'
+bash
+[exit 0]
+$ tmux kill-server
+
+[exit 0]
+SCENARIO PASS: Local tmux worker runs ordinary SSH against a disposable SSH server
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh name remove-remote
+fm-lab-remove-remote-1743414-15357
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh provision fm-lab-remove-remote-1743414-15357
+
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh run fm-lab-remove-remote-1743414-15357 status --json
+{"client":{"version":"0.9.5","channel":"stable","protocol":22,"endpoint_protocol_generation":1,"endpoint_capabilities":["surface_interest","presentation_effects_fence","health_check"],"remote_host_bridge":true,"remote_bridge_idle_timeout":true,"binary":"/var/home/runkai/.local/bin/herdr","session":"fm-lab-remove-remote-1743414-15357"},"server":{"status":"running","running":true,"version":"0.9.5","protocol":22,"capabilities":{"live_handoff":true,"detached_server_daemon":false,"endpoint_protocol_generation":1,"surface_interest":true,"health_check":true,"ssh_agent_registration":true},"compatible":true,"endpoint_compatible":true,"socket":"/home/runkai/.config/herdr/sessions/fm-lab-remove-remote-1743414-15357/herdr.sock","session":"fm-lab-remove-remote-1743414-15357","restart_needed":false,"server_binary_stale":false},"update":{"restart_needed":false,"server_binary_stale":false}}
+[exit 0]
+$ bash -c 'set -e
+. bin/fm-backend.sh
+fm_backend_source herdr
+herdr() { local -a a=(); while [ "$#" -gt 0 ]; do if [ "$1" = --session ]; then shift 2; else a+=("$1"); shift; fi; done; PATH="$ORIGINAL_PATH" "$PWD/bin/fm-herdr-lab.sh" run "$HERDR_SESSION" "${a[@]}"; }
+raw=$(fm_backend_herdr_container_ensure "$FM_HOME")
+container=${raw%%$'"'"'\t'"'"'*}; seed=${raw#*$'"'"'\t'"'"'}
+ids=$(fm_backend_herdr_create_task "$container" fm-local-proof "$FM_HOME" "$seed")
+read -r tab pane <<< "$ids"
+target="$HERDR_SESSION:$pane"
+fm_backend_herdr_send_text_line "$target" "printf '"'"'herdr-local-%s\\n'"'"' executed"
+sleep 1
+fm_backend_capture herdr "$target" 80
+fm_backend_kill herdr "$target"
+'
+printf 'herdr-local-%s\n' executed
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home$ print
+f 'herdr-local-%s\n' executed
+herdr-local-executed
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/.lv-r1kr89w1/home$
+[exit 0]
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RKNH49TBGPSEPQFF37QEMN/bin/fm-herdr-lab.sh teardown fm-lab-remove-remote-1743414-15357
+
+[exit 0]
+Disposable home, local keys, SSH daemon, tmux server and workspace fixtures removed.

@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Removed remote commands, launch flags, transfer commands and reply adapter refuse requests",
+    "result": "pass",
+    "live": true,
+    "evidence": "live-cli-transcript.txt",
+    "reason": ""
+  },
+  {
+    "name": "Legacy remote worker and supervisor records refuse lifecycle and preserve private state",
+    "result": "pass",
+    "live": true,
+    "evidence": "live-cli-transcript.txt",
+    "reason": ""
+  },
+  {
+    "name": "Local extension binds, captures a real event, classifies and retires",
+    "result": "pass",
+    "live": true,
+    "evidence": "extension-cli-transcript.txt",
+    "reason": ""
+  },
+  {
+    "name": "Local tmux worker runs ordinary SSH against a disposable SSH server",
+    "result": "pass",
+    "live": true,
+    "evidence": "live-cli-transcript.txt",
+    "reason": ""
+  },
+  {
+    "name": "Local Herdr worker creation, command delivery, capture and close",
+    "result": "pass",
+    "live": true,
+    "evidence": "live-cli-transcript.txt",
+    "reason": ""
+  }
+]
