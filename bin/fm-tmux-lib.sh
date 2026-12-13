@@ -7,7 +7,7 @@
 # backend dispatch, while bin/fm-composer-lib.sh owns the shared verdict.
 #
 # Composer shapes and verdicts are owned by bin/fm-composer-lib.sh.
-# This file owns only tmux's styled capture, cursor and Pi identity primitives,
+# This file owns only tmux's styled capture, cursor and pi/agy identity primitives,
 # delivery busy read, and submit conversions that consume the shared verdict.
 # Styled captures remain internal; fm-peek and every human-facing capture stay
 # plain.
@@ -37,7 +37,7 @@
 # bin/fm-composer-lib.sh (fm_composer_classify_screen), sourced below and
 # reused by every backend adapter so the decision cannot drift. This file
 # keeps only tmux's genuine capture-side primitives - the styled pane
-# capture, the #{cursor_y} cursor read, the pi foreground-process identity
+# capture, the #{cursor_y} cursor read, the pi/agy foreground-process identity
 # probe, and the capability descriptor - plus the busy detection and submit
 # cores that consume the shared verdict.
 
@@ -102,7 +102,7 @@ fm_tmux_composer_caps() {
 #     a shell has no such foreground process and gets NO identity, which is
 #     exactly what keeps the strict blank-row rule and the dead-shell `>` rule
 #     honest: a blank row or a bare `>` between two stale rules stays unknown.
-#   - status: the harness's verified busy footer via fm_pane_busy_state,
+#   - status: the harness's pane-busy result from fm_pane_busy_state,
 #     mapped onto the idle/working vocabulary herdr's probe reports natively.
 # Prints "<pi|agy><TAB>idle" or "<pi|agy><TAB>working"; exits 1 when the pane
 # is neither a live pi nor a live agy.
@@ -144,7 +144,7 @@ EOF
 # pending-unproven | unknown, positive proof required for empty, unrecognized
 # future verdicts failing safe) is owned by bin/fm-composer-lib.sh. Identity
 # is fetched lazily, only when the classifier reports the verdict depends on
-# it (a pi separator pair under the cursor), so the common read never pays
+# it (a pi or agy separator pair under the cursor), so the common read never pays
 # for the process probe.
 fm_tmux_composer_state() {  # <target> -> empty|pending|pending-unproven|unknown
   local target=$1 cy pane verdict identity

@@ -250,7 +250,7 @@ fm_composer_normalize_trim_var() {  # <varname>
 #     the dark-foreground run. This assumes a DARK terminal theme, the firstmate
 #     fleet reality, where real typed input is bright and only de-emphasised UI
 #     is dark; the SGR-2 signal above stays theme-independent.
-#   - palette index 8, BRIGHT BLACK (the dark grey every palette maps it to),
+#   - palette index 8, BRIGHT BLACK,
 #     in either spelling: SGR 90 or the 256-colour form 38;5;8 / 38:5:8. agy
 #     draws its idle placeholder (`Auto mode: edits & safe commands
 #     auto-approved (shift+tab to cycle)`) in that colour; tmux captures it as
@@ -388,8 +388,8 @@ fm_composer_strip_ghost() {
 # outside its composer and the composer verdict is therefore always `unknown`.
 # agy's `esc to cancel` is part of the union for the same reason: an explicit
 # tmux agy endpoint reaches the submit core with no recorded harness, and its
-# separated `>` composer reads `unknown` once agy reports a running turn (only
-# an idle agy proves it empty), so the busy footer is the turn-started
+# cleared separated `>` composer reads `unknown` during a running turn, so
+# the busy footer is the turn-started
 # acknowledgement that path can read.
 FM_DELIVERY_BUSY_REGEX_DEFAULT='esc (to )?interrupt|Working(\.\.\.|…)|Ctrl\+c:cancel|ctrl\+c to stop|esc[[:space:]]+to[[:space:]]+cancel|esc twice to interrupt|^[[:space:]]*❭ Guide Devin while it works$'
 FM_DELIVERY_CLAUDE_BUSY_REGEX_DEFAULT='esc to interrupt|…[[:space:]]+\([0-9]+[smh]'
@@ -1628,6 +1628,9 @@ EOF
     placeholder_position=0
     case "$FM_COMPOSER_SELECTED_KIND" in
       pi)
+        # Inspect the unstripped first nonblank row: ghost stripping must not
+        # move agy's prompt to a wrapped row and erase a typed leading `>`.
+        # tests/fm-composer-lib.test.sh pins this extraction boundary.
         if [ "$prompt_row" -lt 0 ]; then
           plain_content=$(_fm_composer_row_content "$raw" 0)
           if [ -n "$plain_content" ]; then
