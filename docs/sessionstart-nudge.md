@@ -26,7 +26,7 @@ The tier is a property of the harness surface, not of the home.
 
 | Tier | What the adapter does | Used by |
 | --- | --- | --- |
-| Run | Executes `bin/fm-session-start.sh` through the native session-open adapter and gates its ordered digest into model context before the first turn. | Claude, `codex exec`, Pi / pi-signed, omp, Cursor, agy |
+| Run | Executes `bin/fm-session-start.sh` through the native session-open adapter and gates its ordered digest into model context before the first turn. | Claude, `codex exec`, omp, Cursor, agy |
 | Nudge | Asks the agent to run the digest through the native adapter or the tracked session-start instruction. | Grok, OpenCode, and run-tier sources routed to the nudge |
 
 Codex's interactive TUI has no tracked session-open, compaction, or re-emit channel and is not covered by either tier.
@@ -38,7 +38,6 @@ Codex's interactive TUI has no tracked session-open, compaction, or re-emit chan
 | Claude | Run | [Claude](#claude) |
 | Codex exec | Run | [Codex exec](#codex-exec) |
 | Codex interactive TUI | Uncovered | [Codex interactive TUI](#codex-interactive-tui) |
-| Pi / pi-signed | Run | [Pi and pi-signed](#pi-and-pi-signed) |
 | OpenCode | Nudge | [OpenCode](#opencode) |
 | Grok | Nudge | [Grok](#grok) |
 | Cursor | Run | [Cursor](#cursor) |
@@ -258,53 +257,6 @@ Codex 0.146.0 does not fire the tracked project `SessionStart` hook in its inter
 Firstmate ships no global hook and has no tracked compaction or re-emit channel for it.
 Firstmate does not claim instruction-refresh delivery for this surface.
 
-### Pi and pi-signed
-
-Pi and pi-signed are run-tier harnesses.
-The tracked transport is `.pi/extensions/fm-primary-turnend-guard.ts`.
-The extension maps Pi events onto wrapper sources:
-
-- It maps `session_start` reasons `startup`, `new`, `resume`, and `fork` onto wrapper sources.
-- It refines a Pi-reported `startup` to `resume` only when a continuation, resume-selection, or explicit-session flag accompanies a session header older than the current process.
-- It maps a fork flag to `fork`.
-- It handles `session_compact` as the compaction equivalent.
-- Pi's `reload` reason is deliberately unmapped, as it always was.
-
-Setup-created entries such as `--name` are not restoration evidence.
-
-Each mapped session generation starts one native prerequisite.
-`before_agent_start` awaits its matching result and returns one persistent context message before the first provider call.
-
-#### Pi message delivery
-
-Pi delivers the digest through an extension message result rather than hook stdout.
-Its injected messages follow the [operational-input protocol](../bin/fm-operational-input.sh).
-
-For `session_start`, the extension does the following:
-
-1. It activates a session-id and monotonic-generation owner synchronously.
-2. It starts the wrapper once.
-3. It makes `before_agent_start` await that same promise before returning Pi's persistent `message` result.
-
-Replacement or shutdown stops the matching process group.
-Stale generations cannot deliver into the active session.
-
-An eligible native failure or empty result settles before the extension returns the existing exact manual instruction.
-So native and manual startup never run concurrently.
-
-An intentional gate or non-primary stand-down returns no message.
-Context-preserving sources retain their existing silent result when the current process already holds the lock.
-
-Manual and automatic compaction retain the existing persistent delivery path, because an automatic retry may have no new `before_agent_start`.
-That path still shares the same generation cancellation and exactly-once claim.
-
-The extension encodes an unencoded digest or fallback as `session-start` operational input and leaves an already-encoded nudge alone.
-
-#### Pi delivery size limit
-
-The extension streams the hook to completion and retains at most 512 KiB for message delivery.
-Whenever the digest is incomplete, this approved containment keeps the prefix and appends a loud `PI SESSION-START DELIVERY TRUNCATED` marker with direct-inspection guidance.
-
 ### OpenCode
 
 OpenCode is a nudge-tier harness.
@@ -442,7 +394,7 @@ It uses a TERM-resistant digest that exceeds its budget and proves that the dige
 
 ### Native startup and Ahoy tests
 
-The [verification record](verification/supervision.md#native-session-start-delivery) scopes the Ahoy coverage in `tests/fm-pi-primary-live-e2e.test.sh` and `tests/fm-opencode-primary-live-e2e.test.sh`.
+The [verification record](verification/supervision.md#native-session-start-delivery) scopes the Ahoy coverage in `tests/fm-opencode-primary-live-e2e.test.sh`.
 
 ### Cursor tests
 
@@ -457,20 +409,15 @@ The [verification record](verification/supervision.md#native-session-start-deliv
 
 ### Live run-tier guards
 
-`tests/fm-sessionstart-hook-live-e2e.test.sh` is the opt-in live guard for the Claude, Codex exec, and Pi run-tier adapters.
+`tests/fm-sessionstart-hook-live-e2e.test.sh` is the opt-in live guard for the Claude and Codex exec run-tier adapters.
 It confirms each installed adapter in that suite invokes the run wrapper and delivers its output into context.
 It verifies context-preserving reopen sources for those adapters, and context-reset delivery wherever their tracked TUI surface is reachable.
 
-Its separate `FM_PI_SESSIONSTART_RACE_LIVE_E2E=1` mode uses real Pi with an offline deterministic provider and a barrier-controlled `/new` digest.
-That mode proves both an immediate prompt and a completed-before-prompt control make their first provider call with exactly one native startup context and no manual execution.
-
 Cursor uses the separate primary live guard named in [Cursor tests](#cursor-tests) because its source-free `sessionStart` and stop-hook park are validated together.
-
-`tests/fm-sessionstart-instruction-refresh-live-e2e.test.sh` is the separate opt-in real-Pi guard for a post-start AGENTS.md update followed by compaction.
 
 ### Guard, monitoring, and away-mode tests
 
-`tests/fm-turnend-guard.test.sh`, `tests/fm-pi-watch-extension.test.sh`, and `tests/fm-daemon.test.sh` cover marked guard, monitoring, and away-mode delivery.
+`tests/fm-turnend-guard.test.sh` and `tests/fm-daemon.test.sh` cover marked guard, monitoring, and away-mode delivery.
 
 ### Transport evidence
 

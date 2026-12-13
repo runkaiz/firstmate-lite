@@ -11,7 +11,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend), [harness support](#harness-support), and the [browser MCP pin](#browser-mcp-pin-configbrowser-mcp) |
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
-| Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), and [Calm preference](#calm-preference-configcalm) |
+| Supervision | [Supervision host](#supervision-host-configsupervision-host) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -138,206 +138,36 @@ The shared orchestrator behavior lives in [`AGENTS.md`](../AGENTS.md).
 Edit it like any prompt when the fleet is empty.
 While tasks are in flight, dispatch shared-repo edits to a crewmate.
 
-## Calm preference (config/calm)
-
-The Pi Calm extension and the Claude Code Calm mod share the local, gitignored `config/calm` preference under the effective Firstmate home.
-One `/calm` choice therefore applies on either harness.
-Both resolve the home in this order: `FM_HOME`, `FM_ROOT_OVERRIDE`, then the tracked code root derived from their own path under it.
-When `FM_CONFIG_OVERRIDE` is present for tests or specialized setup, it selects the config directory directly.
-
-### Values and default
-
-| Value or file state | Result |
-| --- | --- |
-| `on` | Calm on. |
-| `off` | Calm off. |
-| Absent, unreadable, or unrecognized | Defaults to off. |
-
-Both written values end with one newline.
-`max` is a legacy value from a removed third presentation level.
-Its behavior is now ordinary Calm, so it is still read as `on`.
-A home upgraded from `max` keeps Calm on rather than dropping to off.
-
-### Saving and reloading the preference
-
-Each `/calm` command saves the new choice before changing live presentation.
-A failed write leaves the current choice unchanged and is not reported as a saved preference.
-Pi replaces the file atomically; the Claude Code mod uses the plugin API's plain file write.
-The Pi extension reloads this preference on every Pi `session_start`, including startup, new, resume, fork, and reload reasons.
-
-The Claude Code mod reloads it on every `session.start`, including same-process session replacement.
-It also loads the preference lazily before any row that can draw ahead of that event, including during `claude --continue` restoration.
-This preference is local to each Firstmate home.
-
 ## Proactive preference (config/proactive)
 
 `/proactive` toggles persisted proactive orchestration; `/proactive on`, `/proactive off`, and `/proactive status` set or inspect it explicitly through the bundled skill.
-It is opt-in and off when absent, independently of Calm presentation and away/quiet posture.
+It is opt-in and off when absent, independently of away/quiet posture.
 The command, atomic persistence, home resolution, and malformed-file behavior are owned by `bin/fm-proactive.sh`'s header and `--help`.
 The [conditional proactive policy](../.agents/skills/proactive/policy.md) owns repair, continuation, escalation, and automatic ordinary green-PR and validated local-only landing authority while on.
 Project yolo settings are not rewritten, and turning the mode off removes its additional authority before the next guarded proactive merge.
 
 Startup/re-emitted supervision instructions read the current preference and present the policy once; successful queued-wake presentations carry the current mode and a compact policy reference on stderr, loading the policy only if it is absent from context.
 Off instructions supersede earlier mode context.
-This shared path covers every primary harness, Pi's branch, and the off-Pi supervision host without a second watcher or changed lease ownership.
+This shared path covers every primary harness and the supervision host without a second watcher or changed lease ownership.
 A resumed conversation that has not received a startup/wake refresh can use `/proactive status` to refresh immediately.
-Install or reload the bundled skill using the harness's ordinary skill discovery; this is an agent-handled command, not a Calm rendering extension.
+Install or reload the bundled skill using the harness's ordinary skill discovery; this is an agent-handled command.
 New no-mistakes briefs generated while on replace the implementation-complete/firstmate-invocation round trip with immediate same-worker validation, checking current mode again before proceeding and preserving explicit validation holds.
 Already-issued briefs retain their task-specific handoff until firstmate steers them; enabling mode does not silently rewrite workers' existing instructions.
 
-The deterministic regression entry points are `tests/fm-supervision-instructions.test.sh`, `tests/fm-task-delivery.test.sh`, and `tests/fm-pr-merge.test.sh`, plus the provider-free Pi command fixtures in `tests/fm-pi-primary-types.test.sh`.
+The deterministic regression entry points are `tests/fm-supervision-instructions.test.sh`, `tests/fm-task-delivery.test.sh`, and `tests/fm-pr-merge.test.sh`.
 They prove preference and instruction delivery plus guarded forge behavior with fixtures; they do not measure model obedience, turn counts, tokens, or end-to-end latency savings.
-
-## Pi supervision branch
-
-On a Pi primary, an in-process supervision branch handles eligible task-local wake rows and selected heartbeat reviews.
-Main-only rows stay on the captain-facing path.
-[docs/pi-supervision-branch.md](pi-supervision-branch.md) defines its conversation lifecycle, row eligibility, mixed-queue dispatch, heartbeat routing, and pre-drain recheck.
-Supervision is default-on: once a Pi primary session owns this home's fleet lock, the branch is eligible for every task with no captain grant file required.
-
-Bash absorbs a genuinely no-op heartbeat before it reaches Pi.
-Every watcher-failure alarm stays on the captain-facing main path.
-If the branch breaks, wakes still fall back to main in both postures.
-The legacy `state/.afk` daemon flag has no effect on Pi.
-
-### Attended and away authority
-
-While the away-posture record `state/.afk-contract` exists:
-
-- The branch takes every actionable row.
-- No processing turn opens on the parked main.
-- Main's standing authority moves to the branch through the guarded scripts, each retaining its own gate.
-
-[docs/pi-supervision-branch.md](pi-supervision-branch.md#postures) defines that posture.
-[`bin/fm-afk-contract.sh`](../bin/fm-afk-contract.sh) owns away entry, read-back, and record compatibility.
-
-While attended, the branch cannot merge a PR, land local work, freshly spawn, or answer a decision, including a registered [house decision](#house-decisions-confighouse-decisions).
-These are the bounds set by the captain-approved architecture.
-Every existing captain gate remains unchanged in either posture.
-Homes on other primary harnesses do not load the Pi branch extension; shared per-task lease behavior is owned by `bin/fm-lease-lib.sh`.
-
-`AGENTS.md`'s `state/` inventory routes the branch's runtime files to their format and lifecycle owners.
-
-### Outcome delivery and acknowledgement
-
-While attended, a captain-facing branch outcome (verdict `captain`) is saved as one exact visible transcript entry keyed by sequence.
-It then opens one processing turn on main for that sequence.
-The turn stays open until main acknowledges the sequence through its `fm_branch_processed` tool.
-While away, the entry is saved, but processing waits until the away-posture record is archived.
-The branch prompt's "Verdict: routine or captain" section owns the distinction between captain-facing, unsolicited routine, and unchanged-review outcomes.
-
-The generated [Pi supervision protocol](supervision-protocols/pi.md) owns main's event ownership, acknowledgement duty, and conversational treatment for merged outcomes, while the persisted entry itself owns captain visibility.
-A task-level routine no-change outcome or a no-change heartbeat explicitly reported with `silent=true` is delivered without a rendered note; the branch prompt owns task-level eligibility, and every other routine outcome still appends a rendered, sailboat-prefixed note.
-
-## Pi supervision branch model and effort (config/supervision-branch-model, config/supervision-branch-effort)
-
-The branch can run on a cheaper model than main because supervision is an easier job than the captain's own conversation.
-It can also use a lower reasoning effort because supervision needs less reasoning than that conversation.
-
-### Choose a model and effort
-
-The Pi `/supervision-model` command settles both in one flow: it opens a selector over the models that Pi reports with configured credentials and that this home's stored credentials let the isolated supervision branch resolve, plus a first "Follow main" entry, and then a second picker for the branch's reasoning effort.
-In Pi's terminal TUI, the model step uses Pi's bounded scrolling list with its input and fuzzy filtering primitives, the same list primitive Pi's `/model` picker scrolls: typing filters the entries, "Follow main" stays the first entry whenever it still matches, and a long catalog scrolls inside the dialog instead of running off the terminal.
-
-The non-TUI RPC, JSON, and print modes have no custom-component surface and keep Pi's generic selector without search, where terminal overflow does not apply.
-The effort list is a handful of levels and stays on Pi's plain selector dialog.
-
-Both picks change the supervision branch alone and never the captain's own conversation model or effort.
-
-### Saved settings and available models
-
-The command saves the model pick in gitignored `config/supervision-branch-model` and the effort pick in gitignored `config/supervision-branch-effort`.
-Both live under the effective Firstmate home, resolved in this order: `FM_HOME`, `FM_ROOT_OVERRIDE`, then the tracked code root derived from the extension path.
-When `FM_CONFIG_OVERRIDE` is present for tests or specialized setup, it selects the config directory directly.
-Firstmate keeps no model catalog of its own.
-The list is the intersection of what Pi reports when the picker opens and what a fresh isolated branch runtime can run.
-
-A provider that exists only because an extension registered it inside the captain's session, such as pi-devin-auth's `devin`, is offered and can be pinned or followed like any other; [pi-supervision-branch.md](pi-supervision-branch.md#cost-model-and-the-byte-stable-prefix) owns how that registration reaches the isolated branch runtime.
-Stored OAuth and API-key credentials retain their native credential type because Firstmate never copies, converts, installs, or overwrites credentials for the branch runtime.
-
-### Model file format and default
-
-The model file holds one `<provider>/<model-id>` line followed by one newline.
-Parsing splits at the first `/`, so a provider-qualified model id such as `openrouter/anthropic/claude-sonnet-4-5` survives intact.
-An absent, unreadable, or unparseable file means no pin.
-The branch then follows main's current model, applied explicitly and live whenever main changes models mid-session.
-
-### Following a native Codex model
-
-When main uses `codex-native`, following main explicitly selects the same model through ordinary Pi's `openai-codex` provider, so the background branch owns an independent Pi conversation.
-If that ordinary Pi model is unavailable, the branch refuses to build and returns the notification to main; it never inherits the main native thread or silently selects a different model.
-
-Picking "Follow main" under a `codex-native` main reports that same `openai-codex` model, or that same refusal, because the command and the branch build share one follow rule.
-A `codex-native` branch pin is refused and excluded from the picker.
-
-### Applying and changing a model pin
-
-A valid pin wins over main and remains unaffected by main's model changes.
-Picking "Follow main" removes the file, and the command writes a pin at mode `0600` and replaces it atomically so a failed write leaves the current choice unchanged rather than claiming persistence.
-
-The file decides the branch model on every build: the new conversation opened at each main session start, and a reopen after a model or effort change within a session.
-It overrides the model Pi would otherwise restore from the reopened branch session, so the choice survives both cases.
-That override is what keeps "Follow main" honest: a branch conversation that ran under an earlier pin still records that model, so clearing the file explicitly applies main's model rather than letting the reopened session restore the old one.
-
-### Unavailable models
-
-For ordinary Pi providers, an unpinned build passes no model override only when main's model is unknown or this home's stored credentials cannot run it in the isolated branch runtime.
-This preserves the behavior from before the file existed.
-Model choice never loses the wake.
-If main's model could not be applied, the command reports that failure instead of reporting a change that did not take effect.
-If a pin names a model Pi cannot return because it is unknown or has no configured credentials, the branch refuses to build.
-It sends the accepted wake back to the watcher's captain-facing main path, as any other unreachable branch does.
-It never silently falls back to main's model.
-
-Picking also releases the live branch so the next wake reopens this session's own branch conversation under the new model without waiting for a session replacement.
-
-### Effort file format and available levels
-
-The effort file holds one Pi thinking level followed by one newline.
-Model and effort pins are independent: a captain may pin either, both, or neither.
-The effort step follows the model step because the effective branch model determines which levels exist.
-The menu uses Pi's own supported-level list.
-Models without extended levels do not offer them; a non-reasoning model offers only `off`.
-
-The picker keeps no effort catalog of its own; when main's model cannot be resolved, it first resolves the model recorded by the most recent branch conversation and uses Pi's supported levels for that effective model.
-If neither model can be resolved, the picker invents no levels and the command says that the branch's effective effort cannot be determined.
-
-### Applying and changing an effort pin
-
-An absent, unreadable, or unrecognized file means no effort pin.
-The branch then follows main's current effort, applied explicitly and live whenever main changes effort mid-session.
-A valid pin wins over main and remains unaffected by main's effort changes.
-
-Picking "Follow main" removes the file, and the command writes an effort pin at mode `0600` and replaces it atomically, exactly as it writes a model pin.
-The effort file's current state decides the branch effort on every branch build, on the same create-and-reopen contract as the model pin and for the same reason: a reopened branch conversation records the effort it last ran under, so only an explicit override keeps "Follow main" honest.
-
-Only when main's own effort cannot be read either does an unpinned build fall back to passing no effort override at all, which is the behavior from before this file existed.
-
-### Unsupported effort levels
-
-Pi maps an unsupported pinned level to the branch model's nearest supported level.
-Effort never causes the branch to refuse a build.
-The captain's raw pick is kept so it applies again on a model that supports it, and the command reports the level the branch will actually use.
-An effort token Pi would not recognize at all is treated as no pin rather than passed to that clamp, which would otherwise collapse a typo into the model's lowest level.
-
-### Cancellation
-
-Cancelling the model picker cancels the whole command and changes neither choice.
-Cancelling only the effort picker keeps the standing effort choice and still applies the model pick from the same run.
-The command's closing message reports both choices as they will take effect.
-
 
 ## Supervision host (config/supervision-host)
 
 Two optional local, gitignored files control the supervision host for this home: `config/supervision-host-off` opts the home out, and `config/supervision-host` opts a home in and selects its engine.
-The host runs the supervision branch's contract on a headless engine session beside a non-Pi primary.
+The host runs the supervision session on a headless engine beside the primary.
 [docs/supervision-host.md](supervision-host.md) defines its design, current scope, and verified engines.
 A Claude, Cursor, OpenCode, omp, Grok, or Codex primary can run the host.
 
 A present `config/supervision-host-off`, whatever it holds, opts the home out on every primary.
 Otherwise a Claude primary runs the host by default: with no `config/supervision-host` it runs exactly as with an empty one, at the Claude engine's default model.
 A Cursor, OpenCode, omp, Grok, or Codex primary runs the host only while `config/supervision-host` exists and the home is not opted out.
-A home that does not run the host behaves exactly as it does without it, and a Pi primary keeps its in-process supervision branch whatever either file says.
+A home that does not run the host behaves exactly as it does without it.
 `fm_supervision_host_enabled` in `bin/fm-supervision-engine-lib.sh` implements this gate for every reader.
 
 While the home runs the host, the primary's arm owner runs it in place of the watcher arm.
@@ -735,7 +565,7 @@ The skill text owns the marker spelling, the tick order, and the reinforcement r
 
 ## Harness support
 
-claude, codex, opencode, pi, pi-signed, grok, kimi, cursor, and omp have crewmate launch adapters; gemini is verified for crewmate and scout launches only, and the [README launch guide](../README.md#3-launch-your-first-mate) owns the set supported for the primary session.
+claude, codex, opencode, pi, grok, kimi, cursor, and omp have crewmate launch adapters; gemini is verified for crewmate and scout launches only, and the [README launch guide](../README.md#3-launch-your-first-mate) owns the set supported for the primary session.
 
 ### Harness restrictions and credentials
 
@@ -775,9 +605,6 @@ Primary-session watcher wake protocols are rendered at session start by [`bin/fm
 ### Choose the worker harness
 
 `config/crew-harness` is a local, gitignored file containing one adapter name for crewmate and scout launches.
-When pi-signed is selected, Firstmate preserves `FM_PI_HARNESS=pi-signed` and refuses the launch if the selected executable is unavailable rather than falling back to pi; [`fm-spawn.sh --help`](../bin/fm-spawn.sh) owns executable resolution and launch mechanics.
-
-Plain Pi launches set `FM_PI_HARNESS=pi`, so a signed primary's environment cannot relabel a plain Pi worker.
 When it is absent or contains `default`, crewmates mirror the firstmate's own harness.
 
 ### Installed hooks and launch details
@@ -840,7 +667,7 @@ It does not apply to a secondmate's own agent, which neither reads nor refuses o
 
 | Runtime | With a non-empty list |
 | --- | --- |
-| `pi`, `pi-signed` | Hides listed tool names, MCP tools included, on every ship and scout spawn and relaunch. |
+| `pi` | Hides listed tool names, MCP tools included, on every ship and scout spawn and relaunch. |
 | Every other runtime, and a raw launch command | The launch refuses with an error naming `config/crew-exclude-tools`, because that runtime has no verified way to hide tools. |
 
 A relaunch validates the list and the replacement runtime's support before stopping the running worker, so an exclusion-list refusal preserves the running agent.
@@ -871,7 +698,7 @@ Both files are local and gitignored.
 | Runner | File | Variable the launch receives | `ordinary` means |
 | --- | --- | --- | --- |
 | `claude` | `config/claude-account` | `CLAUDE_CONFIG_DIR` | the variable unset, so Claude uses its default login |
-| `pi`, `pi-signed` | `config/pi-account` | `PI_CODING_AGENT_DIR` | `~/.pi/agent` |
+| `pi` | `config/pi-account` | `PI_CODING_AGENT_DIR` | `~/.pi/agent` |
 
 ### File format and provider selection
 
@@ -950,7 +777,7 @@ The [launcher's header](../bin/fm-browser-mcp.sh) owns the file format, browser 
 | `codex` | Attached through a per-launch `-c` override of `mcp_servers.browser`, including on relaunch. |
 | `opencode` | Attached through the existing `OPENCODE_CONFIG_CONTENT`, preserving permission and model-effort settings. |
 | `gemini` | Not attached: Gemini 0.66.0 ignores a user-owned per-task system-settings file supplied through `GEMINI_CLI_SYSTEM_SETTINGS_PATH`. |
-| `pi`, `pi-signed` | Not attached: the verified launch CLI has no per-launch MCP server configuration option. Pi 1.4.0 supports user/project MCP files, but Firstmate does not rewrite those files or replace its account directory to inject a server. |
+| `pi` | Not attached: the verified launch CLI has no per-launch MCP server configuration option. Pi 1.4.0 supports user/project MCP files, but Firstmate does not rewrite those files or replace its account directory to inject a server. |
 | `grok`, `kimi`, `cursor`, `omp`, `muse`, `rovo`, `agy`, `devin` | Not attached: no per-launch browser MCP configuration route is verified for these adapters. Existing MCP support in a runtime does not establish that launch override capability. |
 | Raw launch command | Not attached or checked; the command owner supplies its MCP configuration. |
 
@@ -1188,7 +1015,7 @@ Typed resolution and quota failover both read profile `provider`; failover needs
 | Harness | Provider declaration on the opted-in resolver path |
 | --- | --- |
 | `claude`, `codex`, `grok`, `kimi`, `cursor`, `agy`, `muse` | The resolver has an authoritative single-provider mapping. |
-| Every other verified harness | Must declare `provider` explicitly; this includes multi-provider `pi`, `pi-signed`, `omp`, and `opencode`, and unmapped `gemini`, `rovo`, and `devin`; omission is an actionable configuration error before any request. |
+| Every other verified harness | Must declare `provider` explicitly; this includes multi-provider `pi`, `omp`, and `opencode`, and unmapped `gemini`, `rovo`, and `devin`; omission is an actionable configuration error before any request. |
 
 This single-provider table is separate from the frozen legacy mapping used by `fm-quota-choose.sh`.
 

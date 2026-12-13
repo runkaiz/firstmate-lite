@@ -1950,9 +1950,9 @@ test_actionable_signal_surfaced() {
 }
 
 # A needs-decision status append surfaced through this actionable signal path
-# must skip the Pi supervision branch and reach main directly
-# (docs/pi-supervision-branch.md "Autonomy"). The row still
-# queues as an ordinary signal-kind wake - fm-branch-dispatch.ts's
+# must skip the supervision session and reach main directly
+# (docs/supervision-host.md). The row still
+# queues as an ordinary signal-kind wake - fm-branch-dispatch-lib.mjs's
 # scopeForUnreadWake tells it apart from a routine signal by this payload
 # marker, not by kind.
 test_needs_decision_signal_payload_marked_for_branch_exclusion() {

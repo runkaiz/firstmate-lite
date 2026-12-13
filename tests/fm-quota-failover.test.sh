@@ -163,7 +163,7 @@ test_failure_scope_is_exact() {
     out=$(FM_TEST_QUOTA_JSON='' failover "$home" pick --harness pi --model "$model")
     assert_equals "pi|$model|" "$out" "a narrower record must not block another lane/model or an omitted model"
   done
-  for harness in pi pi-signed claude codex; do
+  for harness in pi claude codex; do
     for account in a b; do mkdir -p "$home/$account"; done
     out=$(PI_CODING_AGENT_DIR="$home/a" CLAUDE_CONFIG_DIR="$home/a" CODEX_HOME="$home/a" \
       failover "$home" record --harness "$harness" --model scoped)
@@ -172,7 +172,7 @@ test_failure_scope_is_exact() {
       failover "$home" pick --harness "$harness" --model scoped)
     assert_equals "$harness|scoped|" "$out" "ambient credential roots must not share failures"
   done
-  for harness in claude pi pi-signed; do
+  for harness in claude pi; do
     case "$harness" in claude) account=claude-account ;; *) account=pi-account ;; esac
     printf '%s\n' "$home/a" > "$home/config/$account"
     [ "$harness" = claude ] || printf 'openai-codex-work\n' >> "$home/config/$account"
@@ -192,7 +192,7 @@ test_unknown_providers_ignore_live_quota() {
   local home out harness
   home=$(new_home unknown-provider)
   quota_fixture "$home/quota.json" codex exhausted_now 0
-  for harness in opencode pi pi-signed omp; do
+  for harness in opencode pi omp; do
     printf '{"default":[{"harness":"%s","model":"custom"},{"harness":"claude"}]}\n' "$harness" > "$home/config/crew-dispatch.json"
     out=$(FM_TEST_QUOTA_JSON="$home/quota.json" failover "$home" pick --harness "$harness" --model custom)
     assert_equals "$harness|custom|" "$out" "undeclared multi-provider identity must stay unknown"
@@ -203,7 +203,7 @@ test_unknown_providers_ignore_live_quota() {
     out=$(FM_TEST_QUOTA_JSON="$home/quota.json" failover "$home" pick --harness codex --model gpt-6)
     assert_contains "$out" "$harness|other|" "an undeclared alternative must not inherit another provider's exhaustion"
   done
-  for harness in opencode pi pi-signed omp; do
+  for harness in opencode pi omp; do
     printf '{"default":[{"harness":"%s","model":"specific","provider":"codex"},{"harness":"claude"}]}\n' "$harness" > "$home/config/crew-dispatch.json"
     out=$(FM_TEST_QUOTA_JSON="$home/quota.json" failover "$home" pick --harness "$harness")
     assert_equals "$harness||" "$out" "missing models must not inherit a named profile's provider"
@@ -238,7 +238,7 @@ test_account_scoped_live_evidence_survives_unrelated_records() {
 
 test_pinned_profiles_ignore_ambient_quota() {
   local home out harness model pin_file schema
-  for harness in claude pi pi-signed; do
+  for harness in claude pi; do
     case "$harness" in
       claude) pin_file=claude-account; model=claude-opus-5-5 ;;
       *) pin_file=pi-account; model=anthropic/claude-opus-5-5 ;;

@@ -216,7 +216,7 @@ The process-event durability boundary remains owned by [`configuration.md`](conf
 ## Runtime independence
 
 The host runs in the Firstmate home that owns the source, never in a task worker or its session container.
-Claude, Codex, OpenCode, Pi, pi-signed, Grok, Kimi, Cursor, Muse, and Rovo therefore expose no package-loading surface for this capability.
+Claude, Codex, OpenCode, Pi, Grok, Kimi, Cursor, Muse, and Rovo therefore expose no package-loading surface for this capability.
 The result reaches every supported primary through the existing bounded `check` wake path, including the unknown-protocol fallback used where no specialized primary continuation exists.
 The tmux and Herdr session providers are not consulted because a process-event source has no task endpoint.
 Each Firstmate home binds and installs its own extension packages locally.

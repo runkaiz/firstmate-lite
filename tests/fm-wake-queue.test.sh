@@ -468,9 +468,9 @@ test_branch_actor_scoped_ack_never_swallows_a_main_owned_row() {
   append_wake "$state" signal "task-a.status" "signal: task-a" || fail "signal append failed"
   append_wake "$state" stale "fm-window" "stale: fm-window" || fail "stale append failed"
 
-  # The extension's own job (fm-branch-dispatch.ts) is granting exactly the
-  # two task-local rows; this test drives the bash consume contract those
-  # sequence numbers gate, independent of the Pi SDK.
+  # The supervision host's own job (bin/fm-branch-dispatch-lib.mjs) is granting
+  # exactly the two task-local rows; this test drives the bash consume contract
+  # those sequence numbers gate.
   FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" actor-scope || fail "branch owner activation failed"
   FM_STATE_OVERRIDE="$state" "$GRANT" publish actor-scope 2 3 || fail "branch grant publication failed"
 

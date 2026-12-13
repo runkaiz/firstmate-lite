@@ -29,7 +29,7 @@ A live TUI's `/proc/<pid>/environ` carries no `AGY_*` or `ANTIGRAVITY_*` variabl
 It does carry `AGENT=1` and `CLAUDECODE=1`, both inherited from the launching environment, so neither is an agy identity and neither is promoted to a marker.
 Herdr's `pane process-info` for the same pane reports the foreground process as `name=agy` with `argv=["agy", ...]`, and `ps -o comm=` reports `agy`.
 This worker probe established the exact `agy` identity; the [primary verification](#primary-startup-and-supervision) records the additional executable name.
-The spawn clears `CLAUDECODE`, `PI_CODING_AGENT`, `GROK_AGENT`, and `FM_PI_HARNESS` at the launch boundary.
+The spawn clears `CLAUDECODE`, `PI_CODING_AGENT`, and `GROK_AGENT` at the launch boundary.
 `tests/fm-agy-harness.test.sh` pins exact executable-name matching, rejects unrelated names containing the fragment, and verifies that a structural agy ancestor outranks an inherited `CLAUDECODE` even without launch-boundary clearing.
 
 ## Launch: positional prompt-interactive with auto-submit

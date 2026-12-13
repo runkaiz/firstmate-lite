@@ -8,18 +8,17 @@ Task-specific chronology, temporary paths, run identifiers, and delivery transcr
 
 ## Proactive instruction and merge fixtures
 
-On 2026-10-29, the opt-in `config/proactive` interface passed deterministic instruction and merge fixtures; the Pi command adapter passed strict types and provider-free command routing against Pi 1.4.0 with Node 22.23.2.
+On 2026-10-29, the opt-in `config/proactive` interface passed deterministic instruction and merge fixtures.
 Refresh with:
 
 ```sh
 bash bin/fm-test-run.sh tests/fm-supervision-instructions.test.sh tests/fm-pr-merge.test.sh
 bash bin/fm-test-run.sh tests/fm-task-delivery.test.sh
-bash bin/fm-test-run.sh tests/fm-pi-primary-types.test.sh
 ```
 
-The first two scripts passed individually with `failed=0 skipped_gate=0`; the Pi script reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` with the installed Pi package and TypeScript compiler explicitly selected through its existing environment and PATH seams.
-The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, opencode, pi, pi-signed, grok, cursor, omp, and unknown fallback.
-The shared wake presentation carries the current mode and compact policy reference for MAIN, the Pi branch, and the supervision host, without changing the branch's byte-stable system prompt or its lease/role partition.
+Both commands passed with `failed=0 skipped_gate=0`.
+The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, opencode, pi, grok, cursor, omp, and unknown fallback.
+The shared wake presentation carries the current mode and compact policy reference for MAIN and the supervision host, without changing the branch's byte-stable system prompt or its lease/role partition.
 The delivery fixture reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` and verifies that new proactive no-mistakes briefs omit the intermediate done/invocation exchange, retain the current-mode recheck and explicit holds, and restore the baseline when off.
 Merge fixtures prove ordinary green reviewed PRs can use the proactive path with yolo off, while off/malformed/revoked mode, unresolved/unreadable reviews, red/missing checks, holds, queues, and waivers refuse before the forge merge.
 The mode is re-read under the toggle's lock before that synchronous action.
@@ -41,7 +40,7 @@ The policy owner remains the [conditional proactive policy](../../.agents/skills
 ## Away records and worker return counts
 
 The version 2 away-record interface retains version 1 compatibility while ignoring retired channel, expected-return, and spend fields.
-The record owner and current operator references remain `bin/fm-afk-contract.sh` and [configuration](../configuration.md#attended-and-away-authority).
+The record owner and current operator references remain `bin/fm-afk-contract.sh` and [configuration](../configuration.md#supervision-host-configsupervision-host).
 On 2026-11-14, GNU Bash 5.3.15 on Linux passed these deterministic checks:
 
 ```sh
@@ -51,7 +50,7 @@ bash bin/fm-test-run.sh tests/fm-control.test.sh tests/fm-afk-return.test.sh
 ```
 
 The first two commands each reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0`; the third reported `FM_TEST_SUMMARY total=2 failed=0 skipped_gate=0`.
-`tests/fm-control-relaunch.test.sh`, `tests/fm-afk-launch.test.sh`, `tests/fm-session-start.test.sh`, and `tests/fm-pi-branch-extension.test.sh` also passed in the canonical runner; the relaunch guard exercises canned providers rather than live agents.
+`tests/fm-control-relaunch.test.sh`, `tests/fm-afk-launch.test.sh`, and `tests/fm-session-start.test.sh` also passed in the canonical runner; the relaunch guard exercises canned providers rather than live agents.
 
 Record tests verify verbatim words, same-turn entry, byte-preserving refresh/archive of older records, and rejection of removed options without writing a record.
 The return-count checks distinguish stopped workers from retained reports and history, while preserving continuation evidence, unmerged bytes, identity, and deferred status.
@@ -120,19 +119,6 @@ OpenCode was checked in both headless and interactive modes.
 `client.session.promptAsync` accepted the nudge in both cases; the persistent TUI completed the generated turn, while `opencode run` exited before another turn.
 This is the current headless fail-open limit.
 
-Pi command shape:
-
-```sh
-pi -p -e .pi/extensions/fm-primary-turnend-guard.ts \
-  --no-context-files --no-session \
-  'After obeying any earlier session-start instruction, reply with exactly PI_SMOKE_DONE.'
-```
-
-Observed result: `PI_SMOKE_DONE`, with one session-start execution.
-That cold positional-prompt check established eventual custom-message delivery, but it did not submit immediately after `/new` while native digest generation was still running, so its earlier race-free inference is superseded by the provider-prerequisite evidence below.
-The installed pi-signed 0.82.0 wrapper repeated the shared Pi primary extension and session-start path on 2026-07-27.
-[`runtime-backends.md`](runtime-backends.md#tmux) owns the shared-ancestry evidence and authoritative selection-marker boundary.
-
 ### omp (Oh My Pi) native delivery, 2026-09-05
 
 The omp Run-tier adapter was verified on 2026-09-05 with omp 18.1.11 and the openai-codex `gpt-6-astra` model through `FM_OMP_LIVE_E2E=1 tests/fm-omp-primary-live-e2e.test.sh`, which drives a real omp in its JSON-RPC stdio mode inside an isolated lab clone.
@@ -151,78 +137,10 @@ The third is recorded below.
 | --- | --- | --- | --- | --- |
 | Claude | 2.1.222 (Claude Code) | `source=startup`, token quoted back in both `-p` and the TUI | `/clear` reports `source=clear` and `/compact` reports `source=compact`; both re-injected a fresh token that the model quoted back | `claude --continue` reports `source=resume` |
 | Codex | codex-cli 0.146.0 | `source=startup` under `codex exec`, token quoted back | Not reachable from a tracked project registration; see the limit below | `codex exec resume --last` reports `source=resume` |
-| Pi | 0.82.0 | `source=startup`, token quoted back in both `-p` and the TUI | `/new` raises `session_start` reason `new`, which the extension maps to `clear`; `/compact` raises `session_compact`, and both freshly injected source-stamped tokens were quoted back | `pi -c` reports reason `startup`, not `resume` |
-
-Two harness-specific consequences are load-bearing rather than incidental.
 
 Codex's interactive TUI fired no project `SessionStart` hook at all in the same lab where `codex exec` fired it reliably, which matches the earlier 2026-07-28 finding for 0.145.0.
 Codex's run tier is therefore verified only for `codex exec` startup and context-preserving resume.
 The interactive TUI is a known uncovered gap: Firstmate has no tracked session-open, compaction, or re-emit channel there, ships no global hook, and does not claim instruction-refresh delivery for that surface.
-
-Pi compaction was verified on 2026-08-05 with Pi 0.82.0 in the same throwaway lab after setting `.pi/settings.json` `compaction.keepRecentTokens` to 200 and completing one substantial assistant-prose turn before issuing `/compact`.
-Pi reported `Compacted from 7,697 tokens`, the recorder observed `session_compact`, and the model quoted the freshly injected `source=compact` token back.
-Both preconditions are load-bearing: the stock 20,000-token keep window exceeds a small lab session, and `AgentSession.compact()` aborts an in-flight turn before measuring compactable history, which otherwise discards that turn and reports `Nothing to compact (session too small)`.
-Tool output alone does not grow compactable context; the completed assistant prose does.
-
-Observed compaction output and recorder source:
-
-```text
-Compacted from 7,697 tokens
-compact
-```
-
-Pi disagrees with Claude and Codex on `resume`: a new Pi process continuing a session reports `startup`, and Pi's `resume` reason is reserved for an in-process session switch.
-The current adapter classification and baseline mechanics are owned by [`../sessionstart-nudge.md`](../sessionstart-nudge.md#harness-transports) and the `bin/fm-session-start.sh` header.
-Their continuation classification is covered by portable tests, not claimed as live validation in this record.
-
-### Pi `/new` provider prerequisite
-
-The real offline Pi regression ran on 2026-08-26 with Pi 0.84.0, an isolated home and session directory, a barrier-controlled native digest, and a deterministic local `streamSimple` provider.
-The provider makes no HTTP request and requires no user credential.
-Its missing-native branch deliberately requests `bin/fm-session-start.sh`, so an escaped first call reproduces the duplicate-producing manual path rather than passing vacuously.
-
-```sh
-FM_PI_SESSIONSTART_RACE_LIVE_E2E=1 \
-  tests/fm-sessionstart-hook-live-e2e.test.sh
-```
-
-Observed output:
-
-```text
-ok - Pi 0.84.0: immediate and completed-before-prompt /new paths each made one first provider call with exactly one native startup context and no manual execution
-# fm-sessionstart-hook-live-e2e.test.sh: offline Pi /new race assertions passed
-```
-
-The immediate case submitted its first prompt only after the native `clear` child published `started`, held the child behind a release barrier, and proved the provider log remained absent for 500 milliseconds before release.
-After release, the first payload reported one native context and no manual result, the session persisted one matching custom message, and the fixture recorded one native execution.
-The control case let native generation complete before prompt submission and produced the same first-payload result.
-The portable public-event regression in `tests/fm-sessionstart-nudge.test.sh` separately covers interruption, process-tree retirement, two rapid replacements, stale completion, empty output, spawn error, timeout output, truncation, ineligible stand-down, and compaction cancellation.
-Pi and pi-signed load the same tracked extension bytes; pi-signed was not installed on this host for a separate 0.84.0 live rerun.
-
-### Post-start instruction refresh
-
-The isolated real-Pi instruction-refresh regression ran on 2026-08-11 with Pi 0.84.0.
-It used a scratch `FM_HOME`, a private tmux socket, and a disposable Firstmate checkout.
-The historical `origin/main` implementation first reproduced the stale original marker after a real compaction.
-The current implementation then recorded `source=startup`, changed and committed the lab's `AGENTS.md`, compacted the same real Pi session, and answered with the replacement marker.
-The fixed run also proved that the true-start baseline remained different from the updated file after compaction.
-
-```sh
-FM_SESSIONSTART_INSTRUCTION_REFRESH_LIVE_E2E=1 \
-FM_SESSIONSTART_INSTRUCTION_REFRESH_REF=origin/main \
-FM_SESSIONSTART_INSTRUCTION_REFRESH_EXPECT=stale \
-tests/fm-sessionstart-instruction-refresh-live-e2e.test.sh
-# ok - Pi 0.84.0 reproduces stale AGENTS.md after a real compact
-
-FM_SESSIONSTART_INSTRUCTION_REFRESH_LIVE_E2E=1 \
-tests/fm-sessionstart-instruction-refresh-live-e2e.test.sh
-# ok - Pi 0.84.0 re-injects updated AGENTS.md after a real compact in an isolated session
-```
-
-This is live coverage only for Pi compaction.
-The portable session-start tests cover continuation classification, baseline immutability, and source-routing behavior.
-Pi compaction is the only supported stale-cache refresh pair.
-Codex exec exposes only startup and context-preserving resume through tracked registration; Codex interactive reset behavior remains uncovered rather than inferred from direct wrapper invocation.
 
 ### Detached session-open workers survive the hook
 
@@ -241,7 +159,7 @@ finished=1786048723
 
 The worker started before the harness exited and published 6s after it was gone.
 
-Codex and Pi were not installed as run-tier labs in this measurement, so their evidence for this fact is NOT refreshed; `tests/fm-sessionstart-hook-live-e2e.test.sh` asserts it for each installed Claude, Codex exec, and Pi adapter and is the command that refreshes their record.
+Codex was not installed as a run-tier lab in this measurement, so its evidence for this fact is NOT refreshed; `tests/fm-sessionstart-hook-live-e2e.test.sh` asserts it for each installed Claude and Codex exec adapter and is the command that refreshes their record.
 Cursor's separate primary live guard covers its source-free session-open transport but does not claim this detached-worker measurement.
 A harness that did reap the worker degrades loudly rather than silently: the leftover record reads as an abandoned run needing a rerun, and the next session start re-derives every finding, because these sweeps are idempotent detectors.
 
@@ -252,20 +170,17 @@ tests/fm-sessionstart-nudge.test.sh
 tests/fm-session-start.test.sh
 tests/fm-startup-network.test.sh
 FM_SESSIONSTART_HOOK_LIVE_E2E=1 tests/fm-sessionstart-hook-live-e2e.test.sh
-FM_PI_SESSIONSTART_RACE_LIVE_E2E=1 tests/fm-sessionstart-hook-live-e2e.test.sh
-FM_SESSIONSTART_INSTRUCTION_REFRESH_LIVE_E2E=1 tests/fm-sessionstart-instruction-refresh-live-e2e.test.sh
-FM_PI_LIVE_E2E=1 tests/fm-pi-primary-live-e2e.test.sh
 FM_OPENCODE_LIVE_E2E=1 tests/fm-opencode-primary-live-e2e.test.sh
 ```
 
-`tests/fm-sessionstart-hook-live-e2e.test.sh` is the command that refreshes the Claude, Codex exec, and Pi table above; run it after upgrading any of those harnesses.
-It reports an absent adapter explicitly, asserts Pi compaction rather than noting it, and refuses to pass when none of those three adapters was installed.
+`tests/fm-sessionstart-hook-live-e2e.test.sh` is the command that refreshes the Claude and Codex exec table above; run it after upgrading any of those harnesses.
+It reports an absent adapter explicitly and refuses to pass when neither adapter was installed.
 Cursor's refresh command is `FM_CURSOR_PRIMARY_LIVE_E2E=1 tests/fm-cursor-primary-live-e2e.test.sh`, recorded under [Cursor primary park](#cursor-primary-park-2026-08-13).
 
-`tests/fm-pi-primary-live-e2e.test.sh` and `tests/fm-opencode-primary-live-e2e.test.sh` load the [current Ahoy skill](../../.agents/skills/ahoy/SKILL.md) with its snapshot executable for first-message and later-message catch-ups.
-Their shared `tests/ahoy-live-helpers.sh` fixture checks the delivery artifact, the existing queued follow-up becoming unblocked, empty-inventory and contribution-count omission, queue preservation, and a fresh observation checkpoint.
+`tests/fm-opencode-primary-live-e2e.test.sh` loads the [current Ahoy skill](../../.agents/skills/ahoy/SKILL.md) with its snapshot executable for first-message and later-message catch-ups.
+Its shared `tests/ahoy-live-helpers.sh` fixture checks the delivery artifact, the existing queued follow-up becoming unblocked, empty-inventory and contribution-count omission, queue preservation, and a fresh observation checkpoint.
 The native cases also assert that session start runs exactly once.
-Refresh live evidence for this contract with the two native live entry points above.
+Refresh live evidence for this contract with the native live entry point above.
 
 ### Per-task endpoint reads cannot truncate the digest
 
@@ -458,7 +373,6 @@ Current entry points:
 ```sh
 tests/fm-turnend-guard.test.sh
 tests/fm-supervision-instructions.test.sh
-FM_PI_LIVE_E2E=1 tests/fm-pi-primary-live-e2e.test.sh
 FM_GROK_STOP_LIVE_E2E=1 FM_GROK_NATIVE_BIN="$native_grok" FM_GROK_LEGACY_BIN="$pre_native_grok" tests/fm-grok-stop-live-e2e.test.sh
 ```
 
@@ -492,42 +406,6 @@ Observed output:
 fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
 fm-doc-audience-check: ok surfaces=64 local_links=188
 FM_TEST_SUMMARY total=4 failed=0 skipped_gate=0 duration_ms=80078
-```
-
-The Pi extension-model pull-guard correction (`bin/fm-guard.sh` no longer reports a false watcher-down on a Pi primary during the extension's own watcher hand-off) was verified on 2026-08-13 with the installed ShellCheck 0.11.0 and isolated behavior suites.
-The guard verdict itself reads only state files and process liveness, so the portable suites are the enforcing evidence; `bin/fm-harness.sh`'s Pi marker detection, which selects the model, is exercised in the same suite through `PI_CODING_AGENT`.
-
-```sh
-bin/fm-lint.sh
-bin/fm-doc-audience-check.sh
-bin/fm-test-run.sh tests/fm-guard-stale-banner.test.sh tests/fm-turnend-guard.test.sh tests/fm-session-start.test.sh tests/fm-pi-watch-extension.test.sh tests/fm-watch-arm.test.sh
-```
-
-Observed output:
-
-```text
-fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
-fm-doc-audience-check: ok surfaces=67 local_links=243
-FM_TEST_SUMMARY total=5 failed=0 skipped_gate=0 duration_ms=280160
-```
-
-The same correction was verified against a live Pi primary's own supervision evidence on 2026-08-13.
-The hand-off was captured live at beacon age 63s, then the home's `state/.lock`, `state/.last-watcher-beat`, both `state/.pi-*-extension-loaded` markers, and both `.pi/extensions/*.ts` builds were copied into an isolated fixture with no watcher lock.
-The fixture's copied beacon was fresh at 0s in the output below; the deterministic stale-beacon case separately verifies the grace boundary.
-
-```sh
-FM_SUPERVISION_MODEL=persistent FM_GUARD_READ_ONLY=1 bin/fm-guard.sh
-FM_SUPERVISION_MODEL=extension FM_GUARD_READ_ONLY=1 bin/fm-guard.sh
-```
-
-Observed output, before and after the model correction, then with the recorded Pi session pid replaced by a dead one:
-
-```text
-●  WATCHER DOWN - SUPERVISION IS OFF
-●  1 task(s) in flight, but no live watcher process holds this home lock (last beat: 0s ago).
-(silent)
-●  WATCHER DOWN - SUPERVISION IS OFF
-●  1 task(s) in flight, but no live watcher process holds this home lock (last beat: 0s ago).
 ```
 
 The broader relevant regression pass was rerun on 2026-08-02 without live-home or daemon mutation.
@@ -589,47 +467,11 @@ grok 0.2.103 (89c3d36fb6f1) [stable]
 | Claude | `FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-stop-autoarm-live-e2e.test.sh` | The tracked `SessionStart` hook reclaimed a stale owner before two Stop-owned cycles, and a competing live owner prevented arm, rewake, epoch write, or lock replacement. |
 | Codex | `FM_CODEX_LIVE_E2E=1 tests/fm-codex-continuity-live-e2e.test.sh` | The one-second foreground checkpoint returned without switching to the arm wrapper. |
 | OpenCode | `FM_OPENCODE_LIVE_E2E=1 tests/fm-opencode-primary-live-e2e.test.sh` | A verified successor existed before prompt handling, with no model re-arm or turn-end fallback. |
-| Pi | `FM_PI_LIVE_E2E=1 FM_PI_LIVE_WATCH_ONLY=1 tests/fm-pi-primary-live-e2e.test.sh` | Three consecutive actionable closes each produced a ledger-linked successor, and an intentional stopped-chain failure still raised the outage alarm. |
 | omp | `FM_OMP_LIVE_E2E=1 tests/fm-omp-primary-live-e2e.test.sh` | One initial `fm_watch_arm_omp` invocation (the openai-codex model reaches extension tools through omp's `xd://` virtual-file bridge, a `write` to `xd://fm_watch_arm_omp`, counted as the same invocation) started a live watcher; an actionable close spawned a ledger-linked successor and woke main exactly once; the lab is reaped by path, and omp 18.1.11 did not exit within 30s of its rpc stdin closing, recorded as a note. omp 18.1.11, 2026-09-05. |
 | Grok | `FM_GROK_LIVE_E2E=1 tests/fm-grok-continuity-live-e2e.test.sh` | Native task completion surfaced the actionable close and the cycle ledger recorded `reason=actionable-signal`. |
 
-Pi 0.81.1 repeated the continuity and clean-exit lifecycle on 2026-07-23 after the Calm presentation changes.
-
-Pi 0.86.1 repeated the isolated watcher-only live check on 2026-09-22:
-
-```sh
-FM_PI_LIVE_E2E=1 FM_PI_LIVE_WATCH_ONLY=1 tests/fm-pi-primary-live-e2e.test.sh
-```
-
-Observed output:
-
-```text
-ok - Pi 0.86.1 live E2E covered repeated successor handoffs and a genuine stopped-chain alarm
-```
-
-The test observed three consecutive actionable notifications, each with a ledger-linked successor before model handling, then replaced the isolated lab's arm command with an intentional failure, stopped that lab's live arm chain, and confirmed the guard still emitted `WATCHER DOWN - SUPERVISION IS OFF` after the bounded grace period.
-
-Pi same-process session-transition ownership was verified on 2026-09-01 against the tracked extension with provider-free public lifecycle events, retained and fresh extension-module rebinds, and real arm children:
-
-```sh
-pi --version
-tests/fm-pi-watch-extension.test.sh
-tests/fm-pi-primary-types.test.sh
-```
-
-Observed guarantee: after ordinary `session_shutdown` for `/new`, `/resume`, `/fork`, and reload, plus same-instance shutdown-plus-start, an owning `session_start` armed the replacement generation before any model turn and without the `watcher: not armed - Pi session is shutting down` refusal.
-A fresh module rebind also received exactly once the actionable close whose first delivery was still in flight at shutdown, while retaining one live successor.
-Stale prior-generation tool callbacks could not mutate the active child, repeated transitions kept exactly one live arm cycle, and terminal `quit` still refused late rearm.
-The strict no-emit check used the installed Pi SDK declarations to hold the lifecycle event contract.
-Plain Pi and pi-signed share the same tracked `.pi/extensions/fm-primary-pi-watch.ts` path, so both inherit the generation owner; other primary harnesses are not applicable because they do not use this Pi extension lifecycle.
-
-On 2026-09-22 the deterministic transition suite additionally proved that replacement shutdown leaves the established predecessor running under a `handoff` generation marker until a distinct `active` successor generation commits, an actionable reason observed before process close cannot reuse its predecessor as the successor, and a handoff marker from an absent replacement extension cannot suppress session-start or turn-end outage diagnostics.
-
-On 2026-09-02 the same suite, the strict typecheck, and the credential-free real-SDK guard were rerun against `@earendil-works/pi-coding-agent` 0.84.4 after the extension stopped waiting for `before_agent_start` before settling a main delivery; [`runtime-backends.md`](runtime-backends.md#2026-09-02-streaming-time-watcher-delivery) owns the exact commands and output.
-Observed guarantee: a wake delivered while main was streaming was followed by a verified successor and by delivery of the next actionable close, a replacement replayed only the follow-up Pi had not consumed, an exhausted restoration delivered its typed failure without launching an arm past the retry bound, and a verified successor that failed while a branch settlement still held its wake took the ordinary bounded retry once that delivery settled.
-
-The once-per-generation recovery bound and immediate handling-successor poll were verified on 2026-08-21 with the tracked Pi extension, real watcher processes, and an isolated home.
-The regression forced handling confirmation to fail, observed one recovery follow-up across the former repeat window, confirmed the successor remained live, and then proved a separate handling successor durably queued a crew event within the bounded poll window.
+The immediate handling-successor poll was verified with real watcher processes and an isolated home.
+The regression proved a handling successor durably queued a crew event within the bounded poll window.
 
 ```sh
 bin/fm-test-run.sh tests/fm-watch-recovery-loop.test.sh
@@ -639,8 +481,6 @@ Observed output:
 
 ```text
 ok - a resurfacing handling successor stays alive and supervises instead of going blind
-ok - unacknowledged recovery is announced at most once per generation and the successor stays alive
-FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0 duration_ms=59357
 ```
 
 The Codex foreground-checkpoint behavior was exercised hermetically on 2026-09-14 with real watcher processes and isolated home state.
@@ -714,8 +554,6 @@ not ok - announced recovery checkpoint exit: expected exit 124, got 0
 Deterministic entry points:
 
 ```sh
-tests/fm-pi-watch-extension.test.sh
-tests/fm-pi-primary-types.test.sh
 tests/fm-watcher-lock.test.sh
 tests/fm-watch-arm.test.sh
 tests/fm-watch-recovery-loop.test.sh
@@ -761,14 +599,7 @@ Before the Claude default-on flip, without `config/supervision-host`, the same l
 | Check | Before | After |
 | --- | --- | --- |
 | Claude primary: dispatch, worker done, Stop-hook rewake, landing, cleanup | ok | ok |
-| Pi primary in a Herdr lab, attended: branch outcome, main lands | ok | ok |
-| Pi primary in a Herdr lab, away: branch handles the finish, main parked, return brief | ok | ok |
 | `FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-stop-autoarm-live-e2e.test.sh` | ok | ok |
-| `FM_PI_BRANCH_LIVE_E2E=1 tests/fm-pi-branch-live-e2e.test.sh` | 5 of 5 ok | 5 of 5 ok |
-| `tests/fm-pi-branch-responsiveness-live-e2e.test.sh` | ok | ok |
-| `FM_AFK_PI_HERDR_E2E=1 tests/fm-afk-pi-herdr-return-e2e.test.sh` | 4 of 4 ok | 4 of 4 ok |
-
-The Herdr return guard needs the operator's login shell: under `SHELL=/bin/bash` its lab pane's login profile drops `pi` from `PATH` and the guard reports that the primary never became idle, in both trees.
 
 Deterministic entry points:
 
@@ -829,7 +660,6 @@ Deterministic entry points:
 tests/fm-supervision-host.test.sh
 tests/fm-wake-queue.test.sh
 tests/fm-cursor-primary.test.sh
-tests/fm-pi-watch-extension.test.sh
 tests/fm-omp-harness.test.sh
 tests/fm-watch-checkpoint.test.sh
 tests/fm-supervision-instructions.test.sh

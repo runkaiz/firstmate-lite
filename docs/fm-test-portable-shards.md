@@ -29,7 +29,6 @@ Taking the slowest observed prefix intervals and scaling the uncompleted tail by
 The cancelled attempts are lower-bound observations, not successful timing samples or proof of a duration ceiling.
 On 2026-10-28, focused Linux x86_64 validation through the runner with `--jobs 1` measured 153327 ms and 80405 ms, both exit 0 with no gate skip, and retained all 76 ordered case results.
 Those local measurements do not replace the CI-derived weights; refresh these two exceptions with successful wrapper CI samples through the procedure below.
-The native-Windows-only `tests/fm-pi-windows-shell-invocation.test.sh` retains its separate 5121 ms measurement from 2026-09-06T21:02Z instead of a portable capability skip.
 The session-start hint retains its pre-optimization maximum until CI measures the shorter fixture-only home-summary bound; do not discount a local speedup from CI packing weights.
 
 ## Parallel lanes

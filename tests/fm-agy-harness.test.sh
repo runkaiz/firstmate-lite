@@ -41,7 +41,7 @@ set -u
 # from inside another harness inherits those markers, which outrank the fake
 # ancestry the detection cases set up. Drop the ambient markers so the asserted
 # verdict does not depend on which harness launched the suite.
-unset CLAUDECODE PI_CODING_AGENT FM_PI_HARNESS GROK_AGENT CURSOR_AGENT CURSOR_INVOKED_AS \
+unset CLAUDECODE PI_CODING_AGENT GROK_AGENT CURSOR_AGENT CURSOR_INVOKED_AS \
   ATLASSIAN_AGENT_TYPE ROVODEV_CLI GEMINI_CLI AGENT FM_OMP_HARNESS
 
 # shellcheck source=/dev/null
@@ -354,7 +354,7 @@ test_agy_split_home_installs_a_regular_hook_file() {
   local shared home
   shared="$TMP_ROOT/install-store/firstmate"
   home="$TMP_ROOT/install-home"
-  mkdir -p "$shared"/{bin,docs,.agents/skills,.claude,.codex,.pi/extensions}
+  mkdir -p "$shared"/{bin,docs,.agents/skills,.claude,.codex}
   git -C "$shared" init -q || fail "could not initialize the shared install fixture"
   git -C "$shared" config remote.origin.url https://github.com/runkaiz/firstmate-lite.git
   touch "$shared"/{AGENTS.md,.claude/settings.json,.codex/hooks.json}

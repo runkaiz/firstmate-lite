@@ -87,9 +87,9 @@ case "$PRESENTATION_LOCK_TIMEOUT" in ''|*[!0-9]*|0) PRESENTATION_LOCK_TIMEOUT=10
 # - the same actor identity fm-send.sh/fm-control.sh/fm-teardown.sh already use)
 # claims every row not already granted to branch, then drains and acks only
 # that claimed set. branch (FM_SUPERVISION_ACTOR=branch, injected
-# deterministically by the Pi branch extension's bash tool - never agent
-# memory) drains and acks only the row set the extension granted to it.
-# .pi/extensions/lib/fm-branch-dispatch.ts is the single owner of that
+# deterministically by the supervision host - never agent
+# memory) drains and acks only the row set the host granted to it.
+# bin/fm-branch-dispatch-lib.mjs is the single owner of that
 # eligibility classification (which signal/stale rows resolve to a known
 # project, and the existing all-unread-rows-safe rule for a heartbeat); this
 # script never reclassifies a row itself, it only consumes the extension's
@@ -1065,7 +1065,7 @@ if [ -n "$ACK_THROUGH" ]; then
   if [ "$ACTOR" = branch ]; then
     # An away-posture grant can name check-kind rows - the attended
     # partition's check/decision exclusions lift under the away record
-    # (docs/pi-supervision-branch.md "Postures") - so a branch ack must retire
+    # (docs/supervision-host.md) - so a branch ack must retire
     # the inactive-outcome and notice receipts carried by the exact granted
     # sequences it consumes. Otherwise the receipt stays pending and every
     # later reconcile scan re-queues the same fingerprint. Attended, a grant

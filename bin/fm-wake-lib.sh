@@ -226,10 +226,10 @@ fm_watcher_healthy() {
 #               watcher process is healthy, and a stale beacon is still healthy
 #               while a Claude auto-arm generation explains the gap
 #               (fm_autoarm_midturn_healthy).
-#   extension   Pi (and pi-signed): .pi/extensions/fm-primary-pi-watch.ts owns
-#               continuity. It tears the watcher down on every actionable wake and
-#               spawns the replacement itself, so a genuinely unheld singleton lock
-#               is healthy during that hand-off only with extension ownership and a
+#   extension   omp: .omp/extensions/fm-primary-omp-watch.ts owns continuity.
+#               It tears the watcher down on every actionable wake and spawns
+#               the replacement itself, so a genuinely unheld singleton lock is
+#               healthy during that hand-off only with extension ownership and a
 #               fresh beacon. Any held but unhealthy lock remains down.
 #   persistent  every other harness (codex foreground checkpoint, opencode/grok
 #               background arm, tmux, unknown): the watcher runs as a tracked live
@@ -245,23 +245,23 @@ fm_supervision_model() {
   harness=$("$FM_WAKE_LIB_DIR/fm-harness.sh" 2>/dev/null || printf unknown)
   case "$harness" in
     claude|cursor) printf 'autoarm\n' ;;
-    pi|pi-signed|omp) printf 'extension\n' ;;
+    omp) printf 'extension\n' ;;
     *) printf 'persistent\n' ;;
   esac
 }
 
-# Pi primary supervision evidence. The Pi extensions record, in their state
-# markers, the exact build they loaded and the session process that loaded it, so
-# "a live Pi session owns supervision" is provable from durable state without a
-# watcher process and without reading any vendor-rendered surface.
+# Primary extension supervision evidence. The omp extensions record, in their
+# state markers, the exact build they loaded and the session process that loaded
+# it, so "a live omp session owns supervision" is provable from durable state
+# without a watcher process and without reading any vendor-rendered surface.
 #
-# fm_pi_extension_version <file>
-# Print the marker version string the Pi extensions record for <file>. Must stay
-# byte-identical to the "sha256:<hex>" digest .pi/extensions/fm-primary-pi-watch.ts
-# and .pi/extensions/fm-primary-turnend-guard.ts compute for themselves; a host
+# fm_extension_version <file>
+# Print the marker version string the extensions record for <file>. Must stay
+# byte-identical to the "sha256:<hex>" digest .omp/extensions/fm-primary-omp-watch.ts
+# and .omp/extensions/fm-primary-turnend-guard.ts compute for themselves; a host
 # with no SHA-256 tool falls back to a form no marker can match, which keeps every
 # consumer loud rather than silently satisfied.
-fm_pi_extension_version() {
+fm_extension_version() {
   local file=$1
   [ -f "$file" ] || return 1
   if command -v shasum >/dev/null 2>&1; then
@@ -273,14 +273,10 @@ fm_pi_extension_version() {
   fi
 }
 
-# fm_pi_extension_loaded <marker> <expected-version> <session-lock> [active]
+# fm_extension_loaded <marker> <expected-version> <session-lock> [active]
 # True when <marker> records <expected-version> and names the session process in
 # <session-lock>, i.e. the session holding this home loaded exactly this build.
-# The Pi watcher marker additionally carries its generation phase. Requiring
-# `active` rejects the handoff marker a retiring generation leaves behind, so a
-# running Pi process whose replacement did not load the watcher extension can
-# never vouch for an unheld watcher lock with stale load evidence.
-fm_pi_extension_loaded() {
+fm_extension_loaded() {
   local marker=$1 expected_version=$2 lock=$3 required_phase=${4:-} marker_version marker_pid lock_pid owner
   [ -f "$marker" ] && [ -f "$lock" ] && [ -n "$expected_version" ] || return 1
   marker_version=$(sed -n '1p' "$marker")
@@ -301,25 +297,10 @@ fm_pi_extension_loaded() {
   esac
 }
 
-# fm_pi_extension_owns_supervision <state> <root>
-# True when a LIVE Pi session owns supervision continuity for this home: both
-# primary extensions are loaded at their current on-disk builds by the process
-# recorded in this home's session lock, and that process is still alive.
-# Requiring the turn-end guard extension too is deliberate - it is the structural
-# backstop that catches a cycle the watch extension failed to restore, so a home
-# missing it has no benign hand-off to tolerate.
-fm_pi_extension_owns_supervision() {
-  fm_extension_pair_owns_supervision "$1" "$2/.pi/extensions" \
-    "fm-primary-pi-watch.ts:.pi-watch-extension-loaded:active" \
-    "fm-primary-turnend-guard.ts:.pi-turnend-extension-loaded"
-}
-
 # fm_omp_extension_owns_supervision <state> <root>
 # The omp (Oh My Pi) primary's proof, keyed on its own two tracked extensions
-# under .omp/extensions/ and their own state markers. It is a separate proof on
-# purpose: omp must never inherit the Pi tolerance by accident, and a Pi home
-# never satisfies the omp markers. Both proofs bind to the pid in state/.lock,
-# so a session on one harness cannot vouch for a home held by the other.
+# under .omp/extensions/ and their own state markers. Bound to the pid in
+# state/.lock.
 fm_omp_extension_owns_supervision() {
   fm_extension_pair_owns_supervision "$1" "$2/.omp/extensions" \
     "fm-primary-omp-watch.ts:.omp-watch-extension-loaded" \
@@ -327,11 +308,9 @@ fm_omp_extension_owns_supervision() {
 }
 
 # fm_extension_owns_supervision <state> <root>
-# The extension-model proof the verdict below consults: whichever extension
-# family's markers the lock-owning session recorded. Exactly one family can
-# match because both bind to the same lock pid.
+# The extension-model proof the verdict below consults.
 fm_extension_owns_supervision() {
-  fm_pi_extension_owns_supervision "$1" "$2" || fm_omp_extension_owns_supervision "$1" "$2"
+  fm_omp_extension_owns_supervision "$1" "$2"
 }
 
 fm_extension_pair_owns_supervision() {  # <state> <extension-dir> <source:marker[:phase]>...
@@ -344,8 +323,8 @@ fm_extension_pair_owns_supervision() {  # <state> <extension-dir> <source:marker
     marker=${rest%%:*}
     phase=
     [ "$marker" = "$rest" ] || phase=${rest#*:}
-    version=$(fm_pi_extension_version "$dir/$source") || return 1
-    fm_pi_extension_loaded "$state/$marker" "$version" "$lock" "$phase" || return 1
+    version=$(fm_extension_version "$dir/$source") || return 1
+    fm_extension_loaded "$state/$marker" "$version" "$lock" "$phase" || return 1
   done
   session_pid=$(sed -n '1p' "$lock" 2>/dev/null)
   fm_pid_alive "$session_pid"

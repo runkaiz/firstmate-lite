@@ -91,7 +91,7 @@ record_session_lock_pid() {
   printf '%s\n' "$pid" > "$home/state/.lock"
 }
 
-# The Pi extension model: .pi/extensions/fm-primary-pi-watch.ts tears the watcher
+# The extension model: .omp/extensions/fm-primary-omp-watch.ts tears the watcher
 # down on every actionable wake and spawns the replacement itself, so the lock is
 # legitimately unheld during a hand-off.
 run_guard_case_extension() {
@@ -125,29 +125,25 @@ run_guard_case_extension_as_branch() {
 #   omit         "" | watch | turnend - skip that extension's marker
 #   drift        "" | watch | turnend - write a marker whose version is not the
 #                current build, i.e. the session loaded an older extension
-record_pi_extension_session() {
+record_omp_extension_session() {
   local dir=$1 session_pid=${2:-} omit=${3:-} drift=${4:-} home root pair source marker version
   home=$(case_home "$dir")
   root=$(case_root "$dir")
-  mkdir -p "$root/.pi/extensions"
+  mkdir -p "$root/.omp/extensions"
   for pair in \
-    "fm-primary-pi-watch.ts:.pi-watch-extension-loaded:watch" \
-    "fm-primary-turnend-guard.ts:.pi-turnend-extension-loaded:turnend"; do
+    "fm-primary-omp-watch.ts:.omp-watch-extension-loaded:watch" \
+    "fm-primary-turnend-guard.ts:.omp-turnend-extension-loaded:turnend"; do
     source=${pair%%:*}
     marker=${pair#*:}; marker=${marker%%:*}
-    printf '// %s for %s\n' "${pair##*:}" "$(basename "$dir")" > "$root/.pi/extensions/$source"
+    printf '// %s for %s\n' "${pair##*:}" "$(basename "$dir")" > "$root/.omp/extensions/$source"
     [ "$omit" = "${pair##*:}" ] && continue
     if [ "$drift" = "${pair##*:}" ]; then
       version="sha256:0000000000000000000000000000000000000000000000000000000000000000"
     else
-      version=$(FM_STATE_OVERRIDE="$home/state" bash -c '. "$1"; fm_pi_extension_version "$2"' \
-        _ "$ROOT/bin/fm-wake-lib.sh" "$root/.pi/extensions/$source") || return 1
+      version=$(FM_STATE_OVERRIDE="$home/state" bash -c '. "$1"; fm_extension_version "$2"' \
+        _ "$ROOT/bin/fm-wake-lib.sh" "$root/.omp/extensions/$source") || return 1
     fi
-    if [ "${pair##*:}" = watch ]; then
-      printf '%s\n%s\ngeneration=1 phase=active\n' "$version" "$session_pid" > "$home/state/$marker"
-    else
-      printf '%s\n%s\n' "$version" "$session_pid" > "$home/state/$marker"
-    fi
+    printf '%s\n%s\n' "$version" "$session_pid" > "$home/state/$marker"
   done
   [ -n "$session_pid" ] && printf '%s\n' "$session_pid" > "$home/state/.lock"
   return 0
@@ -628,13 +624,13 @@ test_extension_handoff_with_live_session_is_healthy() {
   home=$(case_home "$dir")
   sleep 60 &
   pid=$!
-  record_pi_extension_session "$dir" "$pid" || fail "could not record the Pi extension session"
+  record_omp_extension_session "$dir" "$pid" || fail "could not record the omp extension session"
   touch "$home/state/.last-watcher-beat"
   out=$(run_guard_case_extension "$dir")
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   [ -z "$out" ] \
-    || fail "an extension-owned hand-off with a live Pi session must stay silent, got: $out"
+    || fail "an extension-owned hand-off with a live omp session must stay silent, got: $out"
   assert_absent "$home/state/.guard-watcher-stale-banner" \
     "a healthy extension-owned hand-off must not open a down-episode"
   pass "fm-guard stale banner: extension-owned hand-off with a live session is healthy"
@@ -648,7 +644,7 @@ test_extension_handoff_with_empty_lock_is_healthy() {
   home=$(case_home "$dir")
   sleep 60 &
   pid=$!
-  record_pi_extension_session "$dir" "$pid" || fail "could not record the Pi extension session"
+  record_omp_extension_session "$dir" "$pid" || fail "could not record the omp extension session"
   mkdir -p "$home/state/.watch.lock"
   touch "$home/state/.last-watcher-beat"
   out=$(run_guard_case_extension "$dir")
@@ -670,8 +666,8 @@ test_extension_held_unhealthy_locks_stay_alarm() {
     home=$(case_home "$dir")
     sleep 60 &
     session_pid=$!
-    record_pi_extension_session "$dir" "$session_pid" \
-      || fail "could not record the Pi extension session for $case_name"
+    record_omp_extension_session "$dir" "$session_pid" \
+      || fail "could not record the omp extension session for $case_name"
     holder_pid=
     case "$case_name" in
       malformed-pid)
@@ -740,9 +736,7 @@ test_extension_ownership_needs_every_signal() {
     "missing-watch-marker:live:watch:" \
     "missing-turnend-marker:live:turnend:" \
     "drifted-watch-build:live::watch" \
-    "drifted-turnend-build:live::turnend" \
-    "handoff-watch-generation:live::" \
-    "legacy-watch-marker:live::"; do
+    "drifted-turnend-build:live::turnend"; do
     case_name=${spec%%:*}
     dir=$(make_guard_case "extension-$case_name")
     home=$(case_home "$dir")
@@ -752,24 +746,10 @@ test_extension_ownership_needs_every_signal() {
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
     fi
-    record_pi_extension_session "$dir" "$pid" \
+    record_omp_extension_session "$dir" "$pid" \
       "$(printf '%s' "$spec" | cut -d: -f3)" \
       "$(printf '%s' "$spec" | cut -d: -f4)" \
-      || fail "could not record the Pi extension session for $case_name"
-    case "$case_name" in
-      handoff-watch-generation)
-        head -n 2 "$home/state/.pi-watch-extension-loaded" \
-          > "$home/state/.pi-watch-extension-loaded.tmp"
-        printf 'generation=1 phase=handoff\n' \
-          >> "$home/state/.pi-watch-extension-loaded.tmp"
-        mv "$home/state/.pi-watch-extension-loaded.tmp" "$home/state/.pi-watch-extension-loaded"
-        ;;
-      legacy-watch-marker)
-        head -n 2 "$home/state/.pi-watch-extension-loaded" \
-          > "$home/state/.pi-watch-extension-loaded.tmp"
-        mv "$home/state/.pi-watch-extension-loaded.tmp" "$home/state/.pi-watch-extension-loaded"
-        ;;
-    esac
+      || fail "could not record the omp extension session for $case_name"
     touch "$home/state/.last-watcher-beat"
     out=$(run_guard_case_extension "$dir")
     kill "$pid" 2>/dev/null || true
@@ -789,7 +769,7 @@ test_extension_stale_beacon_alarms_despite_live_session() {
   home=$(case_home "$dir")
   sleep 60 &
   pid=$!
-  record_pi_extension_session "$dir" "$pid" || fail "could not record the Pi extension session"
+  record_omp_extension_session "$dir" "$pid" || fail "could not record the omp extension session"
   out=$(FM_ROOT_OVERRIDE="$(case_root "$dir")" \
     FM_HOME="$home" \
     FM_GUARD_GRACE=1 \
@@ -798,7 +778,7 @@ test_extension_stale_beacon_alarms_despite_live_session() {
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   [ "$(count_text "$out" "WATCHER DOWN - SUPERVISION IS OFF")" -eq 1 ] \
-    || fail "a beacon past grace must alarm even under a live Pi session: $out"
+    || fail "a beacon past grace must alarm even under a live omp session: $out"
   assert_contains "$out" "no watcher has a fresh beacon" \
     "the extension-model stale-beacon banner must name the stale beacon"
   pass "fm-guard stale banner: extension model still alarms on a genuinely stale beacon"
@@ -812,7 +792,7 @@ test_extension_handoff_keeps_queued_wake_warning() {
   home=$(case_home "$dir")
   sleep 60 &
   pid=$!
-  record_pi_extension_session "$dir" "$pid" || fail "could not record the Pi extension session"
+  record_omp_extension_session "$dir" "$pid" || fail "could not record the omp extension session"
   touch "$home/state/.last-watcher-beat"
   printf '%s\n' "1700000000	1	signal	task	signal: crewmate needs a decision" > "$home/state/.wake-queue"
   out=$(run_guard_case_extension "$dir")
@@ -838,7 +818,7 @@ test_branch_actor_is_not_told_to_drain_queued_wakes() {
   home=$(case_home "$dir")
   sleep 60 &
   pid=$!
-  record_pi_extension_session "$dir" "$pid" || fail "could not record the Pi extension session"
+  record_omp_extension_session "$dir" "$pid" || fail "could not record the omp extension session"
   touch "$home/state/.last-watcher-beat"
   printf '%s\n' \
     "1700000000	7	stale	firstmate:fm-task	stale: firstmate:fm-task (idle 378s, possible wedge)" \
@@ -861,22 +841,22 @@ test_branch_actor_is_not_told_to_drain_queued_wakes() {
   pass "fm-guard: the branch actor is never told to drain queued wakes while main still is"
 }
 
-test_persistent_model_ignores_pi_extension_evidence() {
+test_persistent_model_ignores_extension_evidence() {
   local dir home out pid
-  dir=$(make_guard_case persistent-ignores-pi-evidence)
+  dir=$(make_guard_case persistent-ignores-extension-evidence)
   home=$(case_home "$dir")
   sleep 60 &
   pid=$!
-  record_pi_extension_session "$dir" "$pid" || fail "could not record the Pi extension session"
+  record_omp_extension_session "$dir" "$pid" || fail "could not record the omp extension session"
   touch "$home/state/.last-watcher-beat"
   out=$(run_guard_case "$dir")
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   [ "$(count_text "$out" "WATCHER DOWN - SUPERVISION IS OFF")" -eq 1 ] \
-    || fail "a persistent-watcher primary must still alarm with Pi markers present: $out"
+    || fail "a persistent-watcher primary must still alarm with extension markers present: $out"
   assert_contains "$out" "no live watcher process holds this home lock" \
     "the persistent-model banner must still name the missing watcher process"
-  pass "fm-guard stale banner: persistent primaries ignore Pi extension evidence"
+  pass "fm-guard stale banner: persistent primaries ignore extension evidence"
 }
 
 # An extension-owned home with a genuinely live watcher is the ordinary steady
@@ -897,46 +877,35 @@ test_extension_live_watcher_is_healthy_without_ownership_evidence() {
   pass "fm-guard stale banner: extension model stays silent for a live watcher"
 }
 
-# The cases above pin the model. This one takes the end-user path instead: no
-# FM_SUPERVISION_MODEL at all, so bin/fm-harness.sh must route a Pi primary to the
-# extension model on its own. Without that routing the tolerance would never reach
-# a real Pi home. Pinning Pi takes both halves of the evidence: the foreign markers
-# are cleared because the host running this suite may carry one, and the ancestry
-# walk is blinded because a structural ancestor of a different harness outranks the
-# Pi marker, so the harness this suite was launched from would otherwise answer.
-test_pi_harness_routes_itself_to_the_extension_model() {
-  local dir home out pid harness blind
-  local -a pi_env
-  blind=$(fm_fakebin "$TMP_ROOT/pi-routing-blind")
-  fm_fake_blind_ancestry "$blind"
-  for harness in pi pi-signed; do
-    pi_env=(PI_CODING_AGENT=true)
-    [ "$harness" = pi ] || pi_env+=(FM_PI_HARNESS=pi-signed)
-    dir=$(make_guard_case "harness-routing-$harness")
-    home=$(case_home "$dir")
-    sleep 60 &
-    pid=$!
-    record_pi_extension_session "$dir" "$pid" || fail "could not record the Pi extension session"
-    touch "$home/state/.last-watcher-beat"
-    out=$(env -u CLAUDECODE -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GROK_AGENT -u FM_SUPERVISION_MODEL \
-      "${pi_env[@]}" \
-      PATH="$blind:$PATH" \
-      FM_ROOT_OVERRIDE="$(case_root "$dir")" \
-      FM_HOME="$home" \
-      FM_GUARD_GRACE=999 \
-      "$ROOT/bin/fm-guard.sh" 2>&1)
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    [ -z "$out" ] \
-      || fail "a $harness primary must route itself to the extension model, got: $out"
-  done
-  pass "fm-guard stale banner: Pi and pi-signed primaries route themselves to the extension model"
+test_omp_harness_routes_itself_to_the_extension_model() {
+  local dir home out pid omp_bin
+  dir=$(make_guard_case "harness-routing-omp")
+  home=$(case_home "$dir")
+  mkdir -p "$dir/bin"
+  cp "$(command -v bash)" "$dir/bin/omp"
+  omp_bin="$dir/bin/omp"
+  sleep 60 &
+  pid=$!
+  record_omp_extension_session "$dir" "$pid" || fail "could not record the omp extension session"
+  touch "$home/state/.last-watcher-beat"
+  # shellcheck disable=SC2016 # Positional parameter expands in the nested omp shell.
+  out=$(env -u CLAUDECODE -u PI_CODING_AGENT -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GROK_AGENT -u FM_SUPERVISION_MODEL \
+    FM_OMP_HARNESS=omp \
+    FM_ROOT_OVERRIDE="$(case_root "$dir")" \
+    FM_HOME="$home" \
+    FM_GUARD_GRACE=999 \
+    "$omp_bin" -c '"$1"; exit $?' _ "$ROOT/bin/fm-guard.sh" 2>&1)
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  [ -z "$out" ] \
+    || fail "an omp primary must route itself to the extension model, got: $out"
+  pass "fm-guard stale banner: omp primary routes itself to the extension model"
 }
 
 test_first_stale_call_prints_full_banner
 test_full_banner_names_quiet_mode_when_active
 test_repeated_same_episode_prints_reminder_only
-test_pi_harness_routes_itself_to_the_extension_model
+test_omp_harness_routes_itself_to_the_extension_model
 test_extension_handoff_with_live_session_is_healthy
 test_extension_handoff_with_empty_lock_is_healthy
 test_extension_held_unhealthy_locks_stay_alarm
@@ -946,7 +915,7 @@ test_extension_stale_beacon_alarms_despite_live_session
 test_extension_handoff_keeps_queued_wake_warning
 test_branch_actor_is_not_told_to_drain_queued_wakes
 test_branch_actor_is_never_told_to_repair_the_watcher
-test_persistent_model_ignores_pi_extension_evidence
+test_persistent_model_ignores_extension_evidence
 test_extension_live_watcher_is_healthy_without_ownership_evidence
 test_autoarm_fresh_beacon_without_watcher_is_healthy
 test_autoarm_stale_beacon_alarms_with_correct_reason

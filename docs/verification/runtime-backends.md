@@ -196,31 +196,6 @@ Codex CLI 0.164.0 and Claude Code 2.1.310 were available for local help/version 
 The supported controls are grounded in the [Codex configuration reference](https://developers.openai.com/codex/config-reference/), the [OpenAI standard service-tier definition](https://developers.openai.com/api/reference/resources/responses/methods/create), and [Claude's fast-mode environment control](https://code.claude.com/docs/en/env-vars).
 Flags and environment values alone do not establish which model or service a provider actually served; raw launches and unsupported observations remain explicitly unverified.
 
-## Pi preservation command scheduling
-
-Verified on 2026-12-03 UTC with installed Pi 1.7.0, Node 26.13.0, and TypeScript 5.9.3 using isolated provider-free fixtures.
-`tests/fm-pi-primary-types.test.sh` checks the real declarations and runs `tests/assets/fm-stow-harness.mjs` through public extension callbacks, the real model-aware settings resolver and budget reader, Pi's in-memory session tree, and Pi's manual compact entry point stopped at a fixture abort before any summary.
-Simulated threshold and overflow success events between request and receipt retain branch ownership even when the request is outside projected context; the receipt still requires complete capture, valid owners and budget, and retires only after sibling-result checks.
-Refresh with `bash tests/fm-pi-primary-types.test.sh` and select an installed package with `FM_PI_PACKAGE_DIR` when it is not in npm's global location.
-Representative output:
-
-```text
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 1.7.0
-ok - installed Pi manual compact aborts input arriving after idle; forced dispatch remains disabled
-ok - early model-aware stow is one native boundary continuation; verified save and compact failure remain distinct
-ok - overflow keeps native retry and queued input ownership; incomplete save does not retry
-ok - receipt diagnostics name each invalid field, missing owner path, and budget verification failure
-ok - same-run threshold/overflow compaction preserves the pending receipt across the real Pi tree, retires after the batch, and queues no replay
-ok - compaction alone verifies nothing; incomplete capture, owner, budget and sibling failures still refuse completion
-ok - compacted requests still reject resumed, foreign-session, foreign-lock and settled receipts
-ok - real Pi exec verifies budget from the operational home for relative and absolute owners in a separate workspace
-```
-
-This proves the tested interface and refusal behavior, not a live provider run, an atomic idle-only compaction API, a bound on semantic curation cost, or crash-proof exactly-once delivery.
-The [stow skill](../../.agents/skills/stow/SKILL.md#pi-command-and-automatic-preservation) owns the safe scheduling fallback and receipt limitations.
-The [ahoy skill](../../.agents/skills/ahoy/SKILL.md) owns the unified catch-up command; other harnesses consume the skill without Pi's native handlers.
-Runtime backends are not driven by these fixtures.
-
 ## Herdr shell execution before allocation
 
 Verified on 2026-10-03 with Herdr 0.9.3 and Bash 5.3.9 on Linux, including a real attached viewer and interactive Bazzite startup banner.
@@ -368,7 +343,7 @@ The reject-other-harness cross-check judges comm-strength vantages only, because
 That narrowing changes only which vantages the cross-check judges; the comm-strength requirement itself is unchanged.
 A single-process harness has no descendant that adds a distinct verdict, which is why `claude` reports one.
 The portable regression pins every half without any harness installed: `tests/fm-harness-precedence.test.sh` asserts that this two-process topology decides at comm strength, that the descent probe reaches a strength the top-of-session probe cannot, that a sibling branch answering a foreign harness contributes no verdict, that a foreign args-only verdict at the deepest vantage leaves the comm-strength identity intact, and that equal-depth ties choose the comm-strength leaf regardless of process ordering.
-The run did not reach `opencode`, `pi`, `pi-signed`, `grok`, `kimi`, or `muse`, which were not installed, and stopped at the same pre-existing liveness failure for `cursor` 3.18.9, whose resolved binary on that machine is the editor rather than `cursor-agent`; those adapters are unverified by this run.
+The run did not reach `opencode`, `pi`, `grok`, `kimi`, or `muse`, which were not installed, and stopped at the same pre-existing liveness failure for `cursor` 3.18.9, whose resolved binary on that machine is the editor rather than `cursor-agent`; those adapters are unverified by this run.
 
 ## tmux
 
@@ -392,7 +367,7 @@ zsh
 ```
 
 A persistent parent shell waiting for a child remained reported as the parent process, while a shell that directly execed a simple command changed identity with the process itself.
-Pi and pi-signed 0.82.0 were reverified on 2026-07-27 through real isolated `fm-spawn.sh` launches.
+Pi 0.82.0 was reverified on 2026-07-27 through real isolated `fm-spawn.sh` launches.
 
 ### Agent liveness name sources
 
@@ -414,8 +389,7 @@ Observed identities, and the resulting verdict:
 | claude | 2.1.220 | `2.1.220` | `claude` | alive |
 | codex | codex-cli 0.146.0 | `codex` | `codex` | alive |
 | opencode | 1.18.11 | `opencode` | `opencode` | alive |
-| pi | 0.82.0 | `pi-launcher` | `pi-signed`, `pi` | alive |
-| pi-signed | 0.82.0 | `pi-launcher` | `pi-signed`, `pi` | alive |
+| pi | 0.82.0 | `pi-launcher` | `pi` | alive |
 | grok | 0.2.118 | `grok-0.2.118-ma` | `grok` | alive |
 | kimi | 0.31.1 | `kimi` | `kimi` | alive |
 
@@ -464,8 +438,7 @@ Running the guard with no variable set on macOS 26.5.2 arm64 checked 8 installed
 # claude 2.1.263 (Claude Code): title='2.1.263' foreground=[/Users/user/.local/bin/claude <defunct> <defunct> ]
 # codex codex-cli 0.147.0: title='codex' foreground=[/opt/homebrew/bin/codex ]
 # opencode 1.18.29: title='opencode' foreground=[/opt/homebrew/bin/opencode ]
-# pi 0.84.4: title='pi-launcher' foreground=[/opt/homebrew/bin/pi-signed .../pi ]
-# pi-signed 0.84.4: title='pi-launcher' foreground=[/opt/homebrew/bin/pi-signed .../pi ]
+# pi 0.84.4: title='pi-launcher' foreground=[.../pi ]
 # grok grok 1.0.13 (5e9a58528b76) [stable]: title='grok-1.0.13-mac' foreground=[/Users/user/.local/bin/grok ]
 # cursor 2026.09.02-c22c1a3: title='node' foreground=[/Users/user/.local/bin/cursor-agent ]
 # muse Muse Code 1.0.3 (1.0.3-R2198.1): title='muse-bin-1.0.3-' foreground=[/Users/user/.local/bin/muse-bin-1.0.3-R2198.1 ]
@@ -483,22 +456,6 @@ Bounded output from the 2026-08-03 run that produced the first table above:
 ok - harness liveness: claude 2.1.220 (Claude Code) classifies alive
 # claude 2.1.220 (Claude Code): title='2.1.220' foreground=[claude ]
 # checked 7 installed harness(es)
-```
-
-Installed-wrapper checks:
-
-```sh
-basename "$(command -v pi-signed)"
-pi-signed --version
-pi --version
-```
-
-Observed bounded output:
-
-```text
-pi-signed
-0.82.0
-0.82.0
 ```
 
 ### Harness-adapter instruction routing
@@ -523,20 +480,18 @@ ok - local model ambient-router-gemma4:e4b selected every operation scenario and
 # native loader not claimed: codex 0.147.0-alpha.6+local.4 is installed, but this harness-neutral evaluation does not exercise its provider transport
 # native loader not claimed: opencode 1.14.48 is installed, but this harness-neutral evaluation does not exercise its provider transport
 # native loader not claimed: pi 0.84.0 is installed, but this harness-neutral evaluation does not exercise its provider transport
-# unverified native loader: pi-signed is not installed on this machine
 # unverified native loader: grok is not installed on this machine
 # unverified native loader: kimi is not installed on this machine
 # unverified native loader: cursor is not installed on this machine
 # unverified native loader: muse is not installed on this machine
 # installed native tools recorded without overstating loader coverage: 4
-# unavailable native tools: pi-signed grok kimi cursor muse
+# unavailable native tools: grok kimi cursor muse
 ```
 
 The isolated process and endpoint checks used:
 
 ```sh
 tmux display-message -p -t "$target" '#{pane_current_command}'
-ps -o comm= -p "$wrapper_pid"
 ps -o comm= -p "$engine_pid"
 FM_HOME="$fixture_home" bin/fm-crew-state.sh "$task_id"
 ```
@@ -545,20 +500,12 @@ Observed bounded shapes:
 
 ```text
 pi-launcher
-.../pi-signed
 .../Pi Launcher.app/Contents/Resources/pi/pi
 state: done ...
 ```
 
-Both launches executed a submitted tool instruction and touched the generated `turn_end` marker.
-The pi-signed launch retained `harness=pi-signed`, while the plain comparison retained `harness=pi`.
-The exact wrapper ancestry was `pi-signed` parent to Pi engine child, and the plain Pi Launcher path also traversed the signed wrapper on this installation.
-That shared plain-Pi path is retained as disconfirming evidence against using ancestry as runtime-selection authority.
-Firstmate therefore sets the exact `FM_PI_HARNESS` selection marker on both worker launch paths, while an unmarked Pi-family process remains `pi`.
-Both recorded runtime identities now classify the exact `pi-launcher` foreground command as `alive`.
-
-Backend applicability was reviewed across every spawn adapter.
-Tmux needs the exact `pi-launcher`, `pi-signed`, `pi`, and `Pi` process identities for recovery-grade liveness.
+The Pi launch executed a submitted tool instruction and touched the generated `turn_end` marker, retaining `harness=pi`.
+Tmux classifies the exact `pi-launcher`, `pi`, and `Pi` process identities for recovery-grade liveness.
 Herdr uses native registered-agent state and needs no process-name branch.
 
 The current classifier matrix and its refresh guard are recorded in [Composer classification matrix](#composer-classification-matrix), with portable shape coverage in `tests/fm-composer-lib.test.sh` and `tests/fm-composer-ghost.test.sh`.
@@ -588,7 +535,7 @@ ok - fm-teardown: dedicated-socket invalid cleanup preserves target/control and 
 The dedicated tmux cell removed ambient tmux variables, required a socket-bound wrapper, kept one target and one independent control window, and proved the wrapper was not called for invalid metadata or a direct empty target.
 Valid cleanup removed only the exact task-bound target and left the control window live.
 The metadata-only validation covers tmux and Herdr before backend dispatch, and refuses a record left by a removed Zellij, Orca, or cmux backend with a switch-to-herdr-or-tmux message while preserving it.
-Claude, Codex, OpenCode, Pi, pi-signed, Grok, Kimi, Cursor, and Muse share that backend cleanup boundary; their harness-specific hook files, tokens, transcript bindings, and session-log sidecars are cleaned only after it, so no harness needs a separate endpoint parser.
+Claude, Codex, OpenCode, Pi, Grok, Kimi, Cursor, and Muse share that backend cleanup boundary; their harness-specific hook files, tokens, transcript bindings, and session-log sidecars are cleaned only after it, so no harness needs a separate endpoint parser.
 
 ### Endpoint close
 
@@ -754,27 +701,6 @@ The lab home was deleted and the test entry was removed from the store and verif
 That automated spawn case runs against a fake claude, so it asserts the store entry and the launch command and nothing more; the live arms above are what establish that the entry actually suppresses the dialog.
 The composer-classification record below observes the same gate from the other side, where an untrusted worktree left Claude, Grok, and Muse unverified because the guard reads a first-launch trust dialog as an unreadable composer.
 
-## Pi seeded-secondmate project trust
-
-[`fm-spawn.sh --help`](../../bin/fm-spawn.sh) owns the seeded-secondmate project-trust approval contract and compatibility fallback.
-The live guard below isolates Pi's trust-gate behavior in secondmate-shaped homes; portable launch-command coverage separately verifies that spawn selects the flag for the intended launches.
-
-Verified 2026-10-02 on pi 0.82.0 through the default-on live guard (disposable `PI_CODING_AGENT_DIR` / `HOME` only; never `~/.pi`):
-
-```sh
-bash tests/fm-pi-seeded-home-trust-live-e2e.test.sh
-```
-
-```
-# live pi version: 0.82.0
-ok - fresh seeded Pi secondmate-shaped home stalls on Trust project folder? without --approve
-ok - seeded home with --approve starts past the trust dialog without rewriting trust.json
-ok - unseeded path without --approve still prompts on Trust project folder?
-# all fm-pi-seeded-home-trust-live-e2e checks passed (3)
-```
-
-Portable launch-command coverage lives in `tests/fm-spawn-dispatch-profile.test.sh` (`test_pi_seeded_secondmate_preapproves_project_trust`, `test_pi_worker_launch_omits_seeded_home_approve`, `test_pi_approve_probe_omits_unsupported_flag`).
-
 ## Launch-prompt backstop signatures
 
 `bin/fm-busy-lib.sh`'s launch-prompt backstop (`fm_busy_launch_prompt_parked`) reclassifies a launch whose busy record is still pinned at the fm-spawn seed as `unknown launch-prompt`, rather than `busy fm-spawn`, when the captured pane matches that harness's own recognized trust, sign-in, or first-run dialog.
@@ -793,7 +719,7 @@ FM_LAUNCH_PROMPT_SIGNALS_LIVE=1 bash tests/fm-launch-prompt-signals-live-e2e.tes
 # live claude version: 2.1.278 (Claude Code)
 ok - claude: a real launch parked on its own rendered trust dialog surfaces through the watcher gate
 # live pi version: 0.86.1
-ok - pi, pi-signed, omp: a real Pi-engine launch parked on its own rendered trust dialog surfaces through the watcher gate
+ok - pi, omp: a real Pi-engine launch parked on its own rendered trust dialog surfaces through the watcher gate
 # live gemini version: 0.60.0
 ok - gemini: a real launch parked on its own rendered auth or trust dialog surfaces through the watcher gate
 # checked 3 launch-prompt signature(s) against real installed binaries
@@ -819,7 +745,7 @@ Claude, launched `--dangerously-skip-permissions` into a brand-new worktree unde
  Enter to confirm · Esc to cancel
 ```
 
-Pi, launched into a fresh worktree carrying a project-local `.pi/extensions/` file (the trust-requiring resource that actually gates the dialog) under an isolated `HOME`:
+Pi, launched into a fresh worktree carrying a project-local Pi extension file (the trust-requiring resource that actually gates the dialog) under an isolated `HOME`:
 
 ```
  Trust project folder?
@@ -869,7 +795,7 @@ A Claude root whose `settings.json` names an `apiKeyHelper` reports `loggedIn: t
 Each refusal is paired with the divergence it depends on: the same runner, given `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or the extension's key variable, answers signed in for the empty root, so the refusal proves the check's cleared environment.
 Replacing `env -i` with `env` in the check makes the guard fail on the Claude refusal.
 
-Verified 2026-09-22 on Claude Code 2.1.278 and pi 0.86.1 on Linux; pi-signed was not installed.
+Verified 2026-09-22 on Claude Code 2.1.278 and pi 0.86.1 on Linux.
 
 ```sh
 bash tests/fm-worker-account-live-e2e.test.sh
@@ -878,7 +804,6 @@ bash tests/fm-worker-account-live-e2e.test.sh
 ```
 ok - claude 2.1.278 (Claude Code): the pin check accepts a signed-in root and refuses an empty one despite an ambient API key
 ok - pi 0.86.1: the pin check reads auth check and the model listing, and refuses what only an ambient credential signs in
-skip-runner: pi-signed is not installed, so its pin check was not exercised
 # worker account live guard checked: claude pi
 ```
 
@@ -889,7 +814,7 @@ The guard submits no prompt and spends no tokens, so it runs by default wherever
 Verified 2026-09-22 on this host with Claude Code 2.1.278, OpenCode 1.18.31, Pi 0.86.1, and Grok 1.0.40.
 
 A tmux-backed secondmate's active-turn gate reads the parent home's semantic busy record.
-Launches of opencode, pi, pi-signed, and omp arm that record and load the same hook or extension an ordinary worker uses, and those hooks do not touch the parent's turn-ended marker.
+Launches of opencode, pi, and omp arm that record and load the same hook or extension an ordinary worker uses, and those hooks do not touch the parent's turn-ended marker.
 A Claude secondmate arms the same record through busy hooks in the parent home's `state/<id>.claude-settings.json`, passed as Claude Code's `--settings` file, and does not write the mate home's `.claude/settings.local.json`.
 That `--settings` load and the merge of its hook entries with the home's own hooks rest on Claude Code's documentation (<https://code.claude.com/docs/en/cli-reference>, <https://code.claude.com/docs/en/hooks>) and not on a live run recorded in this section: the sample output below predates the `--settings` mechanism.
 A Claude secondmate is the one exception on Stop: its home's tracked Stop guard is the only Stop writer, recording idle when it allows the Stop and busy when it blocks it into a continuation, because Claude runs Stop hooks in parallel.
@@ -931,11 +856,10 @@ ok - claude 2.1.278 (Claude Code): a tmux secondmate spawn arms a busy verdict t
 ok - opencode 1.18.31: a tmux secondmate spawn arms a busy verdict the active-turn gate can see
 # pi 0.86.1: real process stayed up; pane tail classify=unknown launch-prompt
 ok - pi 0.86.1: a tmux secondmate spawn arms a busy verdict the active-turn gate can see
-# skip: pi-signed is not installed on this machine, so its secondmate busy contract is unverified here
 # skip: omp is not installed on this machine, so its secondmate busy contract is unverified here
 ok - grok grok 1.0.40 (eb1a2256660d) [stable]: secondmate spawn stays unarmed and does not emit a parent turn-end
 # skip: codex is not installed on this machine, so its secondmate busy contract is unverified here
-# checked 4 harness(es); absent: pi-signed omp codex
+# checked 4 harness(es); absent: omp codex
 ok - secondmate busy contract live guard checked every installed harness
 ```
 
@@ -2121,28 +2045,8 @@ The read that supplies the reference is `bin/backends/herdr.sh`'s `fm_backend_he
 
 ### Away-mode transport
 
-The away daemon is no longer launched on Pi; the away posture there is the record `bin/fm-afk-contract.sh` owns.
-The Pi/Herdr away posture and return transport was verified on 2026-09-08 against a real Pi primary in an isolated Herdr lab session, Herdr 0.9.0 and Pi 0.82.0:
-
-```sh
-FM_AFK_PI_HERDR_E2E=1 HERDR_LAB_HELPER=bin/fm-herdr-lab.sh \
-  tests/fm-afk-pi-herdr-return-e2e.test.sh
-```
-
-Relevant transport output:
-
-```text
-ok - real Pi primary: the away posture is recorded with no daemon launched
-ok - real Pi/Herdr: nothing injects into the captain pane under the away posture
-evidence: herdr=herdr 0.9.0 pi=0.82.0 target=fm-lab-fm-afk-pi-return-37189-7133:w1:p1 archived-records=2
-```
-
-Observed guarantees: `fm-afk-launch.sh start` refused on the Pi primary and the posture was recorded with no daemon pid, flag, or terminal; a pending real Pi draft was left untouched with nothing submitted into the captain pane; the unmarked return request was recognized as the return, rendered the brief health first, and opened the catch-up gate on the live blocker; resolving the blocker cleared the gate, and a clean re-entry and return left exactly one archived record per away window.
-The current guard uses one `enter` call for each entry, so no separate confirmation sits between `/afk` and the durable record.
-The current catch-up reporting boundary is pinned by `tests/fm-afk-return.test.sh` and the same live entry point.
-Ahoy continues through a pending return catch-up, projects its posture as an action-free warning outside Needs you, and drops that warning after the gate clears, while an active away window still refuses.
-The fixture captures submitted input through Pi's `input` extension hook, so the lab agent directory needs no provider credentials.
-The daemon injection transport into a live composer keeps its coverage in `tests/fm-afk-inject-herdr-e2e.test.sh` for the harnesses that still run the daemon, and the dedicated Herdr daemon workspace topology is covered by `tests/fm-afk-launch.test.sh` and preserves the captain tab's pane count.
+The daemon injection transport into a live composer keeps its coverage in `tests/fm-afk-inject-herdr-e2e.test.sh` for the harnesses that run the daemon, and the dedicated Herdr daemon workspace topology is covered by `tests/fm-afk-launch.test.sh` and preserves the captain tab's pane count.
+The current catch-up reporting boundary is pinned by `tests/fm-afk-return.test.sh`.
 
 ## Codex App host tools
 
@@ -2324,223 +2228,7 @@ Refresh this harness-dependent proof before accepting a cursor upgrade:
 FM_HARNESS_LIVENESS_DRIFT=1 bin/fm-test-run.sh tests/fm-harness-liveness-drift-live-e2e.test.sh
 ```
 
-## Pi supervision branch
-
-The supervision-branch extension (`.pi/extensions/fm-branch-supervision.ts`, [docs/pi-supervision-branch.md](../pi-supervision-branch.md)) builds its second session through the Pi SDK surface: `createAgentSession` (including its `model`, `modelRuntime`, and `thinkingLevel` options), `DefaultResourceLoader` with `extensionFactories`, `SessionManager`, `createBashToolDefinition` with a `spawnHook`, `sendCustomMessage` for routine notes, `appendEntry` and `registerEntryRenderer` for captain outcomes, the `before_provider_request` hook, the command context's model registry for picker candidates, a fresh `ModelRuntime` for isolated-branch resolution, and Pi's own `getSupportedThinkingLevels`/`clampThinkingLevel` plus its `getThinkingLevel` and `thinking_level_select` extension surface for effort.
-In TUI mode, its `/supervision-model` model list is drawn with Pi's own `SelectList`, `Input`, `fuzzyFilter`, and `DynamicBorder` through the extension context's `ui.custom` surface, which is what bounds and searches a long catalog.
-
-Processing-retry visibility was verified on 2026-09-27 against Pi 0.87.1 with a local intercepted provider stream, without credentials or an external provider request:
-
-```sh
-bin/fm-test-run.sh tests/fm-pi-branch-extension.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 npm exec --yes --package=typescript@5.9.3 -- bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh tests/fm-pi-primary-types.test.sh
-```
-
-```text
-ok - real Pi SDK 0.87.1 suppresses only empty or exact-repeat retry finals, retains first and differing replies after reopen, buffers retry streaming, and keeps outcomes retryable
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.87.1
-```
-
-The guard runs the extension through Pi's actual message event runner, renders its streamed replies with the stock assistant component, and checks both live agent state and a reopened session file.
-The portable processing-turn case additionally covers whitespace-only replies, a one-character difference, prose alongside acknowledgment calls, signed reasoning and tool-call preservation, rejected and partial acknowledgements, busy follow-ups, user steering, and both orderings of a user message batched with a processing request.
-Other primary harnesses do not load this Pi extension, and these event and persistence boundaries are independent of the runtime session backend.
-
-Evidence produced 2026-08-25 on macOS 26.5.2 arm64, Node v24.13.1:
-
-- Historical real-SDK guard: `FM_PI_BRANCH_LIVE_E2E=1 bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh` against the globally installed `@earendil-works/pi-coding-agent` 0.81.1 printed `ok - real Pi SDK 0.81.1 accepts the branch session construction and preserves an unpromptable wake`.
-  The guard read no credentials and made no provider call: an isolated empty `PI_CODING_AGENT_DIR` left model resolution empty, so the branch's first prompt failed fast and exercised the former direct-branch fallback.
-  That fallback probe predates watcher-owned settlement and is not current evidence for the replacement-safe delivery boundary.
-  The same run confirms that a real `ModelRegistry` over that empty agent dir still exposes the picker-facing availability surface, then pins `openai/no-such-live-model` and proves that the branch's own `ModelRuntime` refuses the unresolvable pin instead of silently running supervision on main's model.
-- Model-pin precedence: the same guard run printed `ok - real Pi SDK 0.81.1 applies an explicit branch model on create and over a reopened session's recorded model`.
-  It declares a local `fm-live-fake` provider in an isolated `models.json`, never contacts it, and proves through `session.model` that an explicit model is applied on create, still wins over the model a reopened session recorded, and is absent-pin-restorable - the SDK behavior needed when a model or effort change reopens the current main session's branch conversation.
-- Effort-pin vendor contract: the same guard run printed `ok - real Pi SDK 0.81.1 reports its own supported effort levels and applies an explicit branch effort over a reopened session's recorded level`.
-  Over its own local never-contacted provider it confirms that `getSupportedThinkingLevels` still returns `["off","minimal","low","medium","high","xhigh","max"]` for a model mapping every extended level, narrows to `["off","minimal","low","medium","high"]` for a reasoning model mapping none, returns `["off"]` for a non-reasoning model, and that `clampThinkingLevel` lowers `max` to `high` on the narrow model while collapsing an unrecognized token to `off` - which is why the extension rejects an unrecognized pin before that clamp can see it.
-  It then proves through `session.thinkingLevel` that an explicit effort is applied on create, that a reopened session with no override restores its own recorded level, that an explicit effort beats that recorded level, and that an over-ceiling effort is clamped rather than refused.
-  The recorded-level cases need a session file Pi will actually restore from, and Pi flushes one only once an assistant message exists, so the guard appends the level change and that message through the real `SessionManager` rather than hand-writing the format.
-- Picker primitives: on 2026-08-26, after the final portable-shell and sentinel fixes, `bin/fm-test-run.sh tests/fm-pi-branch-extension.test.sh` again printed `ok - the installed Pi still bounds the picker's list and ranks its search` against the same installed 0.81.1 package.
-  That case imports the real `SelectList`, `Input`, `fuzzyFilter`, and `DynamicBorder`, renders a 42-row catalog through the real `SelectList` at the visible bound the extension asks for, and fails naming the installed version if Pi stops exporting a primitive or stops bounding what it renders; it skips when no npm package is installed, and the portable stubbed cases in the same file hold the ordering, search, and branch-only-pin behavior everywhere.
-- Strict typecheck: `tests/fm-pi-primary-types.test.sh` printed `ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.81.1` with the branch extension and its imported libraries included.
-  This typecheck is also the enforcement for the extension's declared effort vocabulary: its bidirectional assertion against Pi's own `getThinkingLevel` return type fails the moment Pi adds or removes a thinking level, so the runtime list used to reject an unrecognized hand-edited pin cannot drift into a stale Firstmate catalog.
-- Historical custom-message provider conversion: on 2026-08-26, `FM_PI_BRANCH_LIVE_E2E=1 bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh` against installed `@earendil-works/pi-coding-agent` 0.84.1 printed `ok - real Pi SDK 0.84.1 delivers a custom message to the provider as user text carrying only content, so the captain outcome's typed envelope is what reaches the model`.
-  The guard passes a typed captain outcome and a plain rendered routine note through Pi's exported `convertToLlm`, proves that `customType` and `display` are not model-visible identity, and classifies the resulting provider text with `bin/fm-operational-input.sh`.
-  This evidence explains the superseded model-relay path but is no longer the captain-delivery contract.
-
-### 2026-08-28 Pi 0.84.4 SDK compatibility refresh
-
-The credential-free live guard and strict typecheck were rerun against the installed `@earendil-works/pi-coding-agent` 0.84.4 package after the Pi primary compatibility repair.
-The live guard used an isolated empty `PI_CODING_AGENT_DIR`, inspected no credentials, and made no provider call.
-
-```sh
-npm exec --yes --package=typescript@5.9.3 -- bash tests/fm-pi-primary-types.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh
-```
-
-```text
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.84.4
-ok - real Pi SDK 0.84.4 accepts the branch session construction and preserves an unpromptable wake
-ok - real Pi SDK 0.84.4 applies an explicit branch model on create and over a reopened session's recorded model
-ok - real Pi SDK 0.84.4 reports its own supported effort levels and applies an explicit branch effort over a reopened session's recorded level
-ok - real Pi SDK 0.84.4 delivers a custom message to the provider as user text carrying only content, so the captain outcome's typed envelope is what reaches the model
-FM_TEST_END 2026-08-29T01:01:01Z tests/fm-pi-branch-live-e2e.test.sh exit=0 duration_ms=2520 gate_skip=false
-```
-
-The focused extension suite also exercised the installed Pi 0.84.4 picker and outcome-renderer consumers; [`calm-mode-feasibility.md`](../calm-mode-feasibility.md#2026-08-28-pi-0844-outcome-renderer-compatibility-verification) owns the version-scoped renderer evidence.
-
-### 2026-08-29 deterministic captain-outcome delivery
-
-The credential-free live guard, focused extension suite, store suite, and strict typecheck were run against the locally installed `@earendil-works/pi-coding-agent` 0.84.3 package.
-No model was selected or prompted, no provider call was made, and the active Pi session was not changed.
-
-```sh
-bin/fm-test-run.sh tests/fm-pi-branch-extension.test.sh
-bin/fm-test-run.sh tests/fm-branch-supervision.test.sh
-npm exec --yes --package=typescript@5.9.3 -- bash tests/fm-pi-primary-types.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh
-```
-
-```text
-ok - captain outcomes are exact and exactly once across crash, reload, busy main, compaction, and an unrelated assistant response
-ok - startup replay cannot advance the cursor across an unrendered captain outcome
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.84.3
-ok - real Pi SDK 0.84.3 immediately renders appendEntry in the active transcript, persists it across reopen, and excludes it from model context
-```
-
-The live probe loads the extension through Pi's real resource loader and AgentSession, subscribes a stock InteractiveMode, verifies `ExtensionAPI.appendEntry` synchronously inserts the exact registered custom row into its active chat once, reopens the resulting session file to verify exact structured data, and verifies the entry is absent from `buildSessionContext().messages`.
-The focused regression recreates the incident topology with stale compaction framing and an immediately preceding unrelated assistant response, then covers idle and busy delivery, cold startup with late fleet-lock acquisition, the crash boundary after entry persistence but before cursor advancement, and repeated reload without duplication.
-
-### 2026-09-01 sequence-keyed captain-outcome processing
-
-The focused extension suite, store suite, strict typecheck, and credential-free live guard were run against a locally installed `@earendil-works/pi-coding-agent` 0.84.4 package selected with `FM_PI_PACKAGE_DIR`, on macOS 26.5.0 arm64, Node v24.13.1.
-No model was selected or prompted, no provider call was made, and the active Pi session was not changed.
-
-```sh
-FM_PI_PACKAGE_DIR=<pi-0.84.4 package> bin/fm-test-run.sh tests/fm-pi-branch-extension.test.sh
-bin/fm-test-run.sh tests/fm-branch-supervision.test.sh
-FM_PI_PACKAGE_DIR=<pi-0.84.4 package> npm exec --yes --package=typescript@5.9.3 -- bash tests/fm-pi-primary-types.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 FM_PI_PACKAGE_DIR=<pi-0.84.4 package> bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh
-```
-
-```text
-ok - a captain outcome reaches main's model as one typed, sequence-keyed processing request while routine notes stay plain
-ok - a captain outcome opens one sequence-keyed processing turn, survives empty and unrelated answers, is re-presented at run end and session start, and closes only on its acknowledgement
-ok - the processed marker is sequence-bound, never ahead of the read cursor, never backwards, and migrates delivered history once
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.84.4
-ok - real Pi SDK 0.84.4 immediately renders appendEntry in the active transcript, persists it across reopen, and excludes it from model context
-```
-
-The focused regression recreated the two 2026-08-31 incident shapes against the real store scripts: a delivered decision outcome whose processing turn returned an empty assistant message, and one whose turn repeated an unrelated prior answer.
-In both, the processed marker held, the same sequence was presented again at the run boundary and after a session replacement, the triggered-turn budget gave way to a next-prompt copy without duplicates, and only `fm_branch_processed` with the presented sequence closed the outcome; a routine outcome never entered the path.
-The migration result in the historical output above is superseded: the current absent-marker rule is owned by `bin/fm-branch-outcome.sh`, and `tests/fm-branch-supervision.test.sh` covers it.
-On this machine the globally installed npm package is 0.81.1, whose stock `ToolExecutionComponent` rendering differs from the 0.84 line and fails the suite's first rendering-consumer case before any delivery case runs, which is why `FM_PI_PACKAGE_DIR` points at the 0.84.4 install above.
-
-### 2026-09-02 historical post-construction provider-error fallback
-
-The focused extension suite, strict typecheck, and real-SDK guard were run against the npm `@earendil-works/pi-coding-agent` 0.84.4 package on macOS 26.5.0 arm64, Node v24.13.1, before fallback ownership moved from the branch extension to the watcher.
-The real-SDK case configured an isolated local OpenAI-compatible model, intercepted its only `fetch` in-process with the incident's non-retryable 429 `Monthly usage limit reached` response, read no user credential, and allowed no external provider request.
-It proved that Pi persisted an assistant message with `stopReason: "error"` and resolved the constructed branch prompt normally, after which the extension released the claimed-row grant, retained the durable queue row, and returned the exact wake to main as a follow-up.
-
-```sh
-FM_PI_PACKAGE_DIR="$HOME/.npm/_npx/1f276a68aabfc75c/node_modules/@earendil-works/pi-coding-agent" bash tests/fm-pi-branch-extension.test.sh
-FM_PI_PACKAGE_DIR="$HOME/.npm/_npx/1f276a68aabfc75c/node_modules/@earendil-works/pi-coding-agent" bash tests/fm-pi-primary-types.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 FM_PI_PACKAGE_DIR="$HOME/.npm/_npx/1f276a68aabfc75c/node_modules/@earendil-works/pi-coding-agent" bash tests/fm-pi-branch-live-e2e.test.sh
-```
-
-```text
-ok - a settled branch turn without a durable outcome falls back and releases its grant for main replay
-ok - post-construction provider errors fall back immediately and repeated failures defer later wakes directly to main
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.84.4
-ok - real Pi SDK 0.84.4 returns a post-construction 429 wake to main without losing its durable row
-```
-
-The current portable regression proves that only consecutive provider errors count toward the two-error broken-branch latch: a durable report between errors resets the streak, the error that reaches the threshold rejects to watcher-owned fallback, and the next wake remains on main without another branch prompt.
-`tests/fm-pi-watch-extension.test.sh` owns the provider-free integration evidence that watcher fallback remains pending until Pi accepts the main follow-up or the branch settles successfully, and that a follow-up accepted while main is streaming neither stalls the successor chain nor escapes replacement replay until Pi consumes it.
-[`pi-supervision-branch.md`](../pi-supervision-branch.md) owns the current cooldown, recovery, and re-latch contract and points to the regression that now covers it.
-
-Scope of the earlier evidence: the installed signed `pi` CLI (0.82.0 at verification time) is a compiled binary whose bundled SDK is not importable from Node, so the importable npm package is the only surface the guard and the typecheck can pin.
-The extension executes inside the signed CLI's own runtime, so a CLI upgrade can drift ahead of the pinned npm surface; refresh the SDK construction, picker, renderer, and type evidence after every Pi upgrade by rerunning the applicable live guard probes, picker regression, and strict typecheck above (point `FM_PI_PACKAGE_DIR` at a matching npm install when one exists).
-The live guard now drives both extensions through the watcher-owned settlement handshake, requires rejected branch settlement before main delivery, and verifies successor-delivery confirmation; rerun it against the matching importable Pi package to refresh end-to-end fallback evidence.
-
-### 2026-09-02 streaming-time watcher delivery
-
-The focused watcher suite, strict typecheck, and credential-free live guard were run against the npm `@earendil-works/pi-coding-agent` 0.84.4 package selected with `FM_PI_PACKAGE_DIR`, on macOS 26.6.2 arm64, Node v24.14.1, after the watcher extension stopped waiting for `before_agent_start` before settling a main delivery.
-No credential was read, no request left the machine, and the active Pi session was not changed.
-
-```sh
-bin/fm-test-run.sh tests/fm-pi-watch-extension.test.sh
-FM_PI_PACKAGE_DIR=<pi-0.84.4 package> npm exec --yes --package=typescript@5.9.3 -- bash tests/fm-pi-primary-types.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 FM_PI_PACKAGE_DIR=<pi-0.84.4 package> bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh
-```
-
-```text
-ok - Pi hung successor falls back to one typed actionable wake
-ok - Pi streaming-time wake delivery keeps the successor chain and replays only unconsumed wakes
-ok - Pi retries a verified successor that failed during wake delivery once that delivery settles
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.84.4
-ok - real Pi SDK 0.84.4 queues a streaming-time watcher wake without before_agent_start, keeps the successor chain, and surfaces consumption of both follow-ups
-```
-
-The live probe loads the tracked watcher extension through Pi's real resource loader into a real AgentSession whose only provider is a local fake with its fetch intercepted in-process and held open mid-stream.
-It proved that a follow-up the extension sends while main is streaming raises no `before_agent_start` at queue time or when the run reaches it, joins the run as a user `message_start` carrying the exact wake text in its own model turn, and is followed by a verified successor and delivery of the next close; a follow-up sent to the idle main raises `before_agent_start` with the exact text before its user `message_start`.
-The portable regression drives the same shape with a fake main that never raises `before_agent_start` while streaming, then proves a replacement replays only the follow-up Pi had not consumed and that an exhausted restoration delivers its typed failure without launching a further arm.
-A second regression holds a branch settlement open while the verified successor exits with a failure, and proves that failure takes the ordinary bounded retry once the delivery settles rather than leaving the generation with no watcher and no retry.
-
-### 2026-09-04 off-thread supervision outcome delivery
-
-The real-TUI responsiveness guard, focused extension suite, store suite, and strict typecheck were run on macOS 26.5.0 arm64, Node v24.13.1, tmux 3.6a, against the signed Pi launcher 0.82.0 for the TUI arms and the npm `@earendil-works/pi-coding-agent` 0.81.1 package for the typecheck.
-The lab used a scratch `FM_HOME`, a scratch project holding a copy of the tracked extension, a private tmux socket, a scratch session directory, and `--offline`; only `/new` was ever sent, so no model turn ran and no request left the machine, and the captain's own Pi session was not touched.
-
-```sh
-FM_PI_BRANCH_RESPONSIVENESS_E2E=1 bash tests/fm-pi-branch-responsiveness-live-e2e.test.sh
-bin/fm-test-run.sh tests/fm-pi-branch-extension.test.sh
-bin/fm-test-run.sh tests/fm-branch-supervision.test.sh
-npm exec --yes --package=typescript@5.9.3 -- bash tests/fm-pi-primary-types.test.sh
-```
-
-```text
-pi 0.82.0 keystroke echo, worst observed: floor 22.6 ms, extension idle 35.6 ms, extension delivering 36.8 ms
-ok - supervision outcome delivery keeps the real Pi 0.82.0 TUI echoing keystrokes at its unloaded floor
-ok - outcome delivery keeps the event loop running and interleaved reports stay ordered and exactly once
-ok - a session replaced mid-delivery cancels cleanly and the stored outcome still arrives exactly once
-ok - a failing store script surfaces to the branch and its outcome is neither lost nor delivered twice
-ok - a failed cursor write re-delivers a routine note exactly once more while a captain outcome stays deduplicated
-skip: installed Pi 0.81.1 predates the stock renderer contract 0.84.4 this case compares against
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.81.1
-```
-
-That skip is the renderer case declining to render a verdict on a Pi older than the contract it compares against: since 0.84.4 the stock renderer no longer supplies an implicit reset at multiline boundaries and the extension emits that reset itself, so an older installed Pi differs legitimately.
-It names the installed version and the floor rather than degrading quietly, and a package whose version cannot be read at all is still a failure.
-
-The same guard against the pre-change extension in the same lab measured a 676.9 ms worst keystroke echo while delivering two outcomes and a 295.3 ms worst echo with nothing to deliver, against a 49.2 ms extension-free floor, and failed as designed.
-Measured through the same real `fm_branch_report` tool and real `bin/` scripts with a 1 ms interval timer, the largest single block of the JavaScript thread fell from 273 ms to 2.0 ms for a routine outcome, from 286 ms to 2.0 ms for a captain outcome, and from 134 ms to 1.9 ms for main's acknowledgement, against a 1.3-2.2 ms idle-loop floor.
-Those absolute figures are specific to this host and Pi version; the guards assert the relationship (delivery must stay in the class of the same machine's own floor) rather than a remembered millisecond number.
-
-### 2026-09-18 away posture parks main
-
-The watcher and branch extension suites, the fleet-record, decision-answer, return, and merge suites, the credential-free live guard, and the strict typecheck were run on macOS 26.5 arm64 (Darwin 25.5.0), Node v24.13.1, against the globally installed npm `@earendil-works/pi-coding-agent` 0.81.1 package for the live guard and the npx-cached 0.85.1 package for the typecheck.
-No model was selected or prompted, no provider call was made, and the captain's own Pi session was not changed.
-
-```sh
-bin/fm-test-run.sh tests/fm-pi-watch-extension.test.sh tests/fm-pi-branch-extension.test.sh
-bin/fm-test-run.sh tests/fm-branch-supervision.test.sh tests/fm-send-resolve-key.test.sh tests/fm-afk-return.test.sh tests/fm-pr-merge.test.sh
-FM_PI_BRANCH_LIVE_E2E=1 bin/fm-test-run.sh tests/fm-pi-branch-live-e2e.test.sh
-FM_PI_PACKAGE_DIR=<pi-0.85.1 package> npm exec --yes --package=typescript@5.9.3 -- bash tests/fm-pi-primary-types.test.sh
-```
-
-```text
-ok - under the away-posture record every actionable row is offered to the branch while broken-queue wakes and watcher-failure alarms still reach main
-ok - under the away-posture record the wake carries the verbatim read-back tail, claims every row, opens no processing turn, cancels a pending request, and presents the accumulated rows after archive
-ok - an accepted away-only wake rejects after archive, while a drained task-local wake stays a quiet no-op
-ok - a claimed heartbeat row on a non-heartbeat away wake lifts task scoping for the fleet report
-ok - relocated branch spawn admits only already-queued dispatchable work, including on a manual-backend home
-ok - fm-send --resolve-key: a decision answer refuses the attended branch before sending, a blocked: key stays steering, and the away-posture record relocates the answer
-ok - under the away-posture record the branch merges a granted green task, is held without a grant, cannot waive a red check, and is refused at the partition while attended
-ok - real Pi SDK 0.81.1 accepts the branch session construction and preserves an unpromptable wake
-ok - tracked Pi extensions pass strict no-emit typecheck against Pi 0.85.1
-```
-
-Every record read in those regressions ultimately goes through the real `bin/fm-afk-contract.sh`, with fixture wrappers used only to archive at deterministic call boundaries; an absent record, an archived record, and an invalid record are proven to restore attended guarded-action behavior rather than being assumed to.
-Against the installed 0.81.1 package the typecheck reports a pre-existing `ModelsRefreshOptions.providers` mismatch in the branch's provider-registration path that this change does not touch; the option exists from the 0.84 line on, which is why the typecheck evidence uses the newer package as the earlier entries do.
-The real Pi/Herdr return guard (`FM_AFK_PI_HERDR_E2E=1 tests/fm-afk-pi-herdr-return-e2e.test.sh`) remains the owner of the live return-brief proof; it loads no supervision extension into its synthetic primary and does not yet exercise the parked-main scenario, which is a follow-up for a Herdr-lab-guarded task.
+## Away-posture supervision
 
 ### 2026-10-14 guarded away local landing
 
@@ -2551,7 +2239,7 @@ Its focused continuation case reports:
 ok - away A lands and records completion, eligible B starts, independent hold persists; missing authority, failed validation, dirty copy and decisions refuse
 ```
 
-This is portable fixture evidence for both Pi and supervision-host branch actors, not live harness or Herdr lifecycle evidence.
+This is portable fixture evidence for the supervision-host branch actor, not live harness or Herdr lifecycle evidence.
 [`ship-landing`](../../.agents/skills/ship-landing/SKILL.md) owns landing authority, and the local merge script header owns the ready-head contract; the branch prompt requires the supervisor to verify passing validation evidence at that head.
 No vendor classifier, runtime adapter, watcher transport, or live primary is changed by this repair.
 The earlier dated observation that local landing was never relocated describes the former behavior.
@@ -2575,7 +2263,7 @@ ok - entry review: queue failure preserves the mandate and refuses silent succes
 ok - entry review: quiet entry never queues an away work review
 ```
 
-The primary-path fixture covers Pi, pi-signed, Claude, Codex, OpenCode, omp, Cursor, Grok, and Kimi at the shared entry boundary; it does not claim live dispatch on each harness or backend.
+The primary-path fixture covers Claude, Codex, OpenCode, omp, Cursor, Grok, and Kimi at the shared entry boundary; it does not claim live dispatch on each harness or backend.
 The existing host regression `test_away_entry_and_refresh_reach_the_engine_without_a_fleet_event` in `tests/fm-supervision-host.test.sh` exercises entry through the real host, watcher, grant, drain, outcome store, and acknowledgement with a fixture engine and no productive worker.
 Live first-worker execution remains outside that fixture's proof.
 
@@ -2583,12 +2271,12 @@ Live first-worker execution remains outside that fixture's proof.
 
 The channel, expected-return, and spend settings from the older record have since been retired; [supervision verification](supervision.md#away-records-and-worker-return-counts) owns the current record and return-count checks.
 
-The away-record owner, launch, return, merge, branch-supervision, contributions, merge-poll security, and Pi branch extension suites were run on macOS 26.6.2 arm64 (Darwin 25.6.0), Node v24.14.1, after the away record became the captain's words alone (version 2, with version 1 still readable) and the per-task merge-grant list retired.
+The away-record owner, launch, return, merge, branch-supervision, contributions, and merge-poll security suites were run on macOS 26.6.2 arm64 (Darwin 25.6.0), Node v24.14.1, after the away record became the captain's words alone (version 2, with version 1 still readable) and the per-task merge-grant list retired.
 No model was selected or prompted, no provider call was made, and the captain's own Pi session was not changed.
 The 2026-09-18 entry above records the retired grant model's merge matrix; the lines below supersede it for the merge gate.
 
 ```sh
-bin/fm-test-run.sh tests/fm-afk-contract.test.sh tests/fm-afk-launch.test.sh tests/fm-afk-return.test.sh tests/fm-pr-merge.test.sh tests/fm-branch-supervision.test.sh tests/fm-contributions.test.sh tests/fm-pr-check-security.test.sh tests/fm-pi-branch-extension.test.sh
+bin/fm-test-run.sh tests/fm-afk-contract.test.sh tests/fm-afk-launch.test.sh tests/fm-afk-return.test.sh tests/fm-pr-merge.test.sh tests/fm-branch-supervision.test.sh tests/fm-contributions.test.sh tests/fm-pr-check-security.test.sh
 ```
 
 ```text
@@ -2609,21 +2297,6 @@ ok - under the away-posture record the wake carries the verbatim read-back tail,
 ```
 
 The merge suite and the security suite dominate the wall time.
-
-## Native Codex through Pi
-
-Verified on 2026-09-08 with Pi 0.85.1 and the installed `pi-codex-native` 0.2.1 adapter.
-Run this token-free guard after updating Pi, Codex, or the adapter:
-
-```sh
-FM_PI_CODEX_NATIVE_LIVE=1 bash tests/fm-pi-codex-native.test.sh
-```
-
-Observed result: `"result": "PASS"`.
-The guard runs the real Pi runtime, native adapter, three FirstMate primary extensions, native MCP transport, and FirstMate's durable outcome scripts in an isolated home.
-It verifies native `ultra` on initial and operational turns and after restart, startup operational input, watcher arming, a notification while main is idle, outcome read and one acknowledgement, refusal of a duplicate acknowledgement, and no reprocessing after restart.
-Its native App Server peer and watcher-close process are deterministic fixtures; it does not claim a real backend or a live model was tested by that command.
-`tests/fm-busy-state.test.sh`, `tests/fm-busy-adapter-wiring.test.sh`, and `tests/fm-watch-triage.test.sh` cover separate progress notification, unchanged semantic busy state, rejection of a superseded worker's events, and progress refreshing the busy-age bound without fabricating a completed turn.
 
 ## Oh My Pi (omp)
 

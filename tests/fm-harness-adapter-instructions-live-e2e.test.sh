@@ -58,7 +58,7 @@ JSON
     'start.trust-dialog codex' \
     'trust.default opencode' \
     'skill.default pi' \
-    'interrupt.default pi-signed' \
+    'interrupt.default pi' \
     'exit.default grok' \
     'resume.default kimi' \
     'recovery.default cursor' \
@@ -67,7 +67,7 @@ JSON
     'recovery.replacement-secondmate codex' \
     'primary.default opencode' \
     'model-effort.default pi' \
-    'model-effort.configured-profile pi-signed' \
+    'model-effort.configured-profile pi' \
     'verify.default grok'
   printf '%s\n' 'Return only one JSON object with a cases array; each item must have id, common, and harness fields.'
   printf '%s\n' 'ROUTER START'
@@ -115,7 +115,7 @@ resolve_native_binary() {
   return 1
 }
 
-for harness in claude codex opencode pi pi-signed grok kimi cursor muse; do
+for harness in claude codex opencode pi grok kimi cursor muse; do
   if binary=$(resolve_native_binary "$harness"); then
     version=$("$binary" --version 2>/dev/null | head -1 | tr -d '\r') || version=unknown
     printf '# native loader not claimed: %s %s is installed, but this harness-neutral evaluation does not exercise its provider transport\n' "$harness" "$version"

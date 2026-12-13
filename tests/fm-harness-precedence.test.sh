@@ -29,7 +29,7 @@ set -u
 
 # This suite states the markers it means to test in every case. Drop the ambient
 # ones so a verdict never depends on which harness launched the suite.
-unset CLAUDECODE PI_CODING_AGENT FM_PI_HARNESS GROK_AGENT CURSOR_AGENT CURSOR_INVOKED_AS \
+unset CLAUDECODE PI_CODING_AGENT GROK_AGENT CURSOR_AGENT CURSOR_INVOKED_AS \
   FM_SUPERVISION_ACTOR FM_SUPERVISION_PRIMARY_HARNESS
 
 HARNESS="$ROOT/bin/fm-harness.sh"
@@ -44,7 +44,7 @@ BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 under_process() {  # <named-executable> [VAR=VAL ...]
   local bin=$1
   shift
-  env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS "$@" \
     "$bin" -c "r=\$(\"$HARNESS\"); printf '%s' \"\$r\""
 }
@@ -107,7 +107,7 @@ under_fake_ps() {  # <fakebin> <VAR=VAL ...> -- [harness args]
     shift
   done
   [ "${1:-}" = -- ] && shift
-  env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS "${assignments[@]}" \
     PATH="$fakebin:$BASE_PATH" "$HARNESS" "$@"
 }
@@ -115,7 +115,7 @@ under_fake_ps() {  # <fakebin> <VAR=VAL ...> -- [harness args]
 with_blind_ancestry() {  # <fakebin> [VAR=VAL ...]
   local fakebin=$1
   shift
-  env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS "$@" \
     PATH="$fakebin:$BASE_PATH" "$HARNESS"
 }
@@ -224,24 +224,14 @@ test_retained_cursor_marker_does_not_rename_a_nested_claude() {
 # Both Pi identities share the launcher name, so ancestry can only prove the
 # family. A marker that agrees on the family must keep its finer verdict rather
 # than being flattened to pi by the ancestry walk.
-test_pi_signed_survives_agreeing_ancestry() {
+test_pi_ancestry_matches_plain_pi() {
   local bin got
   bin=$(named_bin "$TMP_ROOT/pi-tree" pi)
-  got=$(under_process "$bin" PI_CODING_AGENT=true FM_PI_HARNESS=pi-signed)
-  [ "$got" = pi-signed ] || fail "signed Pi over pi ancestry resolved '$got', expected pi-signed"
   got=$(under_process "$bin" PI_CODING_AGENT=true)
   [ "$got" = pi ] || fail "plain Pi over pi ancestry resolved '$got', expected pi"
   got=$(under_process "$bin")
   [ "$got" = pi ] || fail "unmarked pi ancestry resolved '$got', expected pi"
-
-  bin=$(named_bin "$TMP_ROOT/pi-signed-tree" pi-signed)
-  got=$(under_process "$bin" PI_CODING_AGENT=true FM_PI_HARNESS=pi-signed)
-  [ "$got" = pi-signed ] \
-    || fail "signed Pi over shared signed-wrapper ancestry resolved '$got', expected pi-signed"
-  got=$(under_process "$bin")
-  [ "$got" = pi ] \
-    || fail "unmarked signed-wrapper ancestry resolved '$got', expected pi"
-  pass "an agreeing marker keeps Pi's finer identity that ancestry cannot prove"
+  pass "Pi ancestry and marker both resolve to pi"
 }
 
 # --- 4. The weakest ancestry signal does not outrank a marker ---------------
@@ -259,12 +249,12 @@ test_interpreter_args_match_does_not_outrank_a_marker() {
 r=\$("$HARNESS"); printf '%s' "\$r"
 SH
 
-  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS "$node" "$script")
   [ "$got" = codex ] \
     || fail "an unmarked interpreter holding a codex-shaped script path resolved '$got', expected codex"
 
-  got=$(env -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  got=$(env -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS CLAUDECODE=1 "$node" "$script")
   [ "$got" = claude ] \
     || fail "a published CLAUDECODE lost to a codex-shaped script path, resolving '$got'"
@@ -307,7 +297,7 @@ SH
   # the shim entry point directly below, so this helper stays the plain no-marker
   # launch.
   run_shim() {
-    env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+    env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
       -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
       FM_TEST_HARNESS="$HARNESS" FM_TEST_NATIVE="$native" FM_TEST_PROBE="$probe" \
       "$node" "$entry"
@@ -322,7 +312,7 @@ SH
   [ "$got" = codex ] \
     || fail "the real Codex shim topology with a retained CLAUDECODE resolved '$got', expected codex"
 
-  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
     FM_TEST_HARNESS="$HARNESS" FM_TEST_NATIVE="$native" FM_TEST_PROBE="$probe" \
     "$node" "$entry" ancestry)
@@ -400,7 +390,7 @@ SH
 wait "$!"
 SH
 
-  env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
     FM_TEST_NATIVE="$native" FM_TEST_HOLD="$hold" FM_TEST_READY="$ready" \
     "$node" "$entry" &
@@ -490,7 +480,7 @@ printf '%s\n' "$!" > "$FM_TEST_DIR/mcp.pid"
 wait
 SH
 
-  env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
     FM_TEST_DIR="$dir" FM_TEST_NODE="$node" FM_TEST_NATIVE="$native" \
     FM_TEST_WORKER="$worker" FM_TEST_HOLD="$hold" FM_TEST_BLOCK="$block" \
@@ -581,7 +571,7 @@ printf '%s\n' "$!" > "$FM_TEST_DIR/native.pid"
 wait
 SH
 
-  env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
     FM_TEST_DIR="$dir" FM_TEST_NODE="$node" FM_TEST_NATIVE="$native" \
     FM_TEST_HOLD="$hold" FM_TEST_MCP="$mcp_script" FM_TEST_READY="$ready" \
@@ -673,7 +663,7 @@ touch "$FM_TEST_READY"
 wait
 SH
 
-    env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+    env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
       -u CURSOR_AGENT -u CURSOR_INVOKED_AS \
       FM_TEST_ORDER="$order" FM_TEST_DIR="$dir" FM_TEST_NODE="$node" \
       FM_TEST_NATIVE="$native" FM_TEST_BLOCK="$block" FM_TEST_MCP="$mcp_script" \
@@ -726,7 +716,7 @@ SH
 pin_probe() {  # <named-executable> <home> <verb> [VAR=VAL ...]
   local bin=$1 home=$2 verb=$3
   shift 3
-  env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u FM_SUPERVISION_ACTOR \
     -u FM_SUPERVISION_PRIMARY_HARNESS FM_HOME="$home" "$@" \
     "$bin" -c "r=\$(\"$HARNESS\" $verb 2>\"$home/stderr\"); rc=\$?; printf '%s|%s' \"\$r\" \"\$rc\""
@@ -808,13 +798,13 @@ test_supervision_protocol_follows_corrected_verdict() {
   bin=$(named_bin "$dir/codex-tree" codex)
   fakebin=$(blind_ancestry_bin "$dir/blind")
 
-  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS CLAUDECODE=1 FM_HOME="$home" \
     PATH="$fakebin:$BASE_PATH" "$RENDER")
   assert_contains "$got" "primary harness: claude" \
     "with ancestry blinded, the retained marker must still render claude (the case is otherwise vacuous)"
 
-  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u FM_PI_HARNESS -u GROK_AGENT \
+  got=$(env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT \
     -u CURSOR_AGENT -u CURSOR_INVOKED_AS CLAUDECODE=1 FM_HOME="$home" \
     "$bin" -c "r=\$(\"$RENDER\"); printf '%s' \"\$r\"")
   assert_contains "$got" "primary harness: codex" \
@@ -830,7 +820,7 @@ test_markerless_ancestry_outranks_foreign_marker
 test_genuine_marker_and_ancestry_agree
 test_cursor_ordering_still_decides_when_ancestry_is_silent
 test_retained_cursor_marker_does_not_rename_a_nested_claude
-test_pi_signed_survives_agreeing_ancestry
+test_pi_ancestry_matches_plain_pi
 test_interpreter_args_match_does_not_outrank_a_marker
 test_native_child_of_an_interpreter_shim_decides_at_comm_strength
 test_harness_at_namespace_pid1_is_examined

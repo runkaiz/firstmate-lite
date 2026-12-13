@@ -1,6 +1,6 @@
 ---
 name: stow
-description: Sweep the current session for uncaptured durable knowledge, file it to disk, persist the open work records this session knows are unfiled or now wrong, reconcile underway work through guarded cleanup and recovery, and curate the home's tiered, decaying startup memory before a context reset; on Pi the native command supplies early-save/native-compaction assistance. Use when the captain invokes /stow (e.g. "/stow", "stow what you've learned"), before a session reset or context compaction, or periodically to keep operational memory current.
+description: Sweep the current session for uncaptured durable knowledge, file it to disk, persist the open work records this session knows are unfiled or now wrong, reconcile underway work through guarded cleanup and recovery, and curate the home's tiered, decaying startup memory before a context reset. Use when the captain invokes /stow (e.g. "/stow", "stow what you've learned"), before a session reset or context compaction, or periodically to keep operational memory current.
 user-invocable: true
 metadata:
   internal: true
@@ -13,26 +13,6 @@ metadata:
 Sweep this session for durable knowledge and open-work record state that exist only in conversation, then leave the next session with a compact current operating map rather than an accumulating journal.
 Memory entries are tiered and decay between passes, and stale material retires to a cold archive instead of being deleted.
 This skill writes only through the existing Firstmate ownership and write boundaries.
-
-## Pi command and automatic preservation
-
-Pi's native `/stow [save-only]` handler requests this same filing pass; an internal `firstmate-stow-request` is preservation input, never a captain return, new task, or expanded approval.
-An early automatic request runs only in the owning attended primary session after a complete tool batch and uses the same procedure and completion receipt below.
-Do not issue nested `/stow`, `/compact`, a separate resume prompt, or a paid second agent to satisfy that request.
-After the full receipt, call `fm_stow_complete` with its episode id, authoritative owner paths, memory actions, open-record accounting, and every pending capture or exception.
-The tool verifies named owners exist, resolving relative paths from the operational home and accepting absolute paths, and independently reads the memory budget from that same home; this checks receipt structure and budget, not the semantic completeness of the agent's curation.
-Rejections name the failed ownership or session check, or list the failed receipt fields, missing owner paths, and budget command or status checks.
-Never claim complete when a tier is unreachable, a record is unfiled without reason, or budget exceptions remain.
-A partial or failed pass keeps its captures and exceptions; no automatic retry loop follows.
-
-The safe Pi scheduling fallback is early save followed by native compaction and continuation when needed.
-If native compaction overtakes filing in the same active run, the request still requires its one verified receipt; compaction alone neither completes the save nor authorizes replay, and restored or settled unfinished requests remain incomplete.
-Immediate forced compaction is not enabled: Pi manual compaction aborts the current operation and has no atomic idle-only dispatch guarantee.
-Say “saved; native compaction pending” rather than “saved and compacted” until a native success is known.
-`save-only` requests no compaction assistance, and native `/compact` alone remains unchanged.
-An automatic request continues only unfinished already-authorized work through the current native run, never a second competing continuation; an idle manual stow invents no next task.
-Native queued input and overflow recovery retain their order and retry ownership, and reset-safe still requires every condition in the receipt below.
-Other harnesses follow this filing procedure without claiming Pi automation or invoking an unverified compaction command.
 
 ## Memory tiers and entry markers
 

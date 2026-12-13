@@ -1,8 +1,6 @@
 // Firstmate turn-end guard, pre-tool seatbelts, and native session-start
 // delivery for the omp (Oh My Pi) primary.
 //
-// A port of .pi/extensions/fm-primary-turnend-guard.ts with the turn-end
-// mechanism replaced. Pi could only ASK for a follow-up after agent_settled;
 // omp's session_stop hook is awaited before the session settles and can COMPEL
 // a continuation, so "no turn ends blind" (docs/turnend-guard.md) is
 // structurally enforced here rather than requested. Verified on omp 18.1.11:
@@ -31,12 +29,12 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-// Shared with the Pi extensions; the owner resolves bin/fm-operational-input.sh
-// relative to its own location, which is this same repository root.
+// Resolves bin/fm-operational-input.sh relative to its own location in this
+// repository root.
 import {
   classifyFirstmateCurrentOperationalText,
   encodeFirstmateOperationalInput,
-} from "../../.pi/extensions/lib/fm-operational-input.ts";
+} from "./lib/fm-operational-input.ts";
 
 // The omp extension API surface this file uses, declared locally: omp ships no
 // separately installable type package and is a Pi fork whose event names match
@@ -277,7 +275,7 @@ function runSessionstartHook(generation: SessionstartGeneration): Promise<Sessio
         supervised ? "node" : runner,
         supervised
           ? [
-              `${root}/.pi/extensions/lib/fm-sessionstart-supervisor.mjs`,
+              `${extensionDir}/lib/fm-sessionstart-supervisor.mjs`,
               runner,
               "--source",
               generation.source,

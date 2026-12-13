@@ -15,8 +15,7 @@ These safety facts apply to both:
 - `state/.afk-contract` is the away posture; `/afk` owns immediate entry, and `bin/fm-branch-prompt.sh` "Postures" owns continuing authority and additional away instructions.
   A record carrying quiet mode (`bin/fm-afk-contract.sh mode`) is quiet mode's instead: the captain is present, it holds nothing for a return, and requested actions proceed under ordinary attended authority.
 - While `state/.afk` exists, the daemon owns supervision; do not arm a separate watcher.
-  The daemon is never launched on Pi, where the ordinary supervision session continues under the record with main parked: the branch takes every safe actionable wake it can, and only a declined wake (including a broken branch or unsafe scan) or a watcher failure wakes main.
-  Away mode on a non-Pi home that runs the supervision host (by default on Claude; `docs/configuration.md` "Supervision host") works the same way with the supervision host as the branch; a wake it hands back arrives through that harness's own wake path and is never the captain's return.
+  Away mode on a home that runs the supervision host (by default on Claude; `docs/configuration.md` "Supervision host") keeps the ordinary supervision session running under the record with main parked; a wake it hands back arrives through that harness's own wake path and is never the captain's return.
 - A marked message while away or quiet mode is active is internal escalation and does not exit that mode.
 - A message beginning `/afk` refreshes away mode; a message beginning `/quiet` refreshes quiet mode.
 - Any other unmarked message means the captain returned in away mode (load `/afk`, run the return owner, and do not process that message as ordinary work until its durable catch-up gate clears), or, in quiet mode, is simply answered as ordinary work with the flag and daemon left untouched until an explicit `/quiet off`.
@@ -27,4 +26,4 @@ These safety facts apply to both:
 
 After a routine wake is durably handled, end silently when it adds no outcome, action, state change, or uncertainty.
 Do not send a separate “nothing changed” reply or repeat a previous healthy status.
-Pi's branch uses the existing routine `silent` disposition; this is presentation only and never consumes an unhandled wake, hides unreadable state, or suppresses a new blocker, failure, decision, credential need, or review-ready result.
+The supervision session uses the existing routine `silent` disposition; this is presentation only and never consumes an unhandled wake, hides unreadable state, or suppresses a new blocker, failure, decision, credential need, or review-ready result.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Detect the agent harness this process tree runs on.
-# Usage: fm-harness.sh                  print own harness: claude|codex|opencode|pi|pi-signed|grok|kimi|cursor|gemini|muse|rovo|omp|agy|devin|unknown
+# Usage: fm-harness.sh                  print own harness: claude|codex|opencode|pi|grok|kimi|cursor|gemini|muse|rovo|omp|agy|devin|unknown
 #        fm-harness.sh crew             print the effective CREWMATE harness
 #                                        (config/crew-harness; "default" resolves to own)
 #        fm-harness.sh secondmate       print the harness the PRIMARY uses to launch
@@ -14,8 +14,8 @@
 #        fm-harness.sh secondmate-effort   print the optional EFFORT token from
 #                                        config/secondmate-harness, or empty when absent.
 #        fm-harness.sh validate-native-effort <harness> <model> <effort>
-#                                        Refuse ultra unless the harness is pi or
-#                                        pi-signed and the model explicitly names
+#                                        Refuse ultra unless the harness is pi
+#                                        and the model explicitly names
 #                                        codex-native/<id>. Other efforts retain
 #                                        their adapter's existing policy. Native
 #                                        Codex validates model support at startup.
@@ -129,10 +129,7 @@ harness_marker() {
     return
   fi
   [ "${CLAUDECODE:-}" = "1" ] && { echo claude; return; }
-  if [ "${PI_CODING_AGENT:-}" = "true" ]; then
-    if [ "${FM_PI_HARNESS:-}" = pi-signed ]; then echo pi-signed; else echo pi; fi
-    return
-  fi
+  [ "${PI_CODING_AGENT:-}" = "true" ] && { echo pi; return; }
   # grok set GROK_AGENT=1 for its child/tool processes (verified, grok 0.2.73).
   # It does NOT set CLAUDECODE despite being Claude-Code-compatible, so the marker
   # is unambiguous WHEN PRESENT - but it is not guaranteed present. A grok 1.0.0
@@ -215,10 +212,6 @@ harness_process_verdict() {  # <pid>
       # prefix rather than any exact name. Deliberately anchored, never *muse*, so
       # unrelated commands (musescore, amuse) cannot be misread as this harness.
     muse|muse-bin-*) echo "comm muse"; return ;;
-    # Both Pi identities share this launcher name. Ancestry can only prove the
-    # FAMILY; only the launch-boundary marker selects the signed identity, which
-    # is why detect_own keeps a marker that agrees on the family.
-    pi-signed) echo "comm pi"; return ;;
     pi) echo "comm pi"; return ;;
     # omp is a Bun-compiled single binary whose process name is exactly `omp`
     # (verified, omp 18.1.11: `ps -o comm=` reports omp from both its `!`
@@ -377,23 +370,13 @@ harness_ancestry_descent() {  # <root> [<eligible-leaf-pid>...]
   done
 }
 
-# Collapse a verdict to the harness FAMILY its evidence can actually prove, so a
-# marker's more specific verdict and ancestry's coarser one are not read as a
-# disagreement. Only Pi has two identities behind one launcher name.
-harness_family() {
-  case "$1" in
-    pi-signed) printf 'pi\n' ;;
-    *) printf '%s\n' "$1" ;;
-  esac
-}
-
 # Print the supervision-branch primary pin when it applies (header), or
 # nothing. Returns 2, with the reason on stderr, for a pin naming no harness.
 supervision_primary_pin() {
   local pin=${FM_SUPERVISION_PRIMARY_HARNESS:-}
   [ "${FM_SUPERVISION_ACTOR:-}" = branch ] && [ -n "$pin" ] || return 0
   case "$pin" in
-    claude|codex|opencode|pi|pi-signed|grok|kimi|cursor|gemini|muse|rovo|omp|agy|devin)
+    claude|codex|opencode|pi|grok|kimi|cursor|gemini|muse|rovo|omp|agy|devin)
       printf '%s\n' "$pin"
       ;;
     *)
@@ -408,8 +391,7 @@ supervision_primary_pin() {
 # process tree, so a structural (comm) ancestor of a DIFFERENT harness wins.
 #   - No ancestry match: the marker is the only evidence there is.
 #   - No marker: ancestry is the only evidence there is.
-#   - Same family: keep the marker's verdict, which is the more specific one
-#     (pi-signed, which ancestry can only see as pi).
+#   - Same harness: keep the marker's verdict.
 #   - Different harness, structural ancestor: ancestry wins. This is what stops
 #     an inherited or multiplexer-retained CLAUDECODE from renaming a markerless
 #     codex, opencode, kimi, or muse session, and symmetrically stops a retained
@@ -432,7 +414,7 @@ detect_own() {
   strength=${ancestry%% *}
   harness=${ancestry#* }
   [ -n "$marker" ] || { echo "$harness"; return; }
-  if [ "$(harness_family "$marker")" = "$(harness_family "$harness")" ]; then
+  if [ "$marker" = "$harness" ]; then
     echo "$marker"
     return
   fi
@@ -477,11 +459,11 @@ validate_native_effort() {
   local harness=${1:-} model=${2:-} effort=${3:-}
   [ "$effort" = ultra ] || return 0
   case "$harness" in
-    pi|pi-signed)
+    pi)
       case "$model" in codex-native/?*) return 0 ;; esac
       ;;
   esac
-  echo "error: ultra effort requires pi or pi-signed with an explicit codex-native/<model> model" >&2
+  echo "error: ultra effort requires pi with an explicit codex-native/<model> model" >&2
   return 1
 }
 
