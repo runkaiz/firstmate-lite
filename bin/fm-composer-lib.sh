@@ -700,6 +700,9 @@ fm_composer_idle_matches() {
 #              emptied an unbordered row: muse's `⟩` sits at luminance ~150,
 #              close enough to the ghost threshold that a raised threshold
 #              strips it, and the plain row is what keeps that pane readable.
+#              A leading agent glyph also proves the container when a styled
+#              read strips both the glyph and its trailing ghost suggestion;
+#              a shell glyph or unstyled trailing text never supplies that proof.
 # Content and plain_content are normalized and re-trimmed on entry, so the
 # verdict never depends on which whitespace alphabet the calling adapter
 # trimmed with.

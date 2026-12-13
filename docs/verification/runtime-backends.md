@@ -1111,7 +1111,7 @@ The Herdr captures above are therefore this entry's live evidence, and the guard
 
 Verified on 2026-09-15 on macOS arm64 (Darwin 25.5.0) against codex-cli 0.154.0 (model gpt-6-astra, fast mode) running as a Codex second mate inside a Herdr pane, read through Herdr's ANSI capture with its exact capability descriptor (`styled=1`, `cursor=0`, `identity=1`, `rows=20`).
 Idle, codex 0.154 animates a braille starfield on the row above its bold `›` prompt row, on the `›` row behind the SGR-2 dim `Ask Codex to do anything` placeholder, and on the row below it, then draws a status footer reading `gpt-6-astra high fast · ~/Projects/purser · Launch Purser desk brief`.
-The starfield cells are truecolor greys whose luminance runs from roughly 66 to 165, so the cells above the 128 ghost ceiling survive ghost stripping, and the footer is bright, non-blank, and carries no structural edge.
+The starfield cells are truecolor greys whose luminance runs from roughly 66 to 165, so the brighter cells survive the [shared ghost-text contract](../../bin/fm-composer-lib.sh), and the footer is bright, non-blank, and carries no structural edge.
 
 The capture is a read-only `herdr pane read <pane> --format ansi` of the live pane; its 20-row tail is fed to the shared classifier with the descriptor above:
 
@@ -2738,7 +2738,7 @@ typed:      ❯ ^[[38;2;229;229;231mreal user text^[[39m
 ```
 
 Before the muted-grey ghost tier in `bin/fm-composer-lib.sh`, that live capture classified `pending` on both styled Herdr and tmux profiles (and `unknown` when unstyled), refusing `bin/fm-control.sh exit`.
-After adding the low-chroma muted-grey tier (luminance below 160 and chroma at most 32 when `FM_COMPOSER_GHOST_LUMA_MAX >= 128`, keeping saturated mid-luminance glyphs such as muse's `⟩` intact and honouring `FM_COMPOSER_GHOST_LUMA_MAX=0`) and pinning `composer.predictions: false` in `.omp/fm-worker-overlay.yml`, live checks against omp 19.6.0 on a private tmux socket confirmed:
+With the [shared ghost-text contract](../../bin/fm-composer-lib.sh) handling muted-grey suggestions and the worker overlay disabling predictions, live checks against omp 19.6.0 on a private tmux socket confirmed:
 
 ```text
 composer_state (live follow-up suggestion): empty
