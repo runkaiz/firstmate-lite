@@ -28,7 +28,7 @@
 # per-harness trust table; a record whose source is not trusted for the
 # task's recorded harness classifies unknown, so one adapter's writer can
 # never classify another adapter):
-#   pi-ext           Pi/pi-signed per-task extension (agent_start/agent_settled)
+#   pi-ext           Pi per-task extension (agent_start/agent_settled)
 #   omp-ext          omp (Oh My Pi) per-task extension (agent_start/agent_end without willContinue)
 #   opencode-plugin  OpenCode per-task plugin (session.status)
 #   claude-hook      Claude lifecycle hooks (UserPromptSubmit/Stop/StopFailure/SessionEnd)
@@ -232,7 +232,7 @@ fm_busy_sources_for_harness() {  # <harness>
     opencode*) adapter=opencode-plugin ;;
     gemini*) adapter=gemini-hook ;;
     devin) adapter=devin-hook ;;
-    pi|pi-signed) adapter=pi-ext ;;
+    pi) adapter=pi-ext ;;
     omp) adapter=omp-ext ;;
     kimi*)
       fm_busy_kimi_verified || { printf ''; return 0; }
@@ -941,7 +941,7 @@ fm_busy_claude_launch_prompt_tail() {
 
 # fm_busy_pi_launch_prompt_tail: Pi's project-trust dialog. Live-verified on
 # pi 0.86.1 (2026-09-22) in a fresh untrusted worktree carrying a project-local
-# .pi/extensions/ file (the shape a real ship/scout spawn always launches
+# Pi extension file (the shape a real ship/scout spawn may launch
 # into): the rendered heading is "Trust project folder?" and its declining
 # option is literally "Do not trust". An initial guess sourced only from the
 # installed binary's UI strings ("Project trust", the internal panel-title
@@ -995,14 +995,14 @@ fm_busy_gemini_launch_prompt_tail() {
 # fm_busy_launch_prompt_parked: dispatch to the signature above for <harness>,
 # or fail when this harness has none. Consumes the tail on stdin. Scoped to
 # exactly the harnesses fm-spawn.sh arms with the fm-spawn busy source
-# (claude*, opencode*, pi, pi-signed, omp, gemini) since only those can ever
+# (claude*, opencode*, pi, omp, gemini) since only those can ever
 # read a pinned "busy fm-spawn" record; codex and standalone Kimi already
 # classify unknown before a record is ever consulted, and opencode ships no
 # trust dialog at all.
 fm_busy_launch_prompt_parked() {  # <harness>
   case "${1:-}" in
     claude*) fm_busy_claude_launch_prompt_tail ;;
-    pi | pi-signed | omp) fm_busy_pi_launch_prompt_tail ;;
+    pi | omp) fm_busy_pi_launch_prompt_tail ;;
     gemini) fm_busy_gemini_launch_prompt_tail ;;
     *) return 1 ;;
   esac

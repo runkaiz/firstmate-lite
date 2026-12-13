@@ -51,8 +51,8 @@
 #
 # Answering a decision is the gate-answer path and is main-owned while
 # attended: when any named key is an open needs-decision or a captain-held task
-# (a blocked: key is ordinary steering and stays lease-guarded only), the Pi
-# supervision branch is refused outright, exactly as its prompt promises, except
+# (a blocked: key is ordinary steering and stays lease-guarded only), the
+# supervision session is refused outright, exactly as its prompt promises, except
 # that it may approve the routine live-surface test gate
 # (fm_ask_user_live_surface_only in bin/fm-dod-lib.sh) with an approve response
 # and no skip or fix. While
@@ -314,7 +314,7 @@ fm_send_resolve_target "$RAW_TARGET" || exit 1
 T=$RESOLVED_TARGET
 shift
 
-# Supervision lease guard: a steer is overlap territory between the two Pi
+# Supervision lease guard: a steer is overlap territory between the two
 # supervision actors, so refuse while the OTHER actor holds this task's live
 # lease. A home with no supervision branch has no lease files and passes
 # untouched (contract: bin/fm-lease-lib.sh).

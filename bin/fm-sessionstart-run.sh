@@ -18,8 +18,8 @@
 #             treated as `startup`, because taking the helm redundantly is
 #             cheap and idempotent while not taking it is the whole bug.
 #   --pi-prerequisite
-#             Internal Pi extension mode. An intentional gate/scope stand-down
-#             exits 3 so provider preflight can distinguish it from an eligible
+#             Internal extension mode retained for omp. An intentional
+#             gate/scope stand-down exits 3 so provider preflight can distinguish it from an eligible
 #             native attempt that settled without output. Every ordinary hook
 #             invocation retains the always-zero compatibility contract below.
 #
@@ -37,8 +37,8 @@
 # Every ordinary transport path exits 0, exactly like the nudge wrapper: a
 # Claude SessionStart exit 2 blocks session initialization, so a failed session
 # start must reach the agent as digest text it can act on, never as a refusal to
-# open the session. The internal Pi prerequisite's silent exit 3 never reaches a
-# harness hook; it only distinguishes intentional ineligibility before provider
+# open the session. The internal extension prerequisite's silent exit 3 never
+# reaches a harness hook; it only distinguishes intentional ineligibility before provider
 # preflight. A lock another live session holds and a truncated digest are
 # reported inside the digest, while broken GitHub auth arrives through the
 # deferred network result inline or as a wake, for exactly that reason.
@@ -87,8 +87,8 @@ stand_down() {
 
 # The same two eligibility owners the nudge wrapper uses, so a no-mistakes gate
 # agent and an unmarked task worktree can never run a session start for a home
-# they do not own. Pi's preflight-only status preserves that intentional silence
-# without mistaking it for a failed eligible attempt that needs the manual nudge.
+# they do not own. The extension's preflight-only status preserves that
+# intentional silence without mistaking it for a failed eligible attempt that needs the manual nudge.
 fm_is_gate_agent "$FM_ROOT" && stand_down
 if [ ! -d "$STATE" ] && fm_primary_root_matches "$FM_ROOT"; then
   if ! MKDIR_ERR=$(mkdir -p "$STATE" 2>&1); then

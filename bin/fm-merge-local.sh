@@ -67,7 +67,7 @@ META="$STATE/$ID.meta"
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
 "$FM_ROOT/bin/fm-guard.sh" || true
-# Role partition: landing local-only work is MAIN-owned; the Pi supervision
+# Role partition: landing local-only work is MAIN-owned; the supervision
 # branch reports readiness while attended (contract: bin/fm-lease-lib.sh;
 # no-op in homes without a branch actor). Away relocation reaches the narrow
 # ready-head and captain-hold checks below. This precedes reading the

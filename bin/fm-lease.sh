@@ -22,13 +22,12 @@
 #       Print "<actor> <pid> <epoch> <live|stale>" for a held lease, or
 #       nothing (exit 1) when the task is unleased.
 #   fm-lease.sh release-actor --actor main|branch
-#       Drop every lease the named actor holds; the Pi branch extension runs
-#       this at generation activation so a replaced branch conversation's
-#       leases never outlive it.
+#       Drop every lease the named actor holds; the supervision host runs
+#       this at activation and after every engine turn so an abandoned
+#       conversation leaves no lease behind.
 #   fm-lease.sh sweep
-#       Remove every provably stale lease in this home. Run at session start
-#       (a lease held by a dead actor is cleared at session start); safe to
-#       run any time - a live lease is never touched.
+#       Remove every provably stale lease in this home; safe to run any
+#       time - a live lease is never touched.
 #
 # The default actor is $FM_SUPERVISION_ACTOR (else main); when --actor is
 # supplied for a mutation, it must name that calling actor. Exit codes: 0 ok,
@@ -118,7 +117,7 @@ case "$CMD" in
     fi
     # The lease outlives this CLI call, so its liveness pid must be the
     # long-lived supervising process: FM_LEASE_HOLDER_PID when the caller
-    # provides one (the Pi branch extension passes the session-lock holder),
+    # provides one (the supervision host passes the session-lock holder),
     # else the session-lock holder (state/.lock is the harness pid), else this
     # shell; without a matching session lock the resulting lease is stale.
     HOLDER_PID=${FM_LEASE_HOLDER_PID:-}

@@ -89,7 +89,7 @@ launch_cmd() {  # <name>
       fm_test_credentialed_command "$LAB/claude-home/config" claude --dangerously-skip-permissions --settings '{"feedbackDrafts":"off"}' ;;
     codex) fm_test_credentialed_command "$LAB/codex-home/config" codex --dangerously-bypass-approvals-and-sandbox ;;
     opencode) printf '%s' "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"*\":\"allow\"}}' opencode" ;;
-    pi|pi-signed) fm_test_credentialed_command "$LAB/$1-home/config" "$1" ;;
+    pi) fm_test_credentialed_command "$LAB/$1-home/config" "$1" ;;
     grok) printf '%s' 'grok --always-approve' ;;
     kimi) printf '%s' 'kimi --auto' ;;
     muse) printf '%s' 'MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL=on muse --yolo' ;;

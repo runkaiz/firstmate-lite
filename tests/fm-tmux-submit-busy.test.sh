@@ -328,7 +328,6 @@ test_claude_busy_signature_uses_real_capture_shapes() {
   pane_busy old-claude claude || fail "older Claude escape footer should be busy"
   printf 'Working...\n' > "$composer"
   pane_busy pi pi || fail "Pi Working footer should be busy"
-  pane_busy pi-signed pi-signed || fail "pi-signed should share Pi's exact Working footer"
   # omp (Oh My Pi) renders its TUI line with U+2026; Pi's three-dot footer is
   # not omp's signature, and neither Pi nor Codex may borrow the ellipsis form.
   # The status-row spinner cell is its second, independent signal, and an idle

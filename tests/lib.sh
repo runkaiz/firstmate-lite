@@ -357,7 +357,7 @@ fm_test_credentialed_command() {
   case "${command##*/}" in
     codex) var=CODEX_HOME ;;
     claude) var=CLAUDE_CONFIG_DIR ;;
-    pi|pi-signed) var=PI_CODING_AGENT_DIR ;;
+    pi) var=PI_CODING_AGENT_DIR ;;
   esac
   mkdir -p "$config" || return 1
   printf '%q ' env

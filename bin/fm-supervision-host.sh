@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # fm-supervision-host.sh - the supervision host: watcher-cycle ownership plus a
-# headless engine session that runs the supervision branch's contract beside a
-# non-Pi primary (docs/supervision-host.md owns the design).
+# headless engine session that runs the supervision contract beside a
+# supported primary (docs/supervision-host.md owns the design).
 #
 # Usage:
 #   fm-supervision-host.sh park [--restart]
@@ -51,7 +51,7 @@
 #     primary has a verified dialog mirror (bin/fm-host-mirror.sh verified;
 #     fm_supervision_host_attended_ready owns the list), the main session's
 #     lock holder can be identified, the session is not cooling down after
-#     engine errors, and the Pi branch's offer rule
+#     engine errors, and the shared offer rule
 #     (bin/fm-branch-dispatch.mjs offer) says the branch may take this close,
 #     so main-only classes (check triggers, decision-owned triggers, a scan
 #     that is unsafe or holds nothing for the branch) stay main's. That
@@ -135,8 +135,8 @@
 # processes, arms, and leases alone. The engine runs with
 # FM_SUPERVISION_ACTOR=branch, the session-lock holder as FM_LEASE_HOLDER_PID,
 # the primary's harness pin, and this turn's report id, so every guarded
-# script applies the same partition, leases, and away relocation it applies to
-# the Pi branch. At activation the host stops anything a crashed predecessor
+# script applies the partition, leases, and away relocation owned by
+# bin/fm-lease-lib.sh. At activation the host stops anything a crashed predecessor
 # left running (recorded with identities, never by name), including the
 # engine descendants its turn recorded, removes that turn's files, and
 # releases the branch actor's leases; it releases them again after every

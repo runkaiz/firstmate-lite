@@ -128,7 +128,7 @@ profile_scope() {
   fi
   case "$1" in
     claude) account=${account:-${CLAUDE_CONFIG_DIR:-ordinary}} ;;
-    pi|pi-signed)
+    pi)
       if [ "$account" = ordinary ]; then account="$HOME/.pi/agent"; fi
       account=${account:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}}
       ;;

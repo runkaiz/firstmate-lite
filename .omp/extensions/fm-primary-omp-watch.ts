@@ -1,26 +1,23 @@
 // Firstmate primary watcher bridge for omp (Oh My Pi).
 //
-// A port of .pi/extensions/fm-primary-pi-watch.ts for the omp fork. The arm,
-// successor, retry, and replacement-handoff logic follows the Pi contract;
-// the omp-specific differences are stated once here:
+// The arm, successor, retry, and replacement-handoff logic follows the
+// extension-owned supervision contract; the omp-specific rules are stated once
+// here:
 //   - omp auto-discovers this file from <cwd>/.omp/extensions with no trust
 //     gate, so an omp primary or secondmate started inside its home loads it
 //     without -e (naming it both ways loads it twice - verified, omp 18.1.11).
-//   - pi.sendUserMessage returns synchronously (no promise) in omp, so "Pi
-//     accepted the follow-up" collapses to "the call returned"; consumption is
-//     still tracked at before_agent_start / message_start exactly as on Pi.
+//   - pi.sendUserMessage returns synchronously (no promise) in omp, so
+//     acceptance means the call returned; consumption is tracked at
+//     before_agent_start / message_start.
 //   - omp reports no session_shutdown reason, so EVERY shutdown with a pending
 //     actionable close persists the replacement handoff and the next owning
 //     session_start, in this process or a later one, replays it. Replaying a
 //     wake main has already drained is harmless (the queue is durable and the
 //     drain is idempotent); losing one across /new is not.
 //   - Replacement shutdown retires the established predecessor arm before the
-//     successor arms; unlike Pi, it is not retained until a distinct active
-//     successor generation commits its own arm, so omp keeps the plain
-//     teardown-and-rearm replacement shape.
-//   - The Pi supervision branch is out of scope for omp: every actionable wake
-//     is delivered to main, so no branch offer is made and no calm presentation
-//     hooks exist.
+//     successor arms, keeping the plain teardown-and-rearm replacement shape.
+//   - Every actionable wake is delivered to main unless the supervision host
+//     is enabled.
 //   - The arming tool is fm_watch_arm_omp and its human fallback
 //     /fm-watch-arm-omp; the loaded-build marker is state/.omp-watch-extension-loaded.
 //   - Supervision host: a home opted in with config/supervision-host
@@ -65,10 +62,9 @@ import { fileURLToPath } from "node:url";
 // typebox resolves inside omp's extension loader (verified, omp 18.1.11); the
 // injected TypeBox compatibility shim keeps it available for tool parameters.
 import { Type } from "typebox";
-// The operational-input encoder is shared with the omp extensions; its owner
-// resolves bin/fm-operational-input.sh relative to its own location, which is
-// the same repository root this file lives in.
-import { encodeFirstmateOperationalInput } from "../../.pi/extensions/lib/fm-operational-input.ts";
+// The operational-input encoder resolves bin/fm-operational-input.sh relative
+// to its own location in this repository root.
+import { encodeFirstmateOperationalInput } from "./lib/fm-operational-input.ts";
 
 // The omp extension API surface this file uses. omp is a Pi fork and ships no
 // separately installable type package, so the contract is declared locally

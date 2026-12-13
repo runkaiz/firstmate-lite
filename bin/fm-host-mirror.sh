@@ -3,9 +3,7 @@
 # MAIN said in the captain's conversation, carried to the host's headless
 # engine session at the head of each attended wake, while an away wake carries
 # none and never moves the cursor (docs/supervision-host.md "The dialog
-# mirror"). The Pi branch mirrors the same dialog in process
-# (docs/pi-supervision-branch.md "How the branch knows what the captain
-# said"); this is its twin for a host that is not Pi, and the one owner of the
+# mirror"). This is the one owner of the
 # mirror file, its cursor, its lock, the feed, and the verified-writer list.
 #
 # WRITERS. Code-owned turn surfaces append here, never the model: Claude
@@ -38,8 +36,7 @@
 # text are already recorded for the same main session and tag is not appended
 # again, so a surface that fires twice mirrors each entry once, while a
 # different text under the same id is recorded. Each text is capped at
-# 4000 characters, its truncation note included (head and tail kept, as the Pi
-# mirror caps); when the file exceeds 300 entries it is trimmed to its newest
+# 4000 characters, its truncation note included (head and tail kept); when the file exceeds 300 entries it is trimmed to its newest
 # 200. New entries continue above both the committed and staged
 # cursor after file recreation so a later commit cannot skip them. An append
 # writes the whole new file, owner-only, beside the mirror and renames it into

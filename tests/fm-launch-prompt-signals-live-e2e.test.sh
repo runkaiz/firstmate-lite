@@ -10,8 +10,8 @@
 # real screen ("Trust project folder?") until this guard's first live run
 # caught it.
 #
-# For each of claude, pi (covering pi-signed and omp, which share Pi's engine
-# and trust gate), and gemini that is actually installed, this drives the REAL
+# For each of claude, pi (covering omp, which shares Pi's engine and trust
+# gate), and gemini that is actually installed, this drives the REAL
 # binary in an isolated tmux server into its genuine interactive launch prompt
 # (a fresh untrusted worktree carrying a project-local trust-requiring
 # resource for claude and pi, a fresh credential-less environment for gemini),
@@ -96,8 +96,8 @@ watcher_gate_not_busy() {  # <lab> <state> <target> <harness> <tail>
 # launch-prompt. Never answers the dialog: Escape only, never Enter.
 #
 # Writes the captured tail to <tail-out> rather than returning it on stdout:
-# a caller that needs the tail (the Pi case, which reuses it for pi-signed and
-# omp) must NOT wrap this whole function in a command substitution just to
+# a caller that needs the tail (the Pi case, which reuses it for omp) must NOT
+# wrap this whole function in a command substitution just to
 # capture that output, because `fail` calls `exit`, and `exit` inside a
 # `$(...)` subshell only ends that subshell - a real failure would be silently
 # swallowed there instead of failing the guard.
@@ -171,18 +171,17 @@ if [ -x "${PI_BIN:-}" ]; then
   check_harness pi fm-lp-pi-$$ '.pi/extensions/dummy.ts' 'export default {};' \
     'Trust project folder' "$PI_TAIL_FILE" \
     env HOME="$PI_HOME_LAB" "$PI_BIN" hello
-  # pi-signed and omp share Pi's engine and the same project-trust gate
-  # (fm_busy_launch_prompt_parked), so the one real capture also proves them,
-  # each against its own freshly armed fm-spawn seed record.
-  for h in pi-signed omp; do
-    hstate=$(mktemp -d "${TMPDIR:-/tmp}/fm-launch-prompt-$h.XXXXXX") || fail "$h: could not create the isolated state dir"
-    LABS+=("$hstate")
-    "$EV" arm "$hstate" t1 >/dev/null || fail "$h: could not arm the scratch busy-state record"
-    out=$(fm_busy_classify tmux w1 "$h" t1 "$hstate" "$(cat "$PI_TAIL_FILE")")
-    [ "$out" = "unknown launch-prompt" ] \
-      || fail "$h: the same real Pi trust-dialog capture classified '$out', expected 'unknown launch-prompt'"
-  done
-  pass "pi, pi-signed, omp: a real Pi-engine launch parked on its own rendered trust dialog surfaces through the watcher gate"
+  # omp shares Pi's engine and the same project-trust gate
+  # (fm_busy_launch_prompt_parked), so the one real capture also proves it,
+  # against its own freshly armed fm-spawn seed record.
+  h=omp
+  hstate=$(mktemp -d "${TMPDIR:-/tmp}/fm-launch-prompt-$h.XXXXXX") || fail "$h: could not create the isolated state dir"
+  LABS+=("$hstate")
+  "$EV" arm "$hstate" t1 >/dev/null || fail "$h: could not arm the scratch busy-state record"
+  out=$(fm_busy_classify tmux w1 "$h" t1 "$hstate" "$(cat "$PI_TAIL_FILE")")
+  [ "$out" = "unknown launch-prompt" ] \
+    || fail "$h: the same real Pi trust-dialog capture classified '$out', expected 'unknown launch-prompt'"
+  pass "pi, omp: a real Pi-engine launch parked on its own rendered trust dialog surfaces through the watcher gate"
 else
   note "pi not installed - launch-prompt signature not checked"
 fi

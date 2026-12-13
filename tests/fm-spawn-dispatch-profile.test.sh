@@ -57,7 +57,6 @@ exit 1
 SH
   chmod +x "$fakebin/timeout" "$fakebin/cursor-agent" "$fakebin/quota-axi"
   make_spawn_pi_probe "$fakebin" pi
-  make_spawn_pi_probe "$fakebin" pi-signed
   printf '%s\n' "$fakebin"
 }
 
@@ -1010,11 +1009,8 @@ test_opencode_omits_variant_when_model_family_lacks_effort() {
 }
 
 test_native_effort_validator_keeps_axes_separate() {
-  local harness
-  for harness in pi pi-signed; do
-    "$ROOT/bin/fm-harness.sh" validate-native-effort "$harness" codex-native/gpt-6-astra ultra \
-      || fail "native validator refused supported harness $harness"
-  done
+  "$ROOT/bin/fm-harness.sh" validate-native-effort pi codex-native/gpt-6-astra ultra \
+    || fail "native validator refused supported harness pi"
   if "$ROOT/bin/fm-harness.sh" validate-native-effort 'pi:codex-native/forged' '' ultra 2>/dev/null; then
     fail "native validator accepted a model prefix embedded in the harness axis"
   fi
@@ -1023,20 +1019,18 @@ test_native_effort_validator_keeps_axes_separate() {
 
 test_native_pi_ultra_is_explicit_and_model_scoped() {
   local rec id out launch harness mode native_profile model
-  for harness in pi pi-signed; do
-    for mode in no-mistakes direct-PR; do
-      id="ultra-$harness-$mode"
-      rec=$(make_spawn_case "$id" "$harness" "$id")
-      read_case_record "$rec"
-      out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
-        --harness "$harness" --model codex-native/gpt-6-astra --effort ultra --mode "$mode" --yolo off)
-      expect_code 0 "$?" "native Ultra spawn failed: $out"
-      assert_meta_profile "$HOME_DIR/state/$id.meta" "$harness" codex-native/gpt-6-astra ultra
-      launch=$(cat "$LAUNCH_LOG")
-      assert_contains "$launch" "--model 'codex-native/gpt-6-astra' --codex-effort 'ultra'" "native Ultra flag missing"
-      assert_not_contains "$launch" "--thinking" "native Ultra was converted into Pi thinking"
-      assert_not_contains "$launch" "'max'" "native Ultra was aliased to max"
-    done
+  for mode in no-mistakes direct-PR; do
+    id="ultra-pi-$mode"
+    rec=$(make_spawn_case "$id" pi "$id")
+    read_case_record "$rec"
+    out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
+      --harness pi --model codex-native/gpt-6-astra --effort ultra --mode "$mode" --yolo off)
+    expect_code 0 "$?" "native Ultra spawn failed: $out"
+    assert_meta_profile "$HOME_DIR/state/$id.meta" pi codex-native/gpt-6-astra ultra
+    launch=$(cat "$LAUNCH_LOG")
+    assert_contains "$launch" "--model 'codex-native/gpt-6-astra' --codex-effort 'ultra'" "native Ultra flag missing"
+    assert_not_contains "$launch" "--thinking" "native Ultra was converted into Pi thinking"
+    assert_not_contains "$launch" "'max'" "native Ultra was aliased to max"
   done
   for native_profile in 'claude:codex-native/gpt-6-astra' 'codex:codex-native/gpt-6-astra' 'pi:openai-codex/gpt-6-astra' 'pi:default' 'pi:codex-native/'; do
     harness=${native_profile%%:*}; model=${native_profile#*:}; id="ultra-refused-$RANDOM"
@@ -1045,7 +1039,7 @@ test_native_pi_ultra_is_explicit_and_model_scoped() {
     out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
       --harness "$harness" --model "$model" --effort ultra 2>&1)
     expect_code 1 "$?" "unsupported Ultra profile should refuse: $native_profile"
-    assert_contains "$out" "ultra effort requires pi or pi-signed" "native-only refusal missing"
+    assert_contains "$out" "ultra effort requires pi with an explicit codex-native/<model> model" "native-only refusal missing"
     [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "unsupported Ultra published metadata"
     [ ! -e "$HOME_DIR/state/$id.busy-gen" ] || fail "unsupported Ultra provisioned lifecycle wiring"
     [ ! -s "$LAUNCH_LOG" ] || fail "unsupported Ultra launched an agent"
@@ -1057,8 +1051,8 @@ test_native_pi_ultra_is_explicit_and_model_scoped() {
     'pi --offline' --model codex-native/gpt-6-astra --effort ultra 2>&1)
   expect_code 1 "$?" "raw launch silently omitted the native Ultra flag"
   [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "raw Ultra launch published metadata"
-  assert_contains "$out" "canonical --harness pi or pi-signed" "raw launch refusal was not actionable"
-  pass "Ultra is explicit for native Pi and Pi-signed, including direct-PR, and refuses unsupported profiles before provisioning"
+  assert_contains "$out" "canonical --harness pi launch" "raw launch refusal was not actionable"
+  pass "Ultra is explicit for native Pi, including direct-PR, and refuses unsupported profiles before provisioning"
 }
 
 test_batch_preserves_native_ultra() {
@@ -1106,7 +1100,7 @@ test_pi_threads_model_and_max_effort() {
   expect_code 0 "$status" "pi spawn with max effort should succeed"
   assert_meta_profile "$HOME_DIR/state/$id.meta" pi openai-codex/gpt-5.6-sol max
   launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "FM_PI_HARNESS=pi '$FAKEBIN_DIR/pi' --tui-mode regular --model 'openai-codex/gpt-5.6-sol' --thinking 'max' -e" \
+  assert_contains "$launch" "'$FAKEBIN_DIR/pi' --tui-mode regular --model 'openai-codex/gpt-5.6-sol' --thinking 'max' -e" \
     "pi launch did not force the regular TUI while threading the requested model and max thinking level"
   assert_not_contains "$launch" "FM_FIRSTMATE_PI_LAUNCH_BRIEF=" \
     "pi launch still exports the removed Calm input-reroute binding"
@@ -1115,66 +1109,38 @@ test_pi_threads_model_and_max_effort() {
   pass "pi receives --model and --thinking max profile flags"
 }
 
-test_pi_signed_threads_shared_pi_profile_and_preserves_identity() {
-  local rec id out status launch
-  id=profile-pi-signed-z8b
-  rec=$(make_spawn_case profile-pi-signed pi-signed "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
-    --model openai-codex/gpt-5.6-sol --effort max)
-  status=$?
-  expect_code 0 "$status" "pi-signed spawn with max effort should succeed"
-  assert_contains "$out" "spawned $id harness=pi-signed" "pi-signed spawn did not preserve its visible identity"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" pi-signed openai-codex/gpt-5.6-sol max
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "FM_PI_HARNESS=pi-signed '$FAKEBIN_DIR/pi-signed' --tui-mode regular --model 'openai-codex/gpt-5.6-sol' --thinking 'max' -e" \
-    "pi-signed launch did not force the regular TUI with Pi's model, thinking, and extension semantics"
-  assert_contains "$launch" "fm-operational-input.sh' encode launch-brief" \
-    "pi-signed launch lost the canonical typed launch-brief envelope"
-  assert_present "$HOME_DIR/state/$id.pi-ext.ts" "pi-signed launch did not install Pi's turn-end extension"
-  assert_present "$HOME_DIR/state/$id.busy-gen" "pi-signed spawn did not arm the busy-state contract"
-  assert_contains "$(cat "$HOME_DIR/state/$id.busy-state")" "state=busy source=fm-spawn" \
-    "pi-signed spawn did not seed the busy-state record from the launch brief"
-  pass "pi-signed shares Pi launch semantics while preserving its configured and recorded identity"
-}
-
 test_pi_tui_mode_probe_is_safe_for_old_and_new_pi() {
-  local harness version rec id out status launch
-  for harness in pi pi-signed; do
-    for version in 0.82.0 0.84.0; do
-      id="profile-${harness}-tui-${version//./}-z8d"
-      rec=$(make_spawn_case "profile-__MODELFLAG__-${harness}-tui-${version//./}" "$harness" "$id")
-      read_case_record "$rec"
+  local version rec id out status launch
+  for version in 0.82.0 0.84.0; do
+    id="profile-pi-tui-${version//./}-z8d"
+    rec=$(make_spawn_case "profile-__MODELFLAG__-pi-tui-${version//./}" pi "$id")
+    read_case_record "$rec"
 
-      out=$(FM_TEST_PI_VERSION="$version" \
-        run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
-        "$id" "$PROJ_DIR")
-      status=$?
-      expect_code 0 "$status" "$harness $version spawn should succeed"
-      launch=$(cat "$LAUNCH_LOG")
-      assert_contains "$launch" "'$FAKEBIN_DIR/$harness'" \
-        "$harness $version launch must use the executable selected for probing"
-      assert_not_contains "$launch" "FM_PI_HARNESS=$harness $harness" \
-        "$harness $version launch must not re-resolve a bare executable in the worker"
-      if [ "$version" = 0.82.0 ]; then
-        assert_not_contains "$launch" "--tui-mode" \
-          "$harness $version launch must omit unsupported --tui-mode"
-      else
-        assert_contains "$launch" "'$FAKEBIN_DIR/$harness' --tui-mode regular" \
-          "$harness $version launch must preserve the regular TUI"
-      fi
-    done
+    out=$(FM_TEST_PI_VERSION="$version" \
+      run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
+      "$id" "$PROJ_DIR")
+    status=$?
+    expect_code 0 "$status" "pi $version spawn should succeed"
+    launch=$(cat "$LAUNCH_LOG")
+    assert_contains "$launch" "'$FAKEBIN_DIR/pi'" \
+      "pi $version launch must use the executable selected for probing"
+    if [ "$version" = 0.82.0 ]; then
+      assert_not_contains "$launch" "--tui-mode" \
+        "pi $version launch must omit unsupported --tui-mode"
+    else
+      assert_contains "$launch" "'$FAKEBIN_DIR/pi' --tui-mode regular" \
+        "pi $version launch must preserve the regular TUI"
+    fi
   done
   pass "Pi launch probing omits --tui-mode on older Pi and preserves it on supporting Pi"
 }
 
-test_pi_signed_missing_binary_refuses_before_endpoint_or_metadata() {
+test_pi_missing_binary_refuses_before_endpoint_or_metadata() {
   local rec id out status
-  id=profile-pi-signed-missing-z8c
-  rec=$(make_spawn_case profile-pi-signed-missing pi-signed "$id")
+  id=profile-pi-missing-z8c
+  rec=$(make_spawn_case profile-pi-missing pi "$id")
   read_case_record "$rec"
-  rm -f "$FAKEBIN_DIR/pi-signed"
+  rm -f "$FAKEBIN_DIR/pi"
   : > "$LAUNCH_LOG"
 
   out=$(FM_ROOT_OVERRIDE='' FM_HOME="$HOME_DIR" \
@@ -1184,17 +1150,13 @@ test_pi_signed_missing_binary_refuses_before_endpoint_or_metadata() {
     FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" PATH="$FAKEBIN_DIR:/usr/bin:/bin:/usr/sbin:/sbin" \
     "$SPAWN" "$id" "$PROJ_DIR" --mode no-mistakes --yolo off 2>&1)
   status=$?
-  expect_code 1 "$status" "a missing pi-signed executable should refuse the spawn"
-  assert_contains "$out" "pi-signed executable not found on PATH" \
-    "missing pi-signed refusal did not name the actionable requirement"
-  assert_absent "$HOME_DIR/state/$id.meta" "missing pi-signed refusal wrote task metadata"
-  [ ! -s "$LAUNCH_LOG" ] || fail "missing pi-signed refusal typed a launch command"
-  pass "pi-signed refuses safely and actionably when the selected executable is unavailable"
+  expect_code 1 "$status" "a missing pi executable should refuse the spawn"
+  assert_contains "$out" "pi executable not found on PATH" \
+    "missing pi refusal did not name the actionable requirement"
+  assert_absent "$HOME_DIR/state/$id.meta" "missing pi refusal wrote task metadata"
+  [ ! -s "$LAUNCH_LOG" ] || fail "missing pi refusal typed a launch command"
+  pass "pi refuses safely and actionably when the selected executable is unavailable"
 }
-
-
-
-
 
 test_pi_worker_launch_omits_seeded_home_approve() {
   local rec id out status launch
@@ -1206,10 +1168,10 @@ test_pi_worker_launch_omits_seeded_home_approve() {
   status=$?
   expect_code 0 "$status" "pi ship spawn should succeed"
   launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "FM_PI_HARNESS=pi '$FAKEBIN_DIR/pi' --tui-mode regular" \
+  assert_contains "$launch" "'$FAKEBIN_DIR/pi' --tui-mode regular" \
     "pi worker launch lost its regular TUI probe"
   assert_not_contains "$launch" "--approve" \
-    "ordinary Pi worker launches must not receive secondmate seeded-home --approve"
+    "ordinary Pi worker launches must not receive --approve"
   pass "ordinary Pi worker launches omit --approve"
 }
 
@@ -1223,34 +1185,31 @@ write_exclude_file() {  # <home> <line>...
 }
 
 test_pi_exclude_tools_reach_ship_and_scout_launches() {
-  local harness rec id out status launch kindflag
-  for harness in pi pi-signed; do
-    for kindflag in --ship --scout; do
-      id="excl-${harness}-${kindflag#--}-z9a"
-      rec=$(make_spawn_case "excl-${harness}-${kindflag#--}" "$harness" "$id")
-      read_case_record "$rec"
-      write_exclude_file "$HOME_DIR" '# hide the write tools' '' \
-        '  mcp__tracker__editIssue  ' 'mcp__tracker__createPage' 'mcp__other-srv__tool.v2'
-      if [ "$kindflag" = --scout ]; then
-        out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
-      else
-        out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
-      fi
-      status=$?
-      expect_code 0 "$status" "$harness $kindflag spawn with exclusions should succeed"$'\n'"$out"
-      launch=$(cat "$LAUNCH_LOG")
-      assert_contains "$launch" "--exclude-tools 'mcp__tracker__editIssue,mcp__tracker__createPage,mcp__other-srv__tool.v2' " \
-        "$harness $kindflag launch must carry the comma-joined, quoted exclusion list"
-    done
+  local harness=pi rec id out status launch kindflag
+  for kindflag in --ship --scout; do
+    id="excl-${harness}-${kindflag#--}-z9a"
+    rec=$(make_spawn_case "excl-${harness}-${kindflag#--}" "$harness" "$id")
+    read_case_record "$rec"
+    write_exclude_file "$HOME_DIR" '# hide the write tools' '' \
+      '  mcp__tracker__editIssue  ' 'mcp__tracker__createPage' 'mcp__other-srv__tool.v2'
+    if [ "$kindflag" = --scout ]; then
+      out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
+    else
+      out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
+    fi
+    status=$?
+    expect_code 0 "$status" "$harness $kindflag spawn with exclusions should succeed"$'\n'"$out"
+    launch=$(cat "$LAUNCH_LOG")
+    assert_contains "$launch" "--exclude-tools 'mcp__tracker__editIssue,mcp__tracker__createPage,mcp__other-srv__tool.v2' " \
+      "$harness $kindflag launch must carry the comma-joined, quoted exclusion list"
   done
-  pass "Pi and pi-signed ship and scout launches carry the configured tool exclusions"
+  pass "Pi ship and scout launches carry the configured tool exclusions"
 }
 
 test_pi_exclude_tools_worker_registry_reports() {
-  local harness kindflag scenario case_name rec id out status report
+  local harness=pi kindflag scenario case_name rec id out status report
   command -v node >/dev/null 2>&1 || fail "node is required to drive Pi worker exclusion reporting"
-  for harness in pi pi-signed; do
-    for kindflag in --ship --scout; do
+  for kindflag in --ship --scout; do
       for scenario in matched unmatched unverified; do
         id="excl-registry-${harness}-${kindflag#--}-${scenario}"
         case_name=$id
@@ -1365,7 +1324,6 @@ JS
         fi
       done
     done
-  done
   pass "Pi worker registries report unmatched and unverified exclusions without reporting exact matches"
 }
 
@@ -1448,17 +1406,16 @@ test_pi_exclude_tools_malformed_entry_refuses_before_endpoint() {
 }
 
 test_pi_exclude_tools_read_failure_refuses_before_launch() {
-  local harness kind rec id out status bash_env
-  for harness in pi pi-signed; do
-    for kind in ship scout; do
-      id="excl-read-failure-${harness}-${kind}"
-      rec=$(make_spawn_case "$id" "$harness" "$id")
-      read_case_record "$rec"
-      write_exclude_file "$HOME_DIR" 'mcp__srv__writeTool'
-      bash_env="$CASE_DIR/remove-exclusions.bash"
-      # Make the file disappear immediately after its readability check, without
-      # sleeps or permission assumptions (chmod alone would not fail as root).
-      cat > "$bash_env" <<'SH'
+  local harness=pi kind rec id out status bash_env
+  for kind in ship scout; do
+    id="excl-read-failure-${harness}-${kind}"
+    rec=$(make_spawn_case "$id" "$harness" "$id")
+    read_case_record "$rec"
+    write_exclude_file "$HOME_DIR" 'mcp__srv__writeTool'
+    bash_env="$CASE_DIR/remove-exclusions.bash"
+    # Make the file disappear immediately after its readability check, without
+    # sleeps or permission assumptions (chmod alone would not fail as root).
+    cat > "$bash_env" <<'SH'
 function [ {
   local status=0
   builtin test "${@:1:$#-1}" || status=$?
@@ -1470,20 +1427,19 @@ function [ {
   return "$status"
 }
 SH
-      if [ "$kind" = scout ]; then
-        out=$(BASH_ENV="$bash_env" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
-      else
-        out=$(BASH_ENV="$bash_env" run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
-      fi
-      status=$?
-      [ ! -e "$HOME_DIR/config/crew-exclude-tools" ] || fail "the read-failure injection did not remove the list"
-      expect_code 1 "$status" "$harness $kind must refuse when the checked exclusion file cannot be opened"
-      assert_contains "$out" "error: cannot read config/crew-exclude-tools" "the refusal must explain the read failure"
-      [ ! -s "$LAUNCH_LOG" ] || fail "$harness $kind launched despite the unreadable exclusion list"
-      [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "$harness $kind read failure still wrote a task record"
-    done
+    if [ "$kind" = scout ]; then
+      out=$(BASH_ENV="$bash_env" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
+    else
+      out=$(BASH_ENV="$bash_env" run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
+    fi
+    status=$?
+    [ ! -e "$HOME_DIR/config/crew-exclude-tools" ] || fail "the read-failure injection did not remove the list"
+    expect_code 1 "$status" "$harness $kind must refuse when the checked exclusion file cannot be opened"
+    assert_contains "$out" "error: cannot read config/crew-exclude-tools" "the refusal must explain the read failure"
+    [ ! -s "$LAUNCH_LOG" ] || fail "$harness $kind launched despite the unreadable exclusion list"
+    [ ! -e "$HOME_DIR/state/$id.meta" ] || fail "$harness $kind read failure still wrote a task record"
   done
-  pass "Pi and pi-signed ship and scout launches refuse when the exclusion file disappears after its checks"
+  pass "Pi ship and scout launches refuse when the exclusion file disappears after its checks"
 }
 
 test_pi_exclude_tools_do_not_leak_across_homes_or_to_secondmates() {
@@ -1761,7 +1717,7 @@ test_browser_mcp_gemini_remains_unattached() {
 
 test_browser_mcp_absent_and_unsupported_launches() {
   local harness rec id out profile_args
-  for harness in claude codex opencode gemini pi pi-signed; do
+  for harness in claude codex opencode gemini pi; do
     id="browser-none-$harness"
     rec=$(make_spawn_case "$id" "$harness" "$id")
     read_case_record "$rec"
@@ -2444,8 +2400,7 @@ test_batch_preserves_native_ultra
 test_pi_scout_launch_enters_recorded_worktree
 test_pi_threads_model_and_max_effort
 test_pi_tui_mode_probe_is_safe_for_old_and_new_pi
-test_pi_signed_threads_shared_pi_profile_and_preserves_identity
-test_pi_signed_missing_binary_refuses_before_endpoint_or_metadata
+test_pi_missing_binary_refuses_before_endpoint_or_metadata
 test_pi_worker_launch_omits_seeded_home_approve
 test_pi_exclude_tools_reach_ship_and_scout_launches
 test_pi_exclude_tools_worker_registry_reports

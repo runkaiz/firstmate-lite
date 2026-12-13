@@ -20,8 +20,8 @@
 # banner to stderr expecting it to be read. Every path exits 0 and the only
 # channel is at most one {"followup_message": ...} object on stdout.
 # docs/turnend-guard.md:16 accepts one bounded follow-up as an equal alternative
-# to blocking, which is the same primitive OpenCode's session.idle and Pi's
-# agent_settled adapters use.
+# to blocking, which is the same primitive OpenCode's session.idle adapter
+# uses.
 #
 # Follow-up sources, in priority order, at most one per invocation:
 #   1. an actionable watcher wake from the park;
@@ -63,8 +63,8 @@
 #
 # PI STAND-DOWN. Exit 0 without parking when PI_CODING_AGENT=true and neither
 # CURSOR_AGENT nor CURSOR_INVOKED_AS is set, so a Pi host that loaded
-# .cursor/hooks.json via pi-cursor-sdk does not dual-watch against
-# fm_watch_arm_pi. Cursor identity keeps parking despite a leaked
+# .cursor/hooks.json via pi-cursor-sdk does not park a worker turn on a
+# primary watcher cycle. Cursor identity keeps parking despite a leaked
 # PI_CODING_AGENT. docs/turnend-guard.md owns the contract.
 set -u
 

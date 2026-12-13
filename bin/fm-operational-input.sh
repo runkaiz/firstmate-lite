@@ -31,10 +31,9 @@
 #   Doorbell: FM_OPERATIONAL_DOORBELL_PREFIX <absolute physical record path>
 #             FM_OPERATIONAL_DOORBELL_SUFFIX, one printable-ASCII line whose
 #             leading ": " is the shell no-op, as for the steering doorbell.
-# Verification has two strengths: fm_operational_doorbell_record_kind checks only
-# the named record, which presentation-only consumers mirror (the Claude Code
-# Calm mod), while fm_operational_doorbell_kind also requires the record to sit in
-# the given home's own operational inbox, which the away-mode return check uses.
+# Verification has two strengths: fm_operational_doorbell_record_kind checks
+# only the named record; fm_operational_doorbell_kind also requires it to sit
+# in the given home's own operational inbox, which the away-mode return check uses.
 #
 # CLI:
 #   fm-operational-input.sh encode <kind>  # body on stdin, encoded input stdout

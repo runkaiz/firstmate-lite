@@ -19,7 +19,7 @@ You talk to exactly one agent, the first mate.
 The first mate sends each job to its own worker (a separate coding agent) in its own isolated copy of the project, keeps an eye on all of them, and only comes back to you with finished work or a real decision.
 No more juggling five terminals and forgetting which one had the failing test.
 
-This repository *is* the first mate: a set of instructions, skills, and small scripts that turn the coding agent you already use (Claude Code, Pi, and friends) into a crew boss.
+This repository *is* the first mate: a set of instructions, skills, and small scripts that turn the coding agent you already use (Claude Code and friends) into a crew boss.
 
 ## Get going
 
@@ -65,7 +65,6 @@ From a combined checkout, launch the agent directly:
 | Agent | Launch | First-time note |
 | --- | --- | --- |
 | Claude Code | `claude` | - |
-| Pi | `pi` (or `FM_PI_HARNESS=pi-signed pi-signed` for the signed wrapper) | Approve the project trust prompt once. |
 | Oh My Pi | `omp` | Use `FM_OMP_HARNESS=omp omp` when starting inside a Claude Code pane. |
 | Grok | `grok --trust` | `--trust` loads the project hooks. |
 | Cursor Agent | `cursor-agent --trust` | Run it interactively, not with `-p`. |

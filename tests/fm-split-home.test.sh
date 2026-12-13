@@ -19,7 +19,7 @@ fakebin=$(fm_fakebin "$tmp/fake")
 
 fm_git_identity
 git init -q -b main "$seed"
-cp -R -P "$ROOT/"{bin,docs,.agents,.claude,.codex,.pi} "$seed/"
+cp -R -P "$ROOT/"{bin,docs,.agents,.claude,.codex} "$seed/"
 cp "$ROOT/"{AGENTS.md,.gitignore} "$seed/"
 printf '#!/bin/sh\nexit 0\n' > "$seed/bin/split-action.sh"
 chmod +x "$seed/bin/split-action.sh"

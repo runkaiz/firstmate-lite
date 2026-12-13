@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests for the Pi supervision branch's fleet-record layer
-# (docs/pi-supervision-branch.md): the byte-stable branch prompt generator
+# Tests for the supervision session's fleet-record layer
+# (docs/supervision-host.md): the byte-stable branch prompt generator
 # (bin/fm-branch-prompt.sh), the append-only outcome store
 # (bin/fm-branch-outcome.sh), the per-task lease contract (bin/fm-lease.sh,
 # bin/fm-lease-lib.sh), the lease and role-partition guards wired into the
@@ -932,14 +932,13 @@ test_home_without_branch_is_untouched() {
   ' _ "$ROOT/bin/fm-lease-lib.sh" 2>&1)
   [ "$out" = no-lock ] || fail "an unmarked guard with no lease file engaged the lease-command lock: $out"
 
-  # A stale Pi marker and a leftover lease cannot bind a no-lock Claude home;
+  # A leftover lease cannot bind a no-lock Claude home;
   # the guard removes the leftover and passes silently.
   printf 'harness=claude\n' > "$home/state/fake.meta"
-  printf '%s\n' "$PPID" > "$home/state/.pi-branch-extension-loaded"
   printf 'branch\t%s\t123\n' "$PPID" > "$home/state/.lease-task-reused"
   out=$(STATE="$home/state" bash -c '. "$1"; fm_lease_guard task-reused "probe"; fm_lease_forbid_branch "probe"; echo silent-pass' _ "$ROOT/bin/fm-lease-lib.sh" 2>&1)
-  [ "$out" = "silent-pass" ] || fail "guard helpers honored a leftover Pi lease in a no-lock Claude home: $out"
-  [ ! -e "$home/state/.lease-task-reused" ] || fail "guard kept a leftover Pi lease without a session lock"
+  [ "$out" = "silent-pass" ] || fail "guard helpers honored a leftover branch lease in a no-lock Claude home: $out"
+  [ ! -e "$home/state/.lease-task-reused" ] || fail "guard kept a leftover branch lease without a session lock"
 
   # A leftover lease whose pid is alive but is not the current lock holder - a
   # session that exited while its pid lives on - is stale for a Claude main.
@@ -1388,7 +1387,7 @@ test_away_record_relocates_main_owned_actions_to_the_branch() {
   git init -q -b main "$root"
   git -C "$root" commit -q --allow-empty -m init
   ln -s "$ROOT/bin" "$root/bin"
-  refusal="error: PR merge (fm-pr-merge) refused - the supervision branch never performs this action; report the outcome and leave it to main (role partition: docs/pi-supervision-branch.md)"
+  refusal="error: PR merge (fm-pr-merge) refused - the supervision branch never performs this action; report the outcome and leave it to main (role partition: docs/supervision-host.md)"
 
   # Attended: the refusal wording every caller already pins.
   out=$(FM_HOME="$home" FM_SUPERVISION_ACTOR=branch "$ROOT/bin/fm-pr-merge.sh" task-x https://github.com/o/r/pull/1 2>&1)

@@ -454,11 +454,10 @@ test_dispatch_entry_scopes_rows_and_renders_the_away_tail() {
 # --- host loop ----------------------------------------------------------------
 
 
-# BRANCH OUTCOMES belongs to a home that runs the host off Pi: on a Claude
+# BRANCH OUTCOMES belongs to a home that runs the supervision host: on a Claude
 # primary that is the default and an `off` file opts out, while another
 # primary still needs the file; wherever the home does not run the host the
-# drain and the store's markers are exactly as before, and on Pi the branch
-# extension owns the same outcomes.
+# drain and the store's markers are exactly as before.
 test_branch_outcomes_only_on_a_host_home_off_pi() {
   local home drained fakes
   home="$TMP_ROOT/drain-scope"
@@ -480,8 +479,8 @@ test_branch_outcomes_only_on_a_host_home_off_pi() {
   assert_not_contains "$drained" "BRANCH OUTCOMES" "a Codex home without config/supervision-host must not present branch outcomes"
   assert_absent "$home/state/.branch-outcomes-cursor" "a Codex home without config/supervision-host must keep the store's read cursor untouched"
   drained=$(FM_HOME="$home" "$fakes/pi" -c '"$0" 2>&1; exit $?'  "$ROOT/bin/fm-wake-drain.sh")
-  assert_not_contains "$drained" "BRANCH OUTCOMES" "a Pi primary's drain must leave captain outcomes to the branch extension"
-  assert_absent "$home/state/.branch-outcomes-cursor" "a Pi primary's drain must not advance the store's read cursor"
+  assert_not_contains "$drained" "BRANCH OUTCOMES" "a Pi home without config/supervision-host must not present branch outcomes"
+  assert_absent "$home/state/.branch-outcomes-cursor" "a Pi home without config/supervision-host must keep the store's read cursor untouched"
 
   drained=$(FM_HOME="$home" "$FAKE_CLAUDE" -c '"$0" 2>&1; exit $?'  "$ROOT/bin/fm-wake-drain.sh")
   assert_contains "$drained" "[seq 1, recorded 0m ago] demo: PR ready for review" "a Claude home without config/supervision-host must present the captain outcome"
@@ -489,7 +488,7 @@ test_branch_outcomes_only_on_a_host_home_off_pi() {
   : > "$home/config/supervision-host"
   drained=$(FM_HOME="$home" "$fakes/codex" -c '"$0" 2>&1; exit $?'  "$ROOT/bin/fm-wake-drain.sh")
   assert_contains "$drained" "[seq 1, recorded 0m ago] demo: PR ready for review" "a Codex home with config/supervision-host must present the captain outcome"
-  pass "drain: BRANCH OUTCOMES runs on a Claude home by default and on another primary with the file, never with off, and never on Pi"
+  pass "drain: BRANCH OUTCOMES runs on a Claude home by default and on another primary with the file, and never with off"
 }
 
 # A fresh captain outcome is never hidden behind older routine outcomes: the
@@ -832,29 +831,23 @@ test_branch_ack_keeps_older_keyed_decision_open() {
   pass "drain: a keyed decision survives acknowledgement through a newer outcome for its task"
 }
 
-# A switch off Pi hands the drain an outcome the branch delivered but main
-# never acknowledged; it comes back with its age instead of as news, and is
-# still not adopted.
+# A previously read but unacknowledged captain outcome comes back with its age
+# instead of as news, and is still not adopted.
 test_branch_outcomes_date_an_outcome_carried_across_a_switch_off_pi() {
-  local home drained fakepi
+  local home drained
   home="$TMP_ROOT/drain-switch-off-pi"
   mkdir -p "$home/state" "$home/config"
   : > "$home/config/supervision-host"
-  fakepi="$TMP_ROOT/fakepi"
-  mkdir -p "$fakepi"
-  ln -sf /bin/bash "$fakepi/pi"
   outcome_row 1 $(( $(date +%s) - 2 * 86400 )) gamma captain 'gamma needs your decision on the schema migration' \
     > "$home/state/branch-outcomes.jsonl"
   FM_HOME="$home" "$ROOT/bin/fm-branch-outcome.sh" mark-read --through 1 \
-    || fail "fixture: could not record the Pi branch's delivery"
-  drained=$(FM_HOME="$home" "$fakepi/pi" -c '"$0" 2>&1; exit $?'  "$ROOT/bin/fm-wake-drain.sh")
-  assert_not_contains "$drained" "BRANCH OUTCOMES" "a Pi primary's drain must leave the outcome to the branch extension"
+    || fail "fixture: could not record prior delivery"
   drained=$(FM_HOME="$home" "$FAKE_CLAUDE" -c '"$0" 2>&1; exit $?'  "$ROOT/bin/fm-wake-drain.sh")
   assert_contains "$drained" "[seq 1, recorded 2d ago] gamma: gamma needs your decision" \
-    "an outcome delivered on Pi but never acknowledged must come back with its age"
+    "an outcome delivered earlier but never acknowledged must come back with its age"
   [ -n "$(FM_HOME="$home" "$ROOT/bin/fm-branch-outcome.sh" unprocessed)" ] \
-    || fail "the switch adopted an unacknowledged captain outcome as processed"
-  pass "drain: an outcome carried across a switch off Pi comes back with its age, never adopted"
+    || fail "the drain adopted an unacknowledged captain outcome as processed"
+  pass "drain: a read but unacknowledged outcome comes back with its age, never adopted"
 }
 
 # The state a legacy backlog shares with a freshly opted-in home: no read
@@ -1183,12 +1176,6 @@ test_attended_close_that_turns_main_only_before_its_turn_passes_to_main() {
   assert_no_re '^supervision-host' "$home/host.out" "the close must reach main exactly as the arm printed it"
   [ "$(engine_calls "$home")" -eq 0 ] || fail "turns-main-only: the engine ran on a stale offer"
   assert_grep 'demo.status' "$home/state/.wake-queue" "the wake must stay queued for main"
-  local pi_offer
-  pi_offer=$(node --input-type=module -e '
-    const dispatch = await import(process.argv[1]);
-    console.log(dispatch.branchOfferForWake(process.argv[2], process.argv[3], false).eligible);
-  ' "$ROOT/.pi/extensions/lib/fm-branch-dispatch.ts" "$home/state" "signal: $home/state/demo.status")
-  [ "$pi_offer" = true ] || fail "the host-only transition veto changed Pi's existing offer rule"
   assert_re '	pass-through	attended	main-only	signal:' "$home/state/.supervision-host.log" "the ledger must record why the close went to main"
   watcher_live "$home" || fail "the pass-through left no successor watcher"
   pass "host: an attended close whose task turns main-only before its turn still reaches main unchanged"

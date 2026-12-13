@@ -29,9 +29,9 @@ else
   git clone -- "$repo" "$code"
 fi
 
-dirs=(data state config projects .agents .claude .codex .pi)
+dirs=(data state config projects .agents .claude .codex)
 # Claude treats an @ import through the AGENTS.md symlink as external.
-links=(AGENTS.md CLAUDE.md:AGENTS.md bin docs .agents/skills .claude/settings.json .claude/skills .codex/hooks.json .pi/extensions)
+links=(AGENTS.md CLAUDE.md:AGENTS.md bin docs .agents/skills .claude/settings.json .claude/skills .codex/hooks.json)
 for dir in "${dirs[@]}"; do
   path=$home/$dir
   if [ -L "$path" ] || { [ -e "$path" ] && [ ! -d "$path" ]; }; then

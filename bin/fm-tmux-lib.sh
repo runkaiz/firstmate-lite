@@ -93,8 +93,8 @@ fm_tmux_composer_caps() {
 # separated (pi and agy) composer shape, tmux's analogue of herdr's native
 # `agent get`. It answers only for pi and agy, from two live signals:
 #   - identity: the pane tty's FOREGROUND process group (pgid = tpgid, the
-#     same scoping as fm_backend_tmux_foreground_comms) contains a pi-family
-#     process (pi, pi-signed, pi-launcher - docs/verification/
+#     same scoping as fm_backend_tmux_foreground_comms) contains a pi
+#     process (pi, pi-launcher - docs/verification/
 #     runtime-backends.md "Agent liveness name sources") or an agy process
 #     (agy, or antigravity where the launcher execs it - the names
 #     bin/fm-harness.sh detects), falling back to tmux's own
@@ -115,7 +115,7 @@ fm_tmux_composer_identity() {  # <target>
         [ -n "$comm" ] || continue
         [ "$pgid" = "$tpgid" ] || continue
         case "${comm##*/}" in
-          pi|pi-signed|pi-launcher|Pi) agent=pi; break ;;
+          pi|pi-launcher|Pi) agent=pi; break ;;
           agy|antigravity) agent=agy; break ;;
         esac
       done <<EOF
@@ -126,7 +126,7 @@ EOF
   if [ -z "$agent" ]; then
     comm=$(tmux display-message -p -t "$target" '#{pane_current_command}' 2>/dev/null) || comm=
     case "${comm##*/}" in
-      pi|pi-signed|pi-launcher) agent=pi ;;
+      pi|pi-launcher) agent=pi ;;
       agy|antigravity) agent=agy ;;
     esac
   fi

@@ -292,7 +292,7 @@ EOF
 # nm-<run>-test, whose newest opening line names a regular snapshot file= (the
 # format fm_ask_user_escalation_block above mandates) in which every finding is
 # authority ask-user with that exact question opening its description.
-# Callers source bin/fm-classify-lib.sh. .pi/extensions/lib/fm-branch-dispatch.ts
+# Callers source bin/fm-classify-lib.sh. bin/fm-branch-dispatch-lib.mjs
 # mirrors this predicate to route such a row to the supervision session.
 FM_ASK_USER_LIVE_SURFACE_QUESTION='this change has no live-validatable surface; proceed without live validation?'
 fm_ask_user_live_surface_only() {  # <status-file> <key>

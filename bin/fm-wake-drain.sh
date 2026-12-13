@@ -87,13 +87,13 @@ case "$PRESENTATION_LOCK_TIMEOUT" in ''|*[!0-9]*|0) PRESENTATION_LOCK_TIMEOUT=10
 # - the same actor identity fm-send.sh/fm-control.sh/fm-teardown.sh already use)
 # claims every row not already granted to branch, then drains and acks only
 # that claimed set. branch (FM_SUPERVISION_ACTOR=branch, injected
-# deterministically by the Pi branch extension's bash tool - never agent
-# memory) drains and acks only the row set the extension granted to it.
-# .pi/extensions/lib/fm-branch-dispatch.ts is the single owner of that
+# deterministically by the supervision host - never agent
+# memory) drains and acks only the row set the host granted to it.
+# bin/fm-branch-dispatch-lib.mjs is the single owner of that
 # eligibility classification (which signal/stale rows resolve to a known
 # project, and the existing all-unread-rows-safe rule for a heartbeat); this
-# script never reclassifies a row itself, it only consumes the extension's
-# already-computed verdict. The extension writes the exact eligible sequence
+# script never reclassifies a row itself, it only consumes the host's
+# already-computed verdict. The host writes the exact eligible sequence
 # numbers to ELIGIBLE_ROWS_FILE under the queue lock, immediately before every
 # branch prompt, so the file is always fresh for the one wake that prompt is about to
 # handle (the branch drains and acks exactly once per prompt, serialized by
@@ -310,7 +310,7 @@ esac
 # Reuse fm-guard.sh's model-aware alarm and FM_GUARD_GRACE instead of duplicating
 # its supervision verdict. Under Claude's between-turns auto-arm model, a normal
 # fire leaves a recent beacon well inside grace and stays silent mid-turn. Under
-# the Pi extension model, a fresh beacon also stays silent during a genuinely
+# the omp extension model, a fresh beacon also stays silent during a genuinely
 # unheld-lock hand-off only while the live session proves extension ownership.
 # Persistent-watcher models still require the live identity-matched watcher.
 # Never let a guard hiccup change the drain's exit status.
@@ -734,10 +734,9 @@ EOF
 }
 
 # Print BRANCH OUTCOMES: what the supervision host's session recorded since
-# main last drained (docs/supervision-host.md "Captain outcomes"). Off Pi this
-# presentation is what the Pi branch's transcript entries are. It runs only for
-# main, only where fm_supervision_host_outcomes_drained holds (the Pi branch
-# extension owns this path on Pi), and never while an away record exists,
+# main last drained (docs/supervision-host.md "Captain outcomes"). It runs only
+# for main, only where fm_supervision_host_outcomes_drained holds, and never
+# while an away record exists,
 # because those outcomes wait for the return; quiet mode's record is a present
 # captain (bin/fm-afk-contract.sh AWAY OR QUIET). Bounded, and silent when
 # nothing is new or unprocessed.
@@ -759,10 +758,9 @@ EOF
 #     check the task's current state first and reply to the captain only
 #     about outcomes still open, as if settled ones had never been listed,
 #     then acknowledge every presented outcome, settled and open alike.
-#   - Visible routine outcomes are listed once, for awareness, the way the Pi
-#     branch's routine notes reach main's transcript without a turn; silent
-#     routine outcomes never appear. The newest visible rows that fit a byte
-#     cap are listed, and older visible rows collapse into a count, since
+#   - Visible routine outcomes are listed once, for awareness, without opening
+#     a main turn; silent routine outcomes never appear. The newest visible
+#     rows that fit a byte cap are listed, and older visible rows collapse into a count, since
 #     bin/fm-branch-outcome.sh list keeps them all.
 # Once the section is printed, the store's read cursor advances through every
 # presented row, which is what lets mark-processed accept main's
@@ -1065,7 +1063,7 @@ if [ -n "$ACK_THROUGH" ]; then
   if [ "$ACTOR" = branch ]; then
     # An away-posture grant can name check-kind rows - the attended
     # partition's check/decision exclusions lift under the away record
-    # (docs/pi-supervision-branch.md "Postures") - so a branch ack must retire
+    # (docs/supervision-host.md) - so a branch ack must retire
     # the inactive-outcome and notice receipts carried by the exact granted
     # sequences it consumes. Otherwise the receipt stays pending and every
     # later reconcile scan re-queues the same fingerprint. Attended, a grant

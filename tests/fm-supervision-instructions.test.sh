@@ -15,7 +15,7 @@ test_selected_harness_block_only() {
   assert_contains "$out" "Mode: Codex foreground checkpoint." "codex snippet missing"
   assert_contains "$out" "bin/fm-watch-checkpoint.sh" "codex checkpoint helper missing"
   assert_not_contains "$out" "Mode: Claude Stop-hook-owned supervision." "renderer printed the claude snippet too"
-  assert_not_contains "$out" "Mode: Pi extension background wake." "renderer printed the pi snippet too"
+  assert_not_contains "$out" "Mode: omp (Oh My Pi) extension background wake." "renderer printed the omp snippet too"
   pass "renderer prints exactly the selected harness block"
 }
 
@@ -171,27 +171,14 @@ test_repair_lines() {
   out=$(FM_HOME="$home" "$RENDER" --harness opencode --read-only 1 --repair-line)
   assert_contains "$out" "session holding the fleet lock" "read-only repair line missing"
 
-  out=$(FM_HOME="$home" "$RENDER" --harness pi --repair-line)
-  assert_contains "$out" "Pi tool fm_watch_arm_pi" "pi repair line does not direct the model to the extension-owned tool"
-  assert_not_contains "$out" "extension command /fm-watch-arm-pi" "pi repair line still directs the model to the human slash command"
   out=$(FM_HOME="$home" "$RENDER" --harness omp --repair-line)
   assert_contains "$out" "omp tool fm_watch_arm_omp" "omp repair line does not direct the model to the extension-owned tool"
   assert_contains "$out" ".omp/extensions/fm-primary-turnend-guard.ts" "omp repair line does not name its own turn-end extension"
-  assert_not_contains "$out" "fm_watch_arm_pi" "omp repair line must not borrow the Pi tool"
   pass "renderer repair-line mode is harness-aware and honors conditional state"
 }
 
 test_cross_harness_ordinary_continuation_and_repair_matrix() {
   local ordinary out
-
-  out=$("$RENDER" --harness pi)
-  assert_contains "$out" "task-level routine outcome that says the worker is still busy" "Pi instructions omitted task-level silent no-change behavior"
-  assert_contains "$out" "captain outcomes are never silent" "Pi instructions allowed silent captain outcomes"
-  ordinary=$(printf '%s\n' "$out" | grep -F -- '- Ordinary wake:')
-  assert_contains "$ordinary" "Pi extension already owns watcher continuity" "pi ordinary-wake line does not leave continuity to the extension"
-  assert_not_contains "$ordinary" "fm_watch_arm_pi" "pi ordinary-wake line incorrectly calls the recovery tool"
-  out=$("$RENDER" --harness pi --repair-line)
-  assert_contains "$out" "fm_watch_arm_pi" "pi recovery line lost the extension-owned repair tool"
 
   out=$("$RENDER" --harness omp)
   assert_contains "$out" "primary harness: omp" "omp heading missing"
@@ -258,22 +245,6 @@ test_cross_harness_ordinary_continuation_and_repair_matrix() {
   pass "renderer preserves every harness ordinary-continuation and missing-cycle repair path"
 }
 
-test_pi_signed_preserves_identity_with_pi_supervision_protocol() {
-  local out ordinary
-  out=$("$RENDER" --harness pi-signed)
-  assert_contains "$out" "primary harness: pi-signed" \
-    "pi-signed supervision normalized the visible runtime identity to pi"
-  assert_contains "$out" "Mode: Pi extension background wake." \
-    "pi-signed did not reuse Pi's authoritative supervision protocol"
-  ordinary=$(printf '%s\n' "$out" | grep -F -- '- Ordinary wake:')
-  assert_contains "$ordinary" "Pi extension already owns watcher continuity" \
-    "pi-signed ordinary-wake semantics diverged from Pi"
-  out=$("$RENDER" --harness pi-signed --repair-line)
-  assert_contains "$out" "Pi tool fm_watch_arm_pi" \
-    "pi-signed repair semantics diverged from Pi"
-  pass "pi-signed keeps its identity while sharing Pi's supervision protocol"
-}
-
 test_grok_is_background_notify() {
   local out
   out=$("$RENDER" --harness grok)
@@ -297,24 +268,6 @@ test_grok_command_sources_effective_config() {
   pass "grok rendered command sources the effective x-mode config"
 }
 
-test_pi_snippet_uses_effective_extension_path() {
-  local home out turnend watch
-  home="$TMP_ROOT/pi-home"
-  turnend="$ROOT/.pi/extensions/fm-primary-turnend-guard.ts"
-  watch="$ROOT/.pi/extensions/fm-primary-pi-watch.ts"
-  mkdir -p "$home/state" "$home/config"
-  out=$(FM_HOME="$home" "$RENDER" --harness pi)
-  assert_contains "$out" "-e $turnend -e $watch" "pi snippet did not render both effective extension launch paths"
-  assert_contains "$out" "The turn-end guard extension lives at \`$turnend\`" "pi snippet did not render the turn-end guard extension path"
-  assert_contains "$out" "The watcher extension lives at \`$watch\`" "pi snippet did not render the watcher extension path"
-  assert_contains "$out" "MAIN must not re-drain, re-run, or acknowledge it" "pi snippet lost merged-event ownership"
-  assert_contains "$out" "MAIN applies judgment about whether and how to surface, summarize, reference, or incorporate a merged sailboat outcome" "pi snippet imposed a mechanical sailboat treatment"
-  assert_not_contains "$out" "__FM_PI_EXT__" "renderer leaked the Pi extension path placeholder"
-  assert_not_contains "$out" "__FM_PI_TURNEND_EXT__" "renderer leaked the Pi turn-end extension path placeholder"
-  assert_not_contains "$out" "state/fm-primary-pi-watch.ts" "pi snippet kept the old generated state-relative extension path"
-  pass "pi supervision snippet renders the effective extension path"
-}
-
 test_proactive_preference_and_instruction_delivery() {
   local home config command out harness baseline
   home="$TMP_ROOT/proactive-home"
@@ -327,7 +280,7 @@ test_proactive_preference_and_instruction_delivery() {
   baseline=$(bash "$RENDER" --harness codex)
   assert_equals "$(bash "$command")" 'PROACTIVE MODE: on' 'bare command must toggle on'
   assert_equals "$(cat "$config/proactive")" on 'toggle did not persist'
-  for harness in claude codex opencode pi pi-signed grok cursor omp unknown; do
+  for harness in claude codex opencode grok cursor omp unknown; do
     out=$(bash "$RENDER" --harness "$harness")
     assert_contains "$out" 'PROACTIVE MODE: on' "$harness lost persisted mode"
     assert_contains "$out" 'an unambiguous bounded reversible defect repair is authorized' "$harness lost repair policy"
@@ -392,8 +345,6 @@ test_conditional_stanzas
 test_quiet_mode_stanzas
 test_repair_lines
 test_cross_harness_ordinary_continuation_and_repair_matrix
-test_pi_signed_preserves_identity_with_pi_supervision_protocol
 test_grok_is_background_notify
 test_grok_command_sources_effective_config
-test_pi_snippet_uses_effective_extension_path
 test_proactive_preference_and_instruction_delivery
