@@ -1,0 +1,40 @@
+
+                                            ████████████
+                                               ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                               ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                               ▒▒  ██                  █
+                                                   ██       v19.6.0
+
+                         Tip: `/copy code` grabs the last code block to your clipboard — `/copy
+                                        cmd` grabs the last shell/python command
+
+
+ Reply exactly OMP_OVERLAY_DONE and stop. This is a terminal rendering test.
+
+
+ OMP_OVERLAY_DONE
+
+ 2.2s · 4.1K tok this turn
+
+❯
+ π · ⦸ Qwen4-35B-A3B Heretic v3 UD-Q5_K_XL (Strata) · 🌳 …c8/01M9QANE5ZF1QSA79SH3HVKRD9 · ⑂ detached ?2 · ◫ 3.1%/131K ⟲
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

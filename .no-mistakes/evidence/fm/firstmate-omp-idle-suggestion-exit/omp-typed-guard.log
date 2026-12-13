@@ -1,0 +1,6 @@
+Real OMP bright draft composer_state: pending
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9QANE5ZF1QSA79SH3HVKRD9/.l
+error: task omp-live's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'
+exit attempt with draft rc: 1
+Retained draft after refusal: ❯ REAL_UNSUBMITTED_DRAFT
+Agent state after refusal: alive
