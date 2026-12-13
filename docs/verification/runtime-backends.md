@@ -1111,7 +1111,7 @@ The Herdr captures above are therefore this entry's live evidence, and the guard
 
 Verified on 2026-09-15 on macOS arm64 (Darwin 25.5.0) against codex-cli 0.154.0 (model gpt-6-astra, fast mode) running as a Codex second mate inside a Herdr pane, read through Herdr's ANSI capture with its exact capability descriptor (`styled=1`, `cursor=0`, `identity=1`, `rows=20`).
 Idle, codex 0.154 animates a braille starfield on the row above its bold `›` prompt row, on the `›` row behind the SGR-2 dim `Ask Codex to do anything` placeholder, and on the row below it, then draws a status footer reading `gpt-6-astra high fast · ~/Projects/purser · Launch Purser desk brief`.
-The starfield cells are truecolor greys whose luminance runs from roughly 66 to 165, so the cells above the 128 ghost ceiling survive ghost stripping, and the footer is bright, non-blank, and carries no structural edge.
+The starfield cells are truecolor greys whose luminance runs from roughly 66 to 165, so the brighter cells survive the [shared ghost-text contract](../../bin/fm-composer-lib.sh), and the footer is bright, non-blank, and carries no structural edge.
 
 The capture is a read-only `herdr pane read <pane> --format ansi` of the live pane; its 20-row tail is fed to the shared classifier with the descriptor above:
 
@@ -2729,6 +2729,26 @@ Under the captain's `unicode` symbol preset the idle screen through Herdr was a 
 Before the status-row rule the shared classifier folded that row into the bare composer's wrap region and read the idle pane `pending`, so `bin/fm-send.sh` skipped its doorbell on the first live omp worker.
 After the rule, the same live Herdr capture read `empty`, a steer's doorbell landed, and the worker opened a turn on it.
 `tests/fm-composer-lib.test.sh` pins the unicode idle row, the nerd-preset idle row, the busy spinner row, and typed text over the same fixture in both locales.
+
+On 2026-12-13 on Linux with omp 19.6.0 and tmux 3.8, a completed turn with default `composer.predictions: true` rendered its idle follow-up suggestion directly after `❯` in the theme's `dim` truecolor foreground with no SGR 2 (`38;2;141;148;163`, luminance ~147.6, chroma 22 under the default `titanium` theme; `38;2;143;151;165`, luminance ~150.2, chroma 22 under `dark`), while real typed text rendered bright (`38;2;229;229;231`, luminance ~229.2):
+
+```text
+suggestion: ❯ ^[[38;2;141;148;163mgo ahead, run git status^[[39m
+typed:      ❯ ^[[38;2;229;229;231mreal user text^[[39m
+```
+
+Before the muted-grey ghost tier in `bin/fm-composer-lib.sh`, that live capture classified `pending` on both styled Herdr and tmux profiles (and `unknown` when unstyled), refusing `bin/fm-control.sh exit`.
+With the [shared ghost-text contract](../../bin/fm-composer-lib.sh) handling muted-grey suggestions and the worker overlay disabling predictions, live checks against omp 19.6.0 on a private tmux socket confirmed:
+
+```text
+composer_state (live follow-up suggestion): empty
+fm-control.sh exit rc: 0
+stopped omp-e2e harness=omp backend=tmux endpoint=firstmate:fm-omp-e2e worktree=<scratch-worktree>
+omp --config .omp/fm-worker-overlay.yml config get composer.predictions -> false
+post-turn prompt row under .omp/fm-worker-overlay.yml -> ❯
+```
+
+`tests/fm-composer-ghost.test.sh`, `tests/fm-composer-lib.test.sh`, and `tests/fm-omp-harness.test.sh` pin the muted-grey ghost stripping, typed-text preservation, unstyled `unknown` degradation, and installed-omp overlay consumption.
 
 ### Busy state and lifecycle
 

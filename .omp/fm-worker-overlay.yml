@@ -6,13 +6,17 @@
 # exactly as the captain set it (model roles, theme, providers, compaction).
 # Each key below pins one setting whose captain-facing value would park an
 # unattended worker on an interactive prompt, change its pinned model under it,
-# or make its composer unreadable to bin/fm-composer-lib.sh. Verified against
-# omp 18.1.11's own settings schema (`omp config list`).
+# make its composer unreadable to bin/fm-composer-lib.sh, or spend extra model
+# calls on idle follow-up suggestions. Verified against
+# omp 18.1.11's and 19.6.0's own settings schema (`omp config list`).
 composer:
   # Renders a bare `❯` (U+276F) row, a glyph the shared composer classifier
   # already reads; the shipped default `band` and six other shapes are not in
   # its catalogue, and the shape is otherwise a captain-level setting.
   shape: borderless
+  # Disables post-turn ghost follow-up predictions so unattended workers neither
+  # spend an extra model call after every turn nor fill the empty composer row.
+  predictions: false
 plan:
   # `plan.defaultOnStartup: true` opens every session read-only; a worker that
   # cannot edit files sits on its brief forever.
