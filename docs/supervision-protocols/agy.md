@@ -1,6 +1,6 @@
 Mode: Antigravity CLI continuous background supervision.
 
-Away/quiet supervision is unsupported on an agy primary: its idle composer is `unknown`, so the daemon cannot safely deliver escalations.
+Away/quiet supervision is unsupported on an agy primary: delivery into an agy primary is unverified, so the daemon cannot safely deliver escalations.
 Refuse `/afk` and `/quiet` with that reason and keep attended supervision running.
 
 When this session owns supervision:

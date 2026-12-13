@@ -157,6 +157,32 @@ cp -R "$HOME/.gemini" "$AGY_HOME/.gemini" || fail "could not stage the throwaway
 . "$ROOT/bin/fm-busy-lib.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-composer-lib.sh"
+# The tmux composer adapter is driven against the private socket through a PATH
+# shim so its bare `tmux` calls never reach the operator's own sessions.
+mkdir -p "$LAB/shim" || fail "could not create the tmux shim directory"
+printf '#!/usr/bin/env bash\nexec %q -L %q "$@"\n' "$REAL_TMUX" "$SOCKET" > "$LAB/shim/tmux" \
+  || fail "could not write the tmux shim"
+chmod +x "$LAB/shim/tmux" || fail "could not make the tmux shim executable"
+# shellcheck source=/dev/null
+. "$ROOT/bin/fm-tmux-lib.sh"
+
+# composer_state: the real tmux composer verdict, cursor-anchored and with the
+# lazy agy identity probe, exactly as fm-control and fm-send read it.
+composer_state() {
+  PATH="$LAB/shim:$PATH" fm_tmux_composer_state "$TARGET"
+}
+
+# await_composer <want> <what>: poll the real verdict until it reads <want>.
+await_composer() {
+  local want=$1 what=$2 verdict=
+  for _ in $(seq 1 40); do
+    verdict=$(composer_state)
+    [ "$verdict" = "$want" ] && { pass "$what (composer $want)"; return 0; }
+    sleep 0.5
+  done
+  printf '%s\n' "$(capture | grep '[^[:space:]]' | tail -6)" | sed 's/^/#   /' >&2
+  fail "$what: the composer never classified $want (last verdict: ${verdict:-unreadable})"
+}
 
 "$REAL_TMUX" -L "$SOCKET" new-session -d -s "$SESSION" -n control -c "$WORKSPACE" \
   || fail "could not start the isolated tmux server"
@@ -253,6 +279,17 @@ if case "$(capture)" in *"Do you trust the contents of this project?"*) true ;; 
   [ -n "$idle" ] || fail "the agy composer never went idle after the trust answer"
 fi
 
+# The separated `>` composer with its palette-8 placeholder is proven empty only
+# behind the live agy identity; real typed text reads pending and clearing it
+# restores empty, so fm-control's exit and fm-send's steer both have a proof.
+await_composer empty "the real idle agy composer is proven empty"
+"$REAL_TMUX" -L "$SOCKET" send-keys -t "$TARGET" -l "composer draft probe" \
+  || fail "could not type a draft into the agy composer"
+await_composer pending "a real draft in the agy composer is pending"
+"$REAL_TMUX" -L "$SOCKET" send-keys -t "$TARGET" C-u \
+  || fail "could not clear the agy composer draft"
+await_composer empty "the cleared agy composer is proven empty again"
+
 # Interrupt a genuinely long turn: poll until busy is observed, then send
 # exactly one Escape and wait only for the Interrupted row it prints; a busy
 # footer that merely disappears is not cancellation and no further Escape is
@@ -269,6 +306,9 @@ for _ in $(seq 1 100); do
 done
 printf '%s' "$screen" | fm_busy_agy_tail_busy \
   || fail "the long agy turn never showed its busy footer"
+[ "$(composer_state)" != empty ] \
+  || fail "a busy agy turn must never read as a proven-empty composer"
+pass "a busy agy turn is never a proven-empty composer"
 "$REAL_TMUX" -L "$SOCKET" send-keys -t "$TARGET" Escape \
   || fail "could not send Escape to the real agy turn"
 cancelled=
@@ -287,10 +327,13 @@ pass "a single Escape cancels the real agy turn"
 gone=
 for _ in $(seq 1 60); do
   current=$("$REAL_TMUX" -L "$SOCKET" display-message -p -t "$TARGET" '#{pane_current_command}' 2>/dev/null || true)
-  case "$current" in *agy*) sleep 0.5 ;; *) gone=1; break ;; esac
+  case "$current" in *agy*|*antigravity*) sleep 0.5 ;; *) gone=1; break ;; esac
 done
 [ -n "$gone" ] || fail "/quit never stopped the real agy process"
 pass "/quit stops the real agy process"
+# The shell now shows the stale rules and `>` agy left behind: the dead-shell
+# rule must hold with no live agy identity behind them.
+await_composer unknown "the stale agy composer left over a dead shell"
 
 cleanup
 trap - EXIT

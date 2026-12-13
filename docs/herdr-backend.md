@@ -617,7 +617,7 @@ It hands the visible pane's ANSI viewport plus Herdr's capability facts to the f
 - Bordered boxes.
 - Bare agent-glyph rows, including muse's `⟩`, which the adapter's retired local pattern silently omitted.
 - opencode's left bar.
-- The Pi separator region this adapter pioneered, admitted only when native `agent get` identity is exactly Pi and state is idle or done.
+- Identity-gated separator regions; `bin/fm-composer-lib.sh` owns the Pi and agy admission rules.
 
 ### Pi composer states
 
@@ -629,7 +629,7 @@ Identity stays a lazy second read, consulted only when a separator pair could ch
 ### Placeholder and ghost text
 
 ANSI capture preserves de-emphasized placeholder style.
-`bin/fm-composer-lib.sh` is the fleet-wide owner that strips dim or faint runs and dark truecolor placeholders while retaining bright typed input.
+The [shared ghost-text contract](../bin/fm-composer-lib.sh) owns style handling, including [agy's palette-8 placeholder](verification/agy.md#composer-a-separated--composer-proven-by-live-identity).
 
 If the ANSI capture ever fails, the plain fallback declares itself unstyled.
 The classifier then degrades a glyph row carrying trailing text to `unknown` instead of misreading ghost suggestions as typed input.

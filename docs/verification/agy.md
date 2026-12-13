@@ -138,11 +138,53 @@ Herdr tracks agy natively (`antigravity-cli` integration, detected as `agent=agy
 The tmux adapter classifies the anchored process name `agy` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`, the muse/omp precedent for short bare-word names.
 This worker verification predates the primary session-lock integration below.
 
-## Composer: unknown by design
+## Composer: a separated `>` composer proven by live identity
 
-Byte-level capture of the idle pane shows a bare unstyled `>` between two full-width `─` rules, with an unstyled `? for shortcuts` cell and a dim (`SGR 2`) model cell in the status row below.
-The shared classifier reads that bare `>` as `unknown` under the dead-shell rule, never `empty`.
-Steering still confirms delivery: the Herdr submit core leads with the native `idle`-to-`working` transition, which agy performs, and the delivery footer regex covers the tmux path.
+Verified 2026-12-12 on agy 1.5.30, Linux, tmux 3.8, launched as `agy --model gemini-3.8-flash-high` in a trusted directory on a private tmux socket.
+The idle pane draws a `>` row between two full-width `─` rules, with the status row below the closing rule.
+A fresh session fills the `>` row with a placeholder in palette index 8; after a turn the row is a bare `>`.
+`tmux capture-pane -e` records the placeholder as SGR `90`, and a live Herdr worker pane read (`herdr pane read <pane> --source visible --format ansi`) serializes the same cell as `38;5;8`:
+
+```
+tmux:  ^[[94m>^[[39m ^[[90mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)^[[39m
+herdr: ^[[0m^[[38;5;12m>^[[0m ^[[0m^[[38;5;8mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)^[[0m
+```
+
+Typed text renders in the default foreground (`^[[94m>^[[39m hello draft`), and during a turn the `>` row stays drawn while the status row reads `esc to cancel`.
+On `/quit` the shell prints its prompt in place of the status row and leaves the stale rules and `>` on screen.
+The tmux foreground process is `antigravity`, and Herdr reports `agent: "agy"`.
+
+`fm_composer_strip_ghost` treats palette index 8 in both spellings as ghost text, and the shared classifier reads the pair as `empty` only behind a live agy identity reporting idle or done (Herdr `agent get`, or `fm_tmux_composer_identity` on tmux), as `pending` with typed text, and as `unknown` otherwise.
+The `>` is still a shell glyph, so the dead-shell rule holds: the same screen with no agy process behind it reads `unknown`.
+The real tmux adapter on that live pane, before and after the change:
+
+```
+before: identity='' state=unknown                    # idle agy, the reported exit refusal
+after:  identity=$'agy\tidle' state=empty            # idle, placeholder shown
+after:  identity=$'agy\tidle' state=pending          # `typed draft` in the composer
+after:  identity=$'agy\tworking' state=unknown       # turn running
+after:  identity='' state=unknown                    # shell left under the stale rules after /quit
+```
+
+`FM_HOME=<scratch home> bin/fm-control.sh <id> exit` against an idle agy in a shell pane printed `stopped <id> harness=agy backend=tmux ...` and left the shell running.
+An exit sent while a turn ran still refused: the composer was read straight after the interrupt, while agy still reported a running turn, so a busy-time exit stays a separate timing gap.
+`tests/fm-composer-lib.test.sh` and `tests/fm-composer-ghost.test.sh` pin the shapes, and the live guard re-proves them against the installed agy (2026-12-12, agy 1.5.30):
+
+```
+$ FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
+ok - the real agy busy footer matches fm_busy_agy_tail_busy in flight
+ok - the real agy worker processed its launch prompt
+ok - the real idle agy composer is proven empty (composer empty)
+ok - a real draft in the agy composer is pending (composer pending)
+ok - the cleared agy composer is proven empty again (composer empty)
+ok - a busy agy turn is never a proven-empty composer
+ok - a single Escape cancels the real agy turn
+ok - /quit stops the real agy process
+ok - the stale agy composer left over a dead shell (composer unknown)
+```
+
+The `/quit` check now also waits out the `antigravity` process name; before, it matched only `agy` and passed before 1.5.30 had exited.
+During a turn a cleared composer is `unknown`, while typed input remains `pending`; steering confirms delivery through the Herdr submit core's native `idle`-to-`working` transition, which agy performs, and the delivery footer regex covers the tmux path.
 agy renders the busy footer late for that confirm loop - about 1.5 s after Enter for a short steer and 4-5 s for a realistic longer brief, measured live on `agy 1.2.1` (2026-09-12) against the shared budget's 3 x 0.4 s - so `bin/fm-send.sh` gives agy typed targets a longer default submit-confirm budget (20 retries, about 8 s at the default cadence); an explicit `FM_SEND_RETRIES` still wins and every other harness keeps the shared 3-retry default.
 `tests/fm-send-agy-confirm.test.sh` pins the raised default and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
 This is the cursor precedent, not a gap to patch in shared code.

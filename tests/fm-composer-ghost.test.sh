@@ -154,6 +154,34 @@ test_strip_ghost_drops_dark_truecolor_ghost() {
   pass "fm_tmux_strip_ghost drops a dark/muted truecolor foreground (grok placeholder)"
 }
 
+# --- Palette index 8 (bright black) is ghost (agy placeholder), dropped ------
+
+test_strip_ghost_drops_palette_bright_black() {
+  local out
+  # agy 1.5.30 draws its idle placeholder in palette index 8: tmux captures it
+  # as SGR 90 and Herdr re-serializes the same cell as 38;5;8 (verified live).
+  out=$(printf '\033[94m>\033[39m \033[90mAuto mode: edits & safe commands auto-approved\033[39m\n' | fm_tmux_strip_ghost)
+  [ "$out" = '> ' ] || fail "SGR 90 placeholder not dropped: '$out'"
+  out=$(printf '\033[0m\033[38;5;12m>\033[0m \033[0m\033[38;5;8mAuto mode placeholder\033[0m\n' | fm_tmux_strip_ghost)
+  [ "$out" = '> ' ] || fail "38;5;8 placeholder not dropped: '$out'"
+  out=$(printf '\033[38:5:8mcolon placeholder\033[0m\n' | fm_tmux_strip_ghost)
+  [ -z "$out" ] || fail "38:5:8 placeholder not dropped: '$out'"
+  # A following default, base, or bright foreground ends the run; the tail is real.
+  out=$(printf '\033[90mghost\033[39mTAIL\n' | fm_tmux_strip_ghost)
+  [ "$out" = TAIL ] || fail "SGR 39 did not end a palette-8 run: '$out'"
+  out=$(printf '\033[38;5;8mghost\033[38;5;12mTAIL\n' | fm_tmux_strip_ghost)
+  [ "$out" = TAIL ] || fail "a bright 256-colour foreground did not end a palette-8 run: '$out'"
+  out=$(printf '\033[90mghost\033[97mTAIL\n' | fm_tmux_strip_ghost)
+  [ "$out" = TAIL ] || fail "SGR 97 did not end a palette-8 run: '$out'"
+  # Every other palette colour, and the neighbouring bright base colours, stay real text.
+  out=$(printf '\033[38;5;7mpalette seven\033[0m \033[38;5;12mpalette twelve\033[0m \033[38;5;88mpalette eighty-eight\033[0m\n' | fm_tmux_strip_ghost)
+  [ "$out" = 'palette seven palette twelve palette eighty-eight' ] \
+    || fail "a non-8 palette colour was treated as ghost text: '$out'"
+  out=$(printf '\033[91mbright red typed\033[0m \033[37mwhite typed\033[0m\n' | fm_tmux_strip_ghost)
+  [ "$out" = 'bright red typed white typed' ] || fail "a bright base colour was treated as ghost text: '$out'"
+  pass "fm_tmux_strip_ghost drops palette index 8 in both spellings and keeps every other colour"
+}
+
 # --- muse's composer sits closest to the ghost threshold ---------------------
 
 # These are muse 0.1.0-R708.1's real captured composer rows. Its prompt glyph
@@ -369,6 +397,97 @@ test_pi_identity_requires_readable_busy_state() (
   fi
   pass "fm_tmux_composer_identity: unknown busy state cannot become idle identity"
 )
+
+test_agy_identity_reads_agy_busy_state() (
+  local out FAKE_COMM
+  # shellcheck disable=SC2329 # Mock invoked indirectly by the sourced adapter.
+  tmux() {
+    local arg
+    for arg in "$@"; do
+      case "$arg" in
+        *pane_tty*) printf '\n'; return 0 ;;
+        *pane_current_command*) printf '%s\n' "$FAKE_COMM"; return 0 ;;
+      esac
+    done
+    return 1
+  }
+  # shellcheck disable=SC2329 # Mock invoked indirectly by the sourced adapter.
+  fm_pane_busy_state() { [ "${2:-}" = agy ] && printf '%s' "$FAKE_AGY_BUSY" || printf 'unknown'; }
+  for FAKE_COMM in agy antigravity; do
+    FAKE_AGY_BUSY=idle
+    out=$(fm_tmux_composer_identity fakepane) || fail "a live $FAKE_COMM process should produce agy identity"
+    [ "$out" = "$(printf 'agy\tidle')" ] || fail "$FAKE_COMM idle identity: got '$out'"
+    FAKE_AGY_BUSY=busy
+    out=$(fm_tmux_composer_identity fakepane) || fail "a busy $FAKE_COMM process should produce agy identity"
+    [ "$out" = "$(printf 'agy\tworking')" ] || fail "$FAKE_COMM working identity: got '$out'"
+    FAKE_AGY_BUSY=unknown
+    if out=$(fm_tmux_composer_identity fakepane); then
+      fail "an agy process with unreadable busy state must not produce identity, got '$out'"
+    fi
+  done
+  FAKE_COMM=bash
+  if out=$(fm_tmux_composer_identity fakepane); then
+    fail "a shell left after agy exits must not produce identity, got '$out'"
+  fi
+  pass "fm_tmux_composer_identity: agy and antigravity report agy identity from agy's own busy state"
+)
+
+# A REAL tmux server on a private socket, with a REAL process named `agy` (a
+# long-running stand-in symlinked under that name, tests/lib.sh) in the
+# foreground below agy 1.5.30's captured screen, and the cursor parked on the
+# `>` row as agy parks it. The same screen with the stand-in renamed `zsh` is
+# the dead-shell control: only the process identity differs, so the verdict
+# pair proves the identity probe carries the decision.
+test_agy_composer_live_process_identity() {
+  local real_tmux socket lab standin name screen_file out want
+  real_tmux=$(command -v tmux 2>/dev/null) || { printf 'ok - skip: tmux not found (agy composer process identity)\n'; return 0; }
+  lab="$TMP_ROOT/agy-process"
+  mkdir -p "$lab/shim" "$lab/bin"
+  standin=$(fm_agent_standin "$lab/standin") || {
+    printf 'ok - skip: no long-running stand-in survives a rename (agy composer process identity)\n'
+    return 0
+  }
+  socket="fm-agy-composer-$$"
+  printf '#!/usr/bin/env bash\nexec "%s" -L "%s" "$@"\n' "$real_tmux" "$socket" > "$lab/shim/tmux"
+  chmod +x "$lab/shim/tmux"
+  screen_file="$lab/screen"
+  {
+    printf 'transcript line\r\n'
+    printf '\033[38;5;64m────────────────────────\033[39m\r\n'
+    printf '\033[94m>\033[39m \033[90mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\033[39m\r\n'
+    printf '\033[38;5;64m────────────────────────\033[39m\r\n'
+    printf '\033[90m? for shortcuts\033[39m   \033[33mauto\033[39m · Gemini 4 Neon · high'
+    printf '\033[2A\r\033[2C'
+  } > "$screen_file"
+  for name in agy zsh; do
+    ln -sf "$standin" "$lab/bin/$name"
+    "$real_tmux" -L "$socket" new-session -d -s "s$name" -x 80 -y 12 \
+      "cat '$screen_file'; exec '$lab/bin/$name' 600" || fail "could not start the $name pane"
+  done
+  sleep 0.5
+  for name in agy zsh; do
+    out=$(PATH="$lab/shim:$PATH" fm_tmux_composer_identity "s$name" 2>/dev/null) || out=
+    case "$name" in
+      agy) [ "$out" = "$(printf 'agy\tidle')" ] \
+             || { "$real_tmux" -L "$socket" kill-server >/dev/null 2>&1; fail "a real agy process should report agy idle, got '$out'"; } ;;
+      zsh) [ -z "$out" ] \
+             || { "$real_tmux" -L "$socket" kill-server >/dev/null 2>&1; fail "a shell process must report no identity, got '$out'"; } ;;
+    esac
+    want=empty
+    [ "$name" = agy ] || want=unknown
+    out=$(PATH="$lab/shim:$PATH" fm_tmux_composer_state "s$name")
+    [ "$out" = "$want" ] \
+      || { "$real_tmux" -L "$socket" kill-server >/dev/null 2>&1; fail "the agy screen over a real $name process should read $want, got '$out'"; }
+  done
+  # The stand-in never reads its tty, so the terminal echoes typed bytes at the
+  # cursor in the default colour over the placeholder: a real typed draft.
+  "$real_tmux" -L "$socket" send-keys -t sagy -l 'hello draft' || fail "could not type into the agy pane"
+  sleep 0.3
+  out=$(PATH="$lab/shim:$PATH" fm_tmux_composer_state sagy)
+  "$real_tmux" -L "$socket" kill-server >/dev/null 2>&1 || true
+  [ "$out" = pending ] || fail "a typed draft over the agy placeholder should read pending, got '$out'"
+  pass "real tmux: the agy separated composer is empty only over a live agy process, pending with a draft, unknown over a shell"
+}
 
 test_bordered_busy_signatures_are_pending() {
   local dir fb capture out signature
@@ -685,6 +804,7 @@ test_strip_ghost_drops_dim_keeps_normal
 test_strip_ghost_handles_combined_and_boundary_codes
 test_strip_ghost_keeps_colored_text_with_2_payloads
 test_strip_ghost_drops_dark_truecolor_ghost
+test_strip_ghost_drops_palette_bright_black
 test_strip_ghost_keeps_muse_composer_colors
 test_dim_ghost_only_composer_is_not_pending
 test_dim_ghost_inside_bordered_composer_is_not_pending
@@ -697,6 +817,8 @@ test_two_row_composer_reads_text_above_empty_cursor_row
 test_wrapped_composer_reads_all_content_rows
 test_proven_box_bottom_border_cursor_classifies_content
 test_pi_identity_requires_readable_busy_state
+test_agy_identity_reads_agy_busy_state
+test_agy_composer_live_process_identity
 test_bordered_busy_signatures_are_pending
 test_non_bordered_busy_footer_is_unknown_strict
 test_clipped_bordered_box_is_unknown
