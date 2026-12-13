@@ -345,15 +345,8 @@ if [ ! -f "$META" ]; then
   die "no task '$ID' in $STATE (fm-control resolves an exact task id only)"
 fi
 
-# A remotely placed secondmate records its endpoint on ANOTHER host, so every
-# postcondition this plane verifies - the agent-state classification, the busy
-# verdict, the endpoint's existence - would be read here for an endpoint that
-# does not live here. Endpoint validation already refuses such a record, since
-# `window=remote:<id>` can never match a local backend's required shape, so
-# nothing can be delivered to a wrong endpoint either way. What that refusal
-# cannot say is WHY, and "malformed metadata" is the wrong thing to tell an
-# operator about a correctly configured remote route. Name the placement
-# instead, using the same `remote_host` signal bin/fm-send.sh routes on.
+# Refuse retired supervisor records before interpreting their endpoint as local;
+# a historical remote endpoint cannot supply a local lifecycle postcondition.
 if [ -n "$(fm_meta_get "$META" remote_host)" ] || [ "$(fm_meta_get "$META" kind)" = secondmate ]; then
   die "persistent supervisor lifecycle control is unsupported; its private record and endpoint are preserved"
 fi

@@ -253,6 +253,7 @@ for a in "$@"; do
   case "$a" in
     --scout) KIND=scout ;;
     --secondmate) echo "error: persistent secondmate charters are no longer supported" >&2; exit 1 ;;
+    --machine|--machine=*) echo "error: remote workers are no longer supported; use a local worker" >&2; exit 1 ;;
     --herdr-lab) HERDR_LAB=1 ;;
     --no-projects) NO_PROJECTS=1 ;;
     --delivery-surface) want_value=delivery-surface ;;

@@ -241,28 +241,6 @@ finished=1786048723
 
 The worker started before the harness exited and published 6s after it was gone.
 
-The latency this buys was re-measured on 2026-08-06 against default-branch tip `8398d31`, in a throwaway home holding one remote secondmate whose host hangs 25s per SSH connection (an `FM_SSH_BIN`-shaped stub; no real host was contacted).
-Both runs used the same fixture and the same `bin/fm-session-start.sh` invocation, differing only in which checkout supplied the script:
-
-```text
-before (8398d31)   real 1m21.15s   3 blocking SSH attempts inside the digest
-after              real 0m3.36s    digest prints IN PROGRESS; the same 3 SSH attempts
-                                   run in the detached worker and finish at +77s
-```
-
-The remaining seconds are entirely local subprocess work; the `NETWORK CHECKS` section named GitHub authentication, dead-secondmate relaunch, secondmate convergence, pending handoff delivery, and project clone refresh as not yet confirmed.
-
-Deferring the sweeps changed only when they run, not what they conclude.
-The deferred worker's published report was byte-identical to the three sweep lines the blocking baseline printed, on the same fixture:
-
-```text
-SECONDMATE_LIVENESS: secondmate ios: skipped: remote host unavailable or endpoint state unknown; route preserved on remote-mac
-SECONDMATE_SYNC: secondmate ios: skipped: remote tracked-file sync failed on remote-mac:
-SECONDMATE_SYNC: secondmate ios: skipped: remote inheritance failed on remote-mac:
-```
-
-The unreachable route was preserved rather than relaunched in both runs, and the result surfaced durably as a queued `check: startup-network` wake once the worker finished.
-
 Codex and Pi were not installed as run-tier labs in this measurement, so their evidence for this fact is NOT refreshed; `tests/fm-sessionstart-hook-live-e2e.test.sh` asserts it for each installed Claude, Codex exec, and Pi adapter and is the command that refreshes their record.
 Cursor's separate primary live guard covers its source-free session-open transport but does not claim this detached-worker measurement.
 A harness that did reap the worker degrades loudly rather than silently: the leftover record reads as an abandoned run needing a rerun, and the next session start re-derives every finding, because these sweeps are idempotent detectors.
@@ -457,7 +435,7 @@ COMPLETE
 No live unattended Claude background session ran on the verifying machine: that topology is documented by the real process listings in issues #3902, #2314, #3398, and #4066, and the coverage above is the structural predicate plus those executable fixtures, not a live pass.
 [`sessionstart-nudge.md`](../sessionstart-nudge.md#shared-wrapper-and-safety) owns the nudge wrapper's separate ancestry check and its redundant-nudge behavior after helper-chain recycling.
 `tests/fm-watch-arm.test.sh` runs real watcher and arm cycles against durable on-disk state to verify that a delivered reason survives until post-handling acknowledgement and stops replaying after acknowledgement, while an unrelated queue append cannot make a watcher cycle that delivered nothing look successful.
-The same suite ingests a keyed remote-secondmate parent reply through the real adapter, establishes the incremental OPEN DECISIONS cursor, interrupts supervision, and checks queued-wake recovery against the [recovery episode contract](../watcher-continuity.md#recovery-episode-acknowledgement); the next ordinary drain still folds the open decision after an empty re-arm.
+The same suite seeds a keyed open decision in a retained worker's status log, establishes the incremental OPEN DECISIONS cursor, interrupts supervision, and checks queued-wake recovery against the [recovery episode contract](../watcher-continuity.md#recovery-episode-acknowledgement); the next ordinary drain still folds the open decision after an empty re-arm.
 It also covers silent empty re-arms, new status written during downtime, interrupted handling, handling-window generation reuse, non-fatal moved-generation acknowledgement with sequence-bounded consumption, and a persistent successor remaining live after recovery is acknowledged.
 
 The Claude product live path ran with Claude Code 2.1.278 on 2026-09-21.

@@ -40,7 +40,7 @@ It bounds the tree to 4,096 entries and 64 MiB, includes every directory, relati
 After validation, the host copies the complete package into `data/extensions/packages/<id>/<version>/<tree-digest>/` under the active home.
 Installed directories are mode `0555`, installed executable files are mode `0555`, and other installed files are mode `0444`.
 Every invocation revalidates canonical confinement, owner, modes, links, the complete tree digest, manifest digest, and entrypoint digest before executing anything.
-The enabled binding points only at that content-addressed home-local copy, so two local or remote homes install the same package identity at independent absolute paths.
+The enabled binding points only at that content-addressed home-local copy.
 
 ## Package manifest
 

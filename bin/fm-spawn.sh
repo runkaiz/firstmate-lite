@@ -251,9 +251,6 @@
 #   --scout records kind=scout in the task's meta (report deliverable, scratch worktree;
 #   see AGENTS.md task lifecycle); --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
-#   Before a secondmate launch, the home is fast-forwarded to the primary's
-#   default-branch commit when safe: directly for a local home, or through the
-#   configured host for a remote home. Skipped syncs warn and launch unchanged.
 #   Ship/scout spawns refuse to launch unless the resolved task path is a real
 #   git worktree root distinct from both the spawning project and its repository's
 #   primary checkout, including when the spawning project is a linked worktree.
@@ -809,6 +806,10 @@ for a in "$@"; do
     exit 2
     ;;
   --relaunch) RELAUNCH=1 ;;
+  --machine|--machine=*)
+    echo "error: remote workers are no longer supported; use a local worker" >&2
+    exit 1
+    ;;
   --herdr-resume-lock-wait) HERDR_RESUME_LOCK_WAIT=1 ;;
   --harness) want_value=harness ;;
   --harness=*)
@@ -4669,11 +4670,8 @@ fi
 # The session-start path owns input resolution. Spawn consumes only the frozen
 # home-session state and reuses it for the carrier and Secondmate launch prefix.
 #
-# A remote secondmate launch is the one case where this process is not the home
-# that owns the task's identity: the parent home resolved and will record the
-# carrier, and this host only delivers it. The validated --traceparent value
-# then IS the decision, so the enablement snapshot handed to the new Secondmate
-# agrees with the carrier it receives exactly as on the local path.
+# The legacy --traceparent argument remains validated, but ship and scout spawns
+# refuse it and resolve their own carrier from the frozen home-session state.
 if [ "$TRACEPARENT_SET" -eq 1 ]; then
   SPAWN_TRACE_EFFECTIVE=on
   SPAWN_TRACEPARENT=$TRACEPARENT_ARG
@@ -5129,8 +5127,7 @@ fi
 # spawn and on a relaunch alike - runs with the compact-adviser kill switch on.
 # This is an export statement rather than a forwarded ambient name or a
 # command-prefix assignment, so it carries the value across an entire compound
-# raw launch expression. A pane that never had it, and a remote host whose
-# transport never carried it, both still start the agent with it set. It is
+# raw launch expression. A pane that never had it still starts the agent with it set. It is
 # unconditional, with no config file or flag gating it, and is inserted outside
 # every generated launch prefix; relaunch trace cleanup may execute first but
 # cannot change this value. The cleared-environment floor in the
