@@ -67,7 +67,7 @@ A re-emit (`--reemit`) reprints the digest for a process that already has the he
 
 | Source | Action | Why |
 | --- | --- | --- |
-| `startup`, `new` | Full digest | This is a true session start that has not taken the helm; Pi CLI continuations are refined to `resume` by the adapter before reaching this boundary. |
+| `startup`, `new` | Full digest | This is a true session start that has not taken the helm. |
 | `clear`, `compact` | `--reemit` after a proven complete startup, otherwise full digest | This process normally has the helm and lost only its context, but an earlier hook may have been truncated after acquiring the lock. |
 | `resume`, `reload`, `fork` | Delegate to the nudge wrapper | Prior context is restored, so re-running is redundant when the lock is still ours and an instruction is enough when a new process resumed an old session. |
 | unreadable or unrecognized | Full digest | Taking the helm redundantly is cheap and idempotent; not taking it is the bug this tier exists to fix. |
@@ -122,10 +122,7 @@ The `bin/fm-session-start.sh` header is the single owner of those mechanics.
 
 ## Runtime bound
 
-While the digest runs, the run tier blocks one of two things:
-
-- Hook-driven session initialization.
-- Pi's first provider preflight.
+While the digest runs, the run tier blocks hook-driven session initialization or omp's first provider preflight.
 
 So `bin/fm-session-start.sh` bounds itself rather than betting on an unbounded prerequisite.
 
@@ -204,10 +201,7 @@ The nudge payload has three parts:
 ### Nudge wrapper lock check
 
 Before printing, the nudge wrapper reads `state/.lock` and walks at most eight parents from its own pid.
-It does this in its own separate, hard-coded loop, independent of two other ownership checks:
-
-- The shared sixteen-hop ancestry walk in `bin/fm-session-lock-lib.sh` that `bin/fm-lock.sh` uses for anchor selection and ownership.
-- Pi's `lockOwnership()`.
+It does this in its own separate, hard-coded loop, independent of the shared sixteen-hop ancestry walk in `bin/fm-session-lock-lib.sh` that `bin/fm-lock.sh` uses for anchor selection and ownership.
 
 If the lock names a live pid in that ancestry, session start already ran in this harness session and the wrapper stays silent.
 
@@ -216,8 +210,8 @@ If the lock names a live pid in that ancestry, session start already ran in this
 Every ordinary transport path in both wrappers exits 0, including malformed state and adapter errors.
 The reason is that a Claude SessionStart exit 2 blocks session initialization.
 
-The run wrapper's internal `--pi-prerequisite` mode uses silent exit 3 only for an intentional gate or scope stand-down.
-That exit lets Pi distinguish ineligibility from an eligible empty native result.
+The run wrapper's internal `--pi-prerequisite` mode, retained for omp, uses silent exit 3 only for an intentional gate or scope stand-down.
+That exit lets omp distinguish ineligibility from an eligible empty native result.
 It does not change any harness hook's exit contract.
 
 These conditions therefore surface as follows:
@@ -303,7 +297,7 @@ That is redundant and idempotent rather than a lost helm.
 omp is a run-tier harness.
 The tracked transport is `.omp/extensions/fm-primary-turnend-guard.ts`, which is auto-discovered from the home with no trust gate.
 The extension starts the wrapper at `session_start`.
-It has `before_agent_start` await the wrapper and return one persistent context message before the first provider call, exactly as Pi's does.
+It has `before_agent_start` await the wrapper and return one persistent context message before the first provider call.
 `session_compact` is the compaction equivalent.
 
 omp's `session_start` carries no reason field (verified 18.1.11).
@@ -342,7 +336,7 @@ So a compacted Cursor session keeps whatever context survived rather than receiv
 
 ## Regression coverage
 
-### Wrapper and Pi extension suite
+### Wrapper suite
 
 `tests/fm-sessionstart-nudge.test.sh` is a portable suite.
 It proves the nudge wrapper's silence for these cases:
@@ -354,7 +348,7 @@ It proves the nudge wrapper's silence for these cases:
 
 It also proves the nudge wrapper's exact U+2063 `FIRSTMATE_OP:`-prefixed, `session-start`-typed one-line output.
 
-It separately proves the run wrapper's silence for the gate environment and an unmarked linked worktree, including the internal Pi prerequisite's explicit silent stand-down.
+It separately proves the run wrapper's silence for the gate environment and an unmarked linked worktree, including the internal prerequisite's explicit silent stand-down.
 It proves the run wrapper creates a missing state directory on a fresh primary and delivers the full digest, while an unmarked linked worktree gets none.
 It proves a fresh primary whose state directory cannot be created reports that on one stderr line and stands down without a digest.
 
@@ -362,24 +356,7 @@ It proves the run wrapper's source routing end to end against a real `fm-session
 
 - Completion-gated `--reemit` selection.
 - Resume delegation.
-- Pi CLI continuation classification.
 - An unrecognized source falling through to the full digest.
-- Bounded loud delivery of an oversized Pi digest.
-
-Through the extension's public event surface, the same portable suite proves:
-
-- Provider exclusion until settlement.
-- Exactly-one execution and context delivery.
-- Interruption.
-- Process-tree retirement.
-- Two rapid replacements.
-- Stale completion.
-- Eligible empty output.
-- Spawn error.
-- Wrapper timeout output.
-- Truncation.
-- Ineligible stand-down.
-- Compaction cancellation.
 
 ### Runtime bound test
 

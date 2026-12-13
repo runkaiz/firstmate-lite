@@ -6,18 +6,16 @@
 //   - omp auto-discovers this file from <cwd>/.omp/extensions with no trust
 //     gate, so an omp primary or secondmate started inside its home loads it
 //     without -e (naming it both ways loads it twice - verified, omp 18.1.11).
-//   - pi.sendUserMessage returns synchronously (no promise) in omp, so "Pi
-//     accepted the follow-up" collapses to "the call returned"; consumption is
-//     still tracked at before_agent_start / message_start exactly as on Pi.
+//   - pi.sendUserMessage returns synchronously (no promise) in omp, so
+//     acceptance means the call returned; consumption is tracked at
+//     before_agent_start / message_start.
 //   - omp reports no session_shutdown reason, so EVERY shutdown with a pending
 //     actionable close persists the replacement handoff and the next owning
 //     session_start, in this process or a later one, replays it. Replaying a
 //     wake main has already drained is harmless (the queue is durable and the
 //     drain is idempotent); losing one across /new is not.
 //   - Replacement shutdown retires the established predecessor arm before the
-//     successor arms; unlike Pi, it is not retained until a distinct active
-//     successor generation commits its own arm, so omp keeps the plain
-//     teardown-and-rearm replacement shape.
+//     successor arms, keeping the plain teardown-and-rearm replacement shape.
 //   - Every actionable wake is delivered to main unless the supervision host
 //     is enabled.
 //   - The arming tool is fm_watch_arm_omp and its human fallback

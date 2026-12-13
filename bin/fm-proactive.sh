@@ -7,7 +7,7 @@
 # final newline) are accepted. Missing means off; malformed/unreadable means
 # off with a diagnostic, and toggle refuses to overwrite it (explicit on/off
 # repairs it). Writes replace the preference atomically; failure is nonzero.
-# Path precedence matches Calm: FM_CONFIG_OVERRIDE, otherwise config under
+# Path precedence: FM_CONFIG_OVERRIDE, otherwise config under
 # FM_HOME, FM_ROOT_OVERRIDE, or this script's tracked root, in that order.
 set -eu
 

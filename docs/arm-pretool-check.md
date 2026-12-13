@@ -175,6 +175,8 @@ The tracked Grok adapter therefore references `${GROK_WORKSPACE_ROOT:-}` directl
 
 ## Live validation record, 2026-07-09
 
+The Pi observations below predate its primary-extension retirement; the [launch guide](../README.md#3-launch-your-first-mate) owns current primary support.
+
 Validation ran in a git-initialized scratch firstmate-shaped project under this task worktree.
 The scratch project contained copies of the modified checker and policy, unchanged tracked adapters, a dummy checkpoint, a dummy arm script, a harmless `tmux` argument-capture fixture, and a private sentinel path.
 No modified file was installed into the primary checkout or a live harness configuration.

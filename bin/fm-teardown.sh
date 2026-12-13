@@ -508,7 +508,7 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
 # Supervision lease guard: post-landing cleanup is overlap territory between
-# the two Pi supervision actors; refuse while the OTHER actor holds this
+# the two supervision actors; refuse while the OTHER actor holds this
 # task's live lease (contract: bin/fm-lease-lib.sh; no-op in homes without
 # leases).
 # shellcheck source=bin/fm-lease-lib.sh

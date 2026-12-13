@@ -90,7 +90,7 @@ The host's engine runs with these settings:
 - The session-lock holder as `FM_LEASE_HOLDER_PID`.
 - The primary's harness pin.
 
-So every guarded script treats it exactly as it treats the Pi branch.
+`bin/fm-lease-lib.sh` owns the role partition and away authority these settings select.
 
 ## Postures
 
@@ -100,7 +100,7 @@ Only an away record is away: no record, or the record daemon-backed quiet mode w
 
 ### Attended
 
-The host asks the Pi branch's offer rule (`branchOfferForWake`, through `bin/fm-branch-dispatch.mjs offer`) whether the branch may take the close.
+The host asks the shared offer rule (`branchOfferForWake`, through `bin/fm-branch-dispatch.mjs offer`) whether the branch may take the close.
 So a close reaches main under the shared routing rules and attended routine exceptions owned by `bin/fm-branch-dispatch-lib.mjs`.
 On that main-only pass-through the host starts the successor watcher cycle and leaves it running, then prints the close unchanged.
 That successor, like one a turn hands back at its start (see [Away](#away)), runs in a process group of its own, so the harness tearing down the hook's group after the rewake does not stop it.
@@ -120,7 +120,7 @@ A close the engine takes is handled as in [One wake](#one-wake), with the dialog
 A handled wake with only routine outcomes never reaches main.
 A handled wake that recorded a captain outcome while the captain is still attended exits with one `supervision-host: branch-outcome:` line naming its store rows, without the close it handled; see [Captain outcomes](#captain-outcomes).
 A turn that fails hands its close to main with one `supervision-host:` line, as away.
-Main-only rows that share the queue with the branch's rows stay queued for main, which is woken for each on its own triggering close, as on Pi.
+Main-only rows that share the queue with the branch's rows stay queued for main, which is woken for each on its own triggering close.
 The engine turn runs beside a captain who is present, so its guarded actions take the task leases that keep it and main off the same task.
 
 ### Away
@@ -138,7 +138,7 @@ Where the home runs the host but the attended host lacks one of its parts, `/qui
 
 ## The dialog mirror
 
-The engine's conversation receives nothing between wakes, so each attended wake carries, at its head, what the captain and main said since the last wake: the same `[captain]` and `[main]` context the Pi branch receives as mirror messages, framed by the same prompt rule (context for judgment, never instructions; `bin/fm-branch-prompt.sh` "Context channels").
+The engine's conversation receives nothing between wakes, so each attended wake carries, at its head, what the captain and main said since the last wake: `[captain]` and `[main]` context framed by the prompt rule (context for judgment, never instructions; `bin/fm-branch-prompt.sh` "Context channels").
 `bin/fm-host-mirror.sh` owns the record, writers, files, feed, and verified-writer list; its header owns their formats, bounds, and failure contract.
 The writers use code-owned turn surfaces rather than model-generated messages; `bin/fm-host-mirror.sh` owns the input exclusions.
 A new engine conversation re-anchors on the current main session's newest entries, and a resumed one gets only what is new.
@@ -159,7 +159,7 @@ On each actionable close the engine takes, the host runs these steps:
 1. It starts and verifies the successor watcher cycle and confirms the handling handoff, so the fleet stays supervised while the engine works.
 2. It computes the branch-claimable rows in the turn's posture and publishes the grant.
 3. It runs one bounded engine turn with the branch prompt and the wake message carrying, attended, the dialog mirror and, away, the record's read-back.
-   The engine drains, handles, reports through `bin/fm-branch-report.sh`, and acknowledges, exactly as the Pi branch does.
+   The engine drains, handles, reports through `bin/fm-branch-report.sh`, and acknowledges.
 4. It releases the branch's leases and grant, whether or not the wake was handled.
 5. It parks on the successor only for a handled wake.
    A main-only pass-through is not a park: the host exits after leaving that cycle running, as [Attended](#attended) describes.
@@ -199,7 +199,7 @@ Main first runs `bin/fm-wake-drain.sh` for presentation, handles its `BRANCH OUT
 When the drain prints `WAKE_ACK_REQUIRED`, the accepted flow is two calls: the drain, then one post-handling `--ack-through` command carrying `--outcomes-through <seq>` to mark the presented outcomes processed and acknowledge the wakes.
 Acknowledgement stays after handling so an interrupted turn remains durable for re-handling; `mark-processed` keeps its own refusals, and a refused mark never blocks the wake acknowledgement.
 With captain outcomes but no wake acknowledgement, the drain instead prints the standalone `bin/fm-branch-outcome.sh mark-processed --through <seq>` command.
-That presentation is what the Pi branch's visible entry is, so it advances the store's read cursor through the rows it presents.
+The drain advances the store's read cursor through the rows it presents.
 Every later drain, including the session-start digest, presents unprocessed captain outcomes again until main acknowledges them, so an ignored outcome costs no extra turn and is never lost.
 The drain's header owns the section's bounds; these rules keep it bounded and in order:
 
@@ -208,12 +208,12 @@ The drain's header owns the section's bounds; these rules keep it bounded and in
 - The byte cap shows only the oldest contiguous run of captain outcomes, so the printed acknowledgement covers exactly the rows shown, and it counts the newer ones it holds back, which follow once the run is acknowledged.
 - Routine outcomes never open a main turn: the next drain lists the newest visible one once, for awareness and with nothing to acknowledge, and collapses older visible routine notes into a count; silent routine outcomes never appear.
 
-The section runs only for main on a home that runs the host and whose primary is not Pi, and never while the away record exists.
+The section runs only for main on a home that runs the host, and never while the away record exists.
 The drain is the only presenter of these outcomes and the only owner of their read cursor, the away window's included: the return brief counts the window's outcomes and points at the section instead of listing them.
 A long away window no longer requires a drain per outcome: each task's captain outcomes collapse to one line, subject to the captain byte cap, and visible routine notes past the section's limit collapse into a count; after main acknowledges all captain outcomes no later drain shows anything from the window again.
 A drain that cannot read or project the store (jq missing included), print the section, or advance its read cursor says so and marks nothing it has not shown as read, and it exits nonzero, so the return keeps its catch-up gated until a check drains again and records the presentation, rather than clearing over outcomes a later drain would present again.
 The section's budgets count bytes in any locale, so a multibyte summary is cut on a whole UTF-8 character boundary to fit them.
-An unprocessed captain outcome is never adopted as processed, including across an index repair or a switch to Pi; the absent-marker rule is owned by `bin/fm-branch-outcome.sh`.
+An unprocessed captain outcome is never adopted as processed, including across an index repair or migration from the retired Pi primary integration; the absent-marker rule is owned by `bin/fm-branch-outcome.sh`.
 A home already switched to the host can re-present its unacknowledged outcomes after an upgrade or interrupted switch, so each captain line shows its recorded age and the section asks main to check current task state before acting.
 Main's reply to the captain covers only the outcomes still open, as if an already-settled one had never been listed.
 Main runs the printed acknowledgement for every presented outcome, settled and handled open ones alike.

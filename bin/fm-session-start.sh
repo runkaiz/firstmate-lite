@@ -112,8 +112,8 @@
 # The LOCK/BOOTSTRAP/WAKE-QUEUE safety preamble keeps its order: it establishes
 # mutation authority and this turn's work queue before anything else is read.
 #
-# On a Pi primary, the supervision-block step also checks whether Pi's two
-# tracked primary extensions are loaded and prints a PI_WATCH_EXTENSION
+# On an omp primary, the supervision-block step also checks whether omp's two
+# tracked primary extensions are loaded and prints an OMP_WATCH_EXTENSION
 # reminder line when one is missing.
 #
 # Why lock first: the old documented order (bootstrap, THEN lock) let a
@@ -178,7 +178,7 @@
 #
 # RUNTIME BOUND: the digest is now executed through a native session-open
 # adapter (see bin/fm-sessionstart-run.sh), which blocks either hook-driven
-# session initialization or Pi's first provider preflight while it runs, so an
+# session initialization or omp's first provider preflight while it runs, so an
 # unbounded digest is no longer merely slow - it can strand a whole session or
 # first turn behind one hung subprocess. Every remaining step is local, but
 # local is not the same as bounded: tool version probes and the backlog

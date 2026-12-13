@@ -17,7 +17,7 @@ bash bin/fm-test-run.sh tests/fm-task-delivery.test.sh
 ```
 
 Both commands passed with `failed=0 skipped_gate=0`.
-The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, opencode, pi, grok, cursor, omp, and unknown fallback.
+The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, opencode, grok, cursor, omp, and unknown fallback.
 The shared wake presentation carries the current mode and compact policy reference for MAIN and the supervision host, without changing the branch's byte-stable system prompt or its lease/role partition.
 The delivery fixture reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` and verifies that new proactive no-mistakes briefs omit the intermediate done/invocation exchange, retain the current-mode recheck and explicit holds, and restore the baseline when off.
 Merge fixtures prove ordinary green reviewed PRs can use the proactive path with yolo off, while off/malformed/revoked mode, unresolved/unreadable reviews, red/missing checks, holds, queues, and waivers refuse before the forge merge.
@@ -68,14 +68,13 @@ These deterministic checks do not prove model compliance or live vendor lifecycl
 
 ### Separate homes
 
-On 2026-11-11 UTC, Claude Code 2.1.322, codex-cli 0.167.1, and Pi 1.5.2 each launched in a separate Git-free home initialized by `bin/fm-install.sh` from one shared checkout.
+On 2026-11-11 UTC, Claude Code 2.1.322 and codex-cli 0.167.1 each launched in a separate Git-free home initialized by `bin/fm-install.sh` from one shared checkout.
 With isolated harness settings and a loopback provider, the following commands submitted the linked `AGENTS.md` content, a probe skill description, and the `SESSION START - <home>` digest containing that home's private test note in their first provider request.
 Each home had a populated `state/.session-start-complete` before the request reached the provider.
 
 ```sh
 bin/fm-start.sh claude -p --strict-mcp-config --setting-sources project probe
 bin/fm-start.sh codex --dangerously-bypass-hook-trust exec --skip-git-repo-check probe
-bin/fm-start.sh pi --offline --no-session --model split-probe/probe -p probe
 ```
 
 Captured-request assertions printed:
@@ -83,16 +82,15 @@ Captured-request assertions printed:
 ```text
 claude: linked instructions, skill, native startup digest, and home session lock verified
 codex: linked instructions, skill, native startup digest, and home session lock verified
-pi: linked instructions, skill, native startup digest, and home session lock verified
 ```
 
-The fixture used Claude's linked project settings, a trusted Codex project with the test-only hook prompt bypass above, and Pi's trusted project extension auto-discovery.
+The fixture used Claude's linked project settings and a trusted Codex project with the test-only hook prompt bypass above.
 The loopback provider rejected the requests after capture, so this verifies native discovery and startup delivery without a model response or external API.
 `bash bin/fm-test-run.sh tests/fm-split-home.test.sh` verifies the installer, shared update, and task lifecycle with local Git and stubbed tmux.
 
 ### Combined checkout transport
 
-The cross-harness transport pass ran on 2026-07-17 with Codex 0.144.4, Grok 0.2.103, OpenCode 1.17.18, Pi 0.80.10, and the tracked Claude hook wiring.
+The cross-harness transport pass ran on 2026-07-17 with Codex 0.144.4, Grok 0.2.103, OpenCode 1.17.18, and the tracked Claude hook wiring.
 
 Codex command shape:
 
@@ -238,14 +236,13 @@ tests/fm-crew-state.test.sh
 
 [Antigravity CLI Stop recovery and idle wake evidence](agy.md#primary-startup-and-supervision) is recorded with the agy adapter.
 
-The blocking and bounded-follow-up mechanisms were validated across seven harnesses on 2026-07-08 through 2026-09-21, with Claude's replacement Stop-owned path revalidated on 2026-09-21, Cursor's stop-hook park validated on 2026-08-13, and omp's blocking `session_stop` hook validated on 2026-09-05.
+The blocking and bounded-follow-up mechanisms were validated across the six harnesses below on 2026-07-08 through 2026-09-21, with Claude's replacement Stop-owned path revalidated on 2026-09-21, Cursor's stop-hook park validated on 2026-08-13, and omp's blocking `session_stop` hook validated on 2026-09-05.
 
 | Harness | Version verified | Mechanism | Observed result |
 | --- | --- | --- | --- |
 | Claude | 2.1.278 | Cooperative blocking `Stop` guard plus `asyncRewake` auto-arm | A fresh unsupervised session received the full session-start digest through the tracked `SessionStart` hook, reclaimed a stale dead-owner lock, completed two tokenless rewake cycles with no model arm command or guard continuation, and left a competing live owner unchanged. |
 | Codex | 0.142.1 | Blocking `Stop` hook | Hook process root stayed anchored to the trusted checkout and one continuation ran. |
 | OpenCode | 1.17.6 | Passive `session.idle` callback | Throwing could not block, while `promptAsync` scheduled one TUI follow-up; headless remained fail-open. |
-| Pi | 0.80.5 | Passive `agent_settled` callback | Exactly one guard follow-up ran for an unhealthy cycle, with no recursion across tool turns. |
 | omp | 18.1.11 | Blocking `session_stop` hook returning `{ continue: true, additionalContext }` | In the isolated rpc lab (2026-09-05), the successor watcher was frozen with `SIGSTOP` until its beacon passed the lab `FM_GUARD_GRACE` of 20s while its arm child stayed attached (a killed watcher closes its arm child and the extension re-arms before the guard can fire); the next turn end raised the guard, the guard spy recorded `rc=2` followed by a stop carrying `stop_hook_active: true`, omp compelled a continuation carrying the `turn-end-guard` operational text, the `fm_watch_arm_omp` invocation count then rose to at least two, and a live watcher held the home lock after the thaw; the flagged stop was allowed, so exactly one continuation ran. `session_stop` never fired for an interrupted turn. |
 | Grok | 0.2.112 native and 0.2.73 pre-native | Running-payload adaptive `Stop` | Native false-to-true continuation stayed in one process with two model turns and zero resume launches; the field-absent pre-native process launched exactly one guarded resume. |
 | Cursor | 2026.08.11-e8db854 | Awaited `stop` hook park returning one `followup_message` | Exit 2 ended the turn normally, proving it cannot block; a returned follow-up ran a genuine second turn; a sleeping hook held the boundary open and the wake landed after it; `loop_limit` stopped the hook being invoked at its ceiling. |
@@ -458,7 +455,6 @@ No credential material was copied into a fixture.
 Claude Code 2.1.278
 codex-cli 0.144.4
 OpenCode 1.17.18
-Pi 0.80.10
 grok 0.2.103 (89c3d36fb6f1) [stable]
 ```
 
@@ -716,7 +712,6 @@ The routine backlog and most of the away window's rows were appended to the stor
 | Return after an away window of 130 outcomes (123 routine, 7 captain over two tasks) | the first drain printed one line per task (`[seq 146, newest of 4 for this task]`, `[seq 147, newest of 3 for this task]`) and no routine rows; main processed through 147 in its return turn |
 
 Counted on a copy of that window's store, draining as main until the section is empty and running each printed acknowledgement, the drain before this change took 21 drains and 46,439 bytes of section text, and this one takes 1 drain (742 bytes after the return's drain advanced the read cursor).
-A Pi primary without `config/supervision-host` ran the same gated-worker session with the changed branch prompt: routine row 1, captain row 2 for the finished work, landing, and `fm_branch_processed` through 2, with no `BRANCH OUTCOMES` line in either conversation.
 
 ```text
 $ FM_SUPERVISION_HOST_LIVE_E2E=1 tests/fm-supervision-host-live-e2e.test.sh

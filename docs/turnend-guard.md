@@ -305,7 +305,6 @@ The registrations in detail:
 - pi-code, Pi's Claude-hook compatibility extension, also loads `<project>/.claude/settings.json` and has no `asyncRewake`, so it awaits every Stop hook it delivers.
   `bin/fm-claude-stop-autoarm.sh` therefore stands down on a pi-code-delivered payload.
   Otherwise its foreground arm would run synchronously and hold Pi's turn open for the declared multi-hour timeout, exactly the wedge Cursor and grok 1.0.0 would produce (issue #3343).
-  Pi's own native extensions own its supervision.
   The discriminator is the payload's own `transcript_path`, not the environment and not the shared foreign-host predicate above.
   pi-code stamps it with Pi's session file under `/.pi/`, a path component a Claude transcript never carries.
   The stand-down fails toward running, matching the guards above, so no payload, no `jq`, or no `transcript_path` still arms, and every other Claude-shaped hook pi-code delivers keeps running.
@@ -431,15 +430,12 @@ A Claude failure notice describes the automatic mechanism as broken and does not
 ### Passive adapters
 
 OpenCode exposes a passive callback for this purpose.
-Their adapters fail open at the hook boundary to protect the user session.
-When the predicate blocks, they schedule one bounded follow-up.
+Its adapter fails open at the hook boundary to protect the user session.
+When the predicate blocks, it schedules one bounded follow-up.
 omp is the exception among the Pi-derived harnesses: its `session_stop` hook blocks like Codex's `Stop` hook, so no passive latch is needed and the `stop_hook_active` loop guard applies unchanged.
 
 The generated prompts use the canonical `turn-end-guard` kind after the U+2063 `FIRSTMATE_OP: ` prefix, following the [operational-input protocol](../bin/fm-operational-input.sh).
-Each passive adapter owns a loop latch:
-
-- Pi keeps the latch across internal tool turns and clears it only when the generated follow-up settles or delivery fails.
-- OpenCode's forced follow-up is supported for persistent TUI sessions and remains fail-open in headless `opencode run`.
+OpenCode owns its loop latch; its forced follow-up is supported for persistent TUI sessions and remains fail-open in headless `opencode run`.
 
 ### Grok capability selection
 
@@ -476,7 +472,7 @@ This is the same between-turns shape as Claude's Stop auto-arm, so `fm_supervisi
 
 The park stands down without arming when `PI_CODING_AGENT=true` and neither `CURSOR_AGENT` nor `CURSOR_INVOKED_AS` is set.
 Pi-with-Cursor-provider sessions (pi-cursor-sdk) load project `.cursor/hooks.json` into the Pi process.
-A Cursor park there would race Pi's extension-owned `fm_watch_arm_pi` continuity, resurface rearm wakes, and abort in-flight asks.
+A Cursor park there would hold a Pi worker's turn open on a primary watcher cycle.
 `fm-spawn`'s cursor launch clears `PI_CODING_AGENT`.
 A hand-started cursor-agent may still inherit it.
 When either Cursor identity marker is present, the park still runs despite a leaked `PI_CODING_AGENT`.
@@ -567,9 +563,8 @@ That warning uses `bin/fm-supervision-instructions.sh --repair-line`, so it alwa
 - Generation and legacy claim cases that must block or clear instead of allowing a blind stop.
 - Away-mode daemon ownership between watcher cycles and over a watcher lock left behind by an exited watcher, plus its dead, pid-reused, absent, stale-beacon, and away-mode-off negatives.
 - The away-mode beacon's poll-derived grace widening for a live daemon still mid-cycle and its bound against a dead daemon, a beacon older than that wider grace, and FM_POLL's inapplicability with away mode off.
-- Pi logical-run latching.
 - Missing-`jq` behavior.
-- All five primary registrations.
+- The Claude, Codex, Grok, and OpenCode primary registrations.
 - Grok native and legacy selection.
 - Typed field precedence.
 - Malformed input.

@@ -16,7 +16,7 @@
 # supported harness.
 # A successful away entry or refresh queues `check: away-entry-review` after
 # the record exists. The ordinary watcher surfaces it on its next poll through
-# the existing branch, host, or daemon path; no second supervisor is launched.
+# the existing host or daemon path; no second supervisor is launched.
 # Each call requests a review, not a dispatch: replay and refresh re-read the
 # current mandate and authoritative work records under the existing leases.
 # Quiet entry does not request an away review. A queue failure returns nonzero
@@ -58,7 +58,7 @@
 # bin/fm-afk-start.sh execs the supervise daemon in the FOREGROUND of whatever
 # terminal it is already in. Harnesses with a native in-pane tracked-background
 # tool (claude, grok) run it there directly and it is fine. A harness with NO
-# native background mechanism (pi) has to manufacture a terminal, and doing that
+# native background mechanism (codex) has to manufacture a terminal, and doing that
 # by SPLITTING the captain's active pane visibly shrinks it - the regression this
 # script fixes. Instead this creates a non-visible tracked terminal (a herdr tab/
 # workspace with --no-focus, or a detached tmux session) that never touches the
@@ -90,7 +90,7 @@
 #                              cleanup flushes WHILE state/.afk is still present,
 #                              wait for it, close a recorded non-native terminal
 #                              by exact id, clear state/.afk, then archive the
-#                              record last. A Pi or native entry that never
+#                              record last. A host or native entry that never
 #                              launched a daemon reports that none was running.
 #   fm-afk-launch.sh reconcile Close a recorded-but-dead daemon terminal by exact
 #                              id and drop the record (recovery after a crash).
@@ -854,7 +854,7 @@ fm_afk_launch_stop() {
     fi
   fi
   # (2) Close the daemon's own terminal by exact id. A native/none record or
-  # an absent record means no terminal existed for this entry (Pi never
+  # an absent record means no terminal existed for this entry (the host never
   # launches one).
   if [ "$read_result" -eq 0 ]; then
     if [ "$FM_AFK_REC_BACKEND" != none ]; then

@@ -552,7 +552,7 @@ export default function (pi: ExtensionAPI) {
     return message ? { message } : undefined;
   });
 
-  // omp's compaction equivalent, delivered the way Pi's is: manual compaction
+  // omp's compaction equivalent: manual compaction
   // is idle and auto-compaction may retry without another before_agent_start,
   // so the message is sent directly while sharing generation ownership.
   pi.on?.("session_compact", async (_event, ctx) => {

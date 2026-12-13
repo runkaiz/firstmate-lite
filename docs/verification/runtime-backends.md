@@ -47,7 +47,7 @@ CI wait tests passed
 
 The shared runner and watcher path is independent of worker harness and runtime backend; no native harness output, keybinding or backend lifecycle command is added.
 The portable integration uses simulated tmux responses for an idle worker and the real watcher, with controlled pending holds and the real durable process-event registration/capture/acknowledgement path.
-Claude, Codex, OpenCode, Pi, Pi-signed, Grok, Kimi, Cursor, OMP, Gemini, Muse, Rovo, AGY and Devin receive the same generated handoff instruction; tmux and Herdr use the same registered-source custody.
+Claude, Codex, OpenCode, Pi, Grok, Kimi, Cursor, OMP, Gemini, Muse, Rovo, AGY and Devin receive the same generated handoff instruction; tmux and Herdr use the same registered-source custody.
 This is shared-path coverage, not live proof for each harness/backend or evidence that an agent interprets every instruction correctly.
 Missing-check and revalidation cases exercise no-mistakes' response contract with fixtures; no real forge check was evaluated, no live worker was changed, and no Herdr lifecycle test ran.
 The measured zero dispatches apply only to the exercised unchanged-CI wait path, excluding pipeline agents, initial handoff, actionable returns and unrelated fleet activity.
@@ -72,7 +72,7 @@ The spawn regression entry point is `bash tests/fm-spawn-dispatch-profile.test.s
 Set `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` on that command to additionally consume the generated overrides with the installed `codex mcp get browser --json`, without starting a model session.
 On 2026-11-01, installed `codex --version` reported `codex-cli 0.165.0`; its `--help` and `mcp get --help` expose per-launch TOML overrides.
 The focused regression with `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` exited 0 on that date, including Codex consuming the generated override and returning the enabled stdio server with the exact launcher and pin-file argument.
-Installed `pi --version` reported `1.4.0`; `pi --help` and `pi mcp --help` expose user/project MCP files and no per-launch MCP server override, so Pi and Pi-signed remain explicitly unattached.
+Installed `pi --version` reported `1.4.0`; `pi --help` and `pi mcp --help` expose user/project MCP files and no per-launch MCP server override, so Pi remains explicitly unattached.
 OpenCode's [inline configuration](https://opencode.ai/docs/config/) and [local server schema](https://opencode.ai/docs/mcp-servers/) establish its per-launch configuration shape.
 OpenCode's generated launch contract has portable coverage; its executable was absent from PATH for the verification above.
 Gemini remains unattached; the [runtime table](../configuration.md#browser-mcp-pin-configbrowser-mcp) records the system-settings carrier limitation, and the spawn regression checks that generated Gemini launches omit the browser server and disclose its absence.
@@ -259,7 +259,6 @@ ok - a markerless harness keeps its identity under an inherited foreign marker
 ok - a harness that publishes a marker inside its own process tree is unchanged
 ok - with ancestry silent, the marker layer and its cursor-first ordering still decide
 ok - a retained cursor marker does not rename a nested claude worker
-ok - an agreeing marker keeps Pi's finer identity that ancestry cannot prove
 ok - an interpreter script-path match answers alone but never outranks a marker
 ok - a native harness binary under an interpreter shim decides at comm strength
 ok - a harness that is pid 1 of its own namespace is examined, not skipped

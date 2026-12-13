@@ -318,7 +318,7 @@ if ! fm_task_id_creation_valid "$RAW_ID"; then
 fi
 ID=$RAW_ID
 # Supervision lease guard: lifecycle control is overlap territory between the
-# two Pi supervision actors; refuse while the OTHER actor holds this task's
+# two supervision actors; refuse while the OTHER actor holds this task's
 # live lease (contract: bin/fm-lease-lib.sh; no-op in homes without leases).
 # shellcheck source=bin/fm-lease-lib.sh
 . "$SCRIPT_DIR/fm-lease-lib.sh"

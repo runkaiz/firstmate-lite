@@ -11,7 +11,7 @@
 # wake message at the TAIL of the conversation, never inside this prompt. The
 # same rule extends to the branch session's tool set: each host offers the
 # same tools in the same order on every request. The text stays host-neutral,
-# so one prompt serves the Pi branch and the supervision host; each wake names
+# so one prompt serves every supervision-host engine; each wake names
 # its host's report surface. Any later
 # "helpful" dynamic content added here silently removes most of the cache
 # benefit - keep dynamic content out of this prompt.

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# fm-branch-report.sh - the supervision branch's report surface off Pi: the
-# command twin of the Pi branch extension's fm_branch_report tool, for a
+# fm-branch-report.sh - the supervision session's report surface for a
 # branch session run by the supervision host (docs/supervision-host.md).
 #
 # It records exactly one handled fleet event in the durable outcome store
