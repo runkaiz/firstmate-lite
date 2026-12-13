@@ -1,0 +1,37 @@
+$ git clone --quiet --no-hardlinks /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/install/xdg/firstmate
+Note: switching to '41f759b8991fda7f0f537e1f34d0cc54d9e373a5'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+exit=0
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/install/xdg/firstmate remote set-url origin https://github.com/runkaiz/firstmate-lite.git
+exit=0
+$ bin/fm-install.sh /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/install/home
+Start in your terminal workspace with:
+  cd /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/install/home && bin/fm-start.sh claude
+exit=0
+$ bin/fm-install.sh /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/install/home
+Start in your terminal workspace with:
+  cd /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/install/home && bin/fm-start.sh claude
+exit=0
+{
+  "bin_linked": true,
+  "claude_settings_linked": true,
+  "no_pi_home_resources": true,
+  "no_pi_code_resources": true,
+  "no_calm_skill": true,
+  "no_claude_calm_mod": true
+}

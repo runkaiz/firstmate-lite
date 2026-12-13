@@ -1,0 +1,70 @@
+cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/workt
+ree'
+
+  Welcome to Bazzite 󰊴
+
+  󱋩  ghcr.io/ublue-os/bazzite-dx-nvidia:stable
+  󰟀  Boot Status: Healthy 󰄳
+
+    Command                                                │ Description
+  ──────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────
+    ujust --choose                                          │ List all available commands
+    ujust toggle-user-motd                                  │ Toggle this banner on/off
+    fastfetch                                               │ View system information
+    brew help                                               │ Manage command line packages
+
+  Update break something? You can roll back and pin the previous release or rebase by build date~View our guide
+  https://docs.bazzite.gg/Installing_and_Managing_Software/Updates_Rollbacks_and_Rebasing/rolling_back_system_updates/
+
+  •  Report an issue https://issues.bazzite.gg/
+  • 󰈙 Documentation https://docs.bazzite.gg/
+  • 󰙯 Discord https://discord.bazzite.gg/
+  •  Bluesky https://bluesky.bazzite.gg/
+runkai@griffin:/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes$ cd -
+- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export GOTMPDIR=/tmp/fm-probe-1041743/gotmp
+export COMPACT_ADVISER_DISABLE=1
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export COMPACT_ADVISER_DISABLE=1
+export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ . '/tmp/fm-probe-1041743+efd72d7397908879bc411c9c5f786997aefa7cd98e3751164f8f4054f2bebdcc/launch.s179720240
+1.1043451.5032.sh'
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+[Context]
+  /var/home/runkai/AGENTS.md, /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/AGENTS.md
+
+[Extensions]
+  probe-1041743.pi-ext.ts
+
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Error: No API key found for the selected model.
+
+ Use /login to log into a provider via OAuth or API key. See:
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf
+ and restart tmux.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree ...
+0.0%/0 (auto)                                                                                                    unknown

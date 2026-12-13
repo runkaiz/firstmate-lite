@@ -1,0 +1,279 @@
+$ bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m
+[exit=0]
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes init -q -b main
+[exit=0]
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes add notes.txt
+[exit=0]
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes -c user.name=Lab -c user.email=lab@example.invalid commit -qm initial
+[exit=0]
+$ bin/fm-brief.sh probe-1041743 notes --scout --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/intent --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/spec
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/data/probe-1041743/brief.md (scout)
+[exit=0]
+$ bin/fm-brief.sh retired notes --scout --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/intent --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/spec
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/data/retired/brief.md (scout)
+[exit=0]
+$ tmux -L fm-lab -f /dev/null new-session -d -s primary -x 120 -y 40 -c /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0 bash --noprofile --norc
+[exit=0]
+$ tmux -L fm-lab display-message -p -t primary #{socket_path},#{session_id},#{pane_id}
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/t/tmux-1000/fm-lab,$0,%0
+[exit=0]
+$ bin/fm-spawn.sh retired /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes --scout --harness pi-signed
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m
+error: unknown harness 'pi-signed'; pass a raw launch command to use an unverified adapter
+[exit=1]
+$ bin/fm-spawn.sh probe-1041743 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes --scout --harness pi
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m
+Preparing worktree (detached HEAD 9001453)
+HEAD is now at 9001453 initial
+native allocation task=probe-1041743 source_ref=refs/heads/main base=9001453ff0704b7329affd84973eb9047cc3b4c0 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned probe-1041743 harness=pi kind=scout window=primary:fm-probe-1041743 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree
+[exit=0]
+$ tmux -L fm-lab capture-pane -p -t primary:fm-probe-1041743 -S -250
+cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/workt
+ree'
+
+  Welcome to Bazzite 󰊴
+
+  󱋩  ghcr.io/ublue-os/bazzite-dx-nvidia:stable
+  󰟀  Boot Status: Healthy 󰄳
+
+    Command                                                │ Description
+  ──────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────
+    ujust --choose                                          │ List all available commands
+    ujust toggle-user-motd                                  │ Toggle this banner on/off
+    fastfetch                                               │ View system information
+    brew help                                               │ Manage command line packages
+
+  Update break something? You can roll back and pin the previous release or rebase by build date~View our guide
+  https://docs.bazzite.gg/Installing_and_Managing_Software/Updates_Rollbacks_and_Rebasing/rolling_back_system_updates/
+
+  •  Report an issue https://issues.bazzite.gg/
+  • 󰈙 Documentation https://docs.bazzite.gg/
+  • 󰙯 Discord https://discord.bazzite.gg/
+  •  Bluesky https://bluesky.bazzite.gg/
+runkai@griffin:/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes$ cd -
+- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export GOTMPDIR=/tmp/fm-probe-1041743/gotmp
+export COMPACT_ADVISER_DISABLE=1
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export COMPACT_ADVISER_DISABLE=1
+export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ . '/tmp/fm-probe-1041743+efd72d7397908879bc411c9c5f786997aefa7cd98e3751164f8f4054f2bebdcc/launch.s179720240
+1.1043451.5032.sh'
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Trust project folder?
+ /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree
+
+ This allows pi to load .pi settings and resources, install missing project packages, and execute project extensions.
+
+ → Trust
+   Trust parent folder
+ (/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743)
+   Trust (this session only)
+   Do not trust
+   Do not trust (this session only)
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[exit=0]
+$ tmux -L fm-lab send-keys -t primary:fm-probe-1041743 Down Down Enter
+[exit=0]
+STATE probe-1041743.busy-state
+v1 gen=g1797202401.1046708.15784 seq=1 state=busy source=fm-spawn event=launch-brief ts=1797202401
+
+STATE probe-1041743.meta
+window=primary:fm-probe-1041743
+endpoint_task_id=probe-1041743
+worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree
+allocator=git
+project=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes
+harness=pi
+kind=scout
+tasktmp=/tmp/fm-probe-1041743
+model=default
+effort=default
+launch_model_control=default
+launch_effort_control=default
+launch_service_control=unverified
+effective_profile=unverified
+busy_gen=g1797202401.1046708.15784
+spawn_gen=s1797202401.1043451.5032
+
+STATE probe-1041743.status
+note [at=1797202406]: worker-profile: runtime observation {"generation":"g1797202401.1046708.15784","model":"unknown/unknown","effort":"off","service":"unverified"}
+
+$ tmux -L fm-lab list-windows -a -F #{session_name}:#{window_name} #{pane_id} #{pane_width}x#{pane_height}
+primary:bash %0 120x40
+primary:fm-probe-1041743 %1 120x40
+[exit=0]
+$ tmux -L fm-lab capture-pane -p -t primary:fm-probe-1041743 -S -250
+cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/workt
+ree'
+
+  Welcome to Bazzite 󰊴
+
+  󱋩  ghcr.io/ublue-os/bazzite-dx-nvidia:stable
+  󰟀  Boot Status: Healthy 󰄳
+
+    Command                                                │ Description
+  ──────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────
+    ujust --choose                                          │ List all available commands
+    ujust toggle-user-motd                                  │ Toggle this banner on/off
+    fastfetch                                               │ View system information
+    brew help                                               │ Manage command line packages
+
+  Update break something? You can roll back and pin the previous release or rebase by build date~View our guide
+  https://docs.bazzite.gg/Installing_and_Managing_Software/Updates_Rollbacks_and_Rebasing/rolling_back_system_updates/
+
+  •  Report an issue https://issues.bazzite.gg/
+  • 󰈙 Documentation https://docs.bazzite.gg/
+  • 󰙯 Discord https://discord.bazzite.gg/
+  •  Bluesky https://bluesky.bazzite.gg/
+runkai@griffin:/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes$ cd -
+- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export GOTMPDIR=/tmp/fm-probe-1041743/gotmp
+export COMPACT_ADVISER_DISABLE=1
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export COMPACT_ADVISER_DISABLE=1
+export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ . '/tmp/fm-probe-1041743+efd72d7397908879bc411c9c5f786997aefa7cd98e3751164f8f4054f2bebdcc/launch.s179720240
+1.1043451.5032.sh'
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+[Context]
+  /var/home/runkai/AGENTS.md, /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/AGENTS.md
+
+[Extensions]
+  probe-1041743.pi-ext.ts
+
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Error: No API key found for the selected model.
+
+ Use /login to log into a provider via OAuth or API key. See:
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf
+ and restart tmux.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree ...
+0.0%/0 (auto)                                                                                                    unknown
+[exit=0]
+$ tmux -L fm-lab send-keys -t primary:fm-probe-1041743 -l ! /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/bin/fm-harness.sh | tee /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/detected-harness
+[exit=0]
+$ tmux -L fm-lab send-keys -t primary:fm-probe-1041743 Enter
+[exit=0]
+$ tmux -L fm-lab capture-pane -p -t primary:fm-probe-1041743 -S -250
+cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/workt
+ree'
+
+  Welcome to Bazzite 󰊴
+
+  󱋩  ghcr.io/ublue-os/bazzite-dx-nvidia:stable
+  󰟀  Boot Status: Healthy 󰄳
+
+    Command                                                │ Description
+  ──────────────────────────────────────────────────────────┼─────────────────────────────────────────────────────────
+    ujust --choose                                          │ List all available commands
+    ujust toggle-user-motd                                  │ Toggle this banner on/off
+    fastfetch                                               │ View system information
+    brew help                                               │ Manage command line packages
+
+  Update break something? You can roll back and pin the previous release or rebase by build date~View our guide
+  https://docs.bazzite.gg/Installing_and_Managing_Software/Updates_Rollbacks_and_Rebasing/rolling_back_system_updates/
+
+  •  Report an issue https://issues.bazzite.gg/
+  • 󰈙 Documentation https://docs.bazzite.gg/
+  • 󰙯 Discord https://discord.bazzite.gg/
+  •  Bluesky https://bluesky.bazzite.gg/
+runkai@griffin:/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes$ cd -
+- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export GOTMPDIR=/tmp/fm-probe-1041743/gotmp
+export COMPACT_ADVISER_DISABLE=1
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export COMPACT_ADVISER_DISABLE=1
+export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ export FM_TASK_ID=probe-1041743
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-10417
+43/worktree$ . '/tmp/fm-probe-1041743+efd72d7397908879bc411c9c5f786997aefa7cd98e3751164f8f4054f2bebdcc/launch.s179720240
+1.1043451.5032.sh'
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+[Context]
+  /var/home/runkai/AGENTS.md, /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/AGENTS.md
+
+[Extensions]
+  probe-1041743.pi-ext.ts
+
+
+ Warning: fd not found. Offline mode enabled, skipping download.
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Error: No API key found for the selected model.
+
+ Use /login to log into a provider via OAuth or API key. See:
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf
+ and restart tmux.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ $ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/bin/fm-harness.sh | tee
+ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/detected-harness
+
+ pi
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree ...
+0.0%/0 (auto)                                                                                                    unknown
+[exit=0]
+$ bin/fm-control.sh probe-1041743 exit
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m
+stopped probe-1041743 harness=pi backend=tmux endpoint=primary:fm-probe-1041743 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree
+[exit=0]
+$ tmux -L fm-lab kill-server
+[exit=0]
+Disposable lab removed.

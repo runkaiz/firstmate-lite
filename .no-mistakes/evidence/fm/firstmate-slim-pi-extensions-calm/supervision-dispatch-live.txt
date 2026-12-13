@@ -1,0 +1,26 @@
+Worker result is scoped by the retained supervision host CLI
+$ bin/fm-branch-dispatch.mjs scope
+status=safe
+corrupted=0
+rows=1
+tasks=worker
+unscoped=0
+exit=0
+
+Malformed queued input is refused for supervision
+$ bin/fm-branch-dispatch.mjs scope
+status=unsafe
+corrupted=1
+rows=
+tasks=
+unscoped=0
+exit=0
+
+An empty queue does not claim work
+$ bin/fm-branch-dispatch.mjs scope
+status=empty
+corrupted=0
+rows=
+tasks=
+unscoped=0
+exit=0

@@ -1,0 +1,27 @@
+Live unread helper is refused
+$ bin/fm-test-run.sh --list --changed --base HEAD
+stdout: 
+stderr: fm-test-run: no changed-test mapping for source path: tests/assets/retired.mjs
+
+exit=2
+
+Deleted unconsumed helper retires cleanly
+$ bin/fm-test-run.sh --list --changed --base HEAD
+stdout: 
+stderr: fm-test-run: no tests selected for changes vs HEAD (map is conservative; use --all for the complete suite)
+
+exit=0
+
+Retirement preserves remaining selected test
+$ bin/fm-test-run.sh --list --changed --base HEAD
+stdout: tests/fm-pr-merge.test.sh
+
+stderr: 
+exit=0
+
+Counterfactual: same deleted helper with base runner
+fm-test-run: no changed-test mapping for source path: tests/assets/retired.mjs
+exit=2
+Target runner
+fm-test-run: no tests selected for changes vs HEAD (map is conservative; use --all for the complete suite)
+exit=0

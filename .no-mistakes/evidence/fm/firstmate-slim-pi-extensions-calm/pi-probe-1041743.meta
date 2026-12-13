@@ -1,0 +1,16 @@
+window=primary:fm-probe-1041743
+endpoint_task_id=probe-1041743
+worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/copies/probe-1041743/worktree
+allocator=git
+project=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9RRF7VZ5840X4FK4491CWT0/.tools/m/projects/notes
+harness=pi
+kind=scout
+tasktmp=/tmp/fm-probe-1041743
+model=default
+effort=default
+launch_model_control=default
+launch_effort_control=default
+launch_service_control=unverified
+effective_profile=unverified
+busy_gen=g1797202401.1046708.15784
+spawn_gen=s1797202401.1043451.5032

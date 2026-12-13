@@ -1,0 +1,2 @@
+primary:bash %0 120x40
+primary:fm-probe-1041743 %1 120x40

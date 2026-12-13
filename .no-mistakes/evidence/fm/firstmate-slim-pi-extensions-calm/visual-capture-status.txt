@@ -1,0 +1,1 @@
+Attempted chrome-devtools-axi open file:///home/runkai/.no-mistakes/evidence/01M9RRF7VZ5840X4FK4491CWT0/pi-worker-terminal.html with named isolated session fm-pi-validation and workspace-local profile. Browser returned BRIDGE_NOT_READY: attached CDP target appears to have gone away. Stopped the named bridge. Raw live terminal output and its HTML rendering are retained.
