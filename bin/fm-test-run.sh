@@ -1584,7 +1584,7 @@ families_for_changed_path() {
       # The reference scan is not transitive, so match the two helpers that
       # source this one as well: most suites inherit it only through them.
       families_for_test_reference git-config-helpers.sh lib.sh herdr-test-safety.sh \
-        || printf '%s\n' "__unmapped__:$path"
+        || { if [ -e "$path" ]; then printf '%s\n' "__unmapped__:$path"; fi; }
       ;;
     tests/fixtures/*/*)
       # A fixture belongs to whichever suite reads its directory, found by the
@@ -1605,7 +1605,7 @@ families_for_changed_path() {
       # tests/fixtures/<dir>/<name>-fixture.sh and scan for its basename
       # instead of the fixture directory its readers actually name.
       families_for_test_reference "$(basename "$path")" \
-        || printf '%s\n' "__unmapped__:$path"
+        || { if [ -e "$path" ]; then printf '%s\n' "__unmapped__:$path"; fi; }
       ;;
     bin/*)
       # A deleted script has no consuming suite left to select, the same rule
@@ -1617,7 +1617,11 @@ families_for_changed_path() {
       fi
       ;;
     tests/*)
-      printf '%s\n' "__unmapped__:$path"
+      if [ -e "$path" ]; then
+        printf '%s\n' "__unmapped__:$path"
+      else
+        families_for_test_reference "$(basename "$path")" || true
+      fi
       ;;
     README.md|LICENSE|assets/*|docs/*|.gitignore)
       ;;

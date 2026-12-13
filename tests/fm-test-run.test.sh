@@ -429,6 +429,58 @@ test_changed_dependency_selection_and_unmapped_failure() {
   pass "changed selection covers dependents, fails closed for live unmapped source, and accepts retired unconsumed source"
 }
 
+test_changed_test_support_retirement() {
+  local tmp repo path listed rc script
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-retirement.XXXXXX")
+  repo="$tmp/repo"
+  init_changed_fixture_repo "$repo"
+  for script in "$repo"/tests/*.test.sh; do
+    printf '#!/usr/bin/env bash\n' >"$script"
+  done
+
+  for path in tests/unread-thing.sh tests/assets/retired.mjs tests/unused-helpers.sh tests/lib.sh tests/git-config-helpers.sh; do
+    mkdir -p "$(dirname "$repo/$path")"
+    : >"$repo/$path"
+    git -C "$repo" add .
+    git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm support-baseline --allow-empty
+    printf '\n' >>"$repo/$path"
+    set +e
+    (cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD) >"$tmp/out" 2>"$tmp/err"
+    rc=$?
+    set -e
+    [ "$rc" -eq 2 ] || fail "live unread test support must fail with exit 2: $path (got $rc)"
+    grep -Fq "no changed-test mapping for source path: $path" "$tmp/err" \
+      || fail "live unread test support failure must name $path"
+
+    rm "$repo/$path"
+    listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD) \
+      || fail "retired unconsumed test support must allow selection: $path"
+    [ -z "$listed" ] || fail "retired unconsumed test support selected tests: $listed"
+
+    printf '\n' >>"$repo/tests/fm-pr-merge.test.sh"
+    listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD) \
+      || fail "retirement must preserve remaining changed tests: $path"
+    [ "$listed" = tests/fm-pr-merge.test.sh ] || fail "retirement lost remaining changed tests: $listed"
+    git -C "$repo" add .
+    git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm support-retired
+
+    printf '. "%s"\n' "$path" >>"$repo/tests/fm-pr-merge.test.sh"
+    : >"$repo/$path"
+    git -C "$repo" add .
+    git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm support-consumer
+    rm "$repo/$path"
+    listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD) \
+      || fail "retired referenced test support must select consumers: $path"
+    assert_contains "$listed" tests/fm-pr-merge.test.sh "retired support selects its remaining consumer"
+    printf '#!/usr/bin/env bash\n' >"$repo/tests/fm-pr-merge.test.sh"
+    git -C "$repo" add .
+    git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm referenced-support-retired
+  done
+
+  rm -rf "$tmp"
+  pass "test support retirement accepts unconsumed deletions, preserves consumers, and rejects live unread paths"
+}
+
 # A direct test reference is per-script evidence. Widening it to the referencing
 # test's whole family is what turned a one-line change to a shared helper into
 # every real-Herdr E2E, including scripts with no dependency on it at all.
@@ -1860,6 +1912,7 @@ test_task_marker_refuses_the_primary_checkout
 test_changed_runner_surfaces_select_their_family
 test_shell_line_ending_policy_selects_runner_contract
 test_changed_dependency_selection_and_unmapped_failure
+test_changed_test_support_retirement
 test_changed_bin_reference_selects_per_script_not_per_family
 test_changed_uses_bounded_automatic_concurrency
 test_windows_posix_mode_emulation_does_not_fail_parallel_runs
