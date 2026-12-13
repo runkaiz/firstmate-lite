@@ -487,23 +487,24 @@ test_return_brief_composes_from_record_store_and_held_set() {
   pass "the return brief renders health, the words with the session account, waiting, could-not-fix, handled, and cost from durable records, and the gate shrinks to what the away session could not fix"
 }
 
-# On a supervision-host home off Pi the drain's BRANCH OUTCOMES section is the
+# On a supervision-host home the drain's BRANCH OUTCOMES section is the
 # one presenter of branch outcomes and the one owner of their read cursor, so
 # the return brief counts the window's outcomes and points there instead of
-# listing them, and leaves the cursor alone. On Pi the brief lists them as
-# before.
+# listing them, and leaves the cursor alone. With the host disabled the brief
+# lists them itself.
 test_return_brief_points_at_the_drain_on_a_host_home_only() {
-  local dir harness fakebin out n
-  for harness in claude pi; do
-    dir="$TMP_ROOT/window-pointer-$harness"
+  local dir host fakebin out n
+  for host in enabled disabled; do
+    dir="$TMP_ROOT/window-pointer-$host"
     install_runner "$dir"
     for f in fm-supervision-engine-lib.sh fm-harness.sh fm-cursor-lib.sh fm-gemini-lib.sh; do
       cp "$ROOT/bin/$f" "$dir/bin/"
     done
     : > "$dir/home/config/supervision-host"
+    [ "$host" = enabled ] || : > "$dir/home/config/supervision-host-off"
     fakebin="$dir/fakebin"
     mkdir -p "$fakebin"
-    ln -s /bin/bash "$fakebin/$harness"
+    ln -s /bin/bash "$fakebin/claude"
     contract_in "$dir" enter --words 'watch the fleet' >/dev/null 2>&1 || fail "could not record the away posture"
     for n in 1 2 3 4 5 6; do
       outcome_in "$dir" append --task demo --verdict routine --summary "routine $n" >/dev/null || fail "could not seed routine $n"
@@ -513,21 +514,21 @@ test_return_brief_points_at_the_drain_on_a_host_home_only() {
     : > "$dir/home/state/.fake-drain"
     # shellcheck disable=SC2016 # the single-quoted script expands in the harness shell
     out=$(FM_HOME="$dir/home" FM_STATE_OVERRIDE="$dir/home/state" FM_CONFIG_OVERRIDE="$dir/home/config" \
-      "$fakebin/$harness" -c '"$0" begin 2>&1' "$dir/bin/fm-afk-return.sh") || fail "$harness: the return did not clear: $out"
-    assert_contains "$out" '7 outcome(s) handled by the away session (6 routine, 1 escalated above)' "$harness: the brief must count the window's outcomes"
-    if [ "$harness" = claude ]; then
+      "$fakebin/claude" -c '"$0" begin 2>&1' "$dir/bin/fm-afk-return.sh") || fail "$host: the return did not clear: $out"
+    assert_contains "$out" '7 outcome(s) handled by the away session (6 routine, 1 escalated above)' "$host: the brief must count the window's outcomes"
+    if [ "$host" = enabled ]; then
       assert_contains "$out" "  1 captain outcome(s) escalated by the away session, presented in the drain's BRANCH OUTCOMES section" \
         "a host home's brief must point at the drain for its captain outcomes"
       assert_contains "$out" "the drain's BRANCH OUTCOMES section presents the visible outcomes" "a host home's brief must point at the visible outcomes in the drain"
       assert_not_contains "$out" 'PR ready for review' "a host home's brief must leave the captain outcome to the drain"
       assert_not_contains "$out" 'routine 6' "a host home's brief must leave the routine outcomes to the drain"
     else
-      assert_contains "$out" '    - demo: PR ready for review' "a Pi home's brief must still list the captain outcome"
-      assert_contains "$out" '    - demo: routine 6' "a Pi home's brief must still list the latest routine outcomes"
+      assert_contains "$out" '    - demo: PR ready for review' "a host-disabled home's brief must list the captain outcome"
+      assert_contains "$out" '    - demo: routine 6' "a host-disabled home's brief must list the latest routine outcomes"
     fi
-    [ ! -e "$dir/home/state/.branch-outcomes-cursor" ] || fail "$harness: the return moved the outcome store's read cursor"
+    [ ! -e "$dir/home/state/.branch-outcomes-cursor" ] || fail "$host: the return moved the outcome store's read cursor"
   done
-  pass "the return brief points at the drain for branch outcomes on a host home and leaves the read cursor to it, and a Pi home's brief is unchanged"
+  pass "the return brief points at the drain on a host home, lists outcomes with the host disabled, and leaves the read cursor alone"
 }
 
 test_return_brief_all_silent_window_does_not_point_at_drain() {
