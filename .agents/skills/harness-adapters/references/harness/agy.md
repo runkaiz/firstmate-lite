@@ -21,7 +21,7 @@ Primary startup and supervision are verified with agy 1.5.21 on Linux in an isol
 | Resume | `--continue` and `--conversation` exist but carry no verified pane-resume contract; use deterministic relaunch. |
 | Model | `--model <id>` with the bare catalog id from `agy models` (for example `gemini-3.8-flash-high`); `bin/fm-spawn.sh` refuses a requested id a reachable listing omits. The listing is a remote fetch, so the probe runs stdin-detached under the shared hard bound and an unreachable or hung listing launches unvalidated with a notice. |
 | Effort | `--effort low\|medium\|high`; `xhigh` and `max` stay in task metadata under the record-and-omit contract. |
-| Composer | Borderless bare `>` row, which the shared classifier reads as `unknown` under the dead-shell rule, never `empty`; steering confirms delivery through native agent-state and the delivery footer instead, the cursor precedent. |
+| Composer | On 1.5.30 a `>` row between two `─` rules with a palette-8 placeholder and the status row below; `../../../../../bin/fm-composer-lib.sh` reads it `empty` only behind a live agy identity reporting idle (Herdr `agent get`, the tmux foreground-process probe), `pending` with typed text, and `unknown` otherwise, so the dead-shell rule still holds; during a turn steering confirms delivery through native agent-state and the delivery footer. |
 
 ## Trust, and where the decision persists
 

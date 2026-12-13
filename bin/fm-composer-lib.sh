@@ -31,9 +31,9 @@
 #               anchors shape selection: the shape containing the cursor is the
 #               composer. Without it, the bottom-most shape wins.
 #   identity=1  a native agent identity/state probe exists (herdr `agent get`;
-#               the tmux pi foreground-process probe). Identity is what makes
-#               Pi's blank separated composer provable; with identity=0 that
-#               shape stays `unknown`.
+#               the tmux pi/agy foreground-process probe). Identity is what
+#               makes Pi's blank separated composer and agy's `>` separated
+#               composer provable; with identity=0 those shapes stay `unknown`.
 #   rows=<n>    the capture's bounded row count (informational).
 #
 # THE STRICT BLANK-ROW RULE (captain decision blank-row-injection-posture,
@@ -72,6 +72,11 @@
 #                get`; the tmux foreground-process probe), because a blank
 #                region between two transcript rules is otherwise exactly the
 #                strict rule's unidentifiable blank row.
+#                agy draws the same pair around a `>` row with its palette-8
+#                placeholder and one status row below the closing rule; that
+#                `>` is a SHELL glyph, so the shape is provable only with a
+#                live agy identity reporting idle/done, exactly as for pi
+#                (_fm_composer_classify_agy_rows).
 #                A separated pair that closes over a bare AGENT-GLYPH row is a
 #                different, self-proving thing: real claude 2.x draws exactly
 #                that (`─` rule, `❯`+NBSP, `─` rule), so the glyph inside the
@@ -117,10 +122,11 @@
 #
 # THE SAFETY RULE for glyphs: a bare shell prompt glyph (`>` `$` `%` `#`) -
 # what a pane shows once its agent has exited to a plain login shell - is a
-# genuine empty agent composer ONLY inside a bordered container. On a bare row
-# it is a dead-shell prompt and classifies `unknown` (never a safe injection
-# target). A `$` followed immediately by a digit is Pi's cost footer, not this
-# prompt (`FM_COMPOSER_PI_STATUS_RE_DEFAULT`).
+# genuine empty agent composer ONLY inside a bordered container, or inside
+# agy's separated pair behind a live agy identity. On a bare row it is a
+# dead-shell prompt and classifies `unknown` (never a safe injection target).
+# A `$` followed immediately by a digit is Pi's cost footer, not this prompt
+# (`FM_COMPOSER_PI_STATUS_RE_DEFAULT`).
 # The AGENT glyphs `❯` (claude), `›` (codex), `⟩` (U+27E9, muse),
 # `→` (U+2192, cursor), and `❭` (U+276D, devin) are a genuine empty agent
 # composer either way.
@@ -129,8 +135,8 @@
 #
 # GHOST/PLACEHOLDER TEXT (task afk-herdr-false-pending): a harness fills an
 # otherwise-empty composer with de-emphasized ghost text - claude's rotating
-# prompt suggestion, codex's idle suggestion, grok's placeholder, or cursor's
-# idle placeholder - which a
+# prompt suggestion, codex's idle suggestion, grok's placeholder, cursor's
+# idle placeholder, or agy's palette-8 auto-mode placeholder - which a
 # plain capture cannot tell apart from text a human typed. codex-cli 0.154.0
 # draws its `Ask Codex to do anything` placeholder as SGR-2 dim text after the
 # bare `›` glyph, which fm_composer_strip_ghost removes.
@@ -239,15 +245,21 @@ fm_composer_normalize_trim_var() {  # <varname>
 #   - dark/muted TRUECOLOR foreground runs (SGR 38;2;r;g;b or the colon form
 #     38:2::r:g:b) whose perceived luminance (0.299R + 0.587G + 0.114B) is below
 #     FM_COMPOSER_GHOST_LUMA_MAX (default 128): how grok renders its placeholder
-#     and hint text. A reset (SGR 0), a default-foreground (SGR 39), any base
-#     foreground colour (30-37 / 90-97), or a lighter 38;2 foreground ends the
-#     dark-foreground run. This assumes a DARK terminal theme, the firstmate
+#     and hint text. A reset (SGR 0), a default-foreground (SGR 39), any other
+#     base foreground colour (30-37 / 91-97), or a lighter 38;2 foreground ends
+#     the dark-foreground run. This assumes a DARK terminal theme, the firstmate
 #     fleet reality, where real typed input is bright and only de-emphasised UI
-#     is dark; the SGR-2 signal above stays theme-independent. A 256-colour
-#     foreground (38;5;n) is NOT luminance-tested - it is palette-dependent and
-#     no fleet harness uses it for ghost text, so it is kept (real text wins:
-#     under-stripping merely defers, which the max-defer alarm surfaces, while
-#     over-stripping would inject over real input).
+#     is dark; the SGR-2 signal above stays theme-independent.
+#   - palette index 8, BRIGHT BLACK (the dark grey every palette maps it to),
+#     in either spelling: SGR 90 or the 256-colour form 38;5;8 / 38:5:8. agy
+#     draws its idle placeholder (`Auto mode: edits & safe commands
+#     auto-approved (shift+tab to cycle)`) in that colour; tmux captures it as
+#     SGR 90 and Herdr re-serializes the same cell as 38;5;8 (verified live,
+#     agy 1.5.30). Every other 256-colour foreground (38;5;n) is NOT
+#     luminance-tested - it is palette-dependent and no fleet harness uses it
+#     for ghost text, so it is kept (real text wins: under-stripping merely
+#     defers, which the max-defer alarm surfaces, while over-stripping would
+#     inject over real input).
 # Raising FM_COMPOSER_GHOST_LUMA_MAX is not free: muse draws its `⟩` prompt glyph
 # in truecolor 38;2;90;160;255, luminance ~149.9 (verified, muse 0.1.0-R708.1),
 # the tightest margin over the 128 default in the fleet. Above ~150 that glyph is
@@ -276,16 +288,19 @@ fm_composer_strip_ghost() {
       return p + 1
     }
     # fg38_is_dark: 1 when the SGR 38 foreground starting at param p is a
-    # TRUECOLOR (38;2 / 38:2) whose luminance is below lumamax; 0 otherwise
-    # (a 38;5 palette colour, a bright truecolor, or a malformed run).
+    # TRUECOLOR (38;2 / 38:2) whose luminance is below lumamax, or palette
+    # index 8 (38;5;8 / 38:5:8, bright black); 0 otherwise (any other 38;5
+    # palette colour, a bright truecolor, or a malformed run).
     function fg38_is_dark(a, p, k, lumamax,   spec, nf, f, r, g, b) {
       spec = a[p]
       if (index(spec, ":") > 0) {           # colon form: whole colour in a[p]
         nf = split(spec, f, ":")
+        if (f[2] == "5" && nf == 3) return (f[3] == "8") ? 1 : 0
         if (f[2] != "2" || nf < 5) return 0
         r = f[nf - 2] + 0; g = f[nf - 1] + 0; b = f[nf] + 0
         return ((299*r + 587*g + 114*b) / 1000 < lumamax) ? 1 : 0
       }
+      if (p + 2 <= k && a[p + 1] == "5") return (a[p + 2] == "8") ? 1 : 0
       if (p + 1 > k || a[p + 1] != "2" || p + 4 > k) return 0
       r = a[p + 2] + 0; g = a[p + 3] + 0; b = a[p + 4] + 0
       return ((299*r + 587*g + 114*b) / 1000 < lumamax) ? 1 : 0
@@ -318,7 +333,8 @@ fm_composer_strip_ghost() {
                 else if (code == "22") dim = 0
                 else if (code == "39") darkfg = 0
                 else if (code + 0 >= 30 && code + 0 <= 37) darkfg = 0
-                else if (code + 0 >= 90 && code + 0 <= 97) darkfg = 0
+                else if (code == "90") darkfg = 1
+                else if (code + 0 >= 91 && code + 0 <= 97) darkfg = 0
               }
             }
             if (j <= n) { i = j + 1; continue }
@@ -372,8 +388,9 @@ fm_composer_strip_ghost() {
 # outside its composer and the composer verdict is therefore always `unknown`.
 # agy's `esc to cancel` is part of the union for the same reason: an explicit
 # tmux agy endpoint reaches the submit core with no recorded harness, and its
-# bare `>` composer verdict is `unknown`, so the busy footer is the only
-# turn-started acknowledgement that path can read.
+# separated `>` composer reads `unknown` once agy reports a running turn (only
+# an idle agy proves it empty), so the busy footer is the turn-started
+# acknowledgement that path can read.
 FM_DELIVERY_BUSY_REGEX_DEFAULT='esc (to )?interrupt|Working(\.\.\.|…)|Ctrl\+c:cancel|ctrl\+c to stop|esc[[:space:]]+to[[:space:]]+cancel|esc twice to interrupt|^[[:space:]]*❭ Guide Devin while it works$'
 FM_DELIVERY_CLAUDE_BUSY_REGEX_DEFAULT='esc to interrupt|…[[:space:]]+\([0-9]+[smh]'
 # Devin 3000.11.1: the working composer and interrupt hint are independent
@@ -1905,11 +1922,73 @@ _fm_composer_classify_bare_pi_overlap() {  # <screen> <styled> <has-identity> <i
   fi
 }
 
-# The pi separated-shape verdict: identity + structure conjunction (herdr's
-# rule, now fleet-wide). A missing identity capability keeps the shape
+# _fm_composer_classify_agy_rows: the rows of agy's separated composer. agy
+# 1.5.30 draws `─` rule, `>` row, `─` rule, then its `? for shortcuts` status
+# row (verified live through tmux and Herdr). The `>` is a SHELL glyph, so it
+# proves nothing by itself; this reader runs only behind the live agy identity
+# that _fm_composer_pi_verdict demands, which is what keeps a dead shell's `>`
+# between two stale rules `unknown`. Inside the pair the first non-blank row
+# must lead with `>`, or there is no positive proof and the answer is
+# `unknown`. Text after the glyph, or on any wrapped row below it, is typed
+# input once ghost stripping has removed agy's palette-8 placeholder; without
+# styling that text may be the placeholder itself, so it reads `unknown`.
+# Below the closing rule agy draws its one status row and nothing else. When
+# agy exits, the shell prints its prompt in place of that row and the stale
+# rules and `>` stay on screen (verified live, agy 1.5.30 under tmux), so a
+# second non-blank row there, or a row ending in a shell prompt glyph, refuses.
+# Identity remains the proof; these checks only ever move the verdict toward
+# `unknown`, never toward `empty`.
+_fm_composer_classify_agy_rows() {  # <screen> <styled>
+  local screen=$1 styled=$2 row raw content plain glyph_seen=0 below=0 line glyph
+  while IFS= read -r line; do
+    fm_composer_normalize_trim_var line
+    [ -n "$line" ] || continue
+    below=$((below + 1))
+    while IFS= read -r glyph; do
+      [ -n "$glyph" ] || continue
+      case "$line" in *"$glyph") below=2 ;; esac
+    done <<EOF
+$FM_COMPOSER_SHELL_PROMPT_GLYPHS
+EOF
+  done <<EOF
+$(printf '%s\n' "$screen" | sed -n "$((FM_COMPOSER_SCAN_PI_CLOSE + 2)),\$p" | fm_composer_strip_ansi)
+EOF
+  if [ "$below" -gt 1 ]; then
+    printf 'unknown'
+    return 0
+  fi
+  row=$((FM_COMPOSER_SCAN_PI_OPEN + 1))
+  while [ "$row" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; do
+    raw=$(_fm_composer_screen_row "$row" "$screen")
+    plain=$(_fm_composer_row_content "$raw" 0)
+    content=$(_fm_composer_row_content "$raw" "$styled")
+    if [ "$glyph_seen" = 0 ]; then
+      if [ -z "$plain" ]; then
+        row=$((row + 1))
+        continue
+      fi
+      case "$plain" in
+        '>'*) glyph_seen=1 ;;
+        *) printf 'unknown'; return 0 ;;
+      esac
+      content=${content#>}
+      fm_composer_normalize_trim_var content
+    fi
+    if [ -n "$content" ]; then
+      if [ "$styled" = 1 ]; then printf 'pending'; else printf 'unknown'; fi
+      return 0
+    fi
+    row=$((row + 1))
+  done
+  if [ "$glyph_seen" = 1 ]; then printf 'empty'; else printf 'unknown'; fi
+}
+
+# The separated-shape verdict for pi and agy: identity + structure conjunction
+# (herdr's rule, now fleet-wide). A missing identity capability keeps the shape
 # unknown; an unfetched identity on an identity-capable backend asks the
 # adapter to probe (lazily) and re-call. Proven input remains pending for every
-# live pi state, while only an idle/done pi proves an empty composer. A blocked
+# live pi or agy state, while only an idle/done one proves an empty composer;
+# a reader that finds no positive shape proof answers unknown. A blocked
 # pi is parked on an interactive prompt waiting for a human keystroke: its menu
 # is drawn above the separator pair, so the composer region looks free while the
 # keys would answer the prompt instead of composing (issue #2797). Structure
@@ -1930,11 +2009,19 @@ _fm_composer_pi_verdict() {  # <screen> <styled> <has_identity> <identity>
   fi
   agent=${identity%%$'\t'*}
   agent_status=${identity#*$'\t'}
-  if [ "$agent" != pi ] || [ "$FM_COMPOSER_SCAN_PI_PAIR_VALID" != 1 ]; then
+  if [ "$FM_COMPOSER_SCAN_PI_PAIR_VALID" != 1 ]; then
     printf 'unknown'
     return 0
   fi
-  state=$(_fm_composer_classify_pi_rows "$screen" "$styled")
+  case "$agent" in
+    pi) state=$(_fm_composer_classify_pi_rows "$screen" "$styled") ;;
+    agy) state=$(_fm_composer_classify_agy_rows "$screen" "$styled") ;;
+    *) printf 'unknown'; return 0 ;;
+  esac
+  if [ "$state" = unknown ]; then
+    printf 'unknown'
+    return 0
+  fi
   if [ "$state" = pending ]; then
     printf 'pending'
     return 0

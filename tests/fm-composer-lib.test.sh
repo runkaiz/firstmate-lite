@@ -670,6 +670,86 @@ test_matrix_pi_dollar_status_footer_is_empty() {
   pass "matrix: a dollar-first pi status footer reads empty; dead shells still refuse"
 }
 
+test_matrix_agy_separated_needs_identity() {
+  # Real agy 1.5.30 (captured live through Herdr and tmux): `─` rule, `>` row
+  # with a palette-8 placeholder, `─` rule, `? for shortcuts` status row. Herdr
+  # re-serializes the placeholder colour as 38;5;8, tmux captures it as SGR 90.
+  # The `>` is a shell glyph, so only a live agy identity proves the shape.
+  local rule herdr_rule placeholder status herdr_status idle_herdr idle_tmux
+  local typed_herdr typed_tmux after_turn dead_shell plain_idle plain_typed
+  local blank_pair foreign_row agy_idle agy_done agy_working agy_blocked none pi_idle
+  rule='────────────────────────'
+  herdr_rule="${ESC}[0m${ESC}[38;5;8m${rule}${ESC}[0m"
+  placeholder='Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'
+  herdr_status="${ESC}[0m${ESC}[38;5;8m? for shortcuts   ${ESC}[0m${ESC}[38;5;3mauto${ESC}[0m${ESC}[2m · Gemini 4 Neon · high${ESC}[0m"
+  status="${ESC}[90m? for shortcuts${ESC}[39m   ${ESC}[33mauto${ESC}[2m${ESC}[39m · Gemini 4 Neon · high"
+  idle_herdr="transcript"$'\n'"$herdr_rule"$'\n'"${ESC}[0m${ESC}[38;5;12m>${ESC}[0m ${ESC}[0m${ESC}[38;5;8m${placeholder}${ESC}[0m"$'\n'"$herdr_rule"$'\n'"$herdr_status"
+  idle_tmux="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m ${ESC}[90m${placeholder}${ESC}[39m"$'\n'"$rule"$'\n'"$status"
+  typed_herdr="transcript"$'\n'"$herdr_rule"$'\n'"${ESC}[0m${ESC}[38;5;12m>${ESC}[0m hello draft"$'\n'"$herdr_rule"$'\n'"$herdr_status"
+  typed_tmux="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m hello draft"$'\n'"$rule"$'\n'"$status"
+  after_turn="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m"$'\n'"$rule"$'\n'"$status"
+  dead_shell="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m"$'\n'"$rule"$'\n'"? for shortcuts"$'\n'"user@host:~\$ "
+  agy_idle=$(printf 'agy\tidle'); agy_done=$(printf 'agy\tdone'); agy_working=$(printf 'agy\tworking')
+  agy_blocked=$(printf 'agy\tblocked'); none=$(printf 'zsh\t'); pi_idle=$(printf 'pi\tidle')
+
+  # The divergence the empty verdicts rest on: the placeholder is real text in
+  # the plain row, and only its palette-8 styling marks it as ghost text.
+  [ -n "$(printf '%s\n' "${ESC}[38;5;8m${placeholder}${ESC}[0m" | fm_composer_strip_ansi)" ] \
+    || fail "the agy placeholder must be visible in the plain row"
+  [ -z "$(printf '%s\n' "${ESC}[38;5;8m${placeholder}${ESC}[0m" | fm_composer_strip_ghost)" ] \
+    || fail "the Herdr-serialized agy placeholder must strip as ghost text"
+  [ -z "$(printf '%s\n' "${ESC}[90m${placeholder}${ESC}[39m" | fm_composer_strip_ghost)" ] \
+    || fail "the tmux-captured agy placeholder must strip as ghost text"
+
+  # Idle agy with its placeholder: empty, on Herdr (cursorless) and tmux (cursor on the `>` row).
+  assert_screen "agy idle placeholder on herdr" empty "$CAPS_STYLED" "$idle_herdr" '' "$agy_idle"
+  assert_screen "agy done placeholder on herdr" empty "$CAPS_STYLED" "$idle_herdr" '' "$agy_done"
+  assert_screen "agy idle placeholder on tmux" empty "$CAPS_TMUX" "$idle_tmux" 2 "$agy_idle"
+  assert_screen "agy idle placeholder on tmux cursorless" empty "$CAPS_STYLED" "$idle_tmux" '' "$agy_idle"
+  assert_screen "agy idle after a turn" empty "$CAPS_TMUX" "$after_turn" 2 "$agy_idle"
+  [ "$(fm_composer_classify_screen "$CAPS_STYLED" "$idle_herdr")" = need-identity ] \
+    || fail "an agy separated composer must request the lazy identity probe"
+
+  # Real typed text refuses /quit and injection in every live state.
+  assert_screen "agy typed draft on herdr" pending "$CAPS_STYLED" "$typed_herdr" '' "$agy_idle"
+  assert_screen "agy typed draft on tmux" pending "$CAPS_TMUX" "$typed_tmux" 2 "$agy_idle"
+  assert_screen "agy typed draft while working" pending "$CAPS_STYLED" "$typed_herdr" '' "$agy_working"
+
+  # A working or blocked agy never proves an empty composer.
+  assert_screen "working agy defers" unknown "$CAPS_STYLED" "$after_turn" '' "$agy_working"
+  assert_screen "blocked agy defers" unknown "$CAPS_STYLED" "$idle_herdr" '' "$agy_blocked"
+
+  # Dead-shell invariant: without a live agy identity the same `>` between
+  # rules stays unknown, whatever else the backend can see.
+  assert_screen "agy shape with absent identity" unknown "$CAPS_STYLED" "$idle_herdr" '' probe-absent
+  assert_screen "agy shape with a shell identity" unknown "$CAPS_TMUX" "$after_turn" 2 "$none"
+  assert_screen "agy shape without identity capability" unknown "$CAPS_STYLED_NOID" "$idle_herdr"
+  assert_screen "agy shape on a plain backend" unknown "$CAPS_PLAIN" "$after_turn"
+  assert_screen "dead shell left under stale agy rules" unknown "$CAPS_STYLED" "$dead_shell" '' "$agy_idle"
+  # On exit the shell prompt replaces agy's status row (live agy 1.5.30).
+  dead_shell="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m"$'\n'"$rule"$'\n'"${ESC}[32muser@host${ESC}[39m:~\$"
+  assert_screen "shell prompt in place of agy's status row" unknown "$CAPS_STYLED" "$dead_shell" '' "$agy_idle"
+  assert_screen "dead shell under stale agy rules, no identity" unknown "$CAPS_TMUX" "$dead_shell" 2 probe-absent
+  # A pi identity never borrows agy's reader: pi reads the `>` row as input.
+  assert_screen "agy shape under a pi identity" pending "$CAPS_STYLED" "$idle_herdr" '' "$pi_idle"
+
+  # Without a `>` row inside the pair there is no positive agy proof.
+  blank_pair=$'transcript\n'"$rule"$'\n\n'"$rule"$'\n? for shortcuts'
+  foreign_row=$'transcript\n'"$rule"$'\nsome transcript line\n'"$rule"$'\n? for shortcuts'
+  assert_screen "agy identity over a blank pair" unknown "$CAPS_STYLED" "$blank_pair" '' "$agy_idle"
+  assert_screen "agy identity over a non-prompt row" unknown "$CAPS_STYLED" "$foreign_row" '' "$agy_idle"
+
+  # Unstyled reads: trailing text may be the placeholder, so it is unknown,
+  # never a false empty or a false pending; a bare `>` is still provable.
+  plain_idle=$(printf '%s\n' "$idle_herdr" | fm_composer_strip_ansi)
+  plain_typed=$(printf '%s\n' "$typed_herdr" | fm_composer_strip_ansi)
+  assert_screen "unstyled agy placeholder" unknown $'styled=0\ncursor=0\nidentity=1' "$plain_idle" '' "$agy_idle"
+  assert_screen "unstyled agy typed text" unknown $'styled=0\ncursor=0\nidentity=1' "$plain_typed" '' "$agy_idle"
+  assert_screen "unstyled agy bare prompt" empty $'styled=0\ncursor=0\nidentity=1' \
+    "$(printf '%s\n' "$after_turn" | fm_composer_strip_ansi)" '' "$agy_idle"
+  pass "matrix: agy's separated composer needs identity + structure; a bare dead-shell \`>\` never proves it"
+}
+
 test_matrix_opencode_leftbar_signals() {
   # Real idle opencode: `┃`-prefixed rows holding an "Ask anything" hint,
   # blanks, and a Build-mode footer. Two independent idle signals: the shared
@@ -1032,6 +1112,7 @@ test_matrix_omp_status_row_bounds_bare_composer
 test_matrix_codex_idle_starfield_furniture
 test_matrix_pi_separated_needs_identity
 test_matrix_pi_dollar_status_footer_is_empty
+test_matrix_agy_separated_needs_identity
 test_matrix_opencode_leftbar_signals
 test_matrix_grok_titled_bottom_border
 test_matrix_claude_titled_top_rule
