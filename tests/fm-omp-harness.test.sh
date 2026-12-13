@@ -181,6 +181,21 @@ test_spawn_launch_line_and_worker_wiring() {
   pass "fm-spawn: the omp launch line clears markers, pins posture, and wires the state-resident extension"
 }
 
+test_worker_overlay_disables_predictions_in_installed_omp() {
+  local shape pred
+  if ! command -v omp >/dev/null 2>&1; then
+    printf 'ok - skip: omp not installed (worker overlay consumer check)\n'
+    return 0
+  fi
+  shape=$(omp --config "$ROOT/.omp/fm-worker-overlay.yml" config get composer.shape 2>/dev/null) \
+    || fail "installed omp rejected .omp/fm-worker-overlay.yml when reading composer.shape"
+  [ "$shape" = borderless ] || fail "worker overlay must pin composer.shape=borderless, got '$shape'"
+  pred=$(omp --config "$ROOT/.omp/fm-worker-overlay.yml" config get composer.predictions 2>/dev/null) \
+    || fail "installed omp rejected .omp/fm-worker-overlay.yml when reading composer.predictions"
+  [ "$pred" = false ] || fail "worker overlay must pin composer.predictions=false, got '$pred'"
+  pass "omp overlay: installed omp consumes .omp/fm-worker-overlay.yml with borderless shape and predictions off"
+}
+
 test_spawn_model_validation_scoped_to_listed_providers() {
   local rec id out status
   rec=$(make_spawn_case model-refused omp omp-model-refused-q2)
@@ -860,6 +875,7 @@ EOF
 test_detection_anchored_name_and_marker_precedence
 test_lock_identity_and_liveness_classification
 test_spawn_launch_line_and_worker_wiring
+test_worker_overlay_disables_predictions_in_installed_omp
 test_spawn_model_validation_scoped_to_listed_providers
 test_secondmate_launch_relies_on_discovery
 test_secondmate_config_pinned_model_is_validated

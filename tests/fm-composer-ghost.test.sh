@@ -3,11 +3,14 @@
 #
 # A harness fills an otherwise-empty composer with de-emphasised ghost text that a
 # plain pane capture cannot tell apart from human input, so the composer reader
-# saw an idle pane as holding pending input. Two rendering styles are covered by
+# saw an idle pane as holding pending input. The rendering styles covered by
 # the one shared ANSI-aware owner (fm_composer_strip_ghost, bin/fm-composer-lib.sh,
 # reached here through the fm_tmux_strip_ghost thin adapter):
 #   - DIM/FAINT (SGR 2): claude's rotating prompt suggestion, codex's idle tip.
-#   - a dark/muted TRUECOLOR foreground: grok's placeholder/hint text.
+#   - a dark TRUECOLOR foreground: grok's placeholder/hint text.
+#   - a muted neutral/slate grey TRUECOLOR foreground (low chroma, luma < 160):
+#     omp's idle follow-up suggestion (`dim` theme foreground without SGR 2).
+#   - palette index 8 (bright black, SGR 90 / 38;5;8): agy's idle placeholder.
 # These tests pin:
 #   1. fm_tmux_strip_ghost drops dim/faint AND dark-truecolor runs, keeping
 #      normal-intensity, brightly-coloured text.
@@ -180,6 +183,72 @@ test_strip_ghost_drops_palette_bright_black() {
   out=$(printf '\033[91mbright red typed\033[0m \033[37mwhite typed\033[0m\n' | fm_tmux_strip_ghost)
   [ "$out" = 'bright red typed white typed' ] || fail "a bright base colour was treated as ghost text: '$out'"
   pass "fm_tmux_strip_ghost drops palette index 8 in both spellings and keeps every other colour"
+}
+
+# --- Muted neutral/slate grey truecolor is ghost (omp follow-up suggestion) ---
+
+test_strip_ghost_drops_omp_muted_grey_keeps_saturated_and_bright() {
+  local out
+  # omp 19.6.0 renders its post-turn follow-up suggestion in the theme's `dim`
+  # truecolor foreground with no SGR 2: 38;2;141;148;163 (luma ~147.6, chroma
+  # 22) in the default `titanium` theme and 38;2;143;151;165 (luma ~150.2,
+  # chroma 22) in `dark`. Both must drop, including colon form and italic+grey.
+  out=$(printf '\xe2\x9d\xaf \033[38;2;141;148;163maye, now run them both\033[39m\n' | fm_tmux_strip_ghost)
+  [ "$out" = "$(printf '\xe2\x9d\xaf ')" ] || fail "omp titanium muted-grey suggestion not dropped: '$out'"
+  out=$(printf '\xe2\x9d\xaf \033[38;2;143;151;165mrun the targeted tests\033[39m\n' | fm_tmux_strip_ghost)
+  [ "$out" = "$(printf '\xe2\x9d\xaf ')" ] || fail "omp dark-theme muted-grey suggestion not dropped: '$out'"
+  out=$(printf '\xe2\x9d\xaf \033[38:2::141:148:163mcolon muted suggestion\033[39m\n' | fm_tmux_strip_ghost)
+  [ "$out" = "$(printf '\xe2\x9d\xaf ')" ] || fail "omp colon muted-grey suggestion not dropped: '$out'"
+  out=$(printf '\xe2\x9d\xaf \033[3m\033[38;2;141;148;163mitalic muted suggestion\033[0m\n' | fm_tmux_strip_ghost)
+  [ "$out" = "$(printf '\xe2\x9d\xaf ')" ] || fail "omp italic+muted-grey suggestion not dropped: '$out'"
+  # Default foreground or bright truecolor ends the muted-grey run.
+  out=$(printf '\033[38;2;141;148;163mghost\033[39mREAL\n' | fm_tmux_strip_ghost)
+  [ "$out" = REAL ] || fail "SGR 39 did not end an omp muted-grey run: '$out'"
+  out=$(printf '\033[38;2;141;148;163mghost\033[38;2;229;229;231mREAL\033[39m\n' | fm_tmux_strip_ghost)
+  [ "$out" = REAL ] || fail "omp bright typed foreground did not end a muted-grey run: '$out'"
+  # Real omp typed text (38;2;229;229;231) and bright italic text stay real.
+  out=$(printf '\xe2\x9d\xaf \033[38;2;229;229;231mreal user text\033[39m\n' | fm_tmux_strip_ghost)
+  [ "$out" = "$(printf '\xe2\x9d\xaf real user text')" ] || fail "omp bright typed text was stripped: '$out'"
+  out=$(printf '\xe2\x9d\xaf \033[3mitalic typed\033[0m \033[3;38;2;229;229;231mbright italic\033[0m\n' | fm_tmux_strip_ghost)
+  [ "$out" = "$(printf '\xe2\x9d\xaf italic typed bright italic')" ] || fail "bright italic typed text was stripped: '$out'"
+  # Saturated mid-luminance truecolor runs (chroma > 32) stay real text.
+  out=$(printf '\033[38;2;0;180;255mcyan\033[0m \033[38;2;90;160;90mgreen\033[0m \033[38;2;200;110;110mred\033[0m \033[38;2;100;131;255mblue\033[0m\n' | fm_tmux_strip_ghost)
+  [ "$out" = 'cyan green red blue' ] || fail "saturated mid-luminance truecolor was stripped as muted grey: '$out'"
+  # FM_COMPOSER_GHOST_LUMA_MAX=0 disables all truecolor ghost stripping (used by
+  # herdr paste proofs so typed muted-grey slash commands survive extraction).
+  out=$(printf '\033[38;2;141;148;163m/exit\033[39m\n' | FM_COMPOSER_GHOST_LUMA_MAX=0 fm_tmux_strip_ghost)
+  [ "$out" = '/exit' ] || fail "FM_COMPOSER_GHOST_LUMA_MAX=0 must disable muted-grey stripping, got '$out'"
+  # A lowered ceiling below 128 is honoured rather than bypassed by the muted tier.
+  out=$(printf '\033[38;2;141;148;163mkept\033[39m\n' | FM_COMPOSER_GHOST_LUMA_MAX=80 fm_tmux_strip_ghost)
+  [ "$out" = kept ] || fail "FM_COMPOSER_GHOST_LUMA_MAX=80 must disable the 160 muted-grey tier, got '$out'"
+  pass "fm_tmux_strip_ghost drops omp muted-grey suggestions and keeps saturated, bright, italic, and luma-disabled runs"
+}
+
+test_omp_muted_grey_suggestion_composer_state() {
+  local dir fb capture out
+  dir="$TMP_ROOT/omp-muted-grey"; mkdir -p "$dir"
+  fb=$(make_fake_tmux "$dir")
+  capture="$dir/styled.txt"
+  # Real omp 19.6.0 idle follow-up suggestion on the bare ❯ row: NOT pending.
+  printf '\xe2\x9d\xaf \033[38;2;141;148;163maye, now run them both in this repo\033[39m\n \033[38;2;141;148;163mπ\033[39m · ◒ Qwen4 · ◫ 16.0%%/131K\n' > "$capture"
+  out=$(PATH="$fb:$PATH" FM_FAKE_STYLED="$capture" FM_FAKE_CY=0 fm_tmux_composer_state "fakepane")
+  [ "$out" = empty ] || fail "omp idle muted-grey suggestion should read empty, got '$out'"
+  if PATH="$fb:$PATH" FM_FAKE_STYLED="$capture" FM_FAKE_CY=0 fm_pane_input_pending "fakepane"; then
+    fail "omp idle muted-grey suggestion falsely read as pending"
+  fi
+  # Real typed text on the same ❯ row (38;2;229;229;231): pending.
+  printf '\xe2\x9d\xaf \033[38;2;229;229;231mreal user draft\033[39m\n \033[38;2;141;148;163mπ\033[39m · ◒ Qwen4 · ◫ 16.0%%/131K\n' > "$capture"
+  out=$(PATH="$fb:$PATH" FM_FAKE_STYLED="$capture" FM_FAKE_CY=0 fm_tmux_composer_state "fakepane")
+  [ "$out" = pending ] || fail "omp real typed draft should read pending, got '$out'"
+  # Real typed text followed by a trailing omp muted-grey completion: pending.
+  printf '\xe2\x9d\xaf \033[38;2;229;229;231mdeploy\033[38;2;141;148;163m to staging\033[39m\n \033[38;2;141;148;163mπ\033[39m · ◒ Qwen4 · ◫ 16.0%%/131K\n' > "$capture"
+  out=$(PATH="$fb:$PATH" FM_FAKE_STYLED="$capture" FM_FAKE_CY=0 fm_tmux_composer_state "fakepane")
+  [ "$out" = pending ] || fail "omp typed prefix plus muted-grey completion should read pending, got '$out'"
+  # Dead-shell rule: a bare shell prompt in omp's muted grey stays unknown.
+  printf '\033[38;2;141;148;163muser@host $\033[39m\n' > "$capture"
+  out=$(PATH="$fb:$PATH" FM_FAKE_STYLED="$capture" FM_FAKE_CY=0 fm_tmux_composer_state "fakepane")
+  [ "$out" = unknown ] || fail "muted-grey bare shell prompt must stay unknown, got '$out'"
+  pass "fm_tmux_composer_state: omp muted-grey follow-up is empty, typed text is pending, shell stays unknown"
 }
 
 # --- muse's composer sits closest to the ghost threshold ---------------------
@@ -805,6 +874,8 @@ test_strip_ghost_handles_combined_and_boundary_codes
 test_strip_ghost_keeps_colored_text_with_2_payloads
 test_strip_ghost_drops_dark_truecolor_ghost
 test_strip_ghost_drops_palette_bright_black
+test_strip_ghost_drops_omp_muted_grey_keeps_saturated_and_bright
+test_omp_muted_grey_suggestion_composer_state
 test_strip_ghost_keeps_muse_composer_colors
 test_dim_ghost_only_composer_is_not_pending
 test_dim_ghost_inside_bordered_composer_is_not_pending

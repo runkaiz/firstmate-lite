@@ -136,13 +136,15 @@
 # GHOST/PLACEHOLDER TEXT (task afk-herdr-false-pending): a harness fills an
 # otherwise-empty composer with de-emphasized ghost text - claude's rotating
 # prompt suggestion, codex's idle suggestion, grok's placeholder, cursor's
-# idle placeholder, or agy's palette-8 auto-mode placeholder - which a
-# plain capture cannot tell apart from text a human typed. codex-cli 0.154.0
-# draws its `Ask Codex to do anything` placeholder as SGR-2 dim text after the
-# bare `›` glyph, which fm_composer_strip_ghost removes.
+# idle placeholder, agy's palette-8 auto-mode placeholder, or omp's muted-grey
+# follow-up suggestion - which a plain capture cannot tell apart from text a
+# human typed. codex-cli 0.154.0 draws its `Ask Codex to do anything`
+# placeholder as SGR-2 dim text after the bare `›` glyph, which
+# fm_composer_strip_ghost removes.
 # fm_composer_strip_ghost is the ONE ANSI-aware extractor of "real typed
-# content": it drops every de-emphasized run - dim/faint (SGR 2) AND a
-# dark/muted TRUECOLOR foreground - and keeps only normal-intensity,
+# content": it drops every de-emphasized run - dim/faint (SGR 2), palette
+# index 8 (bright black), a dark TRUECOLOR foreground, AND a low-chroma muted
+# grey TRUECOLOR foreground - and keeps only normal-intensity,
 # normally-coloured text.
 # Ghost stripping is a STYLE test, so it cannot see furniture a harness draws
 # at normal intensity: codex-cli 0.154.0 animates a braille "starfield" around
@@ -242,7 +244,7 @@ fm_composer_normalize_trim_var() {  # <varname>
 # the plain, non-ghost text on stdout, dropping:
 #   - dim/faint runs (SGR 2): how claude and codex render ghost/suggestion text.
 #     A reset (SGR 0) or normal-intensity (SGR 22) ends a dim run.
-#   - dark/muted TRUECOLOR foreground runs (SGR 38;2;r;g;b or the colon form
+#   - dark TRUECOLOR foreground runs (SGR 38;2;r;g;b or the colon form
 #     38:2::r:g:b) whose perceived luminance (0.299R + 0.587G + 0.114B) is below
 #     FM_COMPOSER_GHOST_LUMA_MAX (default 128): how grok renders its placeholder
 #     and hint text. A reset (SGR 0), a default-foreground (SGR 39), any other
@@ -250,6 +252,18 @@ fm_composer_normalize_trim_var() {  # <varname>
 #     the dark-foreground run. This assumes a DARK terminal theme, the firstmate
 #     fleet reality, where real typed input is bright and only de-emphasised UI
 #     is dark; the SGR-2 signal above stays theme-independent.
+#   - muted neutral/slate grey TRUECOLOR foreground runs whose perceived
+#     luminance is below 160 AND whose chroma (max(R,G,B) - min(R,G,B)) is at
+#     most 32, active whenever FM_COMPOSER_GHOST_LUMA_MAX is at or above its
+#     128 default (so FM_COMPOSER_GHOST_LUMA_MAX=0 still disables all truecolor
+#     ghost stripping for paste proofs, and a lowered ceiling is honoured):
+#     omp 19.6.0 renders its idle follow-up suggestion in the theme's `dim`
+#     foreground without SGR 2 (`38;2;141;148;163`, luma ~147.6, chroma 22 in
+#     `titanium`; `38;2;143;151;165`, luma ~150.2, chroma 22 in `dark`, while
+#     typed text is `38;2;229;229;231`, luma ~229.2). Requiring low chroma keeps
+#     saturated mid-luminance glyphs and syntax colours - notably muse's `⟩`
+#     (`38;2;90;160;255`, luma ~149.9, chroma 165) - intact, and the 160
+#     ceiling stays far below every fleet harness's real typed text (~207..255).
 #   - palette index 8, BRIGHT BLACK,
 #     in either spelling: SGR 90 or the 256-colour form 38;5;8 / 38:5:8. agy
 #     draws its idle placeholder (`Auto mode: edits & safe commands
@@ -260,11 +274,12 @@ fm_composer_normalize_trim_var() {  # <varname>
 #     for ghost text, so it is kept (real text wins: under-stripping merely
 #     defers, which the max-defer alarm surfaces, while over-stripping would
 #     inject over real input).
-# Raising FM_COMPOSER_GHOST_LUMA_MAX is not free: muse draws its `⟩` prompt glyph
-# in truecolor 38;2;90;160;255, luminance ~149.9 (verified, muse 0.1.0-R708.1),
-# the tightest margin over the 128 default in the fleet. Above ~150 that glyph is
-# stripped as ghost text, which is why the bare-glyph fallback below must also
-# recognise every agent glyph from the UNSTRIPPED plain row.
+# Raising FM_COMPOSER_GHOST_LUMA_MAX globally is not free: muse draws its `⟩`
+# prompt glyph in truecolor 38;2;90;160;255, luminance ~149.9 (verified, muse
+# 0.1.0-R708.1), the tightest margin over the 128 default in the fleet. Above
+# ~150 that glyph is stripped as ghost text, which is why the bare-glyph
+# fallback below must also recognise every agent glyph from the UNSTRIPPED plain
+# row.
 # The dim/faint and dark-foreground states are tracked together as "de-emphasis";
 # codes are processed left to right within a sequence, so "ESC[0;2m" reads as dim.
 # LC_ALL=C makes awk walk bytes, so multibyte glyphs (e.g. ❯) and de-emphasised
@@ -287,10 +302,25 @@ fm_composer_strip_ghost() {
       if (code == "2") return p + 4
       return p + 1
     }
+    # rgb_is_ghost: 1 when truecolor (r,g,b) is dark (luma < lumamax) or, at
+    # the default-or-higher ceiling (lumamax >= 128), a muted neutral/slate
+    # grey (luma < 160 and max-min <= 32, covering omp idle suggestions without
+    # touching saturated mid-luminance glyphs like muse 38;2;90;160;255).
+    function rgb_is_ghost(r, g, b, lumamax,   luma, cmax, cmin) {
+      if (lumamax <= 0) return 0
+      luma = (299*r + 587*g + 114*b) / 1000
+      if (luma < lumamax) return 1
+      if (lumamax >= 128 && r >= 0 && r <= 255 && g >= 0 && g <= 255 && b >= 0 && b <= 255 && luma < 160) {
+        cmax = r; if (g > cmax) cmax = g; if (b > cmax) cmax = b
+        cmin = r; if (g < cmin) cmin = g; if (b < cmin) cmin = b
+        if (cmax - cmin <= 32) return 1
+      }
+      return 0
+    }
     # fg38_is_dark: 1 when the SGR 38 foreground starting at param p is a
-    # TRUECOLOR (38;2 / 38:2) whose luminance is below lumamax, or palette
-    # index 8 (38;5;8 / 38:5:8, bright black); 0 otherwise (any other 38;5
-    # palette colour, a bright truecolor, or a malformed run).
+    # TRUECOLOR (38;2 / 38:2) recognised by rgb_is_ghost, or palette index 8
+    # (38;5;8 / 38:5:8, bright black); 0 otherwise (any other 38;5 palette
+    # colour, a bright/saturated truecolor, or a malformed run).
     function fg38_is_dark(a, p, k, lumamax,   spec, nf, f, r, g, b) {
       spec = a[p]
       if (index(spec, ":") > 0) {           # colon form: whole colour in a[p]
@@ -298,12 +328,12 @@ fm_composer_strip_ghost() {
         if (f[2] == "5" && nf == 3) return (f[3] == "8") ? 1 : 0
         if (f[2] != "2" || nf < 5) return 0
         r = f[nf - 2] + 0; g = f[nf - 1] + 0; b = f[nf] + 0
-        return ((299*r + 587*g + 114*b) / 1000 < lumamax) ? 1 : 0
+        return rgb_is_ghost(r, g, b, lumamax)
       }
       if (p + 2 <= k && a[p + 1] == "5") return (a[p + 2] == "8") ? 1 : 0
       if (p + 1 > k || a[p + 1] != "2" || p + 4 > k) return 0
       r = a[p + 2] + 0; g = a[p + 3] + 0; b = a[p + 4] + 0
-      return ((299*r + 587*g + 114*b) / 1000 < lumamax) ? 1 : 0
+      return rgb_is_ghost(r, g, b, lumamax)
     }
     {
       line = $0; out = ""; dim = 0; darkfg = 0; n = length(line); i = 1
@@ -682,6 +712,9 @@ fm_composer_classify_content() {  # <bordered> <content> [idle_re] [idle_case] [
   fm_composer_normalize_trim_var plain_content
   if [ "$bordered" != 1 ] && [ -z "$content" ] && [ -n "$plain_content" ]; then
     if _fm_composer_is_prompt_glyph "$plain_content" "$FM_COMPOSER_AGENT_PROMPT_GLYPHS"; then
+      printf 'empty'; return 0
+    fi
+    if [ "$styled" = 1 ] && fm_composer_leading_agent_glyph_var glyph "$plain_content"; then
       printf 'empty'; return 0
     fi
     printf 'unknown'; return 0

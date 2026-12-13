@@ -486,6 +486,65 @@ test_matrix_omp_status_row_bounds_bare_composer() {
   pass "matrix: omp's status row bounds the bare composer's wrap region"
 }
 
+test_matrix_omp_idle_followup_suggestion() {
+  # Real omp 19.6.0 capture (titanium theme, borderless overlay): after a turn
+  # finishes with composer.predictions enabled, omp draws a follow-up
+  # suggestion directly after `❯ ` in muted slate grey 38;2;141;148;163 (no
+  # SGR 2, luminance ~147.6, chroma 22), while real typed text renders bright
+  # 38;2;229;229;231 (luminance ~229.2). Under the `dark` theme `dim` is
+  # 38;2;143;151;165 (luma ~150.2, chroma 22). Styled captures must prove the
+  # idle suggestion empty on both Herdr and tmux, keep real typed text and
+  # colored typed text in other harnesses pending, and degrade unstyled
+  # captures safely to unknown.
+  local status_row suggestion_titanium suggestion_dark suggestion_italic
+  local typed_omp typed_prefix plain_suggestion claude_muted_ghost claude_muted_typed
+  local colored_typed
+  status_row=" ${ESC}[38;2;141;148;163mπ${ESC}[39m ${ESC}[38;2;42;48;56m·${ESC}[39m ${ESC}[38;2;0;180;255m◒ Qwen4-35B-A3B${ESC}[39m ${ESC}[38;2;42;48;56m·${ESC}[39m ${ESC}[38;2;0;255;136m⑂ main${ESC}[39m ${ESC}[38;2;42;48;56m·${ESC}[39m ◫ ${ESC}[38;2;156;163;176m16.0%/131K${ESC}[39m"
+  suggestion_titanium="transcript line"$'\n\n'"❯ ${ESC}[38;2;141;148;163maye, now run them both in this repo and show me what you find${ESC}[39m"$'\n'"$status_row"
+  suggestion_dark="transcript line"$'\n\n'"❯ ${ESC}[38;2;143;151;165mrun the targeted regression tests next${ESC}[39m"$'\n'"$status_row"
+  suggestion_italic="transcript line"$'\n\n'"❯ ${ESC}[3m${ESC}[38;2;141;148;163mitalic muted follow-up suggestion${ESC}[0m"$'\n'"$status_row"
+  typed_omp="transcript line"$'\n\n'"❯ ${ESC}[38;2;229;229;231mreal user typed text${ESC}[39m"$'\n'"$status_row"
+  typed_prefix="transcript line"$'\n\n'"❯ ${ESC}[38;2;229;229;231mrun tests${ESC}[38;2;141;148;163m and check lint${ESC}[39m"$'\n'"$status_row"
+  plain_suggestion=$(printf '%s\n' "$suggestion_titanium" | fm_composer_strip_ansi)
+
+  assert_screen "omp 19.6.0 titanium follow-up suggestion on herdr" empty "$CAPS_STYLED" "$suggestion_titanium"
+  assert_screen "omp 19.6.0 titanium follow-up suggestion styled without identity" empty "$CAPS_STYLED_NOID" "$suggestion_titanium"
+  assert_screen "omp 19.6.0 titanium follow-up suggestion on tmux" empty "$CAPS_TMUX" "$suggestion_titanium" 2
+  assert_screen "omp 19.6.0 dark-theme follow-up suggestion on herdr" empty "$CAPS_STYLED" "$suggestion_dark"
+  assert_screen "omp 19.6.0 dark-theme follow-up suggestion on tmux" empty "$CAPS_TMUX" "$suggestion_dark" 2
+  assert_screen "omp italic+muted-grey follow-up suggestion on herdr" empty "$CAPS_STYLED" "$suggestion_italic"
+  assert_screen "omp italic+muted-grey follow-up suggestion on tmux" empty "$CAPS_TMUX" "$suggestion_italic" 2
+
+  assert_screen "omp real typed text on herdr" pending "$CAPS_STYLED" "$typed_omp"
+  assert_screen "omp real typed text on tmux" pending "$CAPS_TMUX" "$typed_omp" 2
+  assert_screen "omp typed prefix with trailing muted-grey completion on herdr" pending "$CAPS_STYLED" "$typed_prefix"
+  assert_screen "omp typed prefix with trailing muted-grey completion on tmux" pending "$CAPS_TMUX" "$typed_prefix" 2
+
+  assert_screen "omp unstyled trailing suggestion degrades to unknown" unknown "$CAPS_PLAIN" "$plain_suggestion"
+
+  # Claude's muted-grey `❯` glyph (38;2;128;130;131) combined with a dim ghost
+  # suggestion strips to empty on a styled capture and must still prove empty
+  # via the bare agent-glyph proof, while real typed text stays pending and
+  # unstyled trailing text stays unknown.
+  claude_muted_ghost=$'transcript line\n\n'"${ESC}[0m${ESC}[38;2;128;130;131m❯${NBSP}${ESC}[0m${ESC}[2mTry \"fix the flaky test\"${ESC}[0m"
+  claude_muted_typed=$'transcript line\n\n'"${ESC}[0m${ESC}[38;2;128;130;131m❯${NBSP}${ESC}[0mfix the flaky test"
+  assert_screen "claude muted-grey glyph plus dim suggestion on herdr" empty "$CAPS_STYLED" "$claude_muted_ghost"
+  assert_screen "claude muted-grey glyph plus dim suggestion on tmux" empty "$CAPS_TMUX" "$claude_muted_ghost" 2
+  assert_screen "claude muted-grey glyph plus real typed text on herdr" pending "$CAPS_STYLED" "$claude_muted_typed"
+  assert_screen "claude muted-grey glyph plus unstyled suggestion stays unknown" unknown "$CAPS_PLAIN" "$(printf '%s\n' "$claude_muted_ghost" | fm_composer_strip_ansi)"
+
+  # Saturated and bright colored real user input in other harnesses stays pending.
+  for colored_typed in \
+    "❯ ${ESC}[38;2;0;180;255mcyan typed input${ESC}[39m" \
+    "› ${ESC}[38;2;90;160;90mgreen typed input${ESC}[39m" \
+    "⟩ ${ESC}[38;2;204;211;219mmuse bright typed${ESC}[39m" \
+    "→ ${ESC}[38;2;224;222;244mcursor bright typed${ESC}[39m" \
+    "❯ ${ESC}[3m${ESC}[38;2;229;229;231mbright italic typed${ESC}[0m"; do
+    assert_screen "colored real typed input stays pending ($colored_typed)" pending "$CAPS_STYLED" "$colored_typed"
+  done
+  pass "matrix: omp muted-grey idle follow-up suggestions read empty while typed, colored, and unstyled inputs stay safe"
+}
+
 # codex_cell <grey> <glyph>: one codex 0.154 starfield cell exactly as the
 # harness draws it - a truecolor grey foreground, the composer's grey
 # background, the braille glyph, then a reset.
@@ -1146,6 +1205,7 @@ test_matrix_muse_truecolor_glyph_survives_signal_loss
 test_matrix_cursor_reverse_video_placeholder_remnant
 test_matrix_herdr_halfblock_rule_bounds_bare_wrap
 test_matrix_omp_status_row_bounds_bare_composer
+test_matrix_omp_idle_followup_suggestion
 test_matrix_codex_idle_starfield_furniture
 test_matrix_pi_separated_needs_identity
 test_matrix_pi_dollar_status_footer_is_empty

@@ -629,7 +629,7 @@ Identity stays a lazy second read, consulted only when a separator pair could ch
 ### Placeholder and ghost text
 
 ANSI capture preserves de-emphasized placeholder style.
-The [shared ghost-text contract](../bin/fm-composer-lib.sh) owns style handling, including [agy's palette-8 placeholder](verification/agy.md#composer-a-separated--composer-proven-by-live-identity).
+The [shared ghost-text contract](../bin/fm-composer-lib.sh) owns style handling, including [agy's palette-8 placeholder](verification/agy.md#composer-a-separated--composer-proven-by-live-identity) and [omp's muted-grey follow-up suggestion](verification/runtime-backends.md#oh-my-pi-omp).
 
 If the ANSI capture ever fails, the plain fallback declares itself unstyled.
 The classifier then degrades a glyph row carrying trailing text to `unknown` instead of misreading ghost suggestions as typed input.
