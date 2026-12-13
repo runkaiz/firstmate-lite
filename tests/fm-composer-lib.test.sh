@@ -750,6 +750,43 @@ test_matrix_agy_separated_needs_identity() {
   pass "matrix: agy's separated composer needs identity + structure; a bare dead-shell \`>\` never proves it"
 }
 
+test_agy_separated_content_extraction() {
+  local rule caps prompt body screen out want
+  rule='────────────────────────'
+  for caps in "$CAPS_STYLED" styled=0; do
+    for prompt in '>' "${ESC}[94m>${ESC}[39m" "${ESC}[0m${ESC}[38;5;12m>${ESC}[0m"; do
+      for body in \
+        ': Firstmate instruction waiting: read the inbox' \
+        $': Firstmate instruction waiting:\nread the inbox' \
+        $'\n: Firstmate instruction waiting:\nread the inbox' \
+        $'> preserve the typed leading angle\n> preserve the wrapped angle'; do
+        screen=$'transcript\n'"$rule"$'\n \n'"$prompt $body"$'\n'"$rule"$'\n? for shortcuts'
+        case "$body" in
+          '>'*) want='> preserve the typed leading angle > preserve the wrapped angle' ;;
+          *) want=': Firstmate instruction waiting: read the inbox' ;;
+        esac
+        out=$(fm_composer_extract_selected_content "$caps" "$screen") \
+          || fail "agy content extraction must select the separated composer"
+        [ "$out" = "$want" ] \
+          || fail "agy content extraction expected '$want', got '$out'"
+        out=$(LC_ALL=C fm_composer_extract_selected_content "$caps" "$screen") \
+          || fail "agy content extraction must select the separated composer under LC_ALL=C"
+        [ "$out" = "$want" ] \
+          || fail "agy content extraction under LC_ALL=C expected '$want', got '$out'"
+      done
+    done
+    screen=$'transcript\n'"$rule"$'\nfirst typed row\n> keep this wrapped angle\n'"$rule"$'\n? for shortcuts'
+    out=$(fm_composer_extract_selected_content "$caps" "$screen")
+    [ "$out" = 'first typed row > keep this wrapped angle' ] \
+      || fail "a non-agy separated shape must retain its content, got '$out'"
+  done
+  screen=$'transcript\n'"$rule"$'\n'"${ESC}[90mfirst typed row${ESC}[39m"$'\n> keep this wrapped angle\n'"$rule"$'\n? for shortcuts'
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
+  [ "$out" = '> keep this wrapped angle' ] \
+    || fail "ghost stripping must not move the separated prompt to a later row, got '$out'"
+  pass "agy separated extraction removes only its first nonblank row's prompt, including wrapped drafts"
+}
+
 test_matrix_opencode_leftbar_signals() {
   # Real idle opencode: `┃`-prefixed rows holding an "Ask anything" hint,
   # blanks, and a Build-mode footer. Two independent idle signals: the shared
@@ -1113,6 +1150,7 @@ test_matrix_codex_idle_starfield_furniture
 test_matrix_pi_separated_needs_identity
 test_matrix_pi_dollar_status_footer_is_empty
 test_matrix_agy_separated_needs_identity
+test_agy_separated_content_extraction
 test_matrix_opencode_leftbar_signals
 test_matrix_grok_titled_bottom_border
 test_matrix_claude_titled_top_rule
