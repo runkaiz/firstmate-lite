@@ -22,11 +22,6 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-install.sh` | Install shared code and link a private home |
 | `fm-start.sh` | Launch an agent from its linked home |
 | `fm-update.sh` | Guarded fast-forward update of the code checkout |
-| `fm-on.sh`               | Execute one tracked command through an explicit remote route and its bounded job worker, except for doctor bootstrap |
-| `fm-remote-job-lib.sh`   | Shared bounded remote job queue, worker readiness, LaunchAgent contract, and filesystem-composed PATH |
-| `fm-remote-job-worker.sh` | Long-lived remote queue worker for tracked `fm-*.sh` commands in the account runtime |
-| `fm-remote-job-reap-orphans.sh` | Stop remote job workers left running by a pruned code root, never one whose checkout still exists |
-| `fm-remote-doctor.sh`    | Check, and with `--fix` repair, one remote account's second-mate readiness (remote job worker, Herdr, Aqua launch agents, PATH, and required tools) |
 | `fm-captain-hold.sh`     | Hold tasks for the captain, record the captain's answers, gate investigation completion, and report record divergence between the status log and the backlog |
 | `fm-decision-hold.sh`    | One-release compatibility shim mapping the retired decision commands onto fm-captain-hold.sh |
 | `fm-brief.sh` | Scaffold ship, scout, and Herdr-lab briefs with explicit task intent and build constraints |
@@ -56,7 +51,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-supervision-instructions.sh` | Render the session-start primary-harness supervision block or the one-line repair instruction |
 | [`fm-proactive.sh`](../bin/fm-proactive.sh) | Persist the home's proactive preference and render its current policy |
 | [`fm-sparespeed.sh`](../bin/fm-sparespeed.sh) | Set or inspect the [worker fast-mode preference](configuration.md#worker-fast-mode) |
-| [`fm-project-origin-lib.sh`](../bin/fm-project-origin-lib.sh) | Accepted origin-form owner shared by both remote provisioning boundaries |
+| [`fm-project-origin-lib.sh`](../bin/fm-project-origin-lib.sh) | Accepted project origin URL validation owner |
 | `fm-spawn.sh` | Spawn crewmates, scouts, and `id=repo` batches on the resolved harness and runtime backend |
 | `fm-git-strip-ai-trailers.sh` | Strip known AI commit trailers at commit-msg time and install that hook for a fleet launch |
 | `fm-backend.sh`          | Runtime-backend selection, meta helpers, selector resolution, and operation dispatch |
@@ -64,8 +59,6 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-agent-process-lib.sh` | Backend-neutral harness-process name classifier shared by the tmux and herdr adapters |
 | `backends/herdr.sh`      | Herdr session-provider adapter, the default backend, with its own required CI lane   |
 | `backends/tmux.sh`       | Verified tmux session-provider adapter, the fallback backend                         |
-| `backends/herdr-remote.sh` | Remote-worker adapter: `config/remote-machines`, machine-routed Herdr calls, remote liveness, and the focus-safe close |
-| `fm-remote-task.sh`      | Remote-worker spawn, courier sync, guarded publication, resumable remote retirement, and relaunch |
 | `fm-project-mode.sh`     | Resolve a project's registered delivery posture, forge binding, or ship-branch prefix from `data/projects.md`, or check its clone's origin for CI workflows, for fleet sync, home seeding, and the forge agreement a ship spawn or scout promotion applies |
 | `fm-merge-local.sh`      | Fast-forward a `local-only` project's local default branch after approval            |
 | `fm-review-diff.sh`      | Review a crewmate branch or resolved PR head against the authoritative base          |
@@ -73,7 +66,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-task-inbox-lib.sh`   | Single owner of durable steering-inbox records, acknowledgement, doorbells, and the delivery-attempt ladder |
 | `fm-extension.mjs`       | Bind, inspect, verify, and strictly invoke trusted external process-event adapter packages |
 | `fm-extension-launch-barrier.mjs` | Publish one exact static core-owned invocation group before package code runs |
-| `fm-extension.sh`        | Expose extension binding commands through the tracked shell and remote-home command boundary |
+| `fm-extension.sh`        | Expose extension binding commands through the tracked shell entrypoint |
 | `fm-procevent.sh`        | Register, supervise, capture, classify, acknowledge, and safely retire built-in or explicitly bound process-event sources |
 | [`fm-procevent-ci.sh`](../bin/fm-procevent-ci.sh) | Delegate a no-mistakes CI-only wait through the existing process-event runner; see [CI-only worker waits](configuration.md#ci-only-worker-waits) |
 | `fm-procevent-quota.sh`  | Wake Firstmate when tracked quota drops below a threshold, is exhausted, or cannot be polled |

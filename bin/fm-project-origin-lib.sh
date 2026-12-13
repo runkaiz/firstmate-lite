@@ -1,14 +1,9 @@
 #!/usr/bin/env bash
-# Validate a project origin URL that one home hands to another.
+# Validate a project origin URL.
 #
-# Firstmate supplies a project's origin instead of discovering it from a local
-# clone, and the receiving host re-validates whatever reached it, so this file
-# is the single owner of which origins are accepted. Nothing here discovers an
-# origin, so no caller has to create a local clone just to learn one. It is
-# sourced by both the sending parent (bin/fm-remote-home-seed.sh) and the
-# receiving host (bin/fm-remote-home-provision.sh), so an unsafe value is
-# refused at each end rather than trusted because the other end already looked
-# at it.
+# This file is the single owner of which origins are accepted. Nothing here
+# discovers an origin, so no caller has to create a local clone just to learn
+# one, and unsafe values are refused before reaching git.
 #
 # Validation is STRUCTURE AND SAFETY ONLY, never the forge or the domain.
 # A project may come from a private Git server, SSH config alias, or another

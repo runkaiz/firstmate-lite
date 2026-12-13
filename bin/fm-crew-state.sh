@@ -24,17 +24,12 @@
 # Output is one stable, parseable, token-tight line firstmate can read every
 # heartbeat:
 #
-#   state: <working|idle|parked|done|blocked|paused|failed|unknown> · source: <run-step|pane|status-log|landed|remote-endpoint|none> · <detail>
+#   state: <working|idle|parked|done|blocked|paused|failed|unknown> · source: <run-step|pane|status-log|landed|none> · <detail>
 #
 # Logic, in order:
-#   1. Resolve worktree + backend target + kind from state/<id>.meta. A meta
-#      recording remote_host= is a remote secondmate: its worktree and endpoint
-#      live on that host, so the local worktree and pane reads are skipped and
-#      the remote host is asked for the endpoint's recovery-grade state
-#      (fm-on.sh + fm-remote-secondmate-control.sh state). alive falls through
-#      to the routed status log; dead/missing report the remote verdict; an
-#      unreachable or unreadable remote reports unknown-remote, never a false
-#      gone/dead.
+#   1. Resolve worktree + backend target + kind from state/<id>.meta. Retired
+#      persistent supervisor records (kind=secondmate or remote_host=) report
+#      unknown with source retired-supervisor and preserve their records.
 #   2. Matching no-mistakes run for this crew's branch AND current code identity,
 #      active or terminal (from `axi status`, or the coarse `no-mistakes runs`
 #      fallback)? Branch name alone is not enough: a historical run on a reused
@@ -251,10 +246,8 @@ if [ "$KIND" = secondmate ] || [ -n "$REMOTE_HOST" ]; then
   emit unknown retired-supervisor "persistent supervisor records are preserved but no longer supervised"
 fi
 
-# A torn-down (or never-created) worktree has no current state to read. A
-# remote secondmate's recorded worktree is a path on ITS host, so the local
-# probe proves nothing for it - the remote arm below reads the true source.
-if [ -z "$REMOTE_HOST" ] && { [ -z "$WT" ] || [ ! -d "$WT" ]; }; then
+# A torn-down (or never-created) worktree has no current state to read.
+if [ -z "$WT" ] || [ ! -d "$WT" ]; then
   emit unknown none "worktree gone (torn down?)"
 fi
 
@@ -294,71 +287,10 @@ map_log_state() {  # <line>
 LOG_LINE=$(status_current_line "$LOG" "$KIND")
 LOG_VERB=$(status_line_verb "$LOG_LINE")
 
-# --- remote secondmate: the true source is the remote endpoint ---------------
-# A remote mate's recorded worktree and backend target live on its own host, so
-# the local worktree probe above and the local pane reads below would misreport
-# a healthy remote mate as gone or dead. Ask the remote host for the endpoint's
-# recovery-grade state over the same fm-on.sh transport fm-send uses, then read
-# current activity from the routed status log exactly as for a local
-# secondmate (an idle endpoint is healthy for a secondmate either way). An
-# unreachable host or unreadable endpoint is reported as unknown-remote -
-# explicitly NOT proof of death - so a transport blip never reads as a torn
-# down or dead mate; only the remote host's own dead/missing verdict may say
-# the endpoint is actually gone.
-if [ -n "$REMOTE_HOST" ]; then
-  if ! REMOTE_STATE=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-on.sh" "$ID" \
-    fm-remote-secondmate-control.sh state "$ID" < /dev/null 2>/dev/null); then
-    REMOTE_STATE=
-  fi
-  REMOTE_STATE=$(printf '%s\n' "$REMOTE_STATE" | tail -1)
-  case "$REMOTE_STATE" in
-    alive)
-      if [ -n "$LOG_VERB" ]; then
-        LOG_STATE=$(map_log_state "$LOG_LINE")
-        if [ "$LOG_STATE" != unknown ]; then
-          emit "$LOG_STATE" status-log "$(status_line_note "$LOG_LINE")${SEP}remote endpoint alive on $REMOTE_HOST"
-        fi
-      fi
-      emit unknown remote-endpoint "alive on $REMOTE_HOST (an idle secondmate is healthy)"
-      ;;
-    dead|missing)
-      emit unknown remote-endpoint "remote endpoint $REMOTE_STATE on $REMOTE_HOST"
-      ;;
-    '')
-      emit unknown remote-endpoint "unknown-remote: $REMOTE_HOST unreachable or endpoint unreadable (not proof of death)"
-      ;;
-    *)
-      emit unknown remote-endpoint "unknown-remote: endpoint state '$REMOTE_STATE' on $REMOTE_HOST (not proof of death)"
-      ;;
-  esac
-fi
-
 # The attributed run path below takes precedence over backend activity.
 TASK_BACKEND=$(fm_backend_of_meta "$META")
 BACKEND_TARGET=$(fm_backend_target_of_meta "$META")
 EXPECTED_LABEL="fm-$ID"
-
-# --- remote worker: an unreachable machine is unknown, never dead -----------
-# A herdr-remote task's link record (bin/backends/herdr-remote.sh) decides
-# whether its endpoint can be read at all. While the machine is not reachable,
-# or its task folder is missing, the worker's own last status line still stands
-# (a done: or an open decision is not masked) and nothing reads as dead.
-if [ "$TASK_BACKEND" = herdr-remote ]; then
-  REMOTE_MID=$(meta_value machine_id)
-  REMOTE_LINK=$(fm_meta_get "$STATE/.remote-link-$REMOTE_MID" state)
-  REMOTE_DETAIL=
-  if [ "$REMOTE_LINK" != reachable ]; then
-    REMOTE_DETAIL="machine $(meta_value machine_label) ${REMOTE_LINK:-not yet seen}; worker state unknown (not proof of death)"
-  elif [ -e "$STATE/$ID.remote-missing" ]; then
-    REMOTE_DETAIL="remote task folder missing on $(meta_value machine_label); records preserved"
-  fi
-  if [ -n "$REMOTE_DETAIL" ]; then
-    if [ -n "$LOG_VERB" ] && [ "$(map_log_state "$LOG_LINE")" != unknown ]; then
-      emit "$(map_log_state "$LOG_LINE")" status-log "$(status_line_note "$LOG_LINE")${SEP}$REMOTE_DETAIL"
-    fi
-    emit unknown remote-endpoint "$REMOTE_DETAIL"
-  fi
-fi
 
 # tmux supplies the pane tail for harness-specific checks, including the
 # launch-prompt backstop in fm_busy_classify.
@@ -1265,32 +1197,6 @@ if [ "$TASK_BACKEND" = herdr ]; then
       case "$LOG_VERB" in
         needs-decision|blocked|done|failed|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}") ;;
         *) emit unknown none "backend unreachable (Herdr agent state unavailable)" ;;
-      esac
-      ;;
-  esac
-elif [ "$TASK_BACKEND" = herdr-remote ]; then
-  # The machine is reachable here (the outage arm above already answered).
-  # Liveness comes from the remote process rows, activity from Herdr's own
-  # agent status forwarded through the machine profile.
-  fm_backend_source herdr-remote || emit unknown none "backend unreachable (remote adapter unavailable)"
-  case "$(fm_backend_agent_state herdr-remote "$BACKEND_TARGET")" in
-    missing) emit unknown none "backend target gone: $BACKEND_TARGET" ;;
-    dead) emit unknown none "backend target gone: $BACKEND_TARGET (agent gone, pane shell remains)" ;;
-    alive)
-      case "$(fm_backend_herdr_remote_agent_status_raw "$BACKEND_TARGET")" in
-        working) emit working pane "harness busy (herdr-native, remote)" ;;
-        blocked)
-          case "$LOG_VERB" in
-            needs-decision|blocked) ;;
-            *) emit blocked pane "remote Herdr agent is waiting for input" ;;
-          esac
-          ;;
-      esac
-      ;;
-    *)
-      case "$LOG_VERB" in
-        needs-decision|blocked|done|failed|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}") ;;
-        *) emit unknown none "backend unreachable (remote agent state unavailable)" ;;
       esac
       ;;
   esac

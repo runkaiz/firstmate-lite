@@ -221,29 +221,6 @@ The [stow skill](../../.agents/skills/stow/SKILL.md#pi-command-and-automatic-pre
 The [ahoy skill](../../.agents/skills/ahoy/SKILL.md) owns the unified catch-up command; other harnesses consume the skill without Pi's native handlers.
 Runtime backends are not driven by these fixtures.
 
-## Remote worker liveness and launch
-
-Verified on 2026-11-19 with Herdr 0.9.5 (protocol 22) on both machines, Claude Code 2.1.327 on a macOS 27.2 remote reached through a saved Herdr machine profile, and Bash 3.2.57 as the remote `/bin/bash`.
-Remote liveness is harness-dependent: the courier counts processes below the recorded pane shell whose command line names `claude`, and that count alone decides `alive` versus agent-free `dead`.
-The portable regression pins the classifier with a stand-in agent; [`docs/remote-workers.md`](../remote-workers.md) owns operator setup and dispatch for a throwaway-repository live pilot.
-
-```sh
-bash bin/fm-test-run.sh tests/fm-remote-task.test.sh tests/fm-remote-watch.test.sh
-```
-
-Observed on the live machine:
-
-```text
-child:  9265  8720 claude --permission-mode auto --add-dir .../tasks/pilot1/channel --settings ...
-after ending only that process: shell=alive descendants=0 agents=0 -> agent_state=dead
-after relaunch into the same copy: shell=alive descendants=2 agents=1 -> alive
-```
-
-A fresh launch registers Claude workspace trust for both the copy and its `--add-dir` channel; trusting only the copy left Claude on its "Adding a new directory" prompt, whose default answer exits.
-Every generated remote script was checked with the remote machine's own `/bin/bash -n` (3.2), which rejects a `case` pattern inside a command substitution that Bash 5 accepts.
-There is no installed-harness live guard for this classifier yet; refresh this record by rerunning the pilot after a Claude Code or Herdr upgrade on the remote machine.
-Direct-PR publication remains covered by portable tests only; this live record does not establish forge publication behavior.
-
 ## Herdr shell execution before allocation
 
 Verified on 2026-10-03 with Herdr 0.9.3 and Bash 5.3.9 on Linux, including a real attached viewer and interactive Bazzite startup banner.
@@ -1510,67 +1487,9 @@ The initial shell prompt and a marker command were proven before submitting that
 This proves foreground startup, named API access, child inheritance and guarded cleanup; it does not exercise production migration or an abrupt network failure.
 `bash bin/fm-test-run.sh tests/fm-herdr-lab.test.sh` refreshes the portable refusal, ownership, readiness and cleanup regressions through fake interfaces; all 25 cases passed in this verification.
 
-### fm-remote server birth and login-keychain access
-
-Measured 2026-09-09 on macOS 26 (Darwin 25.6.0) aarch64 with Claude Code 2.1.266 and Herdr 0.9.0, the guarantee behind `bin/fm-remote-herdr-guard.sh` and the doctor's `herdr-server` check: login-keychain access follows the audit session a process was born into, never the launch shape or the shell.
-
-Same user, same `HOME`, same login keychain item, three births, probed with `launchctl managername`, `getaudit_addr` (a compiled probe), `security find-generic-password -a "$USER" -w -s "Claude Code-credentials"` (output withheld), and `claude auth status`:
-
-| Birth | `managername` | audit session | `security ... -w` | `claude auth status` |
-| --- | --- | --- | --- | --- |
-| `gui/501` LaunchAgent, bare `ProgramArguments`, `launchctl bootstrap` + `kickstart -k` mid-session | Aqua | asid 100038 (the `gui/501` asid), `HAS_GRAPHIC_ACCESS HAS_TTY HAS_CONSOLE_ACCESS HAS_AUTHENTICATED` | exit 0 | `loggedIn: true` |
-| `gui/501` LaunchAgent, `zsh -l -c 'exec ...'`, same reload | Aqua | asid 100038, same flags | exit 0 | `loggedIn: true` |
-| `user/501` LaunchAgent (`LimitLoadToSessionType=Background`), same reload | Background | asid 100056, flags `0x0` | exit 36 `User interaction is not allowed.`, item metadata still readable | `loggedIn: false`, `authMethod: none` |
-
-Claude Code 2.1.266 maps that exit 36 (and 44) to "no keychain data" and reads `~/.claude/.credentials.json` instead; with a stale file it prints `Failed to authenticate: OAuth session expired and could not be refreshed` (interactive: `Login expired · Please run /login`).
-
-Candidate birth markers were read with `ps -Eww -o command= -p <pid>` for own-uid processes, noting that macOS hides the environment of Apple platform binaries such as `/bin/sleep` and that a herdr server is never one.
-
-```text
-launchd-born herdr server (child of launchd, gui/501):  XPC_SERVICE_NAME=org.nix-community.home.herdr-server  no SSH_*
-SSH-born herdr server (child of `herdr --session fm-remote remote-client-bridge` under `sshd-session: user@notty`):  SSH_CLIENT=... SSH_CONNECTION=...  no XPC_SERVICE_NAME
-```
-
-`XPC_SERVICE_NAME` identifies a launchd label but does not identify its domain, because the Background `user/501` job also carried that variable while lacking keychain access.
-The owner classifier therefore accepts that label only when `launchctl print gui/<uid>/<label>` identifies the owner pid or the label is loaded in `gui/<uid>` but not `user/<uid>`.
-`XPC_SERVICE_NAME=0`, including a value inherited by a herdr live-handoff child, remains unknown.
-`FM_REMOTE_JOB_ACTIVE=1` proves the Aqua worker only when `dev.firstmate.remote-job` is loaded in `gui/<uid>` but not `user/<uid>`.
-
-The SSH-born row was read on the remote host whose `dev.firstmate.herdr.fm-remote` job showed `state = spawn scheduled`, `runs = 239`, `last exit code = 1` and a log repeating `error: herdr server is already running`: herdr's remote attach had started the session's server as its own child before the login session existed, and launchd's copy lost the socket on every retry.
-`pgrep -f` did not list the herdr server's argv on macOS; `lsof -U -a -c herdr -F pn` named the socket owner.
-
-A separate foreground-supervision check ran on 2026-09-09 on macOS 26 (Darwin 25.6.0) with Herdr 0.9.0 using the throwaway Aqua launch agent `dev.fm-rca.herdr-fg`.
-Its `ProgramArguments` ran `/run/current-system/sw/bin/zsh -l -c "exec /etc/profiles/per-user/kunchen/bin/herdr server --session fm-lab-fg-90381-18985"`, with `KeepAlive={SuccessfulExit=false}` and `ThrottleInterval=10`, after `launchctl bootstrap gui/501 <plist>` and `launchctl kickstart -k gui/501/dev.fm-rca.herdr-fg`.
-`launchctl print gui/501/dev.fm-rca.herdr-fg` reported `state = running` and `pid = 4806`.
-`lsof -U -a -c herdr -F pn` named pid 4806 as the owner of `~/.config/herdr/sessions/fm-lab-fg-90381-18985/herdr.sock`.
-`ps -o pid,ppid,command -p 4806` reported `4806 1 /etc/profiles/per-user/kunchen/bin/herdr server --session fm-lab-fg-90381-18985`, and its environment carried `XPC_SERVICE_NAME=dev.fm-rca.herdr-fg`.
-No other herdr process existed for that session, and after 15 seconds the job remained running with pid 4806.
-After a guarded `herdr session stop`, the job reported `state = not running` and `last exit code = 0`, and it stayed at rest through the throttle interval.
-A second `launchctl kickstart -k gui/501/dev.fm-rca.herdr-fg` started pid 45574, which was also the new socket owner.
-This proves that `herdr server` remains in the foreground as the launchd job, so the guard's final `exec` supplies the intended supervision and the earlier server that survived `launchctl bootout` was the unrelated SSH-bridge-born process.
-
-`bin/fm-test-run.sh tests/fm-remote-herdr-guard.test.sh` pins the resulting decision table against real marker-carrying processes, and `tests/fm-remote-doctor.test.sh` pins the doctor's verdicts on the same markers.
-
 ### Client selection
 
-Measured 2026-09-08 on a macOS aarch64 host running a Herdr 0.9.0 server (protocol 22) for the `fm-remote` session while `~/.local/bin/herdr` still held the self-updated 0.8.2 client (protocol 20) ahead of the Nix-managed 0.9.0 client on the remote-job `PATH`.
-
-```sh
-~/.local/bin/herdr --version
-~/.local/bin/herdr pane get wCY:p2 --session fm-remote; echo "rc=$?"
-~/.local/bin/herdr status --json --session fm-remote | jq -c '{c:.client.protocol,s:{running:.server.running,protocol:.server.protocol,compatible:.server.compatible}}'
-herdr status --json --session fm-remote | jq -c '{c:.client.protocol,s:{running:.server.running,protocol:.server.protocol,compatible:.server.compatible}}'
-```
-
-```text
-herdr 0.8.2
-{"id":"cli:pane:get","error":{"code":"protocol_mismatch","message":"client protocol 20 is older than server protocol 22; upgrade the Herdr client before using this command"}}
-rc=1
-{"c":20,"s":{"running":true,"protocol":22,"compatible":false}}
-{"c":22,"s":{"running":true,"protocol":22,"compatible":true}}
-```
-
-The refusal is a JSON error on stderr with exit 1 and empty stdout, and both client generations report `.server.compatible` and `.server.protocol` per named session, which is what the selection in `bin/backends/herdr.sh` reads.
+Measured 2026-09-08 on a macOS aarch64 host running a Herdr 0.9.0 server (protocol 22) against a self-updated Herdr 0.8.2 client (protocol 20) in `~/.local/bin/herdr` ahead of the Nix-managed 0.9.0 client on `PATH`: the older client exited 1 with a JSON `protocol_mismatch` error on stderr and empty stdout, while both client generations reported `.server.compatible` and `.server.protocol` per named session via `herdr status --json --session <session>`.
 `tests/fm-backend-herdr.test.sh` pins the bypass, same-process same-session caching, cross-session isolation, forced reselection, and both status shapes against fakes; `tests/fm-backend-herdr-smoke.test.sh` refreshes the real status normalization against the installed binary's running lab server.
 
 ### Submit confirmation

@@ -87,7 +87,6 @@ Selection also follows these rules:
 - Status that supplies neither `.server.compatible` nor both client and server protocols leaves compatibility unknown.
 - No other failure triggers a reselection.
 
-`fm-remote-doctor.sh` reports the client selected for the remote session.
 Removing or upgrading the shadowing client is the durable fix.
 `bin/backends/herdr.sh` "client selection" owns the mechanics.
 

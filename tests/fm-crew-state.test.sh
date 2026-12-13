@@ -3218,14 +3218,9 @@ test_torn_down_worktree() {
   pass "torn-down worktree is handled gracefully"
 }
 
-# --- remote secondmate arm ---------------------------------------------------
-# A meta recording remote_host= must never be read through the local worktree
-# probe or a local backend adapter: the recorded worktree and pane live on the
-# remote host, and the old local reads misreported a healthy remote mate as
-# "worktree gone". These cases drive the real helper over the real fm-on.sh
-# route with a stubbed ssh transport (FM_SSH_BIN seam): the stub prints
-# FM_FAKE_REMOTE_STATE_OUT as the remote endpoint's recovery-grade state and
-# exits FM_FAKE_SSH_RC.
+# --- retired remote supervisor arm -------------------------------------------
+# A legacy meta recording remote_host= stays readable historical evidence and
+# must never trigger local worktree/backend probes or SSH transport.
 
 setup_remote_case() {  # <name> -> echoes case dir with remote meta + registry
   local d
@@ -3241,8 +3236,8 @@ setup_remote_case() {  # <name> -> echoes case dir with remote meta + registry
     "remote_host=remote-mac" \
     "remote_root=/remote/root" \
     "remote_backend=herdr" \
-    "remote_herdr_session=fm-remote" \
-    "remote_target=fm-remote:w1:p1"
+    "remote_herdr_session=fm-legacy" \
+    "remote_target=fm-legacy:w1:p1"
   cat > "$d/data/secondmates.md" <<EOF
 - rsm - remote test domain (host: remote-mac; root: /remote/root; home: /remote/home; scope: remote testing; projects: alpha; added 2026-08-02)
 EOF

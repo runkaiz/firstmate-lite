@@ -372,16 +372,6 @@
 #     roots are unique per task and never
 #     shared, so this can never reach another task's or the primary's
 #     processes. Idempotent: nothing left to find is a silent no-op.
-#   Fix 3 - sweep abandoned remote job workers. A remote job worker started
-#     from a worktree's own bin/ outlives that worktree's removal without
-#     being reachable by Fix 2, because its working directory is wherever it
-#     was launched rather than the task worktree (observed 2026-08-07: 29
-#     workers at ppid 1, 1-2 days old, each still polling and appending to a
-#     log in a pruned no-mistakes gate worktree). bin/fm-remote-job-reap-orphans.sh
-#     owns that sweep and its safety rule; it never touches a worker whose code
-#     root still exists, so the account's healthy LaunchAgent worker and every
-#     live remote secondmate worker are out of scope. Best effort: a sweep
-#     failure never blocks this teardown.
 # After Fix 1 and Fix 2, when config/pipeline-spend opts this home in, a ship
 # task whose local copy this teardown owns has its no-mistakes pipeline spend
 # recorded by bin/fm-pipeline-spend.sh, which owns the attribution and the
@@ -542,7 +532,7 @@ teardown_stop_finished_native_worker() {
   kind=$(fm_meta_get "$meta" kind)
   case "${kind:-ship}" in ship|scout) ;; *) return 0 ;; esac
   if [ "$ARCHIVE_SCOUT_HEAD" = 1 ]; then
-    [ "$kind" = scout ] && [ "$(fm_meta_get "$meta" backend)" != herdr-remote ] &&
+    [ "$kind" = scout ] &&
       [ -s "$DATA/$ID/report.md" ] && [ ! -L "$DATA/$ID/report.md" ] || return 0
   fi
   current=$(status_current_line "$STATE/$ID.status" "${kind:-ship}")
@@ -857,7 +847,7 @@ if [ "${#PRESERVE_PATHS[@]}" -gt 0 ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
   echo 'REFUSED: --preserve-untracked supports only native task copies; nothing was changed' >&2
   exit 1
 fi
-if [ "$ARCHIVE_SCOUT_HEAD" = 1 ] && { [ "$WORKTREE_ALLOCATOR" != git ] || [ "$KIND" != scout ] || [ "$BACKEND" = herdr-remote ]; }; then
+if [ "$ARCHIVE_SCOUT_HEAD" = 1 ] && { [ "$WORKTREE_ALLOCATOR" != git ] || [ "$KIND" != scout ]; }; then
   echo 'REFUSED: --archive-scout-head applies only to finished local native scouts' >&2; exit 1
 fi
 
@@ -932,14 +922,6 @@ NATIVE_SCOUT_TRACKED=
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
   [ "$FORCE" != --force ] || { echo 'REFUSED: native allocator never force-discards a copy' >&2; exit 1; }
   fm_git_worktree_identity "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" || exit 1
-  # A remote worker's copy is quiesced, transferred, and proven to hold nothing
-  # unique on its machine before this machine's proofs read the landing copy
-  # (bin/fm-remote-task.sh retire owns the recorded, resumable phases; any
-  # unreachable or unproven state refuses with every record intact).
-  if [ "$BACKEND" = herdr-remote ]; then
-    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
-      "$SCRIPT_DIR/fm-remote-task.sh" retire "$ID" prepare || exit 1
-  fi
   teardown_idle_endpoint_pid >/dev/null || exit 1
 fi
 TEARDOWN_POOL_SLOT_LOST=0
@@ -2641,7 +2623,7 @@ teardown_scout_finished() {
 
 teardown_scout_archive_next_action() {
   local head base
-  [ "$KIND" = scout ] && [ "$BACKEND" != herdr-remote ] &&
+  [ "$KIND" = scout ] &&
     [ "$ARCHIVE_SCOUT_HEAD" = 0 ] && [ -z "$NATIVE_SCOUT_TRACKED" ] &&
     teardown_scout_finished || return 0
   head=$(git -C "$WT" rev-parse --verify HEAD) || return 0
@@ -2697,7 +2679,7 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
     echo 'REFUSED: preservation journal is unreadable; retaining the copy and task records' >&2
     teardown_refuse_work
   }
-  if [ "$KIND" = scout ] && [ "$BACKEND" != herdr-remote ] && [ -d "$WT" ]; then
+  if [ "$KIND" = scout ] && [ -d "$WT" ]; then
     NATIVE_SCOUT_TRACKED=$(git -C "$WT" status --porcelain --untracked-files=no --ignore-submodules=none) || {
       echo 'REFUSED: scout copy status is unreadable; preserving the copy and task records' >&2
       teardown_refuse_work
@@ -2796,10 +2778,6 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
     teardown_refuse_work
   fi
   NATIVE_PROOF_ACCEPTED=1
-  if [ "$BACKEND" = herdr-remote ]; then
-    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
-      "$SCRIPT_DIR/fm-remote-task.sh" retire "$ID" remove || exit 1
-  fi
 fi
 
 if teardown_owns_worktree && [ -d "$WT" ] && [ "$FORCE" != "--force" ]; then
@@ -2911,10 +2889,6 @@ if [ "$KIND" = ship ] && teardown_owns_worktree && [ -e "$CONFIG/pipeline-spend"
     "$SCRIPT_DIR/fm-pipeline-spend.sh" record "$ID" >/dev/null \
     || echo "warning: could not record $ID's no-mistakes pipeline spend; cleanup continues" >&2
 fi
-
-# Fix 3 (see script header): sweep remote job workers abandoned by an already
-# pruned code root. Best effort - a sweep failure never blocks this teardown.
-"$SCRIPT_DIR/fm-remote-job-reap-orphans.sh" >&2 || true
 
 # Remove only untracked generated artifacts. Claude's raw-command copy also
 # needs a byte-identical private owner record; canonical launches never own a
@@ -3067,11 +3041,6 @@ rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
 # read-only by its installer.
 chmod u+w "$STATE/$ID.git-hooks" 2>/dev/null || true
 rm -rf "$STATE/$ID.inbox" "$STATE/$ID.git-hooks"
-# Remote-worker records (bin/fm-remote-task.sh) retire with the task; the
-# remote copy itself was removed by the recorded retire phases above.
-rm -rf "$STATE/$ID.remote" "$STATE/$ID.remote-journal" "$STATE/$ID.remote-journal.bytes" \
-  "$STATE/$ID.remote-placed" "$STATE/$ID.remote-procs" "$STATE/$ID.remote-alert" \
-  "$STATE/$ID.remote-alert-seen" "$STATE/$ID.remote-missing" "$STATE/$ID.remote-retire"
 # A presentation journal the close path left behind is orphaned once the
 # recorded pane is proven gone (the Herdr gate above) unless it still names a
 # live projected workspace - a version 2 binding of some other pane, or a

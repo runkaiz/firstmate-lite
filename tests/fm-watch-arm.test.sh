@@ -80,39 +80,6 @@ start_attached_arm() {  # <state> <fakebin> <arm-out> <confirm-timeout>
     || fail "arm did not attach to the live watcher: $(cat "$armout")"
 }
 
-sha256_file() {  # <path>
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" | awk '{print $1}'
-  else
-    sha256sum "$1" | awk '{print $1}'
-  fi
-}
-
-write_remote_delta() {  # <result-path> <status-line>
-  local result=$1 line=$2 payload empty payload_bytes payload_hash empty_hash
-  payload="$result.payload"
-  empty="$result.empty"
-  printf '%s\n' "$line" > "$payload"
-  : > "$empty"
-  payload_bytes=$(LC_ALL=C wc -c < "$payload" | tr -d '[:space:]')
-  payload_hash=$(sha256_file "$payload") || fail "could not hash remote delta payload"
-  empty_hash=$(sha256_file "$empty") || fail "could not hash empty remote delta prefix"
-  {
-    printf 'schema=fm-remote-delta.v1\n'
-    printf 'status=delta\n'
-    printf 'path=state/parent-replies.status\n'
-    printf 'from_offset=0\n'
-    printf 'to_offset=%s\n' "$payload_bytes"
-    printf 'from_prefix_sha256=%s\n' "$empty_hash"
-    printf 'to_prefix_sha256=%s\n' "$payload_hash"
-    printf 'payload_sha256=%s\n' "$payload_hash"
-    printf 'payload_bytes=%s\n' "$payload_bytes"
-    printf 'reason=fixture\n\n'
-    cat "$payload"
-  } > "$result"
-  rm -f "$payload" "$empty"
-}
-
 status_signature() {  # <status-path>
   bash -c '
     . "$1"
@@ -403,12 +370,11 @@ test_attached_arm_hands_a_stalled_holder_to_its_replacement() {
 }
 
 test_rearm_resurfaces_durable_queue_and_remote_open_decision() {
-  local dir home state fakebin result armout drainout status watcher_pid
+  local dir home state fakebin armout drainout status watcher_pid
   dir=$(make_case rearm-resurface)
   home="$dir/home"
   state="$dir/state"
   fakebin="$dir/fakebin"
-  result="$dir/remote.result"
   armout="$dir/arm.out"
   drainout="$dir/drain.out"
   mkdir -p "$home/data"
@@ -436,8 +402,8 @@ test_rearm_resurfaces_durable_queue_and_remote_open_decision() {
 
   # Two independent durable wakes arrive while no watcher exists. Neither gets
   # a later status change to rescue it, which is the down-window loss shape.
-  append_wake "$state" check remote-reply-ios \
-    'check: process-event result captured: remote-reply-ios:7'
+  append_wake "$state" check procevent-source-ios \
+    'check: process-event result captured: procevent-source-ios:7'
   append_wake "$state" check startup-network 'check: startup-network'
 
   start_rearm_arm "$home" "$state" "$fakebin" "$armout"
@@ -454,8 +420,8 @@ test_rearm_resurfaces_durable_queue_and_remote_open_decision() {
   # already-open remote decision without relying on another user message.
   FM_HOME="$home" FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drainout" \
     || fail "drain after re-arm recovery failed"
-  grep "$(printf '\tcheck\tremote-reply-ios\t')" "$drainout" >/dev/null \
-    || fail "remote-reply wake queued during downtime was not drained"
+  grep "$(printf '\tcheck\tprocevent-source-ios\t')" "$drainout" >/dev/null \
+    || fail "process-event wake queued during downtime was not drained"
   grep "$(printf '\tcheck\tstartup-network\t')" "$drainout" >/dev/null \
     || fail "second durable wake queued during downtime was not drained"
   grep -F 'ios [key=remote-signoff] needs-decision: retained worker is held for captain sign-off' "$drainout" >/dev/null \

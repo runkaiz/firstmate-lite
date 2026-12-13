@@ -58,8 +58,7 @@
 # Every heredoc here stays outside a command substitution: `VAR=$(cat <<EOF ...)`
 # breaks parsing of the whole file on Bash 3.2 (tests/fm-brief.test.sh).
 # fm_brief_worker_role owns the ship/scout role scope. bin/fm-spawn.sh is its
-# emitter, supplying it first in every ship/scout launch brief and never to a
-# secondmate charter; bin/fm-remote-task.sh passes a remote worker's own inbox. It names the one task-owned steering inbox without
+# emitter, supplying it first in every ship/scout launch brief. It names the one task-owned steering inbox without
 # relaxing isolation from every other home's endpoint namespace. Like
 # fm_brief_intent_overlay it is a distinctly titled launch section that states
 # its own precedence, so a brief or project instruction that authors a
@@ -84,8 +83,8 @@
 # shellcheck source=bin/fm-brief-heading-lib.sh
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-brief-heading-lib.sh"
 
-fm_brief_worker_role() {  # <state-dir> <task-id> <code-root> [inbox-path]
-  local root=$3 inbox=${4:-$1/$2.inbox}
+fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
+  local root=$3 inbox="$1/$2.inbox"
   cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
@@ -171,50 +170,6 @@ fm_ship_rule_one() {  # <no-mistakes|direct-PR|local-only> <task-id> [branch] [<
       echo "error: fm_ship_rule_one: unknown delivery mode '$mode'" >&2
       return 1
       ;;
-  esac
-}
-
-# fm_remote_ship_rule_one and fm_remote_dod_block own the delivery contract of a
-# remote worker (docs/remote-workers.md): its copy has no remote, firstmate
-# imports every commit as a fast-forward, and only firstmate publishes. The
-# Delivery contract and Ship branch lines match an ordinary ship brief, and the
-# `Remote machine:` line is what bin/fm-remote-task.sh spawn requires.
-fm_remote_ship_rule_one() {  # <direct-PR|local-only> <branch>
-  case "$1" in
-    local-only) printf '%s\n' "1. Your copy has no remote: never push, never open a PR, never merge. Work only on your \`$2\` branch; firstmate imports your commits and handles the merge into local \`main\`." ;;
-    direct-PR) printf '%s\n' "1. Your copy has no remote: never push, never open or merge a PR, and never reach the forge from this machine. Firstmate publishes exactly the commit you request (Definition of done)." ;;
-    *) echo "error: fm_remote_ship_rule_one: unsupported remote delivery mode '$1'" >&2; return 1 ;;
-  esac
-}
-
-fm_remote_dod_block() {  # <direct-PR|local-only> <branch> <machine-label> <channel-dir-shell-expr>
-  local mode=$1 branch=$2 label=$3 channel=$4
-  cat <<EOF
-# Definition of done
-Delivery contract: mode=$mode
-Ship branch: $branch
-Remote machine: $label
-The task is complete only when committed on your branch \`$branch\`, which your copy is already on.
-Never rewrite its history (no rebase, amend, squash, or reset of a commit): firstmate imports every commit as a fast-forward and refuses anything else. If the base moved, firstmate tells you what to do; merge, never rebase.
-Before any completion line, leave the copy clean - no staged, untracked, or ignored files, no stash, still on \`$branch\` - because cleanup refuses work that exists only on this machine.
-EOF
-  case "$mode" in
-    local-only)
-      cat <<EOF
-When it is implemented and committed, append \`done [at=<epoch>]: ready in branch $branch\` to the status file and stop.
-The configured merge authority approves the ready branch, then firstmate merges it into local \`main\` through the guarded fast-forward path.
-EOF
-      ;;
-    direct-PR)
-      cat <<EOF
-When it is implemented and committed, write the PR text to \`$channel/publish/<sha>.md\`, where \`<sha>\` is the full \`git rev-parse HEAD\`: the PR title on the first line, a blank line, then the body.
-Then append \`paused [at=<epoch>] [key=publish-<first 12 characters of sha>]: publication requested for <sha>\` to the status file and stop.
-Never write \`done:\` yourself: firstmate imports that exact commit, pushes it, opens the ready PR, records the done line, and tells you the PR URL.
-For a review fix, commit, write a new \`publish/<sha>.md\`, and request publication again the same way.
-The configured merge authority decides whether to merge the PR; firstmate relays the outcome.
-EOF
-      ;;
-    *) echo "error: fm_remote_dod_block: unsupported remote delivery mode '$mode'" >&2; return 1 ;;
   esac
 }
 

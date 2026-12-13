@@ -287,10 +287,8 @@ When the file exists, `fm-spawn.sh` refuses crewmate and scout launches without 
 Unsupported effort values are still recorded in task meta when passed to `fm-spawn.sh`, but the launch template omits any effort flag that the selected harness does not accept.
 That keeps spawn launch compatible across claude, codex, opencode, pi, pi-signed, grok, kimi, cursor, gemini, muse, rovo, omp, agy, and devin while preserving the requested profile for later audit.
 
-## Remote command transport
+## Retired multi-home supervision
 
-Explicit routes execute tracked commands through the existing fixed SSH entrypoint and bounded remote job queue.
-[`configuration.md`](configuration.md#remote-commands-configremote-routes) owns the operator entry point; the transport script headers own validation, argv framing, cancellation, result collection and queue mechanics.
 Persistent supervisor creation and lifecycle commands are retired; startup on a marked supervisor home refuses while its private history and directories remain untouched.
 Read-only historical identity helpers remain where shared worktree ownership and status classification need them.
 

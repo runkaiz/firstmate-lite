@@ -15,9 +15,8 @@
 # into handled/ acknowledges reading; bin/fm-task-inbox-lib.sh owns the format
 # and the watcher's re-ring/escalation policy. A repeat send is a NEW record.
 # A failed enqueue is loud and never claims delivery.
-# Remote workers use the queue-only path owned by docs/remote-workers.md.
 #
-# TYPED (local tasks): leading slash invocations, a leading dollar sign for
+# TYPED: leading slash invocations, a leading dollar sign for
 # Codex, and explicit backend endpoints reach the harness parser through its
 # verified submit core.
 # Text is typed once and Enter may be retried; exit 0 confirms submission,
@@ -162,7 +161,6 @@ fm_send_clear_after_interrupt() { # <key>
   family=$(fm_control_harness_family "$TARGET_HARNESS") || return 0
   clear=$(fm_control_interrupt_clear_key "$family") || return 0
   [ -n "$clear" ] || return 0
-  [ "$TARGET_BACKEND" != remote ] || return 0
   if ! fm_backend_send_key "$TARGET_BACKEND" "$T" "$clear" "$EXPECTED_LABEL"; then
     echo "error: Escape reached $T, but the $TARGET_HARNESS composer could not be cleared; it still holds the restored prompt. Clear it before sending the next message." >&2
     return 1
@@ -232,7 +230,7 @@ fm_send_resolve_target() { # <raw-target>
       return 1
     fi
     if [ -n "$(fm_meta_get "$meta" remote_host)" ]; then
-      echo "error: persistent remote supervisor targets are unsupported; use fm-on.sh with an explicit remote route for tracked commands" >&2
+      echo "error: persistent remote supervisor targets are unsupported; private metadata and endpoints are preserved" >&2
       return 1
     fi
     RESOLUTION_TRIED="meta=$meta; backend=from-meta"
@@ -677,10 +675,6 @@ if [ "${1:-}" = "--key" ]; then
     ;;
   esac
   key=$2
-  if [ "$TARGET_BACKEND" = herdr-remote ]; then
-    echo "error: keys are not sent to remote workers; steer with a text instruction, or use bin/fm-control.sh for lifecycle (docs/remote-workers.md)" >&2
-    exit 1
-  fi
   semantic_key=$(fm_send_normalize_key "$key")
   fm_send_require_active_worker || exit 1
   if ! fm_backend_send_key "$TARGET_BACKEND" "$T" "$key" "$EXPECTED_LABEL"; then
@@ -702,21 +696,14 @@ else
 
   # Data-plane selection (see the header): text addressed to a task selector
   # resolved through this home's metadata rides the inbox plane, unless it is
-  # a LOCAL harness-native invocation that must reach the harness's own parser
+  # a harness-native invocation that must reach the harness's own parser
   # - a leading "/" (slash command), or a leading "$" to a codex target (skill
-  # invocation). A remote secondmate selector always rides the inbox: its
-  # requests are marked, and a marked request reaches the harness as
-  # marker-prefixed chat rather than a parser command anyway, so no remote
-  # text has a typed plane to lose. An explicit backend target stays typed
+  # invocation). An explicit backend target stays typed
   # even when it happens to match local metadata: it names an endpoint, not a
   # task, the same boundary that keeps it unmarked and outside --resolve-key.
-  # Classification reads the pre-marker text so a marked secondmate request
-  # and a plain crewmate steer classify identically. It deliberately does NOT
-  # promise that a marked parser-native secondmate request executes as a parser
-  # command: the pre-existing marker-first wire bytes are retained in stage 1.
   INBOX_PLANE=0
   if [ -n "$TARGET_SELECTOR" ]; then
-    if [ -n "$FIRE_AND_FORGET_ID" ] || [ "$TARGET_BACKEND" = remote ] || [ "$TARGET_BACKEND" = herdr-remote ]; then
+    if [ -n "$FIRE_AND_FORGET_ID" ]; then
       INBOX_PLANE=1
     else
       case "$RESOLVE_ANSWER_TEXT" in
@@ -780,13 +767,6 @@ else
     # Ring the doorbell, best-effort: no ring outcome changes the exit status,
     # because the watcher owns loss detection from here, either through its
     # bounded re-ring ladder or direct unavailable-endpoint recovery.
-    # A remote worker's steer is queue-only here: the courier
-    # (bin/fm-remote-task.sh sync) places it on the worker's machine and rings
-    # only after placement is confirmed.
-    if [ "$TARGET_BACKEND" = herdr-remote ]; then
-      echo "fm-send: queued at $INBOX_RECORD; delivered when $(fm_meta_get "$TARGET_META" machine_label) is reachable" >&2
-      exit 0
-    fi
     ring_rc=0
     fm_task_inbox_ring "$TARGET_BACKEND" "$T" "$INBOX_RECORD" "$EXPECTED_LABEL" || ring_rc=$?
     ring_retry="the watcher will re-ring"
@@ -842,9 +822,7 @@ else
   esac
   sleep_s=${FM_SEND_SLEEP:-0.4}
   # Type once, submit, verify. Only exact empty confirms delivery; every other
-  # verdict preserves the loud refusal boundary. Only LOCAL targets reach this
-  # block: remote text rides the inbox leg above, and remote --key exits
-  # earlier.
+  # verdict preserves the loud refusal boundary.
   send_rc=0
   fm_send_require_active_worker || exit 1
   if verdict=$(fm_backend_send_text_submit "$TARGET_BACKEND" "$T" "$MESSAGE" "$retries" "$sleep_s" "$settle" "$EXPECTED_LABEL"); then

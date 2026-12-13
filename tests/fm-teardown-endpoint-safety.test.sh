@@ -711,7 +711,7 @@ test_project_lock_anchors_at_the_local_root_across_home_layouts() {
 }
 
 test_remote_seeded_home_returns_its_uncontested_slot() {
-  local dir id=remote-task rc
+  local dir id=seeded-task rc
   dir=$(make_case remote-home-teardown)
   mark_case_as_treehouse_pool "$dir"
   write_remote_parent_record "$dir/home"

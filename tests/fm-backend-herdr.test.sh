@@ -421,11 +421,11 @@ test_cli_helper_sets_env_and_appends_trailing_session_flag() {
 # --- client selection: a stale client shadowing a compatible one -------------
 #
 # Two herdr clients on PATH is a real host shape (a self-updated ~/.local/bin
-# copy next to a package-managed one), and the fixed remote-job PATH resolves
+# copy next to a package-managed one), and differing shell PATH orders can resolve
 # ~/.local/bin first. A client older than the running server answers every
 # command with error code protocol_mismatch (verified: herdr 0.8.2, protocol
 # 20, against a 0.9.0 server, protocol 22), and until the adapter learned to
-# step around it, a live remote secondmate read `unreadable`, every doorbell
+# step around it, a live pane read `unreadable`, every doorbell
 # into it failed, and the relaunch that would repair it was refused.
 
 # run_with_clients <dir> <path-dirs...> -- <bash -c body>: sources the adapter
@@ -846,10 +846,10 @@ test_busy_state_never_reports_a_shell_only_pane_busy() {
 test_agent_state_bypasses_a_stale_client_shadowing_a_compatible_one() {
   local dir out err
   dir="$TMP_ROOT/client-pair-bypass"; make_herdr_client_pair "$dir"
-  out=$(run_with_clients "$dir" "$dir/stale:$dir/current" 'fm_backend_herdr_agent_state fm-remote:wCY:p2' 2>"$dir/stderr") \
+  out=$(run_with_clients "$dir" "$dir/stale:$dir/current" 'fm_backend_herdr_agent_state fm-pair:wCY:p2' 2>"$dir/stderr") \
     || fail "agent-state read with a shadowing stale client should not fail"
   err=$(cat "$dir/stderr")
-  [ "$out" = alive ] || fail "a live remote pane behind a stale shadowing client should read alive, got: $out (stderr: $err)"
+  [ "$out" = alive ] || fail "a live pane behind a stale shadowing client should read alive, got: $out (stderr: $err)"
   assert_contains "$(cat "$dir/current.log")" "pane get wCY:p2" "the compatible client should have served the pane read"
   assert_contains "$(cat "$dir/current.log")" "agent get wCY:p2" "the compatible client should have served the agent read"
   [ -z "$err" ] || fail "a successful bypass must print nothing on stderr (callers merge stderr into parsed JSON), got: $err"
@@ -861,8 +861,8 @@ test_cli_caches_the_selected_client_within_a_process() {
   local dir out
   dir="$TMP_ROOT/client-pair-cache"; make_herdr_client_pair "$dir"
   out=$(run_with_clients "$dir" "$dir/stale:$dir/current" \
-    'fm_backend_herdr_cli fm-remote pane get wCY:p2 >/dev/null 2>&1
-     fm_backend_herdr_cli fm-remote agent get wCY:p2 >/dev/null 2>&1
+    'fm_backend_herdr_cli fm-pair pane get wCY:p2 >/dev/null 2>&1
+     fm_backend_herdr_cli fm-pair agent get wCY:p2 >/dev/null 2>&1
      printf "%s" "${FM_BACKEND_HERDR_BIN:-unset}"')
   [ "$out" = "$dir/current/herdr" ] \
     || fail "the compatible client should be selected and exported, got: $out"
@@ -945,7 +945,7 @@ test_cli_unrelated_failure_never_triggers_reselection() {
   # current first: its pane_not_found refusal is an ordinary business result,
   # so the stale client behind it must never be consulted or selected.
   out=$(run_with_clients "$dir" "$dir/current:$dir/stale" \
-    'fm_backend_herdr_cli fm-remote pane get wZZ:p9 2>&1; rc=$?; printf "\nrc=%s bin=%s\n" "$rc" "${FM_BACKEND_HERDR_BIN:-unset}"'); rc=$?
+    'fm_backend_herdr_cli fm-pair pane get wZZ:p9 2>&1; rc=$?; printf "\nrc=%s bin=%s\n" "$rc" "${FM_BACKEND_HERDR_BIN:-unset}"'); rc=$?
   assert_contains "$out" 'pane_not_found' "the ordinary refusal must be replayed to the caller verbatim"
   assert_contains "$out" 'rc=1 bin=unset' "an unrelated failure must keep the exit status and select nothing"
   [ ! -e "$dir/stale.log" ] || fail "the shadowed client must not be consulted on an unrelated failure: $(cat "$dir/stale.log")"
@@ -956,7 +956,7 @@ test_cli_unrelated_failure_never_triggers_reselection() {
 test_cli_single_client_pays_no_selection_read() {
   local dir out
   dir="$TMP_ROOT/client-single"; make_herdr_client_pair "$dir"
-  out=$(run_with_clients "$dir" "$dir/current" 'fm_backend_herdr_cli fm-remote pane get wCY:p2 >/dev/null; printf "%s" "${FM_BACKEND_HERDR_BIN:-unset}"')
+  out=$(run_with_clients "$dir" "$dir/current" 'fm_backend_herdr_cli fm-pair pane get wCY:p2 >/dev/null; printf "%s" "${FM_BACKEND_HERDR_BIN:-unset}"')
   [ "$out" = unset ] || fail "a single healthy client must stay the PATH default, got: $out"
   [ "$(grep -c status "$dir/current.log")" -eq 0 ] \
     || fail "a healthy call must make no status read: $(cat "$dir/current.log")"
@@ -981,7 +981,7 @@ SH
   chmod +x "$dir/bin/herdr"
   for shape in legacy-equal legacy-older no-protocol stopped; do
     out=$(FM_HERDR_STATUS_SHAPE=$shape PATH="$dir/tools:/usr/bin:/bin" \
-      bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_client_status "$1" fm-remote' "$ROOT" "$dir/bin/herdr")
+      bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_client_status "$1" fm-pair' "$ROOT" "$dir/bin/herdr")
     case "$shape" in
       legacy-equal) [ "$out" = 'true|true' ] || fail "legacy equal protocols should read compatible, got: $out" ;;
       legacy-older) [ "$out" = 'true|false' ] || fail "legacy older client should read incompatible, got: $out" ;;
