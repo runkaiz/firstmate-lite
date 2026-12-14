@@ -803,13 +803,13 @@ test_markerless_legacy_queue_is_recovered_on_arm() {
   pass "watch-arm: markerless legacy queues are adopted and recovered"
 }
 
-test_idle_lavish_source_stays_quiet_until_result() {
+test_idle_source_stays_quiet_until_result() {
   local dir home state fakebin source trigger idle_out i
-  dir=$(make_case idle-lavish-source)
+  dir=$(make_case idle-source)
   home="$dir/home"
   state="$dir/state"
   fakebin="$dir/fakebin"
-  source="$dir/lavish-source.sh"
+  source="$dir/poll-source.sh"
   trigger="$dir/result-ready"
   idle_out="$dir/idle-arm.out"
   mkdir -p "$home/data"
@@ -823,30 +823,24 @@ while [ ! -e "$trigger" ] && [ "$i" -lt 400 ]; do
   i=$((i + 1))
 done
 [ -e "$trigger" ] || exit 1
-cat <<'RESULT'
-session:
-  status: feedback
-  session_ended: true
-prompts[1]{tag,prompt}:
-  feedback,"real review result"
-RESULT
+printf 'real external result\n'
 SH
   chmod +x "$source"
 
   FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_STATE_OVERRIDE="$state" \
-    "$ROOT/bin/fm-procevent.sh" register lavish idle-lavish -- "$source" "$trigger" \
-    >/dev/null || fail "could not register the Lavish fixture source"
+    "$ROOT/bin/fm-procevent.sh" register ci idle-source -- "$source" "$trigger" \
+    >/dev/null || fail "could not register the fixture source"
   FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_STATE_OVERRIDE="$state" \
     FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS=1 \
     "$ROOT/bin/fm-procevent.sh" reconcile >/dev/null \
-    || fail "could not start the Lavish fixture source"
-  printf 'pending:downtime:idle-lavish.1.fixture\n' > "$state/.watcher-down"
+    || fail "could not start the fixture source"
+  printf 'pending:downtime:idle-source.1.fixture\n' > "$state/.watcher-down"
 
   FM_ROOT_OVERRIDE="$ROOT" start_rearm_arm "$home" "$state" "$fakebin" "$idle_out"
   wait_for_acked_downtime "$state" "$ARM_PID" \
     || fail "the empty pending recovery was not retired silently: $(cat "$idle_out")"
   [ ! -s "$state/.wake-queue" ] \
-    || fail "the idle Lavish source produced a wake before any result"
+    || fail "the idle source produced a wake before any result"
   i=0
   while [ "$i" -lt 30 ] && is_live_non_zombie "$ARM_PID"; do
     sleep 0.1
@@ -856,20 +850,20 @@ SH
     : > "$trigger"
     wait "$ARM_PID" 2>/dev/null || true
     FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_STATE_OVERRIDE="$state" \
-      "$ROOT/bin/fm-procevent.sh" retire idle-lavish >/dev/null 2>&1 || true
-    fail "an idle live Lavish source re-fired recovery with an empty queue: $(cat "$idle_out")"
+      "$ROOT/bin/fm-procevent.sh" retire idle-source >/dev/null 2>&1 || true
+    fail "an idle live source re-fired recovery with an empty queue: $(cat "$idle_out")"
   fi
   ! grep -F 'check: rearm-resurface' "$idle_out" >/dev/null \
-    || fail "the idle live Lavish source emitted a repeated recovery wake"
+    || fail "the idle live source emitted a repeated recovery wake"
 
   : > "$trigger"
   wait_for_exit "$ARM_PID" 120 \
-    || fail "the live Lavish result did not wake the supervising arm"
-  grep -F 'check: process-event result captured: procevent:idle-lavish:1' "$idle_out" >/dev/null \
-    || fail "the live Lavish result did not surface promptly: $(cat "$idle_out")"
-  grep "$(printf '\tcheck\tprocevent:idle-lavish:1\t')" "$state/.wake-queue" >/dev/null \
-    || fail "the live Lavish result was not durable before its wake"
-  pass "watch-arm: an idle Lavish source stays quiet and its real result wakes promptly"
+    || fail "the live result did not wake the supervising arm"
+  grep -F 'check: process-event result captured: procevent:idle-source:1' "$idle_out" >/dev/null \
+    || fail "the live result did not surface promptly: $(cat "$idle_out")"
+  grep "$(printf '\tcheck\tprocevent:idle-source:1\t')" "$state/.wake-queue" >/dev/null \
+    || fail "the live result was not durable before its wake"
+  pass "watch-arm: an idle source stays quiet and its real result wakes promptly"
 }
 
 test_append_wakes_live_announced_watcher() {
@@ -1735,7 +1729,7 @@ test_malformed_marker_is_quarantined_once
 test_recovery_consumption_serializes_queue_publication
 test_restart_preserves_recovery_across_reused_pid_lock
 test_markerless_legacy_queue_is_recovered_on_arm
-test_idle_lavish_source_stays_quiet_until_result
+test_idle_source_stays_quiet_until_result
 test_append_wakes_live_announced_watcher
 test_handling_window_close_keeps_the_acknowledgement_valid
 test_moved_generation_acknowledgement_is_self_healing

@@ -93,17 +93,15 @@ Each effective `FM_HOME` contains private operational directories.
 - Project registry and retained historical records.
 - Captain preferences and optional shared captain preferences.
 - Learnings, backlog, briefs, scout reports, and the optional per-task no-mistakes pipeline-spend ledger.
-- Explicitly installed content-addressed extension packages under `data/extensions/packages/`.
 
 `state/` holds runtime records:
 
 - Task metadata, append-only status events, and endpoint signals.
 - Watcher and wake-queue coordination, and away-mode state.
 - Inactive terminal-outcome receipts under `state/terminal-outcomes/`.
-- Enabled extension working namespaces under `state/extensions/`.
 - Per-task steering-inbox records under `state/<id>.inbox/` (`bin/fm-task-inbox-lib.sh`).
 
-`config/` holds local gitignored operating choices, including explicit extension bindings under `config/extensions.d/`.
+`config/` holds local gitignored operating choices.
 
 `projects/` holds local project clones.
 Firstmate reads these clones, but changes them only through the narrow guarded and concrete captain-approved exceptions in `AGENTS.md`.
@@ -287,8 +285,6 @@ Every step is silent; select a backend by putting its name in a local `config/ba
 
 The backend selector accepts `herdr` and `tmux`; any other value is rejected.
 The Zellij, Orca, and cmux backends were removed; a home still configured for one gets a message to switch to `herdr` or `tmux`, and a task record left on one is preserved and refused rather than cleaned up, so close its endpoint by hand before removing the record.
-
-`codex-app` is not an accepted runtime backend yet; [`docs/codex-app-backend.md`](codex-app-backend.md) owns the Codex App boundary.
 
 ### Liveness classification
 
@@ -614,7 +610,7 @@ Auto is Claude Code's classifier-reviewed permission mode, for a captain who ref
 Only the permission flag changes between the two modes.
 The environment prefix, session settings, model, effort flags, and the task-channel `--add-dir` grant below stay the same in both.
 
-Every Claude launch, in both modes, also passes `--add-dir` for exactly this task's Firstmate channel directories, resolved to real paths: a secondmate gets the parent home's `state/<id>.inbox` it reads its steers from; a ship or scout worker gets this home's `state/operational-inbox` (its launch record), `state/<id>.inbox` (its steers), `data/<id>` (its brief and report), and the code root's `.agents/skills`.
+Every Claude launch, in both modes, also passes `--add-dir` for exactly this task's Firstmate channel directories, resolved to real paths: this home's `state/operational-inbox` (its launch record), `state/<id>.inbox` (its steers), `data/<id>` (its brief and report), and the code root's `.agents/skills`.
 The grant exists because Claude Code path-checks the Read/Glob/Grep file tools against cwd plus `--add-dir`, and since 2.1.257 the first outside read in `auto` mode parks the pane on a one-time interactive question, while a "Block" answer there writes `permissions.blockReadsOutsideWorkingDirectories` into user settings and then refuses the same reads under bypass too.
 It never covers the whole `state/` or anything wider.
 
@@ -637,8 +633,7 @@ With no file, or a file with no entries, every launch on every runtime is unchan
 Create the file with one tool name per line, such as `mcp__<server>__<tool>` for an MCP tool.
 Blank lines and lines beginning with `#` are allowed, and surrounding whitespace on a line is trimmed; a trailing comment on an entry line is not allowed.
 The file is read from this home's own configuration directory on every launch, so a change reaches the next worker or relaunch without a restart.
-It is not in the inherited configuration set, so no other home, including a secondmate home, receives it; create the file in each home that wants it.
-It does not apply to a secondmate's own agent, which neither reads nor refuses on it.
+Create the file in each home that wants it.
 
 ### Runtime support
 
@@ -711,17 +706,6 @@ A malformed file, a root that is not a readable directory, or a signed-out accou
 The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and records the same fields in the task record, so the session-start digest shows which account each worker launched on.
 
 [`bin/fm-worker-account-lib.sh`](../bin/fm-worker-account-lib.sh) owns parsing, the sign-in check, and the full list of credentials a Claude launch unsets; [runtime backend verification](verification/runtime-backends.md#worker-account-pin-sign-in-check) records the check against the real runners.
-
-## Lavish server address (config/lavish-axi-host)
-
-The optional local, gitignored `config/lavish-axi-host` contains one non-empty address without whitespace for the per-machine Lavish server.
-`fm-spawn.sh` exports that address into every new worker and relaunch for opening boards.
-
-Once a board exists, the process-event adapter derives the polling address from that board's own saved Lavish session instead; its header owns the lookup contract.
-When the file is absent, worker launches do not add a board address and retain the existing ambient-environment behavior.
-
-Malformed or unreadable values refuse the launch before the worker starts.
-The address selects the existing shared server; it does not authorize starting or stopping the server, and the Lavish startup crash remains a vendor-tool concern.
 
 ## Browser MCP pin (config/browser-mcp)
 
@@ -879,7 +863,7 @@ Claude stays normal because [its fast mode](https://code.claude.com/docs/en/fast
 ### Commit attribution
 
 The optional local, gitignored `config/keep-ai-trailers` presence flag opts this home into keeping AI co-author trailers on its launched workers.
-With the flag absent, every Claude launch's inline `--settings` JSON carries `"attribution":{"commit":"","pr":"","sessionUrl":false}`, and every fleet launch appends a pane-scoped `GIT_CONFIG` `core.hooksPath` entry pointing at `state/<id>.git-hooks`, where git's `commit-msg` hook strips known AI trailers even when a runtime injects them after the typed message.
+With the flag absent, every canonical Claude launch's private `--settings` file carries `"attribution":{"commit":"","pr":"","sessionUrl":false}`, and every fleet launch appends a pane-scoped `GIT_CONFIG` `core.hooksPath` entry pointing at `state/<id>.git-hooks`, where git's `commit-msg` hook strips known AI trailers even when a runtime injects them after the typed message.
 The entry follows any `GIT_CONFIG_*` entries the worker inherits, so an inherited scoped `credential.helper` still applies to the worker and to the repository's own hooks, such as a git-lfs `pre-push`; an inherited `GIT_CONFIG_COUNT` that is not a decimal number, or that leaves no room for another entry within Git's signed int, stops the launch before the worker runs.
 When the flag is present, Claude launches omit those attribution-off settings and fleet launches do not install or select the strip hooks, so Git uses the repository's configured hooks directly.
 `bin/fm-git-strip-ai-trailers.sh` owns the identities, the install, and chaining the hooks of whichever repository git is running in, including when `git -c core.hooksPath` supplies the pane's hook override, so a project hook such as husky still runs when stripping is enabled.
@@ -937,11 +921,8 @@ This section is the single owner of the canonical schema and its per-field seman
   "rules": [
     {
       "when": "<natural-language condition describing a kind of task>",
-      "approval": "captain",
-      "min_confidence": 0.85,
-      "floor": { "scope": "<quota-axi scope>", "min_percent": 20, "provider": "<quota-axi provider>" },
       "use": [
-        { "harness": "<adapter>", "model": "<optional model>", "effort": "<low|medium|high|xhigh|max|ultra, optional>", "provider": "<optional quota-axi provider>", "floor": { "scope": "<quota-axi scope>", "min_percent": 50 } }
+        { "harness": "<adapter>", "model": "<optional model>", "effort": "<low|medium|high|xhigh|max|ultra, optional>", "provider": "<optional quota-axi provider>" }
       ],
       "why": "<optional rationale that helps firstmate choose>"
     }
@@ -962,40 +943,9 @@ This section is the single owner of the canonical schema and its per-field seman
 | Profile `harness` | Required in every profile. |
 | Profile `model` and `effort`; rule `why` | Optional. |
 
-**Fields applied only by typed resolution**
-
-Rule `approval`, `min_confidence`, and `floor`, and profile `floor` are optional declarations that only [typed dispatch resolution](#typed-dispatch-resolution-env-typesafe_api_key) applies in code; without that opt-in they are inert, and firstmate's own intake reads them as ordinary hints.
-The resolver supplies the fixed neutral Choice option `No listed rule applies to this task.` for work that matches no listed rule.
-
-- `approval` accepts only `"captain"` and means a task the rule matches is never dispatched from the tool's answer alone.
-
-`min_confidence` is a number from 0 through 1.
-The rule's own probability in the answer must reach it, replacing the resolver's global 0.6 floor on the answer's confidence.
-Set it high when a wrong pick is costly and low when the rule is a safe runner-up.
-
-**Rule quota floors**
-
-- A rule `floor` names the quota-axi `provider` and `scope` whose `effectivePercentRemaining` must be at least `min_percent` for the rule's profiles to apply.
-- A provider-only rule floor on an expanded provider binds to its `default` account row.
-- An absent or unknown row or unmeasured provider makes the floor unverifiable and escalates without authorizing default routing.
-- A known percentage below the floor makes the tool resolve among `default` profiles instead.
-
 **Provider identifiers and mappings**
 
-A profile `provider` optionally names the quota-axi provider family whose rows apply to that profile; when present, profile and rule-floor provider IDs must match the strict whole-string pattern `^[a-z0-9]+(-[a-z0-9]+)*\z`.
-Typed resolution and quota failover both read profile `provider`; failover needs no typed-resolution key.
-
-| Harness | Provider declaration on the opted-in resolver path |
-| --- | --- |
-| `claude`, `codex`, `agy` | The resolver has an authoritative single-provider mapping. |
-| Every other verified harness | Must declare `provider` explicitly; this includes multi-provider `pi` and `omp`; omission is an actionable configuration error before any request. |
-
-This single-provider table is separate from the frozen legacy mapping used by `fm-quota-choose.sh`.
-
-**Profile quota floors**
-
-- A profile `floor` contains only `scope` and `min_percent`, always uses that profile's provider and matched account, and makes that one candidate ineligible below `min_percent` on the named scope.
-- An absent or unknown named row also makes the candidate unrankable and is reported as an unverifiable floor, not as a known shortfall.
+A profile `provider` optionally names the quota-axi provider family whose rows apply to that profile; quota failover reads it.
 
 **Model, effort, and fallback behavior**
 
@@ -1007,11 +957,11 @@ This single-provider table is separate from the frozen legacy mapping used by `f
 - Except for `ultra`, which refuses unsupported profiles under the native-effort contract above, an effort value the chosen harness does not accept is recorded as `effort=` in task meta for traceability but omitted from the launch flags.
 - Bootstrap reports unsupported harness/model/effort combinations as a `CREW_DISPATCH` diagnostic when they are visible in the file.
 
-See [`docs/examples/crew-dispatch.json`](examples/crew-dispatch.json) for a starting point to copy into local `config/crew-dispatch.json`; its Pi default declares the `claude` provider required for typed resolution of that Anthropic model.
+See [`docs/examples/crew-dispatch.json`](examples/crew-dispatch.json) for a starting point to copy into local `config/crew-dispatch.json`; its Pi default declares the `claude` provider for that Anthropic model.
 
 **Quota failover**
 
-While the file exists, fresh ship and scout spawns with an explicit adapter check for known quota exhaustion without a typed-resolution key; raw launch commands bypass this check.
+While the file exists, fresh ship and scout spawns with an explicit adapter check for known quota exhaustion; raw launch commands bypass this check.
 An exhausted profile can switch only within its unique matching rule or default array; otherwise the spawn defers and the work stays queued.
 [`bin/fm-quota-failover.sh`](../bin/fm-quota-failover.sh)'s header owns exact profile matching, evidence and account scope, candidate order, failure patterns, and exit codes.
 
@@ -1024,124 +974,11 @@ The failover header owns the guard lifecycle and pre-stop account checks.
 - When the file exists, bootstrap validates it with `jq`.
 - Valid files stay silent by default; with `FM_BOOTSTRAP_VERBOSE_FACTS=1`, bootstrap emits `BOOTSTRAP_INFO: crew dispatch active config/crew-dispatch.json`, one `BOOTSTRAP_INFO:` fact per rule, and one fact for the optional default profile set.
 - Malformed JSON, malformed rules, an empty or malformed profile array, an unverified harness, or an effort value unsupported by that harness is reported as `CREW_DISPATCH: invalid config/crew-dispatch.json - ...`.
-- While typed resolution is active, malformed `approval`, `min_confidence`, `floor`, and present `provider` declarations receive the same diagnostic; without the key, bootstrap retains the pre-existing verified-harness baseline.
 - Missing `jq` is reported through the normal `MISSING: jq` install-consent flow.
 - While the file remains present, no crewmate or scout spawn may proceed without an explicit resolved harness; malformed configuration must be reported and corrected rather than selected around.
 
 **Inheritance**
 
-
-## Typed dispatch resolution (.env TYPESAFE_API_KEY)
-
-`bin/fm-dispatch-resolve.sh` resolves one concrete crewmate or scout profile from a written brief with typesafe.ai's System One model (Jev), so the rule match that firstmate otherwise reasons out in its own context becomes one short tool turn.
-It is off unless `TYPESAFE_API_KEY` is non-empty in the calling environment or the home's gitignored `.env` holds a `TYPESAFE_API_KEY=` line; the environment wins, and `bin/fm-env-lib.sh` reads the line.
-
-Off means one `dispatch-resolve: off` line on stderr, nothing on stdout, exit 0, and no network call, so firstmate dispatches exactly as it does without the tool.
-This section is the single owner of the tool's operator contract; the script header owns its exact flags and output lines, and "Crew dispatch profiles" above owns the declared rule and profile fields it applies.
-
-Rules come only from the effective home's `config/crew-dispatch.json`; `FM_CONFIG_OVERRIDE` selects the config directory for tests and specialized setup like the other scripts.
-
-```sh
-bin/fm-dispatch-resolve.sh data/<id>/brief.md --project <name>        # TOON block on stdout
-```
-
-**When firstmate invokes the resolver**
-
-Firstmate invokes the resolve path directly after writing the brief, without a preflight; the absent-key off line is handled exactly like every other non-clear outcome.
-
-**What the model receives**
-
-When on and at least one rule exists, the tool sends the project name and the brief's task-specific text as state and asks one Choice question whose options are every rule's `when` plus the fixed neutral option for no matching rule; the model never sees quota, catalogs, `why`, `use`, approvals, or confidence floors.
-The task-specific text is the brief's `## Captain's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
-
-When the sections are sent from a scout brief, the line `Brief kind: scout (report only)` comes first, taken from the scaffold's scout contract line; ship briefs and briefs sent whole get no kind line.
-A ship brief's delivery mode is deliberately not sent, because in live runs naming it pushed a routine ship brief toward the hardest tier (see [the verification record](verification/dispatch-resolve.md)).
-
-The scaffold's standard setup, rules, and definition-of-done text is the same in every brief, so leaving it out keeps its safety language from reading as a signal about the task.
-
-**Never-send list (config/dispatch-never-send)**
-
-The optional local, gitignored `config/dispatch-never-send` keeps values you name from ever leaving the machine in a resolver request.
-It has no default entries, and an absent file changes nothing.
-
-Each non-blank line not beginning with `#` is one literal value, matched case-insensitively.
-Every entry is trimmed of surrounding whitespace, and any run of whitespace, in the entry or in the checked text, counts as one space, so a value the brief wraps across lines still matches.
-
-```text
-# Client names
-Example Client Ltd
-```
-
-Before the request is sent, every string in it is checked: the project name, the task text, each rule's `when`, and the fixed question text.
-A match stops the request: the resolver behaves exactly as when it is off, printing one `dispatch-resolve: off (...; nothing sent)` line on stderr and nothing on stdout, making no network or quota call, and exiting 0, so firstmate dispatches through its existing intake.
-A list that is present but not a readable regular file also stops the request the same way rather than sending unchecked text.
-That one diagnostic names the list line number at most and never prints the listed value or the matching text.
-
-**Missing or invalid rules**
-
-An absent rules file, a default-only file, or `rules: []` returns the non-clear reason `no rules to match` without a model or quota request, leaving firstmate's existing routing in control; an existing but unreadable or malformed rules file, including a broken symlink, remains an actionable exit 2 configuration error.
-
-**Checks performed after the answer**
-
-After the answer, code applies all remaining checks and ranking:
-
-- The confidence floor and the matched rule's `approval` and `floor`.
-- Each candidate's `provider` and `floor`.
-- Every applicable account-wide and model/product row from one quota snapshot, following the [dispatch credential policy](../.agents/skills/quota-array-dispatch/SKILL.md#1-eligibility).
-- The numeric `spendPriority` argmax over candidates, using each candidate's limiting row.
-
-The [shared quota library](../bin/fm-quota-axi-lib.sh) accepts schema 5 and schema 6 and implements the [account-matching contract](../.agents/skills/quota-array-dispatch/SKILL.md#1-eligibility).
-
-- An expanded provider with no matching account row leaves the candidate eligible but unranked.
-- Known applicable rows from a provider with partial quota semantics remain rankable; rows whose own status is not known remain unrankable.
-
-**Confidence and fallback rules**
-
-- A rule that declares `min_confidence` is checked against that rule's own probability, whether it is the picked option or a runner-up, so a runner-up never needs weaker support than it would as the pick.
-- A picked rule without `min_confidence`, and the neutral option, keep the global 0.6 floor on the answer's confidence exactly as before, so a file with no declared floors behaves as it did.
-
-When the picked rule declares its own floor but its probability falls below it, the tool checks the other options:
-
-1. Find the most probable other option that clears its own floor: the rule's `min_confidence`, or 0.6 otherwise.
-2. Print a `fallback:` line naming both floors and resolve that rule as though it had been picked.
-
-No qualifying option, or two equally probable qualifying options, produces `ambiguous`.
-
-**Candidate eligibility and evidence**
-
-- Any applicable `exhausted_now` row or known zero bound makes that candidate ineligible, and a known profile-floor shortfall does the same before unrelated quota uncertainty is considered.
-- Missing or nonnumeric `spendPriority` evidence is never ranked, and every candidate is printed beside its evidence or the reason it was not rankable, including on ambiguous and approval-gated outcomes that emit no profile.
-- On the opted-in path, duplicate concrete profiles with the same harness, model, and effort inside one rule or the default array are configuration errors rather than ties.
-
-**Outcomes and exit status**
-
-| Result | Meaning |
-| --- | --- |
-| `clear` | A `profile:` line ready for `fm-spawn.sh`. |
-| `ambiguous` | Confidence below the floor with no runner-up taken. |
-| `escalate` | An approval-gated rule, unverifiable rule floor, nothing rankable, or a genuine tie. |
-| `error` | API, network, malformed response metadata, rendering, or quota-axi failure. |
-
-Every result above exits 0.
-
-- Response probabilities must contain exactly every offered choice, use numeric values from 0 through 1, and sum to approximately 1 within 0.01.
-- Only a usage or configuration error exits 2: an unreadable brief, an existing but unreadable or malformed canonical rules file, or missing `jq`, each reported and never selected around.
-- Missing `curl` is a normal structured `error` outcome with exit 0 so firstmate uses today's routing.
-
-**Firstmate retains the dispatch decision**
-
-The tool never replaces firstmate's judgment, `quota-array-dispatch`, the captain-approval gate, or `fm-spawn.sh` validation; `AGENTS.md` section 4 owns what firstmate does with each outcome.
-By accepted design, a `clear` result does not enforce catalog/authentication, reasoning-class, or completion-runway gates.
-
-Firstmate passes its profile line unless it states a reason to override, such as the brief's reasoning class or an eligible-unranked-candidate note; every non-clear result returns to the full existing intake.
-
-**Key handling and fixed settings**
-
-- The resolver and bootstrap copy an environment-provided key into a non-exported private variable and unset `TYPESAFE_API_KEY` before launching child processes, so the secret is absent from child environments.
-- The resolver sends the key to `curl` only as a header read from a file descriptor, never on argv, and nothing prints, logs, or writes it.
-- The resolver fixes the endpoint at `https://api.typesafe.ai`, model at `jev-latest`, default confidence floor at 0.6, and request timeout at 5 seconds; `TYPESAFE_API_KEY` is its only resolver-specific environment setting.
-
-The live rule-match evidence is recorded in [`verification/dispatch-resolve.md`](verification/dispatch-resolve.md).
 
 ## Toolchain
 
@@ -1164,7 +1001,6 @@ Bootstrap selects delivery prerequisites from the project registry and recorded 
 | Automatic backlog backend | Shipped native queue and Python 3.9+; no external tasks-axi executable. |
 | Configured crew dispatch | `jq`, plus compatible `quota-axi` when a rule or the default is a profile array. |
 | Browser work | Node.js plus the pinned chrome-devtools-mcp install and Chrome for Testing named by the [browser MCP pin](#browser-mcp-pin-configbrowser-mcp) when that feature is used. |
-| Visual boards | Compatible `lavish-axi`; plain-text work may continue without it. |
 
 No-mistakes delivery also needs CI that reports on the repository's PRs, because its last step waits for checks, for up to its 168-hour default.
 The first mate checks for active repository-defined GitHub Actions workflows when a project is added or switched to a no-mistakes mode and offers `no-mistakes ci-workflow` when there are none; the [validation-supervision skill](../.agents/skills/validation-supervision/SKILL.md) owns recovering a PR that predates its workflow.
@@ -1172,7 +1008,7 @@ The first mate checks for active repository-defined GitHub Actions workflows whe
 These checks select prerequisites rather than installing them or changing a project's delivery policy.
 A tool needed by a later, newly selected workflow must be installed before using that workflow; its absence during an unrelated local task does not authorize bypassing its guards.
 `workflow_delivery_tools` and the tool detection in [`bin/fm-bootstrap.sh`](../bin/fm-bootstrap.sh) own exact selection and diagnostics.
-That script owns the AXI-family floor policy and the `lavish-axi` floor; [`bin/fm-tasks-axi-lib.sh`](../bin/fm-tasks-axi-lib.sh) retains native queue compatibility aliases, and [`bin/fm-quota-axi-lib.sh`](../bin/fm-quota-axi-lib.sh) owns its tool's floor.
+That script owns the AXI-family floor policy; [`bin/fm-tasks-axi-lib.sh`](../bin/fm-tasks-axi-lib.sh) retains native queue compatibility aliases, and [`bin/fm-quota-axi-lib.sh`](../bin/fm-quota-axi-lib.sh) owns its tool's floor.
 
 **Backend requirements**
 
@@ -1199,7 +1035,6 @@ A herdr home is therefore never told `tmux` is missing, and the `treehouse` dura
 Compatibility checks apply when the corresponding workflow above is selected.
 
 - A missing native queue or Python runtime reports `MISSING: native queue`; automatic lifecycle mutation stays refused, while a manual-backend home keeps its backlog hand-edited.
-- An absent or board-incompatible `lavish-axi` reports `PRESENTATION_UNAVAILABLE` with the 0.1.77 compatibility floor, install command, and explicit text fallback; compatible versions below 0.1.80 retain legacy board replies and report an upgrade recommendation for synchronous acceptance, while [`bootstrap-diagnostics`](../.agents/skills/bootstrap-diagnostics/SKILL.md) owns diagnostic handling.
 - An absent or too-old `quota-axi` reports `MISSING: quota-axi (install: npm install -g quota-axi)`; firstmate cannot resolve a profile array without a compatible binary.
 
 **Checkout diagnostics**
@@ -1307,91 +1142,10 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - So a budget larger than that timeout allows is cut down to what fits instead of being refused, and the cut is reported in the report line.
 - A budget that is not a whole number from 1 to 120 is still refused outright.
 
-## Trusted external process-event adapters (config/extensions.d)
-
-A home can explicitly enable a trusted external `process-event-adapter/1` package without adding package code to Firstmate.
-This is one narrow extension type, not a general plugin or hook system.
-
-[`extension-bindings.md`](extension-bindings.md) owns the manifest, binding, trust, handshake, invocation-envelope, capability, version-compatibility, and authority-boundary contracts.
-`bin/fm-extension.sh --help` and `bin/fm-procevent.sh --help` own exact command mechanics.
-
-**Discovery and disabled behavior**
-
-Discovery reads only mode-`0600` bindings under this home's mode-`0700` `config/extensions.d/` directory.
-The current directory, projects, task copies, worker text, environment payloads, and Pi packages are never searched for extensions.
-
-When the directory is absent, ordinary process-event commands perform only a bounded absence check, create no package or extension state, and preserve every built-in adapter path.
-
-**Bind a trusted package**
-
-Binding separates the package's own manifest from this home's explicit enablement.
-`bind` performs these steps:
-
-1. Validate the source package and compute every digest.
-2. Copy the complete tree into the read-only content-addressed `data/extensions/packages/` store.
-3. Perform the live handshake.
-4. Atomically publish the enabled adapter-name subset.
-
-The operator supplies trust and required consent facts, not hashes.
-
-**Working state and cleanup**
-
-`state/extensions/<extension-id>/` is created when binding performs its initial handshake and is that package's home-local working namespace for later verification and invocation.
-`state/extension-invocations/` contains private host-owned exact process-group cleanup records only while an enabled package invocation is starting or running; retirement and reconciliation retain their existing owners until those records prove the group extinct.
-
-This integrity boundary does not sandbox trusted same-user code, so bind only a package trusted to run with the operator's operating-system access.
-
-The shipped `file-signal` package is a complete neutral example.
-Copy it to a persistent directory outside every Git project or task copy, then bind and verify it:
-
-```sh
-mkdir -p "$HOME/.local/share/firstmate-packages"
-cp -R docs/examples/process-event-extension \
-  "$HOME/.local/share/firstmate-packages/file-signal"
-bin/fm-extension.sh bind \
-  "$HOME/.local/share/firstmate-packages/file-signal" \
-  --adapter file-signal \
-  --trust-same-user-code \
-  --consent artifact-references
-bin/fm-extension.sh list
-bin/fm-extension.sh inspect org.firstmate.example.file-signal
-bin/fm-extension.sh verify org.firstmate.example.file-signal
-```
-
-Use an absent destination for the copy so the source identity remains inspectable and reproducible.
-For a non-default home, set `FM_HOME=<that-home>` on every command; each execution home binds the package independently.
-
-**Retire a binding**
-
-After retiring every registration with its printed owner token and handling every captured result, retire the enabled local binding with `bin/fm-extension.sh retire-binding <extension-id> --if-binding-digest <binding-digest>`.
-This command retains the retired identity reversibly and leaves unrelated bindings and content-addressed installed packages unchanged.
-
-**Register a completion source**
-
-Register one file completion source with a path-safe source id and an explicit non-secret source configuration reference.
-Credential values never belong in that reference, command argv, or a process-event result:
-
-```sh
-bin/fm-procevent.sh register-extension file-signal build-complete \
-  --config-ref "file:/absolute/path/to/build-result.txt"
-bin/fm-procevent.sh reconcile
-```
-
-`register-extension` prints the new registration's owner token and exact owner-matched retirement command.
-
-**Classify and acknowledge results**
-
-The source waits outside the conversational turn, and its completed result arrives through the existing process-event `check` path.
-Classify the captured result through its immutable package identity with `bin/fm-procevent.sh classify <result-file>`, acknowledge it with the existing `handled` command only after it is handled, and use the printed `retire --if-owner` command when explicit retirement is needed.
-
-**Keep blocking sources out of the turn**
-
-Never run the registered blocking source command directly in a conversational turn.
-
 ## Process-to-event sources (state/procevent)
 
 A long-polling external process is registered as a *source* through its adapter, whose header and `--help` own the commands and flags.
-`bin/fm-procevent.sh` owns the generic contract; built-in adapters retain their tracked `bin/fm-procevent-<adapter>.sh` commands, while an explicitly bound external adapter routes through the trusted host contract above.
+`bin/fm-procevent.sh` owns the generic contract, and each built-in adapter is a tracked `bin/fm-procevent-<adapter>.sh` command.
 
 ### CI-only worker waits
 
@@ -1402,76 +1156,7 @@ Pipeline repairs restart that notification window even when the listener observe
 [`bin/fm-procevent-ci.sh`](../bin/fm-procevent-ci.sh) owns eligibility, listener confirmation, run and head binding, and exclusive monitoring; [`validation-supervision`](../.agents/skills/validation-supervision/SKILL.md) owns handling the captured result.
 The [verification record](verification/runtime-backends.md#ci-only-worker-waits) states the tested scope and live-evidence limits.
 
-### Lavish sources
-
-`bin/fm-procevent-lavish.sh` is the first built-in adapter and wraps the published `lavish-axi poll` interface plus `lavish-axi reply` when the installed version supports synchronous reply acceptance.
-
-**Open the Lavish artifact first**
-
-Before arming any Lavish source, open its artifact with `lavish-axi` so the saved session identifies the board's server; reply and poll attempts derive their host and port from that session and refuse missing or invalid session evidence before posting or consuming a staged worker reply.
-
-**Retry interrupted Lavish polls**
-
-That adapter, and only that adapter, retries the one exact transient response a cut-short listener returns while its marks remain available (`error: Lavish Editor poll response was interrupted` with `code: SERVER_ERROR`), up to 12 times with poll starts at least 5 seconds apart, so an internal retry never reaches the runner as a captured result.
-This start-to-start governor is a no-op after a normally blocking poll but caps an immediately returning poll under the shipped defaults independently of the owner lease and registration launch pacing.
-
-Real feedback, ended and missing sessions, any other `SERVER_ERROR`, and that same interruption still standing once the bound is spent are all captured and announced normally; `FM_LAVISH_POLL_RETRY_DELAY` is a bounded 1 to 60 second test override for the interval only, and the runner itself stays adapter-agnostic.
-An already-armed Lavish source keeps its registered listener command until it is retired and armed again, so retire the source, then arm it again to adopt this retry policy.
-
-### Crew-hosted Lavish review boards
-
-**Arm and confirm a listener**
-
-A live task that hosts a Lavish board owns its listener, so firstmate must never arm that board.
-After opening the artifact as required above, the worker arms it with `bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>` and never runs `lavish-axi poll` itself.
-
-`arm` prints `armed` only after the process-event owner confirms this registration generation's listener is running, and otherwise returns nonzero without that line.
-
-- The confirmation is the same live claim or launch-stamp evidence `reconcile` already uses, bounded by `FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS`, and a failed confirmation retires a source that never started unless `retire` refuses because something may still own it, in which case the registration stays for `reconcile` or a human.
-- An earlier registration's listener that releases the board inside the confirm window lets the new registration start, and `arm` then reports `armed` as usual.
-- When a live listener from an earlier registration of the same board still holds it when the window ends, `arm` exits zero with `still-listening` instead of `armed`, because that earlier listener keeps serving the board and the new registration takes effect only after the source is retired and armed again.
-- The arm is refused unless that task id has valid, identity-matching endpoint metadata, because a board whose owner has no endpoint would collect feedback nobody can be told about.
-
-**Acknowledge a round by re-arming**
-
-The registration persists as one task-owned source record, while each captured nonterminal round remains open until the worker re-arms and the existing handled marker acknowledges that round.
-Re-arm acknowledges that round and registers the next listener: the board is armed once while no record exists, and a further arm by the same owner is refused unless an unacknowledged nonterminal round is waiting, so an open round is never replaced before its owner acknowledges it.
-
-**Post an agent reply**
-
-Re-arm never acquires, releases, or hands off the source claim.
-It may carry `--agent-reply-file <path>`.
-With lavish-axi 0.1.80 or newer, the reply is posted through `lavish-axi reply` under the source lock only after the arm passes its endpoint, ownership, and pending-round checks, and the server's acceptance is awaited before the listener is registered or armed.
-An arm refused for endpoint, ownership, or pending-round eligibility never posts the reply, and a failed or timed-out reply stops the arm before it registers a listener or acknowledges the round, so the worker cannot hand the board back as ready and can retry the same arm.
-If Lavish accepts the reply but the local registration then fails, retrying the arm posts that reply again; this rare duplicate is a known, benign limitation.
-
-Older compatible Lavish versions keep the prior behavior: the reply is staged into the listener and sent through `poll --agent-reply`, which cannot confirm acceptance before its long-poll returns.
-That compatibility path does not provide the synchronous handoff guarantee: a crash after the listener consumes its staged reply but before its poll posts it can lose that round's reply.
-Only a version probe that confirms an older compatible release selects that path.
-When `lavish-axi` is missing, its version cannot be read, or it is below the board floor, a reply-carrying arm fails without posting or registering a new listener; the worker's original reply file remains available for retry.
-The Lavish version floors and feature probe are owned by `bin/fm-bootstrap.sh`.
-
-**Deliver feedback to the worker**
-
-- The captured result is stored with immutable task-owner routing evidence and delivered directly to that task's steering inbox, without a firstmate `check` wake for the captain's words.
-- The doorbell rings only when that idempotent write creates a fresh inbox record; filing the note into `handled/` is the worker's own acknowledgement of the delivery, so a later reconcile never moves an already-filed note back into the active inbox or re-rings its owner, and re-delivery of a note still open in the inbox is left to the steering inbox's own re-ring ladder.
-- A task-owned source with an unhandled capture is not relaunched, so delivery failure cannot consume a round and start another poll.
-- That record is the only ownership evidence there is, so while any captured round of it is unacknowledged every retirement path refuses - the runner's own terminal retirement and an explicit `retire` alike - and the refusal names the acknowledgement that releases it.
-
-**Conclude a terminal round**
-
-- A terminal result, including `session_ended`, an empty End, or missing, is delivered to the owner with an explicit stop-and-conclude instruction and is never auto-rearmed.
-- That round keeps the board with its owner: the source record is not retired while the terminal capture is unacknowledged, so no second armer can take the board, and acknowledging it with `bin/fm-procevent.sh handled <source-id> <sequence>` is what concludes and retires it.
-- That conclude retains the registration it is retiring, removes it, then records the acknowledgement and restores the registration if that record cannot be written, so a failed conclude never leaves the round open with its owner gone.
-- An interruption between those two durable steps leaves the board unregistered with its terminal round still open, which nothing relaunches and the same `handled` call finishes.
-- It concludes only a round that is still open, so a repeated acknowledgement of an already-closed round reports `already-handled` and never touches whatever registration holds the board by then.
-
-**Ownership and recovery**
-
-- A second armer is refused with the current owner named, and the source list derives `listening`, `round-open`, or `dead` from the claim and handled captures without a second ownership record.
-- If the hosting worker cannot be recovered, relaunch a worker to re-host first; guarded firstmate adoption is an explicit last resort only after the old claim is proved dead.
-- The cross-home gap between worker rounds remains an accepted residual until lavish-axi's exclusive listener lands.
-- The interim crew instruction emitted by `bin/fm-brief.sh` points workers at this arm-and-acknowledge contract.
+### Built-in adapters and the runner contract
 
 **Register deterministic condition and action watches**
 
@@ -1519,37 +1204,25 @@ In supported steady state, a home with no registered source runs nothing, genera
 
 Whether a captured result is a routine no-op is adapter knowledge too, and the runner names no adapter-specific condition for it either.
 
-- Before publishing, the runner asks the immutable captured owner through the built-in `silent` command or external `result.silent` operation and treats exit 0 as the only silence verdict: the result is recorded as durably handled and never announced, so it neither wakes a handler now nor returns on a later reconcile.
-- The task-owned terminal exception is evaluated first, so an empty terminal board round goes to its owner's steering inbox for the required conclusion instead of entering this generic silence path.
+- Before publishing, the runner asks the immutable captured adapter through its `silent` command and treats exit 0 as the only silence verdict: the result is recorded as durably handled and never announced, so it neither wakes a handler now nor returns on a later reconcile.
 - A missing command, an error, any other exit, or a silence the runner cannot durably record all publish the `check` wake exactly as before, so an adapter with no notion of a no-op needs no change and an unknown or degraded result always reaches its handler.
 - For built-ins, silence remains independent of the keyed-answer feed below: suppressing an announcement never suppresses the captain's own answer.
-
-**Lavish silence rules**
-
-- For Lavish that verdict covers two shapes - a session the adapter classifies `ended` that carries no queued content block at all, which is a review surface closed with nothing said, and `browser_disconnected` (classified `disconnected`), which carries no answer while the session remains open.
-- Any recognized top-level `prompts` or `feedback` block counts as content regardless of its declared count, and a malformed header makes the result indeterminate rather than empty.
-- A `Send & End` close carrying the captain's answer arrives as `status: feedback` with `session_ended`, so it classifies `feedback` and is announced unchanged, as is any `ended` result that still carries content, and every `waiting`, `missing`, `unknown`, or unreadable result.
 
 **Retire terminal sources**
 
 Whether a captured result ends its source is adapter knowledge, never the runner's.
-After capture, the runner asks the immutable captured owner whether the result is terminal.
-It uses the built-in `terminal` command or external `result.terminal` operation.
+After capture, the runner asks the immutable captured adapter whether the result is terminal through its `terminal` command.
 Under the default ordering, this happens after the initial `check` publication.
 
 - Exit 0 retires the registration.
-  The exception is a task-owned board, whose owner must first acknowledge the round as defined above.
 - Retirement drops only the exact registration generation captured by the claim.
   Under one source boundary, it releases that claim only after removal succeeds.
 - A missing command, an error, or any other exit keeps the source armed.
   An adapter with no notion of ending needs no change.
 
 - A failed terminal removal stays durably terminal and is completed by ordinary reconciliation without restarting its poll, while a concurrently replaced registration survives and becomes independently runnable after the old claim releases.
-- Any registration refuses to replace an external registration while its prior runner claim is live, uncertain, orphaned, or terminal-pending; `register-extension` checks this before waiting for the lifecycle lock held by a polling adapter, so refusal does not wait for its poll to finish.
-  Replacement becomes eligible only after that generation is proved gone or its terminal retirement completes.
 - A source that has ended therefore captures at most one terminal result, is never restarted, and leaves no recurring poll work.
-- For ordinary sources, explicit `retire` stays the supported and idempotent path afterwards; a task-owned board instead refuses `retire` until its owner concludes the open terminal round with `handled`.
-- For Lavish that verdict covers an ended session, a missing session, and the final feedback of a `Send & End` review, which the published poll marks with `session_ended` before it returns only empty ended sessions.
+- Explicit `retire` stays the supported and idempotent path afterwards.
 
 **Apply built-in results automatically**
 
@@ -1583,7 +1256,6 @@ Some built-in sources carry the captain's answer to a captain-held task, and wha
 - The reserved Reconcile selection uses the parallel optional `reconciles` adapter command and binding-verified `reconcile-requests` intake rather than entering keyed answers; [`captain-hold-lifecycle.md`](captain-hold-lifecycle.md#reconcile-re-check-reality-never-a-blind-close) owns those semantics.
 - Feeding is independent of handling: it never acknowledges a result and never suppresses a wake, because recording the answer or request is transcription while acting on it is firstmate's judgement.
 - An unbound built-in source, a built-in adapter without the corresponding command, and a failure on either side all leave the capture untouched and still announced.
-- External binding responses never enter either authority-bearing intake.
 
 **Machine-wide source ownership**
 
@@ -1610,7 +1282,7 @@ A stale claim whose process group still has members is one `reconcile` never dis
 **Reused PID with surviving group members**
 
 When the recorded pid is alive under a different identity but the group still has members, the claim boundary itself does not consult the process group.
-In this case, `bin/fm-procevent.sh start <source-id>` reclaims the claim only if it can tidy the dead generation's reservation records.
+In this case, `bin/fm-procevent.sh start <source-id>` reclaims the claim only if it can safely tidy the dead generation's staging file.
 Otherwise it refuses with `cannot claim source`.
 
 Tidy-up is waived only for a generation proved gone.
@@ -1644,13 +1316,12 @@ It starts no replacement; the wake asks firstmate to inspect the claim and confi
 
 **Reclaim a generation proved gone**
 
-Reclaiming a generation that IS gone is not gated on tidying anything that generation left behind: its capture-reservation records, its staging file, or the registry directory a claim recorded for them.
-Every one of those is keyed by claim token and every replacement claims a fresh one, so a leftover that can no longer be located or removed - a state-root identity a claim recorded before its home was re-created, or a recorded registry directory that no longer resolves to a directory - is stale bytes rather than an ownership hazard.
+Reclaiming a generation that IS gone is not gated on tidying its staging file.
+That file is keyed by claim token and every replacement claims a fresh one, so a leftover that can no longer be safely located or removed - for example, because the recorded registry directory no longer resolves to a directory - is stale bytes rather than an ownership hazard.
 
-Making any of them a precondition is what leaves a provably dead runner owning its source permanently, because none of those conditions clears on its own.
+Making staging cleanup a precondition can leave a provably dead runner owning its source permanently, because an inaccessible leftover does not clear on its own.
 
-- Ordinary release and reclamation still attempt reservation cleanup and require it unless both owner staleness and whole-group absence prove the generation gone.
-- The narrow live-owner terminal-self-retirement path also attempts cleanup but tolerates its own still-in-flight reservation, which the runner removes on the normal end-of-capture path; exact home, PID, and claim-token ownership remains mandatory before the claim is released.
+Exact home, PID, and claim-token ownership remains mandatory before releasing a claim.
 
 **Stop refusals and residual races**
 
@@ -1766,7 +1437,7 @@ The runner proves exactly one durability boundary: output that reached the runne
   The drain also retires queued replays covered by that acknowledgement before presentation, with branch retirement confined to its granted eligible rows.
 - Default and fallback `check` publication is still best-effort, so the same source and sequence can repeat even before any restart; handlers deduplicate that identity rather than assuming a wake is unique.
 - The runner proves nothing about the source side, and the handled acknowledgement proves nothing about a paired external effect performed before it: a crash between that effect and the acknowledgement call can still repeat the effect on replay, so this is never a generic exactly-once guarantee.
-- The published `lavish-axi poll` clears feedback destructively before returning it, so a result lost between that clearing and the runner reading process output is unrecoverable.
+- A source that clears its own feedback destructively before returning it can lose a result between that clearing and the runner reading process output, and that loss is unrecoverable.
 - Never describe this path as at-least-once, no-loss, or lossless.
 
 `docs/verification/process-event-sources.md` holds the measurements and `.agents/skills/process-event-sources/SKILL.md` owns the handling procedure.
@@ -1852,7 +1523,6 @@ FM_TEARDOWN_NM_TIMEOUT=10    # seconds allowed per no-mistakes query or abort in
 FM_CREW_STATE_RUNS_LIMIT=200  # plain runs-ledger rows scanned for fallback attribution; does not change the CLI's AXI overview window (selection owner: bin/fm-nm-run-lib.sh)
 FM_TEARDOWN_NM_RUNS_LIMIT=200  # recent no-mistakes run rows scanned to prove an unresolved-head parked run belongs to teardown's task
 FM_CREW_STATE_BIN=bin/fm-crew-state.sh   # test override for the current-state reader used by watcher triage: the working/paused classification, and the wedge timer's parked-gate wait evidence
-TYPESAFE_API_KEY=       # typed dispatch resolution opt-in, from the environment or .env; absent means bin/fm-dispatch-resolve.sh is off (docs/configuration.md "Typed dispatch resolution")
 FM_PF_RETRY_BACKOFF_SECS=900   # seconds before the next attempt after a retryable promised-public-reply delivery error
 FM_LOCK_STALE_AFTER=2   # grace seconds for missing or nonnumeric lock-owner PIDs (minimum 2s); dead numeric PIDs have no age grace
 FM_GUARD_GRACE=300      # beacon freshness threshold for guard verdicts, arm health checks, and the primary turn-end guard; see docs/turnend-guard.md for model-aware exceptions

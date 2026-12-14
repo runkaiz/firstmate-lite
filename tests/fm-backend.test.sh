@@ -17,7 +17,7 @@
 #      exact-selector change lands on the default branch, merge-base with main
 #      collapses to HEAD and can no longer supply that baseline.
 #   3. Asserts the `--backend`/`FM_BACKEND` selection refuses unknown backends
-#      and the blocked `codex-app` backend loudly.
+#      and the retired `codex-app` backend loudly.
 #
 # fm-watch.sh's signal/stale/check/heartbeat wake-string contract is already
 # exercised end-to-end against this refactor by tests/fm-watch-triage.test.sh
@@ -221,7 +221,7 @@ test_backend_validate_refuses_unknown() {
   assert_contains "$out" "unknown backend 'codex-app'" "fm_backend_validate accepted codex-app"
   out=$(fm_backend_validate "tmux herdr" 2>&1) && fail "fm_backend_validate should refuse a multi-token backend name"
   assert_contains "$out" "unknown backend 'tmux herdr'" "fm_backend_validate accepted a multi-token backend name"
-  pass "fm_backend_validate: implemented adapters accepted, unknown and blocked codex-app backends refused loudly"
+  pass "fm_backend_validate: implemented adapters accepted, unknown and retired codex-app backends refused loudly"
 }
 
 # A home still configured for a backend Firstmate removed gets a plain message
@@ -843,7 +843,7 @@ test_spawn_refuses_codex_app_backend_flag() {
     "$ROOT/bin/fm-spawn.sh" nope-codex-app-z1 projects/none claude --mode no-mistakes --yolo off --backend codex-app 2>&1)
   status=$?
   [ "$status" -ne 0 ] || fail "fm-spawn --backend codex-app should refuse"
-  assert_contains "$out" "unknown backend 'codex-app'" "fm-spawn did not preserve the blocked codex-app contract"
+  assert_contains "$out" "unknown backend 'codex-app'" "fm-spawn accepted the retired codex-app backend"
   pass "fm-spawn.sh --backend codex-app is refused"
 }
 

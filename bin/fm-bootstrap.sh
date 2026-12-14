@@ -6,7 +6,6 @@
 #          exits 0.
 #          Silent = all good.
 #          Lines: "MISSING: <tool> (install: <command>)",
-#                 "PRESENTATION_UNAVAILABLE: lavish-axi (requires >=<floor>; install: <command>) - nonvisual work may proceed with plain-text decisions and reports; install or upgrade before using Lavish",
 #                 "MISSING_MANUAL: <tool> (instructions: <url>)", "NEEDS_GH_AUTH",
 #                 "BACKEND_INVALID: <name> (known: <names>)" or, for a removed
 #                 backend, "BACKEND_INVALID: <name> (removed; switch config/backend
@@ -27,12 +26,9 @@
 #          "treehouse get --lease" support.
 #          no-mistakes is also MISSING when its installed version is older than
 #          1.46.0 (structured pipeline attestation floor; see CONTRIBUTING.md).
-#          The AXI-family floor policy is owned beside LAVISH_AXI_MIN
+#          The AXI-family floor policy is owned beside NO_MISTAKES_MIN
 #          below; the per-tool owners point there. An installed
 #          essential build below its floor reports MISSING like no-mistakes.
-#          Missing or incompatible lavish-axi reports PRESENTATION_UNAVAILABLE;
-#          a compatible older build keeps legacy boards and reports a BOOTSTRAP_INFO
-#          upgrade recommendation for synchronous reply acceptance.
 #          workflow_delivery_tools below owns conditional delivery prerequisites.
 #          The shipped queue and Python are required by automatic backlog work; jq
 #          is required when crew-dispatch.json is configured, and quota-axi when
@@ -88,24 +84,12 @@
 #          keeps detect-only meaning unlocked, exactly as before.
 #        fm-bootstrap.sh install <tool>...
 #          Install the named tools (only ones the captain approved).
-#        fm-bootstrap.sh lavish-compatible
-#          Exit 0 when lavish-axi meets LAVISH_AXI_BOARD_MIN, 1 otherwise,
-#          printing nothing; bin/fm-brief.sh uses it to gate scout Lavish hosting.
-#        fm-bootstrap.sh lavish-reply-compatible
-#          Exit 0 when lavish-axi meets LAVISH_AXI_MIN and supports synchronous
-#          reply acceptance, 1 when one version probe confirms an older release
-#          meeting LAVISH_AXI_BOARD_MIN, and 2 when lavish-axi is absent, its
-#          version cannot be read, or it is below LAVISH_AXI_BOARD_MIN, printing
-#          nothing.
 set -u
-
-TYPESAFE_API_KEY_PRIVATE=${TYPESAFE_API_KEY:-}
-export -n TYPESAFE_API_KEY_PRIVATE 2>/dev/null || true
-unset TYPESAFE_API_KEY
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
+# A preserved retired supervisor home is never operated on.
 if [ -e "$FM_HOME/.fm-secondmate-home" ] || [ -L "$FM_HOME/.fm-secondmate-home" ]; then
   echo "error: persistent supervisor homes are no longer supported; private home state is preserved" >&2
   exit 1
@@ -134,9 +118,6 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-env-lib.sh"
 # shellcheck source=bin/fm-backend.sh disable=SC1091
 . "$SCRIPT_DIR/fm-backend.sh"
-# Shared secondmate endpoint probe + guarded relaunch; the watcher's poll tick
-# drives the same library so session start and ordinary supervision recover
-# from identical evidence through an identical path.
 # fm-timing-lib.sh is inert unless FM_TIMING_LOG names a file, which only the
 # deferred network stage sets, so an ordinary bootstrap run records nothing.
 # shellcheck source=bin/fm-timing-lib.sh disable=SC1091
@@ -264,7 +245,7 @@ install_cmd() {
     tmux|node|git|gh|curl|jq) echo "brew install $1  # or the platform's package manager" ;;
     treehouse) echo "curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh" ;;
     no-mistakes) echo "curl -fsSL https://raw.githubusercontent.com/kunchenguid/no-mistakes/main/docs/install.sh | sh" ;;
-    lavish-axi|quota-axi) echo "npm install -g $1" ;;
+    quota-axi) echo "npm install -g $1" ;;
     *) return 1 ;;
   esac
 }
@@ -320,6 +301,7 @@ workflow_delivery_tools() {
       need_github=1; need_validation=1; continue
     fi
     kind=$(fm_meta_get "$meta" kind)
+    # A retired supervisor record (kind=secondmate) is preserved but inert.
     case "$kind" in scout|secondmate) continue ;; esac
     mode=$(fm_meta_get "$meta" mode)
     case "$mode" in
@@ -348,14 +330,12 @@ if ! BACKEND_TOOLS=$(fm_backend_required_tools "$BACKEND"); then
   BACKEND_TOOLS=""
 fi
 TOOLS="$BACKEND_TOOLS $COMMON_TOOLS"
-NO_MISTAKES_MIN=1.46.0
 # AXI-FAMILY FLOOR POLICY. Every axi-family floor is the CURRENT LATEST published
 # version of that tool, captain-bumped periodically to keep the whole fleet on the
 # newest axi tools. It is NOT the minimum feature-introduced version. These floors
 # are expected to drift upward as new versions ship. Never lower a floor to the
 # earliest release that happens to satisfy some depended-on behavior.
-LAVISH_AXI_MIN=0.1.80
-LAVISH_AXI_BOARD_MIN=0.1.77
+NO_MISTAKES_MIN=1.46.0
 
 treehouse_supports_lease() {
   treehouse get --help 2>&1 | grep -Eq '(^|[^[:alnum:]_-])--lease([^[:alnum:]_-]|$)'
@@ -398,7 +378,7 @@ tool_version_at_least() {  # <tool> <min-version>
 
 
 crew_dispatch_validate() {
-  local file err verified_harnesses typed_key typed_active=false
+  local file err verified_harnesses
   file="$CONFIG/crew-dispatch.json"
   [ -f "$file" ] || return 0
   if ! command -v jq >/dev/null 2>&1; then
@@ -409,17 +389,9 @@ crew_dispatch_validate() {
     echo "CREW_DISPATCH: invalid config/crew-dispatch.json - malformed JSON"
     return 0
   fi
-  typed_key=$TYPESAFE_API_KEY_PRIVATE
-  [ -n "$typed_key" ] || typed_key=$(fm_env_get TYPESAFE_API_KEY "$FM_HOME/.env")
-  [ -z "$typed_key" ] || typed_active=true
-  if $typed_active; then
-    verified_harnesses=$(fm_control_harnesses | jq -Rsc 'split("\n") | map(select(length > 0))')
-  else
-    verified_harnesses='["claude","codex","pi","agy","omp"]'
-  fi
-  err=$(jq -r --argjson typed "$typed_active" --argjson verified_harnesses "$verified_harnesses" --arg provider_re "$FM_QUOTA_PROVIDER_ID_RE" '
+  verified_harnesses='["claude","codex","pi","agy","omp"]'
+  err=$(jq -r --argjson verified_harnesses "$verified_harnesses" '
     def verified($h): $verified_harnesses | index($h);
-    def provider_id($p): ($p | type) == "string" and ($p | test($provider_re));
     def effort_ok($h; $m; $e):
       if $e == null then true
       elif ($e | type) != "string" then false
@@ -440,21 +412,7 @@ crew_dispatch_validate() {
         + (if has("default") then [profiles(.default)[]?] else [] end));
     def malformed_optional_fields($items):
       ($items | any(has("model") and (((.model | type) != "string") or (.model | length) == 0)))
-      or ($items | any(has("effort") and (((.effort | type) != "string") or (.effort | length) == 0)))
-      or ($typed and ($items | any(has("provider") and (provider_id(.provider) | not))));
-    # A quota floor, on a rule or a profile: bin/fm-dispatch-resolve.sh applies
-    # it in code against one quota-axi row, so scope and min_percent must be
-    # concrete; a rule floor also names the provider whose row it reads.
-    def floor_bad($f; $need_provider):
-      ($f | type) != "object"
-      or (($f.scope | type) != "string") or (($f.scope | length) == 0)
-      or (($f.min_percent | type) != "number") or ($f.min_percent < 0) or ($f.min_percent > 100)
-      or (if $need_provider
-          then (provider_id($f.provider) | not)
-          else ($f | has("provider"))
-          end);
-    def malformed_profile_floors($items):
-      ($items | any(has("floor") and floor_bad(.floor; false)));
+      or ($items | any(has("effort") and (((.effort | type) != "string") or (.effort | length) == 0)));
     def bad_efforts:
       configured_profiles
       | map({h: .harness, m: .model, e: .effort})
@@ -471,14 +429,7 @@ crew_dispatch_validate() {
     elif [(.rules // [])[]? | select((.use? | type) == "array" and (.use | length) == 0)] | length > 0 then "each rule needs at least one use profile"
     elif [(.rules // [])[]? | profiles(.use?)[]? | select(type != "object")] | length > 0 then "each use profile must be an object"
     elif [(.rules // [])[]? | profiles(.use?)[]? | select((.harness? | type) != "string" or (.harness | length) == 0)] | length > 0 then "each use profile needs harness"
-    elif malformed_optional_fields([(.rules // [])[]? | profiles(.use?)[]?]) then
-      if $typed then "use profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\\z when present"
-      else "use profile model and effort must be non-empty strings when present"
-      end
-    elif $typed and malformed_profile_floors([(.rules // [])[]? | profiles(.use?)[]?]) then "use profile floor needs scope and min_percent 0..100"
-    elif $typed and ([(.rules // [])[]? | select(has("approval") and .approval != "captain")] | length > 0) then "approval must be \"captain\" when present"
-    elif $typed and ([(.rules // [])[]? | select(has("floor") and floor_bad(.floor; true))] | length > 0) then "rule floor needs scope, min_percent 0..100, and provider matching ^[a-z0-9]+(-[a-z0-9]+)*\\z"
-    elif $typed and ([(.rules // [])[]? | select(has("min_confidence") and ((.min_confidence | type) != "number" or .min_confidence < 0 or .min_confidence > 1))] | length > 0) then "min_confidence must be a number from 0 through 1 when present"
+    elif malformed_optional_fields([(.rules // [])[]? | profiles(.use?)[]?]) then "use profile model and effort must be non-empty strings when present"
     elif [(.rules // [])[]? | select(has("select") and ((.select? | type) != "string" or (.select | length) == 0))] | length > 0 then "select must be a non-empty string"
     elif [(.rules // [])[]? | .select? // empty | select(. != "quota-balanced")] | length > 0 then
       "unknown select: " + ([ (.rules // [])[]? | .select? // empty | select(. != "quota-balanced") ] | unique | join(", "))
@@ -486,11 +437,7 @@ crew_dispatch_validate() {
     elif has("default") and ((.default | type) == "array" and (.default | length) == 0) then "default needs at least one profile"
     elif has("default") and ([profiles(.default)[]? | select(type != "object")] | length) > 0 then "each default profile must be an object"
     elif has("default") and ([profiles(.default)[]? | select((.harness? | type) != "string" or (.harness | length) == 0)] | length) > 0 then "each default profile needs harness"
-    elif has("default") and malformed_optional_fields([profiles(.default)[]?]) then
-      if $typed then "default profile model and effort must be non-empty strings, and provider must match ^[a-z0-9]+(-[a-z0-9]+)*\\z when present"
-      else "default profile model and effort must be non-empty strings when present"
-      end
-    elif $typed and has("default") and malformed_profile_floors([profiles(.default)[]?]) then "default profile floor needs scope and min_percent 0..100"
+    elif has("default") and malformed_optional_fields([profiles(.default)[]?]) then "default profile model and effort must be non-empty strings when present"
     else
       (configured_profiles
         | map(.harness)
@@ -636,6 +583,7 @@ backlog_record_reconcile() {
       fm_lock_release "$meta_lock"
       return 2
     fi
+    # Retired supervisor records (kind=secondmate) own no backlog item.
     if [ "$(fm_meta_get "$meta" kind)" != secondmate ] \
        && [ "$(fm_meta_get "$meta" cleanup_recovery)" != orca ]; then
       row=
@@ -660,28 +608,10 @@ backlog_record_reconcile() {
 }
 
 startup_memory_budget_setup() {
-  # Primary bootstrap owns default publication. A secondmate is deliberately
-  # passive here because its setting must converge from the primary through the
-  # inherited-local-material contract rather than becoming a local authority.
-  if [ -e "$FM_HOME/.fm-secondmate-home" ] || [ -L "$FM_HOME/.fm-secondmate-home" ]; then
-    return 0
-  fi
   if ! fm_startup_memory_budget_materialize "$CONFIG"; then
     echo "STARTUP_MEMORY_BUDGET: invalid config/$FM_STARTUP_MEMORY_BUDGET_FILE - $FM_STARTUP_MEMORY_BUDGET_ERROR"
   fi
 }
-
-if [ "${1:-}" = "lavish-compatible" ]; then
-  tool_version_at_least lavish-axi "$LAVISH_AXI_BOARD_MIN"
-  exit
-fi
-
-if [ "${1:-}" = "lavish-reply-compatible" ]; then
-  lavish_parts=$(tool_version_parts lavish-axi) || exit 2
-  version_parts_at_least "$lavish_parts" "$LAVISH_AXI_MIN" && exit 0
-  version_parts_at_least "$lavish_parts" "$LAVISH_AXI_BOARD_MIN" && exit 1
-  exit 2
-fi
 
 if [ "${1:-}" = "install" ]; then
   shift
@@ -779,11 +709,6 @@ detect_local_tools() {
   if fm_backend_list_contains "$COMMON_TOOLS" no-mistakes && command -v no-mistakes >/dev/null 2>&1 && ! tool_version_at_least no-mistakes "$NO_MISTAKES_MIN"; then
     echo "MISSING: no-mistakes (install: $(install_cmd no-mistakes))"
   fi
-  if ! tool_version_at_least lavish-axi "$LAVISH_AXI_BOARD_MIN"; then
-    echo "PRESENTATION_UNAVAILABLE: lavish-axi (requires >=$LAVISH_AXI_BOARD_MIN; install: $(install_cmd lavish-axi)) - nonvisual work may proceed with plain-text decisions and reports; install or upgrade before using Lavish"
-  elif ! tool_version_at_least lavish-axi "$LAVISH_AXI_MIN"; then
-    echo "BOOTSTRAP_INFO: lavish-axi >=$LAVISH_AXI_MIN enables confirmed board replies; this older compatible version retains the legacy reply path, but upgrade to prevent handing back a board before its reply is accepted"
-  fi
   if fm_backend_list_contains "$COMMON_TOOLS" quota-axi && command -v quota-axi >/dev/null 2>&1 && ! fm_quota_axi_compatible; then
     echo "MISSING: quota-axi (install: $(install_cmd quota-axi))"
   fi
@@ -795,7 +720,7 @@ detect_local_tools() {
 detect_local_config() {
   # Worktree-tangle check: the firstmate primary checkout (FM_ROOT) must sit on its
   # default branch, not a feature branch (see fm-tangle-lib.sh). Scoped to the
-  # primary only; detached-HEAD worktrees and secondmate homes never trip it.
+  # primary only; detached-HEAD worktrees never trip it.
   tangle_branch=$(fm_primary_tangle_branch "$FM_ROOT" 2>/dev/null || true)
   if [ -n "$tangle_branch" ]; then
     tangle_default=$(fm_default_branch "$FM_ROOT" 2>/dev/null || echo main)
@@ -892,8 +817,7 @@ detect_home_summary_publication() {
 # Each network owner below is bracketed by an elapsed-time record, so a deferred
 # stage that ran long can be attributed to the phase that spent the time.
 # fm-timing-lib.sh discards the record unless the caller asked for timings, and
-# every sweep is still called directly. Per-secondmate remote probes run
-# concurrently; clone refresh overlaps them. Diagnostic lines are replayed in
+# every sweep is still called directly. Diagnostic lines are replayed in
 # original order so attribution is unchanged.
 # The stamp variable is named for the library rather than `start` on purpose:
 # fleet_sync and others assign plain names like `start` without `local`, and
@@ -920,9 +844,7 @@ if local_phase; then
 fi
 
 if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
-  # secondmate_sync consumes SECONDMATE_RESPAWNED_IDS from the liveness sweep, so
-  # those two always run together in the same phase. Clone refresh does not
-  # depend on them, so it starts in the background and overlaps their wall clock.
+  # Clone refresh starts in the background so it overlaps the local work below.
   fleet_sync_pid=
   fleet_sync_out=
   if network_phase && network_sweep_authorized 'project clone refresh'; then

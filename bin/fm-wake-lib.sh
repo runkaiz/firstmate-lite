@@ -1444,17 +1444,17 @@ fm_firstmate_root_home() {
   home=$(CDPATH='' cd -- "$home" 2>/dev/null && pwd -P) || return 1
   while [ -e "$home/.fm-secondmate-parent" ] || [ -L "$home/.fm-secondmate-parent" ]; do
     marker="$home/.fm-secondmate-parent"
-    if ! command -v fm_secondmate_parent_record_parse >/dev/null 2>&1; then
-      # shellcheck source=bin/fm-secondmate-parent-lib.sh
-      . "$FM_WAKE_LIB_DIR/fm-secondmate-parent-lib.sh"
+    if ! command -v fm_parent_channel_record_parse >/dev/null 2>&1; then
+      # shellcheck source=bin/fm-parent-channel-lib.sh
+      . "$FM_WAKE_LIB_DIR/fm-parent-channel-lib.sh"
     fi
-    fm_secondmate_parent_record_parse "$marker" || return 1
-    case "$FM_SECONDMATE_PARENT_ROUTE" in
+    fm_parent_channel_record_parse "$marker" || return 1
+    case "$FM_PARENT_CHANNEL_PARENT_ROUTE" in
       local) ;;
       remote) break ;;
       *) return 1 ;;
     esac
-    parent=$(CDPATH='' cd -- "$FM_SECONDMATE_PARENT_HOME" 2>/dev/null && pwd -P) || return 1
+    parent=$(CDPATH='' cd -- "$FM_PARENT_CHANNEL_PARENT_HOME" 2>/dev/null && pwd -P) || return 1
     case "$seen" in *"|$parent|"*) return 1 ;; esac
     seen="$seen$home|"
     home=$parent

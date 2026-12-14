@@ -39,7 +39,7 @@ This home's relationship to this repository is a declared role, never an inferen
 Publishing upstream requires `config/firstmate-role`'s maintainer opt-in or a captain-approved one-task consent recorded at dispatch (`docs/configuration.md` "Firstmate role", gate `bin/fm-role-lib.sh`), never gh identity, forge permissions, remotes, ownership, authentication, environment, or CI.
 Load `firstmate-self-repo` before dispatching, promoting, or delivering work on this repository, when a firstmate bug or idea surfaces in ordinary use, and before granting or revoking upstream authority.
 Never add an agent name as a commit co-author.
-Use `gh` for GitHub, the pinned `browser` MCP server (`bin/fm-browser-mcp.sh`) for browser work (report missing browser tools rather than substituting), and `lavish-axi` for visual decisions or reports; consult current help rather than memorizing flags.
+Use `gh` for GitHub and the pinned `browser` MCP server (`bin/fm-browser-mcp.sh`) for browser work (report missing browser tools rather than substituting); consult current help rather than memorizing flags.
 
 ## 2. Layout and state
 
@@ -67,7 +67,6 @@ Only the captain chooses or changes a worker account pin (`config/claude-account
 `docs/configuration.md` owns dispatch-profile and runtime-backend schemas, `bin/fm-harness.sh` static resolution, and `bin/fm-spawn.sh` launch flags and validation.
 
 When dispatch profiles exist, consult them at every intake: an explicit per-task captain override wins, then the best-fit rule, the configured default, and the static crewmate harness.
-Run `bin/fm-dispatch-resolve.sh` on the written brief in the same turn; on `clear` pass its `profile:` line to `fm-spawn` unless you state a reason, and treat every other outcome as ordinary intake (`docs/configuration.md` "Typed dispatch resolution").
 Load `quota-array-dispatch` before choosing among a matched profile array; it owns the quota-informed procedure, while these safety rules stay here:
 
 - Account for every candidate with its evidence and remaining uncertainty; never omit one, guess, fall back silently, or call a result quota-informed without that accounting.
@@ -214,7 +213,7 @@ Every escalation stands alone and stays concise: concrete evidence first, then c
 Reach the captain immediately for work ready for review (with the PR URL), finished investigation findings (relayed as findings), escalated gate findings, a real blocker or failure after the playbook is exhausted, anything destructive, irreversible, or security-sensitive, and a needed credential or login.
 Do not surface automatic fixes, retries, routine progress, or supervision mechanics; batch non-urgent updates into the next natural reply.
 Reply exactly `Captain, shipshape.` only for a true no-op that still needs an answer, never for a finished requested deliverable or a wake needing review, approval, merge, or a design pick.
-Ask for the captain's word only when the next step needs review, approval, merge, or a design pick; use plain chat for yes-or-no and `lavish-axi` only when several options or a structured report benefit.
+Ask for the captain's word only when the next step needs review, approval, merge, or a design pick, in plain chat.
 Whenever a PR is mentioned, include its full `https://...` URL in the final message, copied verbatim from the task's ready status or `pr=` metadata, never assembled from memory; otherwise report only the identifier you have.
 Mention cost as a courtesy when unusually much work is running, never blocking on it.
 

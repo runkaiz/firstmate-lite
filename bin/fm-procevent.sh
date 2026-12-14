@@ -5,19 +5,13 @@
 #
 # Usage:
 #   fm-procevent.sh register <adapter> <source-id> -- <argv>...
-#   fm-procevent.sh register-task <adapter> <source-id> <task-id> -- <argv>...
-#   fm-procevent.sh register-extension <adapter> <source-id> --config-ref <reference>
 #   fm-procevent.sh start <source-id>
 #   fm-procevent.sh ensure-listening <source-id>
 #   fm-procevent.sh reconcile
 #   fm-procevent.sh classify <result-file>
 #   fm-procevent.sh handled <source-id> <sequence>
-#   fm-procevent.sh retire <source-id> [--if-absent|--if-matches <adapter> -- <argv>...|--if-owner <registration-token>]
+#   fm-procevent.sh retire <source-id> [--if-absent|--if-matches <adapter> -- <argv>...]
 #   fm-procevent.sh sweep-home [--preflight]
-#   fm-procevent.sh binding-retirement-preflight <binding-digest>
-#   fm-procevent.sh extension-retirement binding <retirement-arguments...>
-#   fm-procevent.sh extension-bind bind <binding-arguments...>
-#   fm-procevent.sh extension-process-event <process-event-arguments...>
 #   fm-procevent.sh list
 #
 # register   Record a built-in source: its adapter, its canonical id, and the
@@ -25,25 +19,8 @@
 #            executed directly, so there is no shell surface and no argument
 #            splitting. Built-in adapters register sources; nothing here parses
 #            user text.
-# register-task
-#            Record a worker-owned built-in source. Its one source record
-#            persists across rounds, and re-registration by the same task
-#            acknowledges nonterminal captured rounds without touching the
-#            source claim. Terminal rounds are concluded with `handled`. A
-#            staged `--agent-reply-file` is handed to the adapter's
-#            `deliver-reply` under the source lock once the task is eligible,
-#            so a refused arm never posts it and a failed post publishes no registration.
-# register-extension
-#            Resolve an explicitly enabled home-local process-event-adapter/1
-#            binding, verify its package and handshake, and record the source
-#            configuration reference with the exact extension id/version,
-#            capability version, package digest, binding digest, and a fresh
-#            registration token. The tracked extension host constructs every
-#            invocation; no package argv or shell command is stored.
-# classify   Ask the immutable adapter owner captured beside <result-file> for a
-#            bounded classification. Built-in results keep their existing
-#            script command; extension results must still match the exact bound
-#            package identity captured with them.
+# classify   Ask the adapter captured beside <result-file> for a bounded
+#            classification through its `classify` script command.
 # ensure-listening
 #            Confirm the current registration generation's listener is running.
 #            Starts one when nothing live is in the way, and returns only after
@@ -62,14 +39,11 @@
 #            turn. After publishing, it asks the source's own adapter whether the
 #            captured result ends the source and normally retires the registration
 #            when it says so, so a source that has ended stops being restarted.
-#            A task-owned source instead keeps its terminal round open and
-#            registered until its owner concludes it with `handled`.
 # reconcile  Idempotent liveness entry the watcher calls on its ordinary cycle:
 #            republish every durably captured result with no handled
 #            acknowledgement yet - regardless of any earlier publication - and
-#            start a runner for any registered source that has no live owner and
-#            no open task-owned round. This is liveness repair only - it never
-#            discovers results by
+#            start a runner for any registered source that has no live owner.
+#            This is liveness repair only - it never discovers results by
 #            polling the source, because the child blocks on the source itself.
 #            A start is REPORTED only once it is confirmed: starting a runner is
 #            detached and its errors reach no caller, so a source that cannot
@@ -103,39 +77,21 @@
 #            deduplicated so a paired external effect is never authorized
 #            twice. Until this is called, the result stays eligible for
 #            bounded re-announcement on every reconcile. Marking a result
-#            handled does not retire its source registration or claim, with one
-#            exception: acknowledging the terminal round of a task-owned source
-#            is that board's conclude step, so it also drops the registration
-#            that kept the board with its owner, and reports `retired:` too.
+#            handled does not retire its source registration or claim.
 # retire     Drop a registration, stop a runner this home owns, release the claim.
 #            Idempotent, and still the supported explicit path after a source has
-#            already retired itself on its adapter's terminal verdict. Existing
-#            unconditional built-in retirement remains compatible. An external
-#            registration requires --if-owner. --if-matches compares a complete
-#            built-in registration, --if-absent refuses while any registration
-#            exists, and --if-owner removes only the exact extension registration
-#            token printed by register-extension, so a stale owner cannot retire
-#            a replacement generation.
+#            already retired itself on its adapter's terminal verdict.
+#            --if-matches compares a complete built-in registration, and
+#            --if-absent refuses while any registration exists.
 # sweep-home Retire a bounded snapshot of this home's registrations and owned
 #            claims, then refuse unless no registration, runner record, or owned
 #            claim remains. Used by supported Firstmate home retirement.
-# binding-retirement-preflight
-#            Refuse while an extension registration or unhandled captured result
-#            still owns the exact enabled binding digest. Called by the tracked
-#            extension host before identity-conditional binding retirement.
-# extension-retirement
-#            Serialize one tracked binding retirement against
-#            extension resolution and registration publication in this home.
-# extension-bind
-#            Serialize tracked binding publication against extension resolution,
-#            registration publication, and retirement in this home.
 # list       Show registered sources, owners, and pending captured results.
 #
 # Terminal knowledge is adapter-owned. This runner never inspects a result and
-# never names an adapter-specific status: built-ins keep the existing
-# `bin/fm-procevent-<adapter>.sh terminal <result-file>` path, while an external
-# result uses the exact process-event-adapter/1 package identity captured beside
-# it. Exit 0 is the only terminal verdict. A missing command, an error, or any
+# never names an adapter-specific status: it asks
+# `bin/fm-procevent-<adapter>.sh terminal <result-file>`. Exit 0 is the only
+# terminal verdict. A missing command, an error, or any
 # other exit keeps the registration armed, so an adapter that has no notion of
 # ending needs no change.
 #
@@ -143,16 +99,13 @@
 # sources produce a result that carries no news at all - a review surface that
 # simply closed with nothing said - and announcing it makes the handler read a
 # wake to learn that nothing happened. So before publishing, this runner asks
-# the immutable captured adapter owner - the built-in `silent` command or the
-# bound extension operation - and treats exit 0 as the only silence verdict: the
-# result is recorded handled and never announced, so it neither wakes a handler
-# now nor returns on a later reconcile. Task-owned terminal rounds bypass this
-# generic silence path and go to their owner's steering inbox so the owner can
-# conclude the board. A missing command, an error, or any other exit publishes
+# the captured adapter's `silent` command and treats exit 0 as the only silence
+# verdict: the result is recorded handled and never announced, so it neither
+# wakes a handler now nor returns on a later reconcile. A missing command, an error, or any other exit publishes
 # the wake exactly as before, so an adapter with no notion of a
 # no-op needs no change and an unknown or degraded result always reaches its
 # handler. This runner still inspects nothing and still names no adapter-specific
-# condition. For built-ins, silence remains independent of the keyed-answer feed
+# condition. Silence remains independent of the keyed-answer feed
 # below: suppressing an announcement never suppresses the captain's own answer.
 #
 # Applying a built-in result is adapter-owned through the same kind of seam. Some results
@@ -165,7 +118,6 @@
 # a failure of capture: the result stays unacknowledged and therefore eligible
 # for re-announcement, so the handler still receives it exactly as before. This
 # runner still inspects nothing and still names no adapter-specific condition.
-# External bindings deliberately receive no autohandle operation.
 #
 # Built-in announcement is adapter-owned through one more seam of the same kind. An
 # adapter that answers exit 0 to `bin/fm-procevent-<adapter>.sh self-announcing`
@@ -188,7 +140,7 @@
 # the claim after that one result, exactly as before. The runner still does not
 # refresh the owner lease, so a home that has gone still ends the poll.
 #
-# Keyed captain answers from built-in adapters use one more seam of the same kind,
+# Keyed captain answers from adapters use one more seam of the same kind,
 # and this runner still decides nothing about them. Some sources carry the
 # captain's answer to a captain-held task. What such an answer MEANS is owned
 # once, by bin/fm-captain-hold.sh's keyed-answer intake, and reaching it must not
@@ -201,7 +153,6 @@
 # built-in source needs nothing here beyond an `answers` command and a binding.
 # Reconcile selections use the parallel `reconciles` adapter command and the
 # binding-verified `reconcile-requests` intake, never the keyed-answer value.
-# External binding responses never enter either authority-bearing intake.
 #
 # Feeding is deliberately independent of handling: it never acknowledges a result
 # and never suppresses a wake. Recording the captain's answer is transcription,
@@ -254,10 +205,6 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 . "$SCRIPT_DIR/fm-wake-lib.sh"
 # shellcheck source=bin/fm-procevent-lib.sh
 . "$SCRIPT_DIR/fm-procevent-lib.sh"
-# shellcheck source=bin/fm-task-inbox-lib.sh
-. "$SCRIPT_DIR/fm-task-inbox-lib.sh"
-# shellcheck source=bin/fm-backend.sh
-. "$SCRIPT_DIR/fm-backend.sh"
 
 die() { printf 'error: %s\n' "$1" >&2; exit 1; }
 usage() { sed -n '2,/^set -u$/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 2; }
@@ -266,8 +213,6 @@ case "${1-}" in ''|-h|--help|help) usage ;; esac
 
 REG=$(fm_procevent_registry_dir "$STATE")
 MAX_OUTPUT_BYTES=${FM_PROCEVENT_MAX_OUTPUT_BYTES:-1048576}
-EXTENSION_HOST="$SCRIPT_DIR/fm-extension.mjs"
-EXTENSION_LIFECYCLE_LOCK="$REG/.extension-binding-lifecycle.lock"
 
 state_root_bind() {  # [create]
   if [ ! -e "$STATE" ] && [ ! -L "$STATE" ]; then
@@ -276,7 +221,6 @@ state_root_bind() {  # [create]
   fi
   STATE=$(fm_procevent_state_root_resolve "$STATE") || return 1
   REG=$(fm_procevent_registry_dir "$STATE")
-  EXTENSION_LIFECYCLE_LOCK="$REG/.extension-binding-lifecycle.lock"
   FM_STATE_OVERRIDE=$STATE
   export FM_STATE_OVERRIDE
 }
@@ -287,93 +231,12 @@ fi
 
 adapter_script() { printf '%s/bin/fm-procevent-%s.sh\n' "$FM_ROOT" "$1"; }
 
-extension_lifecycle_lock_acquire() {
-  state_root_bind create || return 1
-  (umask 077; mkdir -p "$REG") || return 1
-  [ -d "$REG" ] && [ ! -L "$REG" ] || return 1
-  fm_lock_acquire_wait "$EXTENSION_LIFECYCLE_LOCK"
-}
-
-extension_lifecycle_lock_release() {
-  fm_lock_release "$EXTENSION_LIFECYCLE_LOCK"
-}
-
-run_extension_invocation_cleanup() {  # [cleanup selector...]
-  [ -x "$EXTENSION_HOST" ] && [ ! -L "$EXTENSION_HOST" ] || return 1
-  if [ -n "${FM_STATE_OVERRIDE:-}" ]; then
-    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-      "$EXTENSION_HOST" cleanup-invocations "$@" >/dev/null 2>&1
-  else
-    FM_HOME="$FM_HOME" "$EXTENSION_HOST" cleanup-invocations "$@" >/dev/null 2>&1
-  fi
-}
-
-cleanup_extension_binding_invocations() {  # <binding-digest>
-  run_extension_invocation_cleanup --binding-digest "$1"
-}
-
-cleanup_extension_registration_invocations_locked() {  # <source-id>
-  local owner_state
-  fm_procevent_extension_registration_load_locked "$STATE" "$1"
-  owner_state=$?
-  case "$owner_state" in
-    0) cleanup_extension_binding_invocations "$FM_PROCEVENT_EXTENSION_BINDING_DIGEST" ;;
-    1) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-# Invoke one captured result through its exact extension owner. The immutable
-# sidecar, not the current adapter name alone, supplies every expected binding
-# field, so replacing a binding cannot reinterpret old evidence.
-extension_result_command() {  # <adapter> <operation> <result-file>
-  local adapter=$1 operation=$2 result=$3 owner_state reservation='' owner claim_path handoff_status
-  fm_procevent_result_extension_load "$result"
-  owner_state=$?
-  [ "$owner_state" -eq 0 ] || return 1
-  [ -x "$EXTENSION_HOST" ] && [ ! -L "$EXTENSION_HOST" ] || return 1
-  case "$operation" in
-    result.terminal) reservation=${FM_PROCEVENT_CAPTURE_RESERVATION_TERMINAL:-} ;;
-    result.silent) reservation=${FM_PROCEVENT_CAPTURE_RESERVATION_SILENT:-} ;;
-  esac
-  local -a command=("$EXTENSION_HOST" process-event "$adapter" "$operation"
-    --result-file "$result"
-    --expect-extension "$FM_PROCEVENT_RESULT_EXTENSION_ID"
-    --expect-version "$FM_PROCEVENT_RESULT_EXTENSION_VERSION"
-    --expect-capability-version "$FM_PROCEVENT_RESULT_EXTENSION_CAPABILITY_VERSION"
-    --expect-package-digest "$FM_PROCEVENT_RESULT_EXTENSION_PACKAGE_DIGEST"
-    --expect-binding-digest "$FM_PROCEVENT_RESULT_EXTENSION_BINDING_DIGEST")
-  if [ -n "$reservation" ]; then
-    extension_lifecycle_lock_acquire || return 1
-    owner=${FM_LOCK_OWNER_DIR:-}
-    [ -n "$owner" ] || { extension_lifecycle_lock_release; return 1; }
-    claim_path=$(fm_procevent_claim_path "$CLAIM_ID") || { extension_lifecycle_lock_release; return 1; }
-    FM_EXTENSION_RETIREMENT_MODE=process-event \
-      FM_EXTENSION_LIFECYCLE_LOCK="$EXTENSION_LIFECYCLE_LOCK" \
-      FM_EXTENSION_LIFECYCLE_OWNER="$owner" \
-      perl "$SCRIPT_DIR/fm-procevent-extension-capture.pl" handoff \
-        8 6 "$claim_path" "$CLAIM_HOME" "$CLAIM_ID" "$CLAIM_TOKEN" "$CLAIM_PID" \
-        "$(fm_pid_identity "$CLAIM_PID")" "$FM_PROCEVENT_RESULT_EXTENSION_BINDING_DIGEST" "$reservation" \
-        "$operation" "$result" "$EXTENSION_HOST" -- "${command[@]:1}"
-    handoff_status=$?
-    extension_lifecycle_lock_release
-    return "$handoff_status"
-  fi
-  "${command[@]}"
-}
-
 # Ask the source's own adapter whether a captured result ends the source. Exit 0
 # is the only terminal verdict; everything else - including a missing adapter
 # command - keeps the registration armed. See the terminal-knowledge note in the
 # header: no adapter-specific condition may appear in this runner.
 adapter_result_is_terminal() {  # <adapter> <result-file>
-  local script owner_state
-  fm_procevent_result_extension_load "$2"
-  owner_state=$?
-  case "$owner_state" in
-    0) extension_result_command "$1" result.terminal "$2" >/dev/null 2>&1; return $? ;;
-    2) return 1 ;;
-  esac
+  local script
   script=$(adapter_script "$1")
   [ -f "$script" ] && [ ! -L "$script" ] || return 1
   "$script" terminal "$2" >/dev/null 2>&1
@@ -385,13 +248,7 @@ adapter_result_is_terminal() {  # <adapter> <result-file>
 # command - publishes the wake. See the routine-no-op note in the header: no
 # adapter-specific condition may appear in this runner.
 adapter_result_is_silent() {  # <adapter> <result-file>
-  local script owner_state
-  fm_procevent_result_extension_load "$2"
-  owner_state=$?
-  case "$owner_state" in
-    0) extension_result_command "$1" result.silent "$2" >/dev/null 2>&1; return $? ;;
-    2) return 1 ;;
-  esac
+  local script
   script=$(adapter_script "$1")
   [ -f "$script" ] && [ ! -L "$script" ] || return 1
   "$script" silent "$2" >/dev/null 2>&1
@@ -410,22 +267,6 @@ adapter_self_announcing() {  # <adapter>
 }
 
 source_file()  { printf '%s/%s.source\n' "$REG" "$1"; }
-source_field() {  # <source-id> <field>
-  sed -n "s/^$2=//p" "$(source_file "$1")" | head -1
-}
-source_kind() { source_field "$1" kind; }
-source_owner_task() { source_field "$1" owner_task; }
-# Every captured round of one source with no handled acknowledgement yet.
-source_pending() {  # <source-id>
-  fm_procevent_pending "$STATE" | awk -v id="$1" 'index($0, "/" id ".") { print }'
-}
-# The registration record is a worker-owned board's ONLY ownership evidence, so
-# it cannot be retired while a captured round of it is still unacknowledged.
-# Every retirement path asks here, with the source lock already held.
-source_retirement_blocked_locked() {  # <source-id>
-  [ "$(source_kind "$1" 2>/dev/null || true)" = task-owned ] || return 1
-  [ -n "$(source_pending "$1" | head -1)" ]
-}
 runner_file()  { printf '%s/%s.runner\n' "$REG" "$1"; }
 staging_file() { printf '%s/.%s.%s.output\n' "$REG" "$1" "$2"; }
 stranded_file() { printf '%s/.%s.stranded\n' "$REG" "$1"; }
@@ -504,22 +345,6 @@ read_argv() {  # <source-id>
   [ "${#ARGV[@]}" -eq "$n" ]
 }
 
-extension_registration_replacement_safe_locked() {  # <source-id>
-  local id=$1 owner_state claim_state
-  if [ ! -e "$(source_file "$id")" ] && [ ! -L "$(source_file "$id")" ]; then
-    return 0
-  fi
-  fm_procevent_extension_registration_load_locked "$STATE" "$id"
-  owner_state=$?
-  [ "$owner_state" -eq 0 ] || return 0
-  fm_procevent_claim_state_locked "$id"
-  claim_state=$?
-  case "$claim_state" in
-    0|2|3|4) return 1 ;;
-    *) return 0 ;;
-  esac
-}
-
 cmd_register() {
   local adapter=${1-} id=${2-} sep=${3-}
   shift 3 2>/dev/null || usage
@@ -534,15 +359,6 @@ cmd_register() {
   [ -f "$(adapter_script "$adapter")" ] || die "no installed adapter for: $adapter"
   state_root_bind create || die "cannot safely prepare the process-event state root"
   fm_procevent_source_lock_acquire "$id" || die "cannot lock the source"
-  if [ "$(source_kind "$id" 2>/dev/null || true)" = task-owned ]; then
-    owner_task=$(source_owner_task "$id")
-    fm_procevent_source_lock_release "$id"
-    die "cannot arm task-owned Lavish source $id owned by task $owner_task; steer that task to re-arm its board"
-  fi
-  if ! extension_registration_replacement_safe_locked "$id"; then
-    fm_procevent_source_lock_release "$id"
-    die "cannot replace extension registration while its prior runner remains active: $id"
-  fi
   if ! fm_procevent_registration_publish_locked "$STATE" "$adapter" "$id" "$@"; then
     fm_procevent_source_lock_release "$id"
     die "cannot publish the registration"
@@ -552,332 +368,21 @@ cmd_register() {
   printf 'registered: %s (%s)\n' "$id" "$adapter"
 }
 
-cmd_register_task() {
-  local adapter=${1-} id=${2-} task=${3-} sep=${4-} result pending pending_adapter
-  local reply_source='' reply_dest='' stale arg i adopting=0 pending_owner prior_record=''
-  local pending_rounds=0 delivered
-  local -a argv=() kept=()
-  shift 4 2>/dev/null || usage
-  [ "$adapter" = lavish ] || die "register-task is reserved for the Lavish adapter"
-  fm_procevent_adapter_valid "$adapter" || die "adapter name must be lowercase alphanumeric or dash: $adapter"
-  fm_procevent_source_id_valid "$id" || die "source id must be path-safe and at most 64 characters: $id"
-  fm_pr_task_id_valid "$task" || die "task id is invalid: $task"
-  [ "$sep" = -- ] || usage
-  [ "$#" -ge 1 ] || die "register-task needs at least one argv element after --"
-  argv=("$@")
-  for arg in "${argv[@]}"; do
-    case "$arg" in *$'\n'*) die "argv elements cannot contain newlines" ;; esac
-  done
-  [ -f "$(adapter_script "$adapter")" ] || die "no installed adapter for: $adapter"
-  state_root_bind create || die "cannot safely prepare the process-event state root"
-  fm_backend_validate_task_endpoint "$STATE/$task.meta" "$task" >/dev/null \
-    || die "cannot own a board for task $task; its captured feedback would reach no endpoint"
-  (umask 077; mkdir -p "$REG") || die "cannot prepare the process-event registry"
-  fm_procevent_source_lock_acquire "$id" || die "cannot lock the source"
-  if [ -e "$(source_file "$id")" ] || [ -L "$(source_file "$id")" ]; then
-    if [ "$(source_kind "$id" 2>/dev/null || true)" != task-owned ]; then
-      fm_procevent_source_lock_release "$id"
-      die "cannot task-own firstmate-registered source $id; firstmate is the holder"
-    fi
-    if [ "$(source_owner_task "$id")" != "$task" ]; then
-      reply_source=$(source_owner_task "$id")
-      fm_procevent_source_lock_release "$id"
-      die "cannot replace task-owned source $id owned by task $reply_source; steer that task to re-arm its board"
-    fi
-  else
-    adopting=1
-  fi
-  while IFS= read -r pending; do
-    [ -n "$pending" ] || continue
-    pending_rounds=$((pending_rounds + 1))
-    if [ "$adopting" -eq 1 ]; then
-      pending_owner=$(fm_procevent_result_owner_task "$pending" 2>/dev/null || true)
-      if [ "$pending_owner" != "$task" ]; then
-        fm_procevent_source_lock_release "$id"
-        die "cannot arm source $id while its unacknowledged capture $pending belongs to ${pending_owner:-firstmate}; that owner acknowledges it first"
-      fi
-    fi
-    pending_adapter=$(fm_procevent_result_adapter "$pending" 2>/dev/null || true)
-    if [ -n "$pending_adapter" ] && adapter_result_is_terminal "$pending_adapter" "$pending"; then
-      fm_procevent_source_lock_release "$id"
-      die "cannot re-arm terminal Lavish result $pending; stop and conclude the review"
-    fi
-  done < <(source_pending "$id")
-  if [ "$adopting" -eq 0 ] && [ "$pending_rounds" -eq 0 ]; then
-    fm_procevent_source_lock_release "$id"
-    die "cannot re-arm source $id: task $task already holds this board and no captured round is waiting to be acknowledged"
-  fi
-  # Each generation stages its reply under its own path, so nothing a failed
-  # re-arm does can reach the reply the prior registration still references.
-  i=0
-  while [ "$i" -lt "${#argv[@]}" ]; do
-    if [ "${argv[$i]}" = --agent-reply-file ]; then
-      [ "$((i + 1))" -lt "${#argv[@]}" ] || { fm_procevent_source_lock_release "$id"; usage; }
-      reply_source=${argv[$((i + 1))]}
-      [ -f "$reply_source" ] && [ ! -L "$reply_source" ] || {
-        [ -z "$reply_dest" ] || rm -f -- "$reply_dest"
-        fm_procevent_source_lock_release "$id"
-        die "agent reply file does not exist: $reply_source"
-      }
-      reply_dest=$(umask 077; mktemp "$REG/.$id.reply.XXXXXX") || {
-        fm_procevent_source_lock_release "$id"
-        die "cannot stage agent reply"
-      }
-      if ! cat -- "$reply_source" > "$reply_dest" || ! chmod 0600 "$reply_dest"; then
-        rm -f -- "$reply_dest"
-        fm_procevent_source_lock_release "$id"
-        die "cannot persist agent reply"
-      fi
-      argv[i + 1]=$reply_dest
-      i=$((i + 2))
-    else
-      i=$((i + 1))
-    fi
-  done
-  if [ "$adopting" -eq 0 ]; then
-    prior_record=$(umask 077; mktemp "$REG/.$id.prior.XXXXXX") || {
-      [ -z "$reply_dest" ] || rm -f -- "$reply_dest"
-      fm_procevent_source_lock_release "$id"
-      die "cannot stage the registration this re-arm replaces: $id"
-    }
-    if ! cat -- "$(source_file "$id")" > "$prior_record"; then
-      rm -f -- "$prior_record"
-      [ -z "$reply_dest" ] || rm -f -- "$reply_dest"
-      fm_procevent_source_lock_release "$id"
-      die "cannot read the registration this re-arm replaces: $id"
-    fi
-  fi
-  if [ -n "$reply_dest" ]; then
-    delivered=0
-    "$(adapter_script "$adapter")" deliver-reply "${argv[@]:1}" || delivered=$?
-    if [ "$delivered" -eq 0 ]; then
-      rm -f -- "$reply_dest"
-      reply_dest=''
-      kept=()
-      i=0
-      while [ "$i" -lt "${#argv[@]}" ]; do
-        if [ "${argv[$i]}" = --agent-reply-file ]; then
-          i=$((i + 2))
-        else
-          kept+=("${argv[$i]}")
-          i=$((i + 1))
-        fi
-      done
-      argv=("${kept[@]}")
-    elif [ "$delivered" -ne 3 ]; then
-      [ -z "$prior_record" ] || rm -f -- "$prior_record"
-      rm -f -- "$reply_dest"
-      fm_procevent_source_lock_release "$id"
-      die "cannot arm source $id: its staged reply was not delivered"
-    fi
-  fi
-  if ! fm_procevent_task_registration_publish_locked "$STATE" "$adapter" "$id" "$task" "${argv[@]}"; then
-    [ -z "$prior_record" ] || rm -f -- "$prior_record"
-    [ -z "$reply_dest" ] || rm -f -- "$reply_dest"
-    fm_procevent_source_lock_release "$id"
-    die "cannot publish task-owned registration"
-  fi
-  # Re-arm is the worker's acknowledgement of every open nonterminal round.
-  # It deliberately does not inspect, acquire, release, or replace the claim.
-  while IFS= read -r pending; do
-    [ -n "$pending" ] || continue
-    result=$pending
-    fm_procevent_mark_handled "$STATE" "$id" "$(fm_procevent_result_sequence "$result")" >/dev/null 2>&1 || {
-      [ -z "$prior_record" ] || mv -f -- "$prior_record" "$(source_file "$id")"
-      [ -z "$reply_dest" ] || rm -f -- "$reply_dest"
-      fm_procevent_source_lock_release "$id"
-      die "cannot acknowledge captured round: $result"
-    }
-  done < <(source_pending "$id")
-  [ -z "$prior_record" ] || rm -f -- "$prior_record"
-  for stale in "$REG/.$id.reply."*; do
-    [ -e "$stale" ] || continue
-    case "$stale" in "$reply_dest") continue ;; esac
-    rm -f -- "$stale"
-  done
-  fm_procevent_source_lock_release "$id"
-  owner_lease_refresh
-  printf 'registered: %s (%s, task=%s)\n' "$id" "$adapter" "$task"
-}
-
-new_extension_registration_token() {
-  local hex
-  hex=$(LC_ALL=C od -An -v -tx1 -N 32 /dev/urandom 2>/dev/null | tr -d ' \n') || return 1
-  [ "${#hex}" -eq 64 ] || return 1
-  printf 'sha256:%s\n' "$hex"
-}
-
-extension_source_request_id() {  # <adapter> <source-id> <next-sequence> <registration-token> <package-digest>
-  local digest
-  if command -v shasum >/dev/null 2>&1; then
-    digest=$(printf 'firstmate-process-event-request-v1\n%s\n%s\n%s\n%s\n%s\n' "$@" \
-      | shasum -a 256 | awk '{print $1}') || return 1
-  elif command -v sha256sum >/dev/null 2>&1; then
-    digest=$(printf 'firstmate-process-event-request-v1\n%s\n%s\n%s\n%s\n%s\n' "$@" \
-      | sha256sum | awk '{print $1}') || return 1
-  else
-    return 1
-  fi
-  [ "${#digest}" -eq 64 ] || return 1
-  printf 'sha256:%s\n' "$digest"
-}
-
-next_result_sequence() {  # <source-id>
-  local id=$1 inbox seq=1
-  inbox=$(fm_procevent_inbox_dir "$STATE")
-  while [ -e "$inbox/$id.$seq.result" ]; do seq=$((seq + 1)); done
-  printf '%s\n' "$seq"
-}
-
-register_extension_locks_release() {  # <source-id>
-  extension_lifecycle_lock_release
-  fm_procevent_source_lock_release "$1"
-}
-
-cmd_register_extension() {
-  local adapter=${1-} id=${2-} option=${3-} config_ref=${4-} resolution schema extension_id
-  local extension_version capability_version package_digest binding_digest extra registration_token
-  [ "$#" -eq 4 ] || usage
-  fm_procevent_adapter_valid "$adapter" || die "adapter name must be lowercase alphanumeric or dash: $adapter"
-  fm_procevent_source_id_valid "$id" || die "source id must be path-safe and at most 64 characters: $id"
-  [ "$option" = --config-ref ] || usage
-  fm_procevent_extension_config_ref_valid "$config_ref" \
-    || die "source configuration reference must be one bounded line"
-  if [ ! -x "$EXTENSION_HOST" ] || [ -L "$EXTENSION_HOST" ]; then
-    die "the tracked extension host is unavailable"
-  fi
-  # The source lock comes before the extension lifecycle lock, the order every
-  # other path holding both uses: publishing or concluding a captured extension
-  # result holds the source lock while the extension host takes the lifecycle
-  # lock. The reverse order here would let both wait on each other forever.
-  fm_procevent_source_lock_acquire "$id" || die "cannot lock the source"
-  # A polling adapter can hold the lifecycle lock until its result arrives.
-  # Refuse its replacement under the source lock before waiting on that poll;
-  # the later check still guards publication after lifecycle-lock acquisition.
-  if ! extension_registration_replacement_safe_locked "$id"; then
-    fm_procevent_source_lock_release "$id"
-    die "cannot replace extension registration while its prior runner remains active: $id"
-  fi
-  if ! extension_lifecycle_lock_acquire; then
-    fm_procevent_source_lock_release "$id"
-    die "cannot lock the extension lifecycle"
-  fi
-  if ! resolution=$("$EXTENSION_HOST" resolve-process-event "$adapter"); then
-    register_extension_locks_release "$id"
-    die "extension adapter verification failed: $adapter"
-  fi
-  if [ "$(printf '%s\n' "$resolution" | wc -l | tr -d ' ')" != 1 ]; then
-    register_extension_locks_release "$id"
-    die "extension adapter resolution was malformed: $adapter"
-  fi
-  IFS=$'\t' read -r schema extension_id extension_version capability_version \
-    package_digest binding_digest extra <<< "$resolution"
-  if [ "$schema" != fm-extension-process-event-resolution.v1 ] || [ -n "$extra" ]; then
-    register_extension_locks_release "$id"
-    die "extension adapter resolution was malformed: $adapter"
-  fi
-  if ! fm_procevent_extension_id_valid "$extension_id" \
-    || ! fm_procevent_extension_version_valid "$extension_version" \
-    || [ "$capability_version" != 1 ] \
-    || ! fm_procevent_digest_valid "$package_digest" \
-    || ! fm_procevent_digest_valid "$binding_digest"; then
-    register_extension_locks_release "$id"
-    die "extension adapter identity was malformed: $adapter"
-  fi
-  if ! registration_token=$(new_extension_registration_token); then
-    register_extension_locks_release "$id"
-    die "cannot create an extension registration identity"
-  fi
-  if [ "$(source_kind "$id" 2>/dev/null || true)" = task-owned ]; then
-    owner_task=$(source_owner_task "$id")
-    register_extension_locks_release "$id"
-    die "cannot replace task-owned source $id owned by task $owner_task; steer that task to re-arm its board"
-  fi
-  if ! extension_registration_replacement_safe_locked "$id"; then
-    register_extension_locks_release "$id"
-    die "cannot replace extension registration while its prior runner remains active: $id"
-  fi
-  if ! fm_procevent_extension_registration_publish_locked "$STATE" "$adapter" "$id" \
-      "$extension_id" "$extension_version" "$capability_version" "$package_digest" \
-      "$binding_digest" "$config_ref" "$registration_token"; then
-    register_extension_locks_release "$id"
-    die "cannot publish the extension registration"
-  fi
-  register_extension_locks_release "$id"
-  owner_lease_refresh
-  printf 'registered: %s (%s from %s@%s)\n' "$id" "$adapter" "$extension_id" "$extension_version"
-  printf 'owner-token: %s\n' "$registration_token"
-  printf 'retire: bin/fm-procevent.sh retire %s --if-owner %s\n' "$id" "$registration_token"
-}
-
 # Publish every durably captured result with no handled acknowledgement yet.
 # Capture already happened, so this only turns durable state into durable
 # events - and it republishes on every call regardless of any earlier
 # publication, so a result stays eligible for re-announcement across restarts
 # and drains until `fm_procevent_mark_handled` records it.
 publish_result() {  # <result-file>
-  local result=$1 id seq adapter line status=1 owner_task='' message='' record=''
-  local ring_backend ring_target ring_meta inbox_dir handled_dir pre_existing existing new_record
+  local result=$1 id seq adapter line status=1
   id=$(fm_procevent_result_source_id "$result")
   seq=$(fm_procevent_result_sequence "$result")
   fm_procevent_source_id_valid "$id" || return 1
   adapter=$(fm_procevent_result_adapter "$result" 2>/dev/null || true)
   [ -n "$adapter" ] || return 1
   line=$(fm_procevent_event_line "$adapter" "$id" "$seq") || return 1
-  owner_task=$(fm_procevent_result_owner_task "$result" 2>/dev/null || true)
   fm_procevent_source_lock_acquire "$id" || return 1
   if ! fm_procevent_is_handled "$STATE" "$id" "$seq"; then
-    if [ -n "$owner_task" ]; then
-      if adapter_result_is_terminal "$adapter" "$result"; then
-        message="Lavish review result $id sequence $seq is terminal at $result. Read it with bin/fm-procevent-lavish.sh read $result, stop and conclude the review, and do not re-arm the board. The board stays yours until you acknowledge this round with bin/fm-procevent.sh handled $id $seq, which retires it."
-      else
-        export FM_PROCEVENT_CAPTURE_SOURCE_LOCK_HELD=1
-        if adapter_result_is_silent "$adapter" "$result"; then
-          unset FM_PROCEVENT_CAPTURE_SOURCE_LOCK_HELD
-          fm_procevent_mark_handled "$STATE" "$id" "$seq"
-          case "$?" in
-            0|1)
-              fm_procevent_source_lock_release "$id"
-              return 1
-              ;;
-          esac
-        fi
-        unset FM_PROCEVENT_CAPTURE_SOURCE_LOCK_HELD
-        message="Lavish review feedback is captured for task $owner_task at $result. Read it with bin/fm-procevent-lavish.sh read $result, apply the round, and re-arm the board with the reply."
-      fi
-      # Snapshot the records that already exist (active and handled) before
-      # the idempotent write, so a dedup match - including one already
-      # acknowledged in handled/ - is never treated as new. Only a write
-      # that actually creates a fresh record rings; an already-acknowledged
-      # record is never moved back out of handled/, and re-delivery of a
-      # still-unacknowledged one is left to the inbox re-ring ladder.
-      inbox_dir=$(fm_task_inbox_dir "$STATE" "$owner_task")
-      handled_dir=$(fm_task_inbox_handled_dir "$STATE" "$owner_task")
-      pre_existing=$(printf '%s\n' "$inbox_dir"/*.msg "$handled_dir"/*.msg 2>/dev/null)
-      record=$(fm_task_inbox_write_idempotent "$STATE" "$owner_task" "$message" 2>/dev/null || true)
-      [ -n "$record" ] && status=0
-      new_record=0
-      if [ "$status" -eq 0 ]; then
-        new_record=1
-        while IFS= read -r existing; do
-          [ "$existing" = "$record" ] && { new_record=0; break; }
-        done <<EOF
-$pre_existing
-EOF
-      fi
-      fm_procevent_source_lock_release "$id"
-      if [ "$new_record" -eq 1 ]; then
-        ring_meta="$STATE/$owner_task.meta"
-        if [ -f "$ring_meta" ] && [ ! -L "$ring_meta" ]; then
-          ring_backend=$(fm_backend_of_meta "$ring_meta" 2>/dev/null || true)
-          ring_target=$(fm_backend_target_of_meta "$ring_meta" 2>/dev/null || true)
-          if [ -n "$ring_backend" ] && [ -n "$ring_target" ]; then
-            fm_task_inbox_ring "$ring_backend" "$ring_target" "$record" "fm-$owner_task" >/dev/null 2>&1 || true
-          fi
-        fi
-      fi
-      return "$status"
-    fi
     # A result its own adapter declares a routine no-op is recorded as handled
     # and never announced, so it neither wakes a handler now nor comes back on
     # a later reconcile's re-announcement. Recording it is what makes that
@@ -1004,8 +509,7 @@ cmd_start_public() {
 }
 
 cmd_start() {
-  local id=${1-} adapter out rc claimed bound_rc published_capture=0 handled_capture=0 self_announcing=0 task_owner='' task_pending
-  local extension_owner=0 extension_load_state extension_sequence='' extension_request_id=''
+  local id=${1-} adapter out rc claimed bound_rc published_capture=0 handled_capture=0 self_announcing=0
   fm_procevent_source_id_valid "$id" || die "source id must be path-safe: $id"
   require_runner_group
   fm_procevent_source_lock_acquire "$id" || die "cannot lock source: $id"
@@ -1021,53 +525,10 @@ cmd_start() {
     fm_procevent_source_lock_release "$id"
     die "registration names an invalid adapter"
   fi
-  if [ "$(source_kind "$id" 2>/dev/null || true)" = task-owned ]; then
-    task_owner=$(source_owner_task "$id" 2>/dev/null || true)
-    task_pending=$(source_pending "$id" | head -1)
-    if [ -n "$task_pending" ]; then
-      fm_procevent_source_lock_release "$id"
-      printf 'round-open: %s\n' "$id"
-      exit 0
-    fi
+  if ! read_argv "$id"; then
+    fm_procevent_source_lock_release "$id"
+    die "registration argv is unreadable: $id"
   fi
-  fm_procevent_extension_registration_load_locked "$STATE" "$id"
-  extension_load_state=$?
-  case "$extension_load_state" in
-    0)
-      extension_owner=1
-      [ "$FM_PROCEVENT_EXTENSION_ADAPTER" = "$adapter" ] || {
-        fm_procevent_source_lock_release "$id"
-        die "extension registration adapter identity is inconsistent: $id"
-      }
-      [ -x "$EXTENSION_HOST" ] && [ ! -L "$EXTENSION_HOST" ] || {
-        fm_procevent_source_lock_release "$id"
-        die "the tracked extension host is unavailable"
-      }
-      extension_sequence=$(next_result_sequence "$id") \
-        || { fm_procevent_source_lock_release "$id"; die "cannot derive extension request sequence: $id"; }
-      extension_request_id=$(extension_source_request_id "$adapter" "$id" "$extension_sequence" \
-        "$FM_PROCEVENT_EXTENSION_REGISTRATION_TOKEN" "$FM_PROCEVENT_EXTENSION_PACKAGE_DIGEST") \
-        || { fm_procevent_source_lock_release "$id"; die "cannot derive extension request identity: $id"; }
-      ARGV=("$EXTENSION_HOST" process-event "$adapter" source.poll \
-        --source-id "$id" --config-ref "$FM_PROCEVENT_EXTENSION_CONFIG_REF" \
-        --request-id "$extension_request_id" \
-        --expect-extension "$FM_PROCEVENT_EXTENSION_ID" \
-        --expect-version "$FM_PROCEVENT_EXTENSION_VERSION" \
-        --expect-capability-version "$FM_PROCEVENT_EXTENSION_CAPABILITY_VERSION" \
-        --expect-package-digest "$FM_PROCEVENT_EXTENSION_PACKAGE_DIGEST" \
-        --expect-binding-digest "$FM_PROCEVENT_EXTENSION_BINDING_DIGEST")
-      ;;
-    1)
-      if ! read_argv "$id"; then
-        fm_procevent_source_lock_release "$id"
-        die "registration argv is unreadable: $id"
-      fi
-      ;;
-    *)
-      fm_procevent_source_lock_release "$id"
-      die "extension registration owner is unreadable: $id"
-      ;;
-  esac
   exec 7<"$(source_file "$id")" || {
     fm_procevent_source_lock_release "$id"
     die "cannot retain registration identity: $id"
@@ -1093,7 +554,6 @@ cmd_start() {
   # broken only by KILL. On contention, leave the generation-bound claim for
   # the stopper or subsequent reconciliation to reclaim.
   release_start_claim() {
-    extension_lifecycle_lock_release 2>/dev/null || true
     [ -z "$STAGED_OUTPUT" ] || rm -f -- "$STAGED_OUTPUT"
     fm_procevent_source_lock_try_acquire "$CLAIM_ID" 2>/dev/null || return 0
     if fm_procevent_claim_load_locked "$CLAIM_ID" 2>/dev/null \
@@ -1114,7 +574,6 @@ cmd_start() {
   adopt_relisten() {
     local script registration current now_adapter i
     local -a previous=()
-    [ "$extension_owner" -eq 0 ] || return 1
     script=$(adapter_script "$adapter")
     [ -f "$script" ] && [ ! -L "$script" ] || return 1
     "$script" relisten >/dev/null 2>&1 || return 1
@@ -1166,59 +625,27 @@ cmd_start() {
   # it is outside this confused-agent-grade boundary.
   export FM_PROCEVENT_IN_RUNNER=1
   start_owner_guard "$id" || die "cannot start the runner's owner guard: $id"
-  local launch_floor runner inbox reservation_dir staging launch_ready launch_reply launch_pid
+  local launch_floor runner launch_ready launch_pid
   launch_floor=$(fm_procevent_launch_floor_seconds) \
     || die "FM_PROCEVENT_LAUNCH_FLOOR_SECONDS must be whole seconds from $FM_PROCEVENT_LAUNCH_FLOOR_MIN_SECONDS to $FM_PROCEVENT_LAUNCH_FLOOR_MAX_SECONDS"
-  if [ "$extension_owner" -eq 1 ]; then
-    staging=$(fm_procevent_extension_staging_prepare "$STATE") \
-      || die "cannot safely prepare the external registry staging boundary"
-    inbox=$(fm_procevent_capture_inbox_prepare "$STATE") \
-      || die "cannot durably capture the extension result"
-    CDPATH='' cd -- "$staging" 2>/dev/null \
-      || die "cannot safely prepare the external registry staging boundary"
-    [ "$(pwd -P)" = "$staging" ] \
-      || die "cannot safely prepare the external registry staging boundary"
-    exec 9<. || die "cannot retain the external registry staging boundary"
-    CDPATH='' cd -- "$inbox" 2>/dev/null \
-      || die "cannot durably capture the extension result"
-    [ "$(pwd -P)" = "$inbox" ] \
-      || die "cannot durably capture the extension result"
-    exec 8<. || die "cannot retain the external capture boundary"
-    reservation_dir=$(fm_procevent_capture_reservation_prepare "$STATE") \
-      || die "cannot retain the external capture reservation boundary"
-    exec 6<"$reservation_dir" || die "cannot retain the external capture reservation boundary"
-    FM_PROCEVENT_CAPTURE_PINNED_INBOX=1
-    export FM_PROCEVENT_CAPTURE_INBOX_FD=8
-    runner="$id.runner"
-  else
-    runner=$(runner_file "$id")
-  fi
+  runner=$(runner_file "$id")
 
   case "$MAX_OUTPUT_BYTES" in ''|*[!0-9]*) die "FM_PROCEVENT_MAX_OUTPUT_BYTES must be a nonnegative integer" ;; esac
-  if [ "$extension_owner" -eq 1 ]; then
-    out=".$id.$CLAIM_TOKEN.output"
-  else
-    out=$(staging_file "$id" "$CLAIM_TOKEN")
-    printf '%s\n' "$$" > "$runner" 2>/dev/null || true
-    chmod 0600 "$runner" 2>/dev/null || true
-  fi
-  # Built-in adapters do not run the extension capture helper, so keep this
-  # sentinel defined while sharing the no-result branch below under `set -u`.
-  local truncated=0 capture_state='' durable='' reservation_terminal='' reservation_silent=''
+  out=$(staging_file "$id" "$CLAIM_TOKEN")
+  printf '%s\n' "$$" > "$runner" 2>/dev/null || true
+  chmod 0600 "$runner" 2>/dev/null || true
+  local truncated=0 durable=''
   # One poll per iteration. A relisten adapter stays in this process; every
   # other adapter falls out after a single result.
   while :; do
   truncated=0
-  capture_state=
   published_capture=0
   handled_capture=0
   self_announcing=0
   rc=0
   durable=
-  if [ "$extension_owner" -eq 0 ]; then
-    printf '%s\n' "$$" > "$runner" 2>/dev/null || true
-    chmod 0600 "$runner" 2>/dev/null || true
-  fi
+  printf '%s\n' "$$" > "$runner" 2>/dev/null || true
+  chmod 0600 "$runner" 2>/dev/null || true
   fm_procevent_launch_floor_wait "$STATE" "$id" "$CLAIM_REG_IDENTITY" "$launch_floor"
   case "$?" in
     0) ;;
@@ -1226,162 +653,100 @@ cmd_start() {
     # written before this wait, and a home sweep counts a marker with no owned
     # claim as a preflight failure, so exiting without removing it would make
     # that home refuse to sweep.
-    2) [ "$extension_owner" -eq 1 ] || rm -f -- "$runner"; exit 0 ;;
+    2) rm -f -- "$runner"; exit 0 ;;
     *) die "cannot enforce the source launch floor: $id" ;;
   esac
   exec 7<&-
-  if [ "$extension_owner" -eq 1 ]; then
-    launch_ready=".$id.$CLAIM_TOKEN.launch-ready"
-    launch_reply="$REG/.$id.$CLAIM_TOKEN.launch-reply"
-    (umask 077; : > "$REG/$launch_ready" && : > "$launch_reply") || {
-      rm -f -- "$REG/$launch_ready" "$launch_reply"
-      fm_procevent_source_lock_release "$id"
-      die "cannot prepare the source launch boundary: $id"
-    }
-    perl "$SCRIPT_DIR/fm-procevent-extension-capture.pl" \
-      9 8 6 "$id" "$adapter" "$FM_PROCEVENT_EXTENSION_ID" \
-      "$FM_PROCEVENT_EXTENSION_VERSION" "$FM_PROCEVENT_EXTENSION_CAPABILITY_VERSION" \
-      "$FM_PROCEVENT_EXTENSION_PACKAGE_DIGEST" "$FM_PROCEVENT_EXTENSION_BINDING_DIGEST" \
-      "$CLAIM_TOKEN" "$runner" "$out" "$$" "$(fm_pid_identity "$$")" "$MAX_OUTPUT_BYTES" \
-      "$launch_ready" -- "${ARGV[@]}" > "$launch_reply" &
-    launch_pid=$!
-    while [ ! -s "$REG/$launch_ready" ] && kill -0 "$launch_pid" 2>/dev/null; do sleep 0.01; done
-    fm_procevent_source_lock_release "$id" \
-      || die "cannot release the source launch boundary: $id"
-    wait "$launch_pid" || {
-      rm -f -- "$REG/$launch_ready" "$launch_reply"
-      die "cannot safely stage the extension result"
-    }
-    [ -s "$REG/$launch_ready" ] || {
-      rm -f -- "$REG/$launch_ready" "$launch_reply"
-      die "cannot establish the source launch boundary: $id"
-    }
-    IFS= read -r capture_state < "$launch_reply" || capture_state=
-    rm -f -- "$REG/$launch_ready" "$launch_reply"
-    IFS=$'\t' read -r capture_state durable rc truncated reservation_terminal reservation_silent <<EOF
-$capture_state
-EOF
-    exec 9<&-
-    case "$capture_state" in
-      captured|no-result) ;;
-      failure) die "external source invocation failed: $id" ;;
-      *) die "cannot safely stage the extension result" ;;
-    esac
-    if [ "$capture_state" = captured ]; then
-      FM_PROCEVENT_CAPTURE_RESERVATION_TERMINAL=$reservation_terminal
-      FM_PROCEVENT_CAPTURE_RESERVATION_SILENT=$reservation_silent
-    fi
-  else
-    [ ! -e "$out" ] && [ ! -L "$out" ] || {
-      fm_procevent_source_lock_release "$id"
-      die "cannot safely stage output"
-    }
-    (umask 077; : > "$out") || {
-      fm_procevent_source_lock_release "$id"
-      die "cannot stage output"
-    }
-    STAGED_OUTPUT=$out
-    launch_ready="$REG/.$id.$CLAIM_TOKEN.launch-pipe"
-    mkfifo -m 600 "$launch_ready" || {
-      fm_procevent_source_lock_release "$id"
-      die "cannot prepare the source launch boundary: $id"
-    }
-    exec 5<> "$launch_ready" || {
-      rm -f -- "$launch_ready"
-      fm_procevent_source_lock_release "$id"
-      die "cannot retain the source launch boundary: $id"
-    }
-    exec 4< "$launch_ready" || {
-      exec 5>&-
-      rm -f -- "$launch_ready"
-      fm_procevent_source_lock_release "$id"
-      die "cannot retain the source output boundary: $id"
-    }
-    "${ARGV[@]}" >&5 5>&- 4<&- 2>/dev/null &
-    launch_pid=$!
+  [ ! -e "$out" ] && [ ! -L "$out" ] || {
+    fm_procevent_source_lock_release "$id"
+    die "cannot safely stage output"
+  }
+  (umask 077; : > "$out") || {
+    fm_procevent_source_lock_release "$id"
+    die "cannot stage output"
+  }
+  STAGED_OUTPUT=$out
+  launch_ready="$REG/.$id.$CLAIM_TOKEN.launch-pipe"
+  mkfifo -m 600 "$launch_ready" || {
+    fm_procevent_source_lock_release "$id"
+    die "cannot prepare the source launch boundary: $id"
+  }
+  exec 5<> "$launch_ready" || {
+    rm -f -- "$launch_ready"
+    fm_procevent_source_lock_release "$id"
+    die "cannot retain the source launch boundary: $id"
+  }
+  exec 4< "$launch_ready" || {
     exec 5>&-
     rm -f -- "$launch_ready"
-    fm_procevent_source_lock_release "$id" \
-      || die "cannot release the source launch boundary: $id"
-    perl -e '
-      use strict;
-      use warnings;
-      my $limit = shift;
-      my ($written, $truncated) = (0, 0);
-      while (1) {
-        my $count = sysread(STDIN, my $buffer, 65536);
-        exit 2 unless defined $count;
-        last if $count == 0;
-        my $take = $written < $limit ? $limit - $written : 0;
-        $take = $count if $take > $count;
-        if ($take > 0) {
-          my $offset = 0;
-          while ($offset < $take) {
-            my $count_written = syswrite(STDOUT, $buffer, $take - $offset, $offset);
-            exit 2 unless defined $count_written;
-            $offset += $count_written;
-          }
-          $written += $take;
+    fm_procevent_source_lock_release "$id"
+    die "cannot retain the source output boundary: $id"
+  }
+  "${ARGV[@]}" >&5 5>&- 4<&- 2>/dev/null &
+  launch_pid=$!
+  exec 5>&-
+  rm -f -- "$launch_ready"
+  fm_procevent_source_lock_release "$id" \
+    || die "cannot release the source launch boundary: $id"
+  perl -e '
+    use strict;
+    use warnings;
+    my $limit = shift;
+    my ($written, $truncated) = (0, 0);
+    while (1) {
+      my $count = sysread(STDIN, my $buffer, 65536);
+      exit 2 unless defined $count;
+      last if $count == 0;
+      my $take = $written < $limit ? $limit - $written : 0;
+      $take = $count if $take > $count;
+      if ($take > 0) {
+        my $offset = 0;
+        while ($offset < $take) {
+          my $count_written = syswrite(STDOUT, $buffer, $take - $offset, $offset);
+          exit 2 unless defined $count_written;
+          $offset += $count_written;
         }
-        $truncated = 1 if $take < $count;
+        $written += $take;
       }
-      exit($truncated ? 3 : 0);
-    ' "$MAX_OUTPUT_BYTES" <&4 > "$out"
-    bound_rc=$?
-    exec 4<&-
-    wait "$launch_pid"
-    rc=$?
-    case "$bound_rc" in
-      0) ;;
-      3) truncated=1 ;;
-      *) die "cannot bound source output" ;;
-    esac
-  fi
+      $truncated = 1 if $take < $count;
+    }
+    exit($truncated ? 3 : 0);
+  ' "$MAX_OUTPUT_BYTES" <&4 > "$out"
+  bound_rc=$?
+  exec 4<&-
+  wait "$launch_pid"
+  rc=$?
+  case "$bound_rc" in
+    0) ;;
+    3) truncated=1 ;;
+    *) die "cannot bound source output" ;;
+  esac
 
-  if [ "$capture_state" = no-result ] || { [ "$extension_owner" -eq 0 ] && [ "$rc" -ne 0 ] && [ ! -s "$out" ]; }; then
+  if [ "$rc" -ne 0 ] && [ ! -s "$out" ]; then
     # No usable result. Leave the registration armed; only a clean empty
     # wait may continue under this owner. Failed reads await reconciliation.
-    if [ "$extension_owner" -eq 0 ]; then
-      rm -f -- "$out"
-      STAGED_OUTPUT=
-    fi
-    if { [ "$capture_state" = no-result ] || [ "$rc" -eq 75 ]; } && adopt_relisten; then
+    rm -f -- "$out"
+    STAGED_OUTPUT=
+    if [ "$rc" -eq 75 ] && adopt_relisten; then
       continue
     fi
-    if [ "$extension_owner" -eq 0 ]; then
-      rm -f -- "$runner"
-    fi
+    rm -f -- "$runner"
     printf 'no-result: %s (exit %s)\n' "$id" "$rc"
     exit 0
   fi
 
-  if [ "$extension_owner" -eq 1 ]; then
-    durable="./$durable"
-  fi
-
-  if [ "$extension_owner" -eq 1 ]; then
-    :
-  else
-    if [ -n "$task_owner" ]; then
-      durable=$(fm_procevent_capture "$STATE" "$id" "$adapter" "$out" "$task_owner") \
-        || { rm -f -- "$out"; die "cannot durably capture the result"; }
-    else
-      durable=$(fm_procevent_capture "$STATE" "$id" "$adapter" "$out") \
-        || { rm -f -- "$out"; die "cannot durably capture the result"; }
-    fi
-  fi
-  [ "$extension_owner" -eq 1 ] || rm -f -- "$out"
+  durable=$(fm_procevent_capture "$STATE" "$id" "$adapter" "$out") \
+    || { rm -f -- "$out"; die "cannot durably capture the result"; }
+  rm -f -- "$out"
   STAGED_OUTPUT=
   [ "$truncated" -eq 1 ] && printf 'truncated: %s at %s bytes\n' "$id" "$MAX_OUTPUT_BYTES" >&2
 
   # Independent of publication and acknowledgement, so it runs once per capture
   # for every adapter and cannot change what the handler receives.
-  if [ "$extension_owner" -eq 0 ] \
-    && feed_reconcile_requests "$adapter" "$id" "$durable"; then
+  if feed_reconcile_requests "$adapter" "$id" "$durable"; then
     printf 'reconciles-fed: %s\n' "$id"
   fi
-  if [ "$extension_owner" -eq 0 ] \
-    && feed_keyed_answers "$adapter" "$id" "$durable"; then
+  if feed_keyed_answers "$adapter" "$id" "$durable"; then
     printf 'answers-fed: %s\n' "$id"
   fi
 
@@ -1389,7 +754,7 @@ EOF
   # downstream channel, so publication waits until after application and covers
   # only what remains unhandled; every other adapter keeps the strict
   # publish-before-apply order (announcement-ownership note in the header).
-  if [ "$extension_owner" -eq 0 ] && adapter_self_announcing "$adapter"; then
+  if adapter_self_announcing "$adapter"; then
     self_announcing=1
   else
     if publish_result "$durable"; then
@@ -1399,7 +764,7 @@ EOF
     fi
     publish_pending "$durable" >/dev/null
   fi
-  [ "$extension_owner" -eq 1 ] || rm -f -- "$runner"
+  rm -f -- "$runner"
   if [ "$self_announcing" -eq 1 ]; then
     if adapter_autohandle "$adapter" "$id" "$durable"; then
       handled_capture=1
@@ -1416,8 +781,7 @@ EOF
     publish_pending "$durable" >/dev/null
   elif [ "$handled_capture" -eq 1 ]; then
     :
-  elif [ "$extension_owner" -eq 0 ] \
-    && [ "$published_capture" -eq 1 ] \
+  elif [ "$published_capture" -eq 1 ] \
     && adapter_autohandle "$adapter" "$id" "$durable"; then
     handled_capture=1
     printf 'autohandled: %s\n' "$id"
@@ -1428,15 +792,10 @@ EOF
     retire_owned_terminal_source "$id"
     case "$?" in
       0) printf 'retired: %s (adapter classified the captured result terminal)\n' "$id" ;;
-      2) printf 'round-open: %s (its owner has not acknowledged the terminal round)\n' "$id" ;;
       *) printf 'cannot retire terminal source; it remains registered: %s\n' "$id" >&2 ;;
     esac
   fi
   printf 'captured: %s\n' "$durable"
-  if [ "$extension_owner" -eq 1 ]; then
-    fm_procevent_claim_capture_reservation_remove_locked || true
-    exec 6<&-
-  fi
   if [ "$handled_capture" -eq 1 ] && adopt_relisten; then
     continue
   fi
@@ -1455,10 +814,6 @@ retire_owned_terminal_source() {  # <source-id>
   local id=$1 status=0 registration current_identity
   registration=$(source_file "$id")
   fm_procevent_source_lock_acquire "$id" || return 1
-  if source_retirement_blocked_locked "$id"; then
-    fm_procevent_source_lock_release "$id"
-    return 2
-  fi
   if fm_procevent_claim_load_locked "$id" 2>/dev/null \
     && [ "$FM_PROCEVENT_CLAIM_HOME" = "$CLAIM_HOME" ] \
     && [ "$FM_PROCEVENT_CLAIM_PID" = "$CLAIM_PID" ] \
@@ -1680,11 +1035,9 @@ announce_source_once() {  # <marker> <generation> <key> <payload> [marker-record
 
 # The reused-pid strand: the recorded pid is alive under a different identity
 # while the runner's process group still has members. The claim path does not
-# consult the process group, so a deliberate `start` reclaims this - provided
-# the dead generation's reservation records can still be tidied, because that
-# tidy-up is only waived for a generation proven gone, and this one is not.
+# consult the process group, so a deliberate `start` reclaims this.
 stranded_reused_pid_detail() {  # <source-id>
-  printf '%s' "its claim names a dead runner whose process group still has members, so reconcile preserves that claim and starts no replacement. Check that nothing is still polling the source, then reclaim it with: bin/fm-procevent.sh start $1 - that reclaims it provided the dead generation's reservation records can still be tidied, and otherwise refuses with: cannot claim source"
+  printf '%s' "its claim names a dead runner whose process group still has members, so reconcile preserves that claim and starts no replacement. Check that nothing is still polling the source, then reclaim it with: bin/fm-procevent.sh start $1"
 }
 
 # The leaderless strand: the runner leader is gone and its group still has
@@ -1696,7 +1049,7 @@ stranded_leaderless_detail() {  # <source-id>
 }
 
 cmd_reconcile() {
-  local rec id published started=0 stopped=0 uncertain=0 failed=0 claim owner pid token identity claim_state stop_state task_pending
+  local rec id published started=0 stopped=0 uncertain=0 failed=0 claim owner pid token identity claim_state stop_state
   local launch_identity launch_stamp launch_mark unconfirmed entry
   local -a launched=()
   # Rejected before anything is launched, and by name. A window this command
@@ -1758,13 +1111,6 @@ cmd_reconcile() {
       if [ -f "$(source_file "$id")" ] && [ ! -L "$(source_file "$id")" ]; then
         fm_procevent_claim_state_locked "$id"
         claim_state=$?
-        if [ "$(source_kind "$id" 2>/dev/null || true)" = task-owned ]; then
-          task_pending=$(source_pending "$id" | head -1)
-          if [ -n "$task_pending" ]; then
-            fm_procevent_source_lock_release "$id"
-            continue
-          fi
-        fi
         if [ "$claim_state" -eq 1 ] && fm_procevent_claim_undisplaceable_locked "$id"; then
           # A stale claim whose process group still has members, which can mean
           # the dead runner's polling child is still on the source's session
@@ -1778,11 +1124,6 @@ cmd_reconcile() {
           report_stranded_source "$id" "$FM_PROCEVENT_CLAIM_TOKEN" \
             "$(stranded_reused_pid_detail "$id")" || true
         elif [ "$claim_state" -eq 1 ]; then
-          if ! cleanup_extension_registration_invocations_locked "$id"; then
-            uncertain=$((uncertain + 1))
-            fm_procevent_source_lock_release "$id"
-            continue
-          fi
           # Snapshot the launch-pacing stamp for the registration generation
           # this launch will run under, while the source lock still keeps that
           # registration from being replaced underneath it. The runner writes
@@ -1874,8 +1215,8 @@ launch_entry_listed() {  # <entry> <newline-separated entries>
 # detach_runner is fire-and-forget and discards the child's stderr, so before
 # this every failure inside _start - a refused claim above all - was still
 # counted and reported as a start. That made a source that CANNOT start
-# indistinguishable from one that had, which is exactly how a wedged review
-# board goes on presenting as armed while collecting nothing.
+# indistinguishable from one that had, which is exactly how a wedged source
+# goes on presenting as armed while collecting nothing.
 #
 # Two signals confirm a launch, and each covers what the other cannot see:
 # ownership covers the runner still blocked on its source, which is the only
@@ -2077,16 +1418,10 @@ stop_runner_pid() {  # <pid> <identity>
 # caller can trust the reported first-time/repeat distinction to authorize a
 # paired external effect at most once.
 cmd_classify() {
-  local result=${1-} adapter script owner_state
+  local result=${1-} adapter script
   [ "$#" -eq 1 ] || usage
   adapter=$(fm_procevent_result_adapter "$result" 2>/dev/null) \
     || die "captured result has no readable adapter identity: $result"
-  fm_procevent_result_extension_load "$result"
-  owner_state=$?
-  case "$owner_state" in
-    0) extension_result_command "$adapter" result.classify "$result"; return $? ;;
-    2) die "captured extension result has an unreadable owner identity: $result" ;;
-  esac
   script=$(adapter_script "$adapter")
   [ -f "$script" ] && [ ! -L "$script" ] \
     || die "captured result adapter is unavailable: $adapter"
@@ -2094,71 +1429,27 @@ cmd_classify() {
 }
 
 cmd_handled() {
-  local id=${1-} seq=${2-} status result='' result_adapter='' conclude=0 registration='' retained=''
+  local id=${1-} seq=${2-} status
   fm_procevent_source_id_valid "$id" || die "source id must be path-safe: $id"
   case "$seq" in ''|*[!0-9]*) die "sequence must be a nonnegative integer: $seq" ;; esac
   owner_lease_refresh
   fm_procevent_source_lock_acquire "$id" || die "cannot lock source: $id"
-  if [ "$(source_kind "$id" 2>/dev/null || true)" = task-owned ]; then
-    result=$(source_pending "$id" | awk -v want="/$id.$seq.result" 'index($0, want) { print; exit }')
-    if [ -n "$result" ] \
-      && result_adapter=$(fm_procevent_result_adapter "$result" 2>/dev/null) \
-      && adapter_result_is_terminal "$result_adapter" "$result"; then
-      conclude=1
-    fi
-  fi
-  if [ "$conclude" -eq 1 ]; then
-    registration=$(source_file "$id")
-    retained=$(umask 077; mktemp "$REG/.$id.concluding.XXXXXX") || {
-      fm_procevent_source_lock_release "$id"
-      die "cannot stage the registration this conclusion retires: $id"
-    }
-    if ! cat -- "$registration" > "$retained"; then
-      rm -f -- "$retained"
-      fm_procevent_source_lock_release "$id"
-      die "cannot read the registration this conclusion retires: $id"
-    fi
-    if ! rm -f -- "$registration" 2>/dev/null || [ -e "$registration" ] || [ -L "$registration" ]; then
-      rm -f -- "$retained"
-      fm_procevent_source_lock_release "$id"
-      die "cannot retire the board its owner just acknowledged; the round stays open: $id"
-    fi
-  fi
   fm_procevent_mark_handled "$STATE" "$id" "$seq"
   status=$?
-  if [ "$conclude" -eq 1 ]; then
-    if [ "$status" -eq 0 ]; then
-      rm -f -- "$(runner_file "$id")"
-      rm -f -- "$retained"
-    else
-      mv -f -- "$retained" "$registration"
-      conclude=0
-    fi
-  fi
   fm_procevent_source_lock_release "$id"
   case "$status" in
     0) printf 'handled: %s %s\n' "$id" "$seq" ;;
     1) printf 'already-handled: %s %s\n' "$id" "$seq" ;;
     *) die "cannot durably record handling: $id $seq" ;;
   esac
-  if [ "$conclude" -eq 1 ]; then
-    printf 'retired: %s (owner acknowledged its terminal round)\n' "$id"
-  fi
 }
 
 cmd_retire() {
-  local id=${1-} condition=${2-} adapter='' sep='' expected_owner='' owner='' pid='' token='' identity='' stop_state owner_state
-  local extension_binding_digest='' round_owner=''
+  local id=${1-} condition=${2-} adapter='' sep='' owner='' pid='' token='' identity='' stop_state
   fm_procevent_source_id_valid "$id" || die "source id must be path-safe: $id"
   case "$condition" in
     '') [ "$#" -eq 1 ] || usage ;;
     --if-absent) [ "$#" -eq 2 ] || usage ;;
-    --if-owner)
-      [ "$#" -eq 3 ] || usage
-      expected_owner=${3-}
-      fm_procevent_extension_registration_token_valid "$expected_owner" \
-        || die "extension registration owner token is invalid"
-      ;;
     --if-matches)
       adapter=${3-}
       sep=${4-}
@@ -2170,26 +1461,7 @@ cmd_retire() {
     *) usage ;;
   esac
   fm_procevent_source_lock_acquire "$id" || die "cannot lock source: $id"
-  if source_retirement_blocked_locked "$id"; then
-    round_owner=$(source_owner_task "$id")
-    fm_procevent_source_lock_release "$id"
-    die "cannot retire task-owned source $id while a captured round for task $round_owner is unacknowledged; acknowledge it with bin/fm-procevent.sh handled $id <sequence>"
-  fi
   if [ -e "$(source_file "$id")" ] || [ -L "$(source_file "$id")" ]; then
-    if [ -z "$condition" ]; then
-      fm_procevent_extension_registration_load_locked "$STATE" "$id"
-      owner_state=$?
-      case "$owner_state" in
-        0)
-          fm_procevent_source_lock_release "$id"
-          die "extension registration requires its exact --if-owner token: $id"
-          ;;
-        2)
-          fm_procevent_source_lock_release "$id"
-          die "cannot safely read extension registration ownership: $id"
-          ;;
-      esac
-    fi
     case "$condition" in
       --if-absent)
         fm_procevent_source_lock_release "$id"
@@ -2201,21 +1473,7 @@ cmd_retire() {
           die "source registration does not match the expected owner: $id"
         fi
         ;;
-      --if-owner)
-        fm_procevent_extension_registration_load_locked "$STATE" "$id"
-        owner_state=$?
-        if [ "$owner_state" -ne 0 ] \
-          || [ "$FM_PROCEVENT_EXTENSION_REGISTRATION_TOKEN" != "$expected_owner" ]; then
-          fm_procevent_source_lock_release "$id"
-          die "source registration does not match the expected owner: $id"
-        fi
-        extension_binding_digest=$FM_PROCEVENT_EXTENSION_BINDING_DIGEST
-        ;;
     esac
-  elif [ "$condition" = --if-owner ] \
-    && { [ -e "$(fm_procevent_claim_path "$id")" ] || [ -L "$(fm_procevent_claim_path "$id")" ]; }; then
-    fm_procevent_source_lock_release "$id"
-    die "source owner cannot be proved after its registration disappeared: $id"
   fi
   if [ -e "$(fm_procevent_claim_path "$id")" ]; then
     if ! fm_procevent_claim_load_locked "$id" 2>/dev/null; then
@@ -2233,27 +1491,17 @@ cmd_retire() {
         fm_procevent_source_lock_release "$id"
         die "cannot confirm runner identity; source remains registered: $id"
       fi
-      if [ -n "$extension_binding_digest" ] \
-        && ! cleanup_extension_binding_invocations "$extension_binding_digest"; then
-        fm_procevent_source_lock_release "$id"
-        die "cannot prove external adapter cleanup; source remains registered: $id"
-      fi
       if ! fm_procevent_claim_reclaim_locked "$id" "$owner" "$pid" "$token"; then
         fm_procevent_source_lock_release "$id"
         die "cannot release source ownership: $id"
       fi
       rm -f -- "$(staging_file "$id" "$token")"
     fi
-  elif [ -n "$extension_binding_digest" ] \
-    && ! cleanup_extension_binding_invocations "$extension_binding_digest"; then
-    fm_procevent_source_lock_release "$id"
-    die "cannot prove external adapter cleanup; source remains registered: $id"
   fi
   rm -f -- "$(source_file "$id")"
   rm -f -- "$(runner_file "$id")"
   rm -f -- "$(stranded_file "$id")"
   rm -f -- "$(launch_failed_file "$id")"
-  rm -f -- "$REG/.$id.reply."*
   fm_procevent_source_lock_release "$id"
   # A retired source produces no further answer, so drop any decision binding it
   # carried. Generic and idempotent: the binding owner is asked to forget this
@@ -2272,9 +1520,6 @@ sweep_add_id() {
 
 sweep_relevant_state() {
   local path owner
-  for path in "$STATE/extension-invocations"/*.owner.json; do
-    [ -e "$path" ] && return 0
-  done
   for path in "$REG"/*.source "$REG"/*.runner; do
     if [ -e "$path" ] || [ -L "$path" ]; then
       return 0
@@ -2319,25 +1564,8 @@ sweep_source_preflight() {
 }
 
 sweep_retire_source() {  # <source-id>
-  local id=$1 owner_state expected_owner=''
-  if [ -e "$(source_file "$id")" ] || [ -L "$(source_file "$id")" ]; then
-    fm_procevent_source_lock_acquire "$id" || return 1
-    fm_procevent_extension_registration_load_locked "$STATE" "$id"
-    owner_state=$?
-    case "$owner_state" in
-      0) expected_owner=$FM_PROCEVENT_EXTENSION_REGISTRATION_TOKEN ;;
-      1) ;;
-      *) fm_procevent_source_lock_release "$id"; return 1 ;;
-    esac
-    fm_procevent_source_lock_release "$id"
-  fi
-  if [ -n "$expected_owner" ]; then
-    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-      "$SCRIPT_DIR/fm-procevent.sh" retire "$id" --if-owner "$expected_owner"
-  else
-    FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
-      "$SCRIPT_DIR/fm-procevent.sh" retire "$id"
-  fi
+  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
+    "$SCRIPT_DIR/fm-procevent.sh" retire "$1"
 }
 
 cmd_sweep_home() {
@@ -2407,9 +1635,6 @@ cmd_sweep_home() {
       failed=$((failed + 1))
     fi
   done <<< "$SWEEP_IDS"
-  if ! run_extension_invocation_cleanup; then
-    failed=$((failed + 1))
-  fi
   if [ "$failed" -ne 0 ] || sweep_relevant_state; then
     printf 'error: process-event home sweep incomplete: attempted=%s failed=%s\n' "$attempted" "$failed" >&2
     return 1
@@ -2418,7 +1643,7 @@ cmd_sweep_home() {
 }
 
 cmd_list() {
-  local rec id adapter owner pending claim_state kind task
+  local rec id adapter owner pending claim_state
   owner_lease_refresh
   if ! fm_procevent_any_registered "$STATE"; then
     printf 'no sources registered\n'
@@ -2429,8 +1654,6 @@ cmd_list() {
     [ -e "$rec" ] || continue
     id=${rec##*/}; id=${id%.source}
     adapter=$(read_adapter "$id" 2>/dev/null || echo '?')
-    kind=$(source_kind "$id" 2>/dev/null || true)
-    task=$(source_owner_task "$id" 2>/dev/null || true)
     fm_procevent_source_lock_acquire "$id" || continue
     fm_procevent_claim_state_locked "$id"
     claim_state=$?
@@ -2438,7 +1661,7 @@ cmd_list() {
     # undisplaceable as the leaderless group state 3 already reports, and a
     # reused PID reaches it through state 1 rather than state 3. Reporting that
     # as `none` reads like an idle source waiting to be started, which is the
-    # reassuring answer this whole surface gave while a board collected nothing.
+    # reassuring answer this whole surface gave while a source collected nothing.
     case "$claim_state" in
       0) owner=live ;;
       1)
@@ -2452,120 +1675,14 @@ cmd_list() {
     esac
     fm_procevent_source_lock_release "$id"
     pending=$(fm_procevent_pending "$STATE" | grep -c "/$id\." || true)
-    if [ "$kind" = task-owned ] && [ -n "$task" ]; then
-      if [ "$pending" -gt 0 ]; then
-        owner="task:$task/round-open"
-      elif [ "$owner" = live ]; then
-        owner="task:$task/listening"
-      else
-        owner="task:$task/dead"
-      fi
-    fi
     printf '%-28s %-12s %-10s %s\n' "$id" "$adapter" "$owner" "$pending"
   done
 }
 
-cmd_binding_retirement_preflight() {
-  local digest=${1-} rec id owner_state result
-  if [ "$#" -ne 1 ] || ! fm_procevent_digest_valid "$digest"; then
-    die "binding-retirement-preflight requires one binding digest"
-  fi
-  for rec in "$REG"/*.source; do
-    [ -e "$rec" ] || continue
-    [ -f "$rec" ] && [ ! -L "$rec" ] || die "binding retirement found unsafe registration state"
-    id=${rec##*/}; id=${id%.source}
-    fm_procevent_source_id_valid "$id" || die "binding retirement found malformed registration state"
-    fm_lock_try_acquire "$(fm_procevent_source_lock_path "$id")" \
-      || die "binding still owns process-event registration: $id"
-    fm_procevent_extension_registration_load_locked "$STATE" "$id"
-    owner_state=$?
-    fm_lock_release "$(fm_procevent_source_lock_path "$id")"
-    case "$owner_state" in
-      0) [ "$FM_PROCEVENT_EXTENSION_BINDING_DIGEST" != "$digest" ] \
-        || die "binding still owns process-event registration: $id" ;;
-      1) ;;
-      *) die "binding retirement found malformed extension registration: $id" ;;
-    esac
-  done
-  for result in "$(fm_procevent_inbox_dir "$STATE")"/*.result; do
-    [ -e "$result" ] || continue
-    if [ -e "${result%.result}.handled" ] || [ -L "${result%.result}.handled" ]; then
-      [ -f "${result%.result}.handled" ] && [ ! -L "${result%.result}.handled" ] \
-        || die "binding retirement found unsafe handled-result state: ${result##*/}"
-      continue
-    fi
-    fm_procevent_result_extension_load "$result"
-    owner_state=$?
-    case "$owner_state" in
-      0) [ "$FM_PROCEVENT_RESULT_EXTENSION_BINDING_DIGEST" != "$digest" ] \
-        || die "binding still owns unhandled process-event result: ${result##*/}" ;;
-      1) ;;
-      *) die "binding retirement found malformed extension result: ${result##*/}" ;;
-    esac
-  done
-  printf 'binding retirement preflight: ready\n'
-}
-
-cmd_extension_retirement() {
-  local mode=${1-} owner
-  [ "$#" -ge 1 ] || die "extension-retirement requires a retirement mode"
-  shift
-  case "$mode" in binding) ;; *) die "unsupported extension retirement mode: $mode" ;; esac
-  extension_lifecycle_lock_acquire || die "cannot lock the extension lifecycle"
-  owner=${FM_LOCK_OWNER_DIR:-}
-  [ -n "$owner" ] || die "extension lifecycle lock has no owner identity"
-  export FM_EXTENSION_RETIREMENT_MODE="$mode"
-  export FM_EXTENSION_LIFECYCLE_LOCK="$EXTENSION_LIFECYCLE_LOCK"
-  export FM_EXTENSION_LIFECYCLE_OWNER="$owner"
-  exec "$EXTENSION_HOST" "$@"
-}
-
-cmd_extension_bind() {
-  local binding_command=${1-} owner
-  case "$binding_command" in bind) ;; *) die "unsupported extension binding command: $binding_command" ;; esac
-  extension_lifecycle_lock_acquire || die "cannot lock the extension lifecycle"
-  owner=${FM_LOCK_OWNER_DIR:-}
-  [ -n "$owner" ] || die "extension lifecycle lock has no owner identity"
-  export FM_EXTENSION_RETIREMENT_MODE=bind
-  export FM_EXTENSION_LIFECYCLE_LOCK="$EXTENSION_LIFECYCLE_LOCK"
-  export FM_EXTENSION_LIFECYCLE_OWNER="$owner"
-  exec "$EXTENSION_HOST" "$@"
-}
-
-cmd_extension_process_event() {
-  local owner arg
-  [ "$#" -ge 2 ] || die "extension-process-event requires process-event arguments"
-  for arg in "$@"; do
-    [ "$arg" != --capture-reservation ] || die "capture reservation is internal"
-  done
-  extension_lifecycle_lock_acquire || die "cannot lock the extension lifecycle"
-  owner=${FM_LOCK_OWNER_DIR:-}
-  [ -n "$owner" ] || die "extension lifecycle lock has no owner identity"
-  export FM_EXTENSION_RETIREMENT_MODE=process-event
-  export FM_EXTENSION_LIFECYCLE_LOCK="$EXTENSION_LIFECYCLE_LOCK"
-  export FM_EXTENSION_LIFECYCLE_OWNER="$owner"
-  # These descriptors are reserved for the direct, internal capture handoff.
-  # The public lifecycle path must not let unrelated descriptors acquired while
-  # obtaining its lock look like a malformed handoff to the host.
-  { exec 6<&-; } 2>/dev/null || true
-  { exec 7<&-; } 2>/dev/null || true
-  { exec 8<&-; } 2>/dev/null || true
-  { exec 9<&-; } 2>/dev/null || true
-  exec "$EXTENSION_HOST" process-event "$@"
-}
-
-unset FM_PROCEVENT_CAPTURE_PINNED_INBOX FM_PROCEVENT_CAPTURE_ABSOLUTE_INBOX \
-  FM_PROCEVENT_CAPTURE_RESERVATION_TERMINAL \
-  FM_PROCEVENT_CAPTURE_RESERVATION_SILENT
 { exec 7<&-; } 2>/dev/null || true
-{ exec 6<&-; } 2>/dev/null || true
-{ exec 8<&-; } 2>/dev/null || true
-{ exec 9<&-; } 2>/dev/null || true
 
 case "${1-}" in
   register)           shift; cmd_register "$@" ;;
-  register-task)      shift; cmd_register_task "$@" ;;
-  register-extension) shift; cmd_register_extension "$@" ;;
   start)              shift; cmd_start_public "$@" ;;
   ensure-listening)   shift; cmd_ensure_listening "$@" ;;
   _start)             shift; cmd_start "$@" ;;
@@ -2575,10 +1692,6 @@ case "${1-}" in
   handled)            shift; cmd_handled "$@" ;;
   retire)             shift; cmd_retire "$@" ;;
   sweep-home)         shift; cmd_sweep_home "$@" ;;
-  binding-retirement-preflight) shift; cmd_binding_retirement_preflight "$@" ;;
-  extension-retirement) shift; cmd_extension_retirement "$@" ;;
-  extension-bind) shift; cmd_extension_bind "$@" ;;
-  extension-process-event) shift; cmd_extension_process_event "$@" ;;
   list)               shift; cmd_list "$@" ;;
   ''|-h|--help|help) usage ;;
   *) die "unknown command: $1" ;;

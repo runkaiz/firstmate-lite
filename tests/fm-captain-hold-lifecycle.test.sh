@@ -35,18 +35,6 @@ EOF
   printf '%s\n' "$home"
 }
 
-# The Lavish review adapter, run against this suite's isolated home. The
-# machine-wide process-event claim root is redirected into the fixture so arming
-# a review here can never contend with a real one on this machine.
-run_lavish() {  # <home> <command args...>
-  local home=$1
-  shift
-  PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
-    FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_PROCEVENT_CLAIM_ROOT="$home/procevent-claims" \
-    "$ROOT/bin/fm-procevent-lavish.sh" "$@"
-}
-
 # The generic process-event runner, run against this suite's isolated home and
 # its own claim root, so a review armed here can never contend with a real one.
 run_procevent() {  # <home> <command args...>
@@ -192,16 +180,6 @@ fi
 exec "$FM_TEST_REAL_SLEEP" "$@"
 SH
   chmod +x "$home/fakebin/perl" "$home/fakebin/sleep"
-}
-
-# The retired command surface, kept for one release as a shim; in-flight
-# pre-collapse work still drives the lifecycle through these spellings.
-run_shim() {  # <home> <command args...>
-  local home=$1
-  shift
-  PATH="$home/fakebin:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
-    FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$ROOT/bin/fm-decision-hold.sh" "$@"
 }
 
 write_origin_meta() {  # <home> <id> [kind]
@@ -1105,8 +1083,7 @@ test_visual_review_uses_shared_completion_owner() {
     || fail "completed investigation teardown failed: $(cat "$home/visual-teardown.err")"
   tasks_in "$home" "done" "$id" --report "data/$id/report.md" --keep 0 >/dev/null
 
-  mkdir -p "$home/.lavish"
-  printf '<html><body>Synthetic sample board</body></html>\n' > "$home/.lavish/sample-board.html"
+  printf '<html><body>Synthetic sample board</body></html>\n' > "$home/data/$id/sample-board.html"
   run_captain "$home" hold sample-layout-call --title "Choose the sample layout" \
     --reason "captain layout choice pending" --repo sample --origin "$id" >/dev/null \
     || fail "post-teardown visual review could not use the shared hold owner"
@@ -1337,124 +1314,75 @@ test_local_reconcile_preserves_resolution_across_failed_retirement() {
 # answer time, a card-declared release mode frees held work, freeform prose can
 # forge nothing, and a replayed capture is idempotent.
 test_bound_channel_answers_close_at_answer_time() {
-  local home id sid artifact result out show rc
+  local home id sid result out show rc
   home=$(make_home channel-answer-closure)
   id=sample-eval-proposal
   mkdir -p "$home/data/$id"
   tasks_in "$home" add "$id" "Propose sample eval changes" --kind scout --repo sample --start >/dev/null \
     || fail "could not create the review origin"
   write_origin_meta "$home" "$id"
-  printf 'done: proposal deck ready for the captain\n' > "$home/state/$id.status"
-  printf '# Sample eval proposal\n\nThree captain choices remain.\n' > "$home/data/$id/report.md"
+  printf 'done: proposal ready for the captain\n' > "$home/state/$id.status"
+  printf '# Sample eval proposal\n\nSeveral captain choices remain.\n' > "$home/data/$id/report.md"
   run_captain "$home" hold sample-membership-call --title "Captain call: membership" \
     --reason "captain membership choice pending" --repo sample --origin "$id" >/dev/null
   run_captain "$home" hold sample-headline-call --title "Captain call: headline" \
     --reason "captain headline choice pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-forged-call --title "Captain call: forged" \
-    --reason "captain forged choice pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-invalid-close-call --title "Captain call: invalid close" \
-    --reason "captain close mode validation pending" --repo sample --origin "$id" >/dev/null
+  run_captain "$home" hold sample-untouched-call --title "Captain call: untouched" \
+    --reason "captain untouched choice pending" --repo sample --origin "$id" >/dev/null
   run_captain "$home" hold sample-source-reconcile --title "Captain call: reconcile" \
     --reason "captain re-check pending" --repo sample --origin "$id" >/dev/null
   run_captain "$home" hold sample-bare-reconcile --title "Captain call: bare reconcile" \
     --reason "captain bare re-check pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-old-shape --title "Captain call: old board shape" \
-    --reason "captain old board pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-old-reconcile --title "Captain call: old bare reconcile" \
-    --reason "captain old bare reconcile pending" --repo sample --origin "$id" >/dev/null
-  run_captain "$home" hold sample-old-reconcile-note --title "Captain call: old annotated reconcile" \
-    --reason "captain old annotated reconcile pending" --repo sample --origin "$id" >/dev/null
   tasks_in "$home" add sample-gated-work "Gated sample work" --kind ship --repo sample \
     --body 'Gated work plan.' >/dev/null
   run_captain "$home" hold sample-gated-work --reason "captain go needed" >/dev/null
   run_captain "$home" complete "$id" \
-    sample-membership-call sample-headline-call sample-forged-call sample-invalid-close-call \
-    sample-source-reconcile sample-bare-reconcile sample-old-shape sample-old-reconcile \
-    sample-old-reconcile-note sample-gated-work >/dev/null \
-    || fail "completion failed for the deck's inventoried calls"
+    sample-membership-call sample-headline-call sample-untouched-call \
+    sample-source-reconcile sample-bare-reconcile sample-gated-work >/dev/null \
+    || fail "completion failed for the inventoried calls"
 
-  artifact="$home/data/$id/review.html"
-  printf '<h1>Sample eval proposal</h1>\n' > "$artifact"
-  fm_fake_exit0 "$home/fakebin" lavish-axi
-  sid=$(run_lavish "$home" source-id "$artifact") || fail "could not derive the review source id"
-  run_captain "$home" bind "$sid" >/dev/null \
-    || fail "could not bind the review source to the keyed-answer intake"
-  [ "$(run_captain "$home" binding "$sid")" = "(any)" ] \
-    || fail "the recorded binding did not resolve to the collapsed marker"
-  run_lavish "$home" arm "$artifact" >/dev/null || fail "could not arm the review deck"
-
-  result="$home/state/procevent-inbox/$sid.1.result"
-  mkdir -p "$home/state/procevent-inbox"
-  cat > "$result" <<'EOF'
-session:
-  file: /review.html
-  status: feedback
-  session_ended: true
-  ended_by: user
-prompts[13]{uid,prompt,selector,tag,text}:
-  "1","Reconcile first\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-source-reconcile\",\n  \"selection\": \"reconcile\",\n  \"note\": \"\"\n}","section#call > form:nth-of-type(6)",choice,"Reconcile"
-  "2","Membership: gold-only - captain detail\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-membership-call\",\n  \"selection\": \"gold-only\",\n  \"note\": \"captain detail\"\n}","section#call > form:nth-of-type(1)",choice,"Membership: gold-only - captain detail"
-  "3","Headline: f1-when-fp-gold\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-headline-call\",\n  \"selection\": \"f1-when-fp-gold\",\n  \"note\": \"\"\n}","section#call > form:nth-of-type(2)",choice,"Headline: f1-when-fp-gold"
-  "4","Gated work: go\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-gated-work\",\n  \"selection\": \"go\",\n  \"note\": \"\",\n  \"close\": \"release\"\n}","section#call > form:nth-of-type(3)",choice,"Gated work: go"
-  "5","Absent call: yes\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-nonexistent-call\",\n  \"selection\": \"yes\",\n  \"note\": \"\"\n}","section#call > form:nth-of-type(4)",choice,"Absent call: yes"
-  "6","Invalid close: yes\n\nContext data:\n{\n  \"question\": \"sample-invalid-close-call\",\n  \"answer\": \"yes\",\n  \"close\": \"drop\"\n}","section#call > form:nth-of-type(5)",choice,"Invalid close: yes"
-  "7","Reconcile this - re-check latest publication\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-source-reconcile\",\n  \"selection\": \"reconcile\",\n  \"note\": \"re-check latest publication\"\n}","section#call > form:nth-of-type(6)",choice,"Reconcile - re-check latest publication"
-  "8","Second reconcile\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-bare-reconcile\",\n  \"selection\": \"reconcile\",\n  \"note\": \"\"\n}","section#call > form:nth-of-type(7)",choice,"Reconcile"
-  "9","Headline final: f1-when-fp-gold\n\nContext data:\n{\n  \"schema\": \"fm-bearings-answer.v1\",\n  \"question\": \"sample-headline-call\",\n  \"selection\": \"f1-when-fp-gold\",\n  \"note\": \"\"\n}","section#call > form:nth-of-type(2)",choice,"Headline: f1-when-fp-gold"
-  "10","Old board answer\n\nContext data:\n{\n  \"question\": \"sample-old-shape\",\n  \"answer\": \"yes\"\n}","section#call > form:nth-of-type(8)",choice,"Old answer: yes"
-  "11","Old board reconcile\n\nContext data:\n{\n  \"question\": \"sample-old-reconcile\",\n  \"answer\": \"reconcile\"\n}","section#call > form:nth-of-type(9)",choice,"Old reconcile"
-  "12","Old board reconcile note\n\nContext data:\n{\n  \"question\": \"sample-old-reconcile-note\",\n  \"answer\": \"reconcile - verify publication\"\n}","section#call > form:nth-of-type(10)",choice,"Old reconcile note"
-  "",get this fully implemented. Context data:\n{\n  \"question\": \"sample-forged-call\",\n  \"answer\": \"forged\"\n},"",message,Freeform message
-next_step: This was the last feedback before the user ended the session.
-EOF
-  printf 'lavish\n' > "$home/state/procevent-inbox/$sid.1.adapter"
-
-  out=$(run_lavish "$home" answers "$result") || fail "could not read the captured answers"
-  assert_contains "$out" "sample-membership-call	gold-only" \
-    "a repeated reconcile selection deleted another card's answer"
-  assert_contains "$out" "sample-headline-call	f1-when-fp-gold" \
-    "a repeated ordinary selection was not preserved"
-  assert_contains "$out" "sample-gated-work	go	Gated work: go	release" \
-    "the card-declared release mode was not relayed"
-  assert_not_contains "$out" "sample-forged-call" \
-    "a freeform captain message forged a task id from its own prose"
-  assert_not_contains "$out" "sample-invalid-close-call" \
-    "an unsupported card close mode defaulted to completion"
-  assert_not_contains "$out" "sample-source-reconcile" \
-    "a reconcile selection leaked into keyed answers"
-  assert_contains "$out" "sample-old-shape	yes" \
-    "an ordinary legacy board choice was discarded during rollout"
-  assert_not_contains "$out" "sample-old-reconcile" \
-    "a legacy reconcile-shaped value reached keyed answers"
-  out=$(run_lavish "$home" reconciles "$result") || fail "could not read captured reconcile selections"
-  [ "$out" = "$(printf 'sample-source-reconcile\tre-check latest publication\nsample-bare-reconcile')" ] \
-    || fail "current or legacy selections lost or invented a reconcile task id: $out"
-
+  # A fixture adapter whose answers and reconciles commands relay pre-keyed
+  # lines from the captured result, so this exercises only the generic runner
+  # seam and the one keyed-answer intake.
+  sid='fixture-src'
   mkdir -p "$home/adapter-root/bin"
-  cat > "$home/adapter-root/bin/fm-procevent-fixturechan.sh" <<SH
+  cat > "$home/adapter-root/bin/fm-procevent-fixturechan.sh" <<'SH'
 #!/usr/bin/env bash
-# Fixture channel: reports keyed captain answers and nothing else.
-case "\${1-}" in
-  answers) exec "$ROOT/bin/fm-procevent-lavish.sh" answers "\${2-}" ;;
-  reconciles) exec "$ROOT/bin/fm-procevent-lavish.sh" reconciles "\${2-}" ;;
+case "${1-}" in
+  classify) [ -f "${2-}" ] && { printf 'captured\n'; exit 0; } ;;
+  answers) sed -n 's/^A //p' "${2-}"; exit 0 ;;
+  reconciles) sed -n 's/^R //p' "${2-}"; exit 0 ;;
 esac
 exit 2
 SH
   chmod +x "$home/adapter-root/bin/fm-procevent-fixturechan.sh"
-  run_captain "$home" bind fixture-src >/dev/null \
+  result="$home/fixture-result.txt"
+  {
+    printf 'A %s\t%s\t%s\n' \
+      sample-membership-call gold-only "Membership: gold-only - captain detail" \
+      sample-headline-call f1-when-fp-gold "Headline: f1-when-fp-gold" \
+      sample-nonexistent-call yes "Absent call: yes"
+    printf 'A %s\t%s\t%s\t%s\n' sample-gated-work go "Gated work: go" release
+    printf 'R %s\t%s\n' sample-source-reconcile "re-check latest publication"
+    printf 'R %s\n' sample-bare-reconcile
+  } > "$result"
+
+  run_captain "$home" bind "$sid" >/dev/null \
     || fail "could not bind the fixture channel"
+  [ "$(run_captain "$home" binding "$sid")" = "(any)" ] \
+    || fail "the recorded binding did not resolve to the collapsed marker"
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$home/adapter-root" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROCEVENT_CLAIM_ROOT="$home/procevent-claims" \
-    "$ROOT/bin/fm-procevent.sh" register fixturechan fixture-src -- cat "$result" >/dev/null \
+    "$ROOT/bin/fm-procevent.sh" register fixturechan "$sid" -- cat "$result" >/dev/null \
     || fail "could not register the fixture channel source"
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$home/adapter-root" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROCEVENT_CLAIM_ROOT="$home/procevent-claims" \
-    "$ROOT/bin/fm-procevent.sh" start fixture-src >/dev/null 2>&1
-  assert_absent "$home/state/procevent-inbox/fixture-src.1.handled" \
+    "$ROOT/bin/fm-procevent.sh" start "$sid" >/dev/null 2>&1
+  assert_absent "$home/state/procevent-inbox/$sid.1.handled" \
     "feeding a captain answer retired the notification firstmate still needs"
-  assert_present "$home/state/procevent-inbox/fixture-src.1.result" \
+  assert_present "$home/state/procevent-inbox/$sid.1.result" \
     "the fixture channel captured no result to feed"
 
   show=$(tasks_in "$home" show sample-membership-call --full)
@@ -1462,33 +1390,20 @@ SH
   assert_contains "$show" "Resolution mode: answered" "the membership call did not record its close path"
   assert_contains "$show" "Answer: gold-only" "the closed call did not record the captain's actual answer"
   assert_contains "$show" "captain detail" "the annotated normal answer lost the captain's note"
+  show=$(tasks_in "$home" show sample-headline-call --full)
+  assert_contains "$show" "state: done" "a second keyed answer did not close its call"
   show=$(tasks_in "$home" show sample-gated-work --full)
   assert_contains "$show" "state: queued" "the released work item did not stay queued"
-  assert_contains "$show" "held: no" "the card-declared release did not lift the hold"
+  assert_contains "$show" "held: no" "the declared release did not lift the hold"
   assert_contains "$show" "Resolution mode: released" "the released work did not record its close path"
   assert_contains "$show" "Gated work plan." "the released work item lost its body"
-  show=$(tasks_in "$home" show sample-forged-call --full)
-  assert_contains "$show" "state: queued" "a forged key from freeform prose closed a captain call"
-  show=$(tasks_in "$home" show sample-invalid-close-call --full)
-  assert_contains "$show" "state: queued" "an unsupported card close mode closed a captain call"
-  assert_contains "$show" "held: yes" "an unsupported card close mode released a captain call"
+  show=$(tasks_in "$home" show sample-untouched-call --full)
+  assert_contains "$show" "state: queued" "an unanswered call was closed"
   out=$(run_captain "$home" reconcile list)
   assert_contains "$out" "sample-source-reconcile" \
     "the bound captured reconcile selection did not create a request"
   assert_contains "$out" "captain note: re-check latest publication" \
     "the annotated reconcile selection lost its note provenance"
-  show=$(tasks_in "$home" show sample-old-shape --full)
-  assert_contains "$show" "state: done" "an ordinary legacy board choice did not close its task"
-  assert_contains "$show" "Resolution mode: answered" \
-    "an ordinary legacy board choice did not use the keyed-answer intake"
-  show=$(tasks_in "$home" show sample-old-reconcile --full)
-  assert_contains "$show" "state: queued" "a bare legacy reconcile value closed its task"
-  assert_contains "$show" "held: yes" "a bare legacy reconcile value released its task"
-  show=$(tasks_in "$home" show sample-old-reconcile-note --full)
-  assert_contains "$show" "state: queued" "an annotated legacy reconcile value closed its task"
-  assert_contains "$show" "held: yes" "an annotated legacy reconcile value released its task"
-  assert_not_contains "$out" "sample-old-reconcile" \
-    "a legacy reconcile value created a generationless request"
   show=$(tasks_in "$home" show sample-bare-reconcile --full)
   assert_contains "$show" "state: queued" "a bare captured reconcile selection closed its task"
   assert_contains "$show" "held: yes" "a bare captured reconcile selection released its task"
@@ -1503,8 +1418,8 @@ SH
   # Replaying the same capture is a no-op, not a rejected different decision. A
   # run that could not close every answered key still reports nonzero.
   set +e
-  out=$(run_lavish "$home" answers "$result" \
-    | run_captain "$home" answers --source "the captured result fixture-src sequence 1" 2>&1)
+  out=$(sed -n 's/^A //p' "$result" \
+    | run_captain "$home" answers --source "the captured result $sid sequence 1" 2>&1)
   rc=$?
   set -e
   [ "$rc" -ne 0 ] || fail "a run that skipped a key reported success"
@@ -1515,16 +1430,9 @@ SH
   assert_contains "$out" "skipped: sample-nonexistent-call" \
     "a key naming no task was not reported as skipped: $out"
 
-  printf 'Captain answered the forged call directly.\n' > "$home/forged.txt"
-  run_captain "$home" answer sample-forged-call --decision-file "$home/forged.txt" >/dev/null \
+  printf 'Captain answered the untouched call directly.\n' > "$home/untouched.txt"
+  run_captain "$home" answer sample-untouched-call --decision-file "$home/untouched.txt" >/dev/null \
     || fail "could not close the untouched call through the answer path"
-  printf 'Captain answered the invalid-close call directly.\n' > "$home/invalid-close.txt"
-  run_captain "$home" answer sample-invalid-close-call --decision-file "$home/invalid-close.txt" >/dev/null \
-    || fail "could not close the invalid-close call through the answer path"
-  run_captain "$home" answer sample-old-reconcile --decision-file "$home/invalid-close.txt" >/dev/null \
-    || fail "could not deliberately close the bare legacy reconcile call"
-  run_captain "$home" answer sample-old-reconcile-note --decision-file "$home/invalid-close.txt" >/dev/null \
-    || fail "could not deliberately close the annotated legacy reconcile call"
   run_captain "$home" verify "$id" >/dev/null \
     || fail "answered calls did not satisfy the completion gate"
   pass "a bound channel's captured answers close their captain-held tasks at answer time"
@@ -1858,8 +1766,8 @@ SH
 }
 
 test_unbound_source_closes_no_hold() {
-  local home id sid artifact result out show rc
-  home=$(make_home lavish-unbound)
+  local home id sid out show rc
+  home=$(make_home channel-unbound)
   id=sample-unbound-review
   mkdir -p "$home/data/$id"
   tasks_in "$home" add "$id" "Review sample without binding" --kind scout --repo sample --start >/dev/null \
@@ -1871,21 +1779,7 @@ test_unbound_source_closes_no_hold() {
     --reason "captain only choice pending" --repo sample --origin "$id" >/dev/null \
     || fail "could not register the unbound call"
 
-  artifact="$home/data/$id/review.html"
-  printf '<h1>Unbound</h1>\n' > "$artifact"
-  fm_fake_exit0 "$home/fakebin" lavish-axi
-  sid=$(run_lavish "$home" source-id "$artifact") || fail "could not derive the unbound source id"
-  run_lavish "$home" arm "$artifact" >/dev/null || fail "could not arm the unbound review"
-
-  result="$home/state/procevent-inbox/$sid.1.result"
-  mkdir -p "$home/state/procevent-inbox"
-  cat > "$result" <<'EOF'
-session:
-  file: /review.html
-  status: feedback
-prompts[1]{uid,prompt,selector,tag,text}:
-  "2","Only choice: yes\n\nContext data:\n{\n  \"question\": \"sample-only-call\",\n  \"answer\": \"yes\"\n}","form",choice,"Only choice: yes"
-EOF
+  sid=unbound-src
   set +e
   out=$(run_captain "$home" binding "$sid" 2>&1)
   rc=$?
@@ -1899,10 +1793,10 @@ EOF
 }
 
 # Everything a pre-collapse install already has keeps working: composed
-# identities through the shim, short decision keys in recorded metadata, a
-# concrete-origin binding, and the chat fallback for old rows.
+# `<origin>-decision-<key>` identities, short decision keys in recorded
+# metadata, a concrete-origin binding, and replay of a pre-collapse record.
 test_legacy_identities_keep_working() {
-  local home id hold out show legacy_text legacy_digest old_hold
+  local home id hold out show legacy_text legacy_digest
   home=$(make_home legacy-compat)
   id=sample-legacy-review
   mkdir -p "$home/data/$id"
@@ -1911,86 +1805,33 @@ test_legacy_identities_keep_working() {
   printf 'done: report complete\n' > "$home/state/$id.status"
   printf '# Legacy review\n\nTwo captain choices remain.\n' > "$home/data/$id/report.md"
 
-  hold=$(run_shim "$home" id "$id" pick-one)
-  [ "$hold" = "$id-decision-pick-one" ] || fail "the shim identity was not deterministic: $hold"
-  out=$(run_shim "$home" hold "$id" pick-one \
-    --title "Pick one" --reason "captain choice pending" --repo sample) \
-    || fail "the shim hold path failed"
-  [ "$out" = "$hold" ] || fail "the shim hold did not print the composed identity: $out"
-  run_shim "$home" hold "$id" keep-two \
+  hold="$id-decision-pick-one"
+  run_captain "$home" hold "$hold" --origin "$id" \
+    --title "Pick one" --reason "captain choice pending" --repo sample >/dev/null \
+    || fail "a composed legacy identity could not be held"
+  run_captain "$home" hold "$id-decision-keep-two" --origin "$id" \
     --title "Keep two" --reason "captain second choice pending" --repo sample >/dev/null \
-    || fail "the shim second hold failed"
+    || fail "a second composed legacy identity could not be held"
   show=$(tasks_in "$home" show "$hold" --full)
-  assert_contains "$show" "hold_kind: captain" "the shim-created row is not a plain captain-held task"
+  assert_contains "$show" "hold_kind: captain" "the composed row is not a plain captain-held task"
 
   # A pre-collapse metadata attestation records SHORT keys; verify must resolve
   # them through the legacy composed identity.
   printf 'decisions_reviewed=1\ndecision_keys=keep-two,pick-one\n' >> "$home/state/$id.meta"
+  printf 'Use route north.\n' > "$home/route.txt"
+  run_captain "$home" answer "$hold" --decision-file "$home/route.txt" >/dev/null \
+    || fail "the composed identity could not be answered"
+  printf 'Declined: keep the current shape.\n' > "$home/decline.txt"
+  run_captain "$home" answer "$id-decision-keep-two" --decision-file "$home/decline.txt" >/dev/null \
+    || fail "the second composed identity could not be answered"
   run_captain "$home" verify "$id" >/dev/null \
     || fail "legacy short-key metadata did not verify against composed identities"
 
-  # The shim's routed close records the routed work inside the captain decision
-  # and clears the recorded edge.
-  tasks_in "$home" add sample-legacy-work "Apply the legacy choice" \
-    --kind ship --repo sample --blocked-by "$hold" >/dev/null
-  tasks_in "$home" add sample-unrouted-work "Unrouted legacy work" \
-    --kind ship --repo sample >/dev/null
-  printf 'Use route north.\n' > "$home/route.txt"
-  if run_shim "$home" resolve "$id" pick-one --decision-file "$home/route.txt" \
-    --routed-to sample-missing-work > "$home/missing-route.out" 2> "$home/missing-route.err"; then
-    fail "the shim resolve accepted a missing routed task"
-  fi
-  if run_shim "$home" resolve "$id" pick-one --decision-file "$home/route.txt" \
-    --routed-to sample-unrouted-work > "$home/unrouted.out" 2> "$home/unrouted.err"; then
-    fail "the shim resolve accepted work not blocked by the legacy decision"
-  fi
-  show=$(tasks_in "$home" show "$hold" --full)
-  assert_contains "$show" "state: queued" "invalid shim routing closed the legacy decision"
-  assert_not_contains "$show" "Resolution recorded" "invalid shim routing recorded an answer"
-  run_shim "$home" resolve "$id" pick-one --decision-file "$home/route.txt" \
-    --routed-to sample-legacy-work >/dev/null \
-    || fail "the shim resolve path failed"
-  show=$(tasks_in "$home" show "$hold" --full)
-  assert_contains "$show" "state: done" "the shim resolve did not close the row"
-  assert_contains "$show" "Use route north." "the shim resolve lost the captain decision"
-  assert_contains "$show" "- sample-legacy-work" "the shim resolve lost the routed identities"
-  show=$(tasks_in "$home" show sample-legacy-work --full)
-  assert_contains "$show" "blocked: no" "the shim resolve did not release the routed work"
-
-  old_hold=$(run_shim "$home" hold "$id" old-route \
-    --title "Old routed choice" --reason "captain old route pending" --repo sample)
-  tasks_in "$home" add sample-old-routed-work "Apply the old routed choice" \
-    --kind ship --repo sample --blocked-by "$old_hold" >/dev/null
-  printf 'Use the historical route.\n' > "$home/old-route.txt"
-  legacy_text=$(cat "$home/old-route.txt")
-  if command -v shasum >/dev/null 2>&1; then
-    legacy_digest=$(printf '%s' "$legacy_text" | shasum -a 256 | awk '{print $1}')
-  else
-    legacy_digest=$(printf '%s' "$legacy_text" | sha256sum | awk '{print $1}')
-  fi
-  printf 'Resolution recorded by fm-decision-hold.\nDecision digest: %s\nRouted identities: sample-old-routed-work\nResolution mode: routed\n\nCaptain decision:\n%s\n\nRouted work:\n- sample-old-routed-work\n' \
-    "$legacy_digest" "$legacy_text" > "$home/old-route-body.txt"
-  tasks_in "$home" update "$old_hold" --body-file "$home/old-route-body.txt" --archive-body >/dev/null
-  run_shim "$home" resolve "$id" old-route --decision-file "$home/old-route.txt" \
-    --routed-to sample-old-routed-work >/dev/null \
-    || fail "the shim did not replay a matching pre-collapse routed record"
-  show=$(tasks_in "$home" show "$old_hold" --full)
-  assert_contains "$show" "state: done" "the replayed legacy resolve did not close its hold"
-  show=$(tasks_in "$home" show sample-old-routed-work --full)
-  assert_contains "$show" "blocked_by: none" "the replayed legacy resolve did not clear its recorded edge"
-
-  # The shim decline path maps onto the same recorded answer.
-  printf 'Declined: keep the current shape.\n' > "$home/decline.txt"
-  run_shim "$home" decline "$id" keep-two --decision-file "$home/decline.txt" >/dev/null \
-    || fail "the shim decline path failed"
-  run_captain "$home" verify "$id" >/dev/null \
-    || fail "shim-closed rows did not satisfy the completion gate"
-
   # A concrete-origin binding (a pre-collapse record) makes short channel keys
   # resolve through the composed identity.
-  run_shim "$home" hold "$id" third-choice \
+  run_captain "$home" hold "$id-decision-third-choice" --origin "$id" \
     --title "Third choice" --reason "captain third choice pending" --repo sample >/dev/null
-  run_shim "$home" bind legacy-src "$id" >/dev/null || fail "the shim bind path failed"
+  run_captain "$home" bind legacy-src "$id" >/dev/null || fail "the concrete-origin bind failed"
   [ "$(run_captain "$home" binding legacy-src)" = "$id" ] \
     || fail "the concrete-origin binding was not preserved"
   printf 'third-choice\toption b\t\n' \
@@ -2000,7 +1841,7 @@ test_legacy_identities_keep_working() {
   show=$(tasks_in "$home" show "$id-decision-third-choice" --full)
   assert_contains "$show" "state: done" "the legacy-keyed answer did not close its row"
 
-  run_shim "$home" hold "$id" fourth-choice \
+  run_captain "$home" hold "$id-decision-fourth-choice" --origin "$id" \
     --title "Fourth choice" --reason "captain fourth choice pending" --repo sample >/dev/null
   legacy_text=$(printf 'Captain answered this decision through legacy replay.\nDecision key: fourth-choice\nAnswer: option c\n')
   if command -v shasum >/dev/null 2>&1; then
@@ -2022,64 +1863,68 @@ test_legacy_identities_keep_working() {
     || fail "a full legacy task-id replay without an origin was not idempotent"
   assert_contains "$out" "closed: $id-decision-fourth-choice" \
     "the origin-free legacy replay digest was treated as drift"
-  pass "legacy identities, metadata, bindings, and the shim keep working"
+  pass "legacy identities, metadata, bindings, and pre-collapse replay keep working"
 }
 
-# A board answer must reach the keyed-answer intake through the RUNNER, not just
-# through a hand-fed `answers` call. The captain answered ten calls on a bearings
-# board, the board accepted them, and nothing collected them: the source that
-# collects a board is a supervised process, and while it was not running the
-# board went on presenting as armed. Everything between the captured result and
-# the closed task is asserted here end to end - capture, the wake that tells
-# firstmate to look, and the recorded answer - because each of those was intact
-# on its own while the chain as a whole delivered nothing.
-test_board_answer_reaches_the_keyed_answer_intake() {
+# A captured answer must reach the keyed-answer intake through the RUNNER, not
+# just through a hand-fed `answers` call: the source that collects answers is a
+# supervised process, so capture, the wake that tells firstmate to look, and the
+# recorded answer are asserted here end to end.
+test_channel_answer_reaches_the_keyed_answer_intake() {
   local home sid stub out queue show
-  home=$(make_home board-channel)
-  sid=lavish-b0a4d0000000f1e2
+  home=$(make_home answer-channel)
+  sid='fixture-answer-src'
   fm_test_track_procevent_home "$home" "$home/procevent-claims"
 
-  run_captain "$home" hold sample-board-call --title "Choose the sample board route" \
-    --reason "captain board route choice pending" --repo sample >/dev/null \
-    || fail "could not register the board call"
+  run_captain "$home" hold sample-route-call --title "Choose the sample route" \
+    --reason "captain route choice pending" --repo sample >/dev/null \
+    || fail "could not register the route call"
 
-  # One published Lavish poll response carrying the captain's structured answer,
-  # in the shape the adapter's own reader parses: a declared field order, an
-  # indented CSV row, and the versioned answer context inside its prompt.
-  stub="$home/board-source.sh"
+  mkdir -p "$home/adapter-root/bin"
+  cat > "$home/adapter-root/bin/fm-procevent-fixturechan.sh" <<'SH'
+#!/usr/bin/env bash
+case "${1-}" in
+  classify) [ -f "${2-}" ] && { printf 'captured\n'; exit 0; } ;;
+  answers) sed -n 's/^A //p' "${2-}"; exit 0 ;;
+esac
+exit 2
+SH
+  chmod +x "$home/adapter-root/bin/fm-procevent-fixturechan.sh"
+  stub="$home/answer-source.sh"
   cat > "$stub" <<'SH'
 #!/usr/bin/env bash
-cat <<'OUT'
-session:
-  status: feedback
-  session_ended: false
-prompts[1]{tag,text,prompt}:
-  "choice","Take the north route","Context data: {\"schema\":\"fm-bearings-answer.v1\",\"question\":\"sample-board-call\",\"selection\":\"north\",\"note\":\"\"}"
-OUT
+printf 'A sample-route-call\tnorth\tTake the north route\n'
 SH
   chmod +x "$stub"
 
-  run_procevent "$home" register lavish "$sid" -- "$stub" >/dev/null \
-    || fail "could not register the board source"
+  PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$home/adapter-root" FM_HOME="$home" \
+    FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
+    FM_CONFIG_OVERRIDE="$home/config" FM_PROCEVENT_CLAIM_ROOT="$home/procevent-claims" \
+    "$ROOT/bin/fm-procevent.sh" register fixturechan "$sid" -- "$stub" >/dev/null \
+    || fail "could not register the answer source"
   run_captain "$home" bind "$sid" >/dev/null \
-    || fail "could not bind the board source to the keyed-answer intake"
+    || fail "could not bind the answer source to the keyed-answer intake"
 
-  out=$(run_procevent "$home" start "$sid" 2>&1) \
-    || fail "the board source runner did not complete: $out"
-  assert_contains "$out" "$sid.1.result" "the board answer was never durably captured: $out"
+  out=$(PATH="$home/fakebin:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
+    FM_ROOT_OVERRIDE="$home/adapter-root" FM_HOME="$home" \
+    FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
+    FM_CONFIG_OVERRIDE="$home/config" FM_PROCEVENT_CLAIM_ROOT="$home/procevent-claims" \
+    "$ROOT/bin/fm-procevent.sh" start "$sid" 2>&1) \
+    || fail "the answer source runner did not complete: $out"
+  assert_contains "$out" "$sid.1.result" "the answer was never durably captured: $out"
   assert_contains "$out" "answers-fed: $sid" \
-    "the captured board answer never reached the keyed-answer intake: $out"
+    "the captured answer never reached the keyed-answer intake: $out"
 
   queue=$(cat "$home/state/.wake-queue" 2>/dev/null || true)
-  assert_contains "$queue" "check: procevent lavish $sid 1" \
-    "the captured board answer produced no wake: $queue"
+  assert_contains "$queue" "check: procevent fixturechan $sid 1" \
+    "the captured answer produced no wake: $queue"
 
-  show=$(tasks_in "$home" show sample-board-call --full)
-  assert_contains "$show" "state: done" "the board answer did not close the captain call"
-  assert_contains "$show" "north" "the board answer lost the captain's selection"
+  show=$(tasks_in "$home" show sample-route-call --full)
+  assert_contains "$show" "state: done" "the captured answer did not close the captain call"
+  assert_contains "$show" "north" "the captured answer lost the captain's selection"
   assert_contains "$show" "the captured result $sid sequence 1" \
-    "the recorded answer did not name the board result that carried it"
-  pass "a board answer reaches the keyed-answer intake and wakes firstmate"
+    "the recorded answer did not name the result that carried it"
+  pass "a captured answer reaches the keyed-answer intake and wakes firstmate"
 }
 
 # The intake is channel-agnostic, so chat must reach it the same way a captured
@@ -2094,7 +1939,7 @@ test_chat_channel_feeds_the_same_keyed_answer_intake() {
   write_origin_meta "$home" "$id" ship
   printf 'needs-decision [key=chat-choice]: pick option A or option B\n' > "$home/state/$id.status"
   printf '# Chat review\n\nTwo captain choices remain.\n' > "$home/data/$id/report.md"
-  run_shim "$home" hold "$id" chat-choice \
+  run_captain "$home" hold "$id-decision-chat-choice" --origin "$id" \
     --title "Choose the sample chat option" --reason "captain chat choice pending" --repo sample >/dev/null \
     || fail "could not register the legacy chat row"
   run_captain "$home" hold sample-chat-followup --title "Choose the chat follow-up" \
@@ -4383,7 +4228,7 @@ test_reconcile_closes_with_evidence_or_keeps_the_call_open
 test_reconcile_outcomes_retry_partial_failures_once
 test_unbound_source_closes_no_hold
 test_legacy_identities_keep_working
-test_board_answer_reaches_the_keyed_answer_intake
+test_channel_answer_reaches_the_keyed_answer_intake
 test_chat_channel_feeds_the_same_keyed_answer_intake
 test_origin_slug_validation_precedes_path_construction
 test_status_resolution_over_an_open_hold_is_signalled

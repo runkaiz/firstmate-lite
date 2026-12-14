@@ -378,9 +378,9 @@ test_delivery_flags_are_refused_where_they_do_not_apply() {
 yolo on a ship brief|brief-refused-b1 some-proj --mode direct-PR --yolo on|--yolo is not a brief input
 yolo=value form on a ship brief|brief-refused-b2 some-proj --mode direct-PR --yolo=off|--yolo is not a brief input
 mode on a scout brief|brief-refused-b3 some-proj --scout --mode direct-PR|--mode applies only to ship briefs
-mode on a retired supervisor|brief-refused-b4 --secondmate --no-projects --mode no-mistakes|persistent secondmate charters are no longer supported
+retired supervisor flag|brief-refused-b4 --secondmate --mode no-mistakes|unknown option: --secondmate
 ROWS
-  pass "fm-brief.sh: --yolo and scout/secondmate --mode are refused, never silently dropped"
+  pass "fm-brief.sh: --yolo, scout --mode, and unknown options are refused, never silently dropped"
 }
 
 test_faster_paths_use_configured_authority_without_stacked_review() {
@@ -721,20 +721,15 @@ test_documented_global_replace_leaves_the_herdr_gate_intact() {
 
 
 
-test_herdr_lab_contract_applies_to_scouts_but_not_secondmates() {
-  local home brief status=0
+test_herdr_lab_contract_applies_to_scouts() {
+  local home brief
   home="$TMP_ROOT/herdr-kind-home"
   mkdir -p "$home/data"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" herdr-scout firstmate --scout --herdr-lab >/dev/null 2>&1
   brief="$home/data/herdr-scout/brief.md"
   assert_grep "# Herdr isolation - HARD SAFETY CONTRACT" "$brief" \
     "scout --herdr-lab brief missing the contract"
-
-  FM_HOME="$home" FM_SECONDMATE_CHARTER=ops "$ROOT/bin/fm-brief.sh" herdr-secondmate --secondmate firstmate --herdr-lab >/dev/null 2>&1 || status=$?
-  expect_code 1 "$status" "secondmate --herdr-lab must be rejected"
-  assert_absent "$home/data/herdr-secondmate/brief.md" \
-    "rejected secondmate --herdr-lab still wrote a brief"
-  pass "fm-brief.sh: Herdr lab contract covers scouts and rejects secondmate misuse"
+  pass "fm-brief.sh: Herdr lab contract covers scouts"
 }
 
 test_pause_verb_override_renders_all_brief_scaffolds() {
@@ -866,7 +861,7 @@ test_ship_and_scout_teach_validation_round_pause() {
   pass "fm-brief.sh: ship and scout scaffolds declare a validation-round pause once, then hold it"
 }
 
-test_scout_and_secondmate_load_decision_hold_policy() {
+test_scout_loads_decision_hold_policy() {
   local home scout
   home="$TMP_ROOT/decision-policy-home"
   mkdir -p "$home/data"
@@ -880,44 +875,22 @@ test_scout_and_secondmate_load_decision_hold_policy() {
   pass "fm-brief.sh: investigation and visual-review completions load the shared decision policy"
 }
 
-# A scout brief offers the Lavish review loop for every compatible board version,
-# including older builds that use the legacy reply path.
-test_scout_lavish_line_follows_presentation_floor() {
-  local base label version expect case_dir fakebin brief n=0
-  local hosting='use the lavish-axi rule'
-  local text_only='deliver your findings as a text report without Lavish'
-  base=$(fm_test_base_path_sans "${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}" lavish-axi)
-  while IFS='^' read -r label version expect; do
-    [ -n "$label" ] || continue
-    n=$((n + 1))
-    case_dir="$TMP_ROOT/scout-lavish-$n"
-    mkdir -p "$case_dir/home/data"
-    fakebin=$(fm_fakebin "$case_dir")
-    [ "$version" = absent ] || fm_fake_version_tool "$fakebin" lavish-axi FM_FAKE_LAVISH_AXI_VERSION "$version"
-    PATH="$fakebin:$base" FM_HOME="$case_dir/home" \
-      "$ROOT/bin/fm-brief.sh" scout-lavish alpha --scout >/dev/null \
-      || fail "$label: scout scaffold failed"
-    brief="$case_dir/home/data/scout-lavish/brief.md"
-    if [ "$expect" = hosting ]; then
-      assert_grep "$hosting" "$brief" "$label: scout brief did not offer the Lavish review loop"
-      assert_no_grep "$text_only" "$brief" "$label: scout brief withheld Lavish from a compatible build"
-    else
-      assert_grep "$text_only" "$brief" "$label: scout brief did not ask for a text report"
-      assert_no_grep "$hosting" "$brief" "$label: scout brief offered a below-floor Lavish"
-    fi
-  done <<'ROWS'
-lavish-axi at the board compatibility floor^0.1.77^hosting
-lavish-axi below the reply feature floor^0.1.79^hosting
-lavish-axi at the reply feature floor^0.1.80^hosting
-lavish-axi above the reply feature floor^0.2.0^hosting
-lavish-axi below the board compatibility floor^0.1.76^text
-absent lavish-axi^absent^text
-ROWS
-  pass "fm-brief.sh: scout Lavish hosting follows the bootstrap lavish-axi floor"
+# A scout brief asks for a plain text report and never offers a visual board loop.
+test_scout_brief_asks_for_a_text_report() {
+  local home brief
+  home="$TMP_ROOT/scout-text-report"
+  mkdir -p "$home/data"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" scout-text alpha --scout >/dev/null \
+    || fail "scout scaffold failed"
+  brief="$home/data/scout-text/brief.md"
+  assert_grep "Write your findings to" "$brief" "scout brief lost its report instruction"
+  assert_no_grep "Lavish" "$brief" "scout brief still offers a Lavish review loop"
+  assert_no_grep "lavish-axi" "$brief" "scout brief still names lavish-axi"
+  pass "fm-brief.sh: a scout brief asks for a text report without a visual board loop"
 }
 
-# Scout and secondmate paths still scaffold well-formed briefs.
-test_scout_and_secondmate_scaffold() {
+# The scout path still scaffolds a well-formed brief.
+test_scout_scaffold() {
   local brief
   FM_HOME="$BRIEF_HOME" "$ROOT/bin/fm-brief.sh" brief-scout-q6 alpha --scout >/dev/null 2>&1 \
     || fail "fm-brief.sh scout scaffold exited non-zero"
@@ -935,7 +908,7 @@ test_scout_and_secondmate_scaffold() {
   assert_grep "## Firstmate spec" "$brief" "scout brief missing Firstmate spec subsection"
   assert_grep "{FIRSTMATE_SPEC}" "$brief" "scout brief missing the spec placeholder"
 
-  pass "fm-brief: scout and secondmate code paths still scaffold well-formed briefs"
+  pass "fm-brief: the scout code path still scaffolds a well-formed brief"
 }
 
 # Contract: a waiting worker spends no turns. A decision wait ends the turn, an
@@ -1015,7 +988,7 @@ test_worker_role_scope() {
     brief="$home/data/$kind/brief.md"
     assert_no_grep '# Current worker role contract' "$brief" "$kind scaffolded a second owner of the role scope fm-spawn.sh delivers"
   done
-  pass "fm-brief: scaffolds leave the worker role scope to the launch boundary and keep the secondmate contract"
+  pass "fm-brief: scaffolds leave the worker role scope to the launch boundary"
 }
 
 # A home can carry standing worker instructions in its gitignored
@@ -1176,9 +1149,7 @@ test_base_branch_is_rendered_and_bounded() {
   assert_contains "$out" "mode=local-only" "the local-only refusal did not explain itself"
   out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-base-bad-b6 some-proj --mode direct-PR --base-branch 'bad..name' 2>&1); rc=$?
   [ "$rc" -ne 0 ] || fail "an invalid base branch name should be refused"
-  out=$(FM_HOME="$home" FM_SECONDMATE_CHARTER=charter "$ROOT/bin/fm-brief.sh" brief-base-sm-b7 --secondmate --no-projects --base-branch feature/hub 2>&1); rc=$?
-  [ "$rc" -ne 0 ] || fail "a secondmate charter should refuse --base-branch"
-  for id in brief-base-lo-b5 brief-base-bad-b6 brief-base-sm-b7; do
+  for id in brief-base-lo-b5 brief-base-bad-b6; do
     [ ! -e "$home/data/$id/brief.md" ] || fail "a refused --base-branch scaffold wrote $id"
   done
   pass "fm-brief.sh: --base-branch records the base, targets the PR at it, and is refused where no PR carries it"
@@ -1285,9 +1256,8 @@ test_branch_prefix_is_refused_where_it_does_not_apply() {
     assert_absent "$home/data/${args%% *}/brief.md" "$label: refused scaffold still wrote a brief"
   done <<'ROWS'
 branch-prefix on a scout brief|brief-branchref-f1 some-proj --scout --branch-prefix fix/|--branch-prefix applies only to ship briefs
-branch-prefix on a retired supervisor|brief-branchref-f2 --secondmate --no-projects --branch-prefix fix/|persistent secondmate charters are no longer supported
 ROWS
-  pass "fm-brief.sh: --branch-prefix is refused on scout and secondmate scaffolds"
+  pass "fm-brief.sh: --branch-prefix is refused on scout scaffolds"
 }
 
 # A branch prefix is embedded verbatim into a `git checkout -b` command in the
@@ -1316,9 +1286,14 @@ test_branch_prefix_value_is_validated() {
 test_branch_prefix_command_is_shell_safe() {
   local home id prefix marker brief command repo branch
   home="$TMP_ROOT/branch-prefix-shell-safe-home"
-  marker="$TMP_ROOT/branch-prefix-shell-safe-marker"
+  repo="$TMP_ROOT/branch-prefix-shell-safe-repo"
+  marker="$repo/branch-prefix-shell-safe-marker"
   id='brief-branch-safe-g3'
-  prefix="\$(touch\${IFS}$marker)"
+  # Keep the ref independent of TMPDIR: a temporary ancestor may start with a
+  # dot, which Git forbids in a ref component. Any accidental substitution runs
+  # from the fixture repository below, so a relative marker still detects it.
+  # shellcheck disable=SC2016 # Deliberate literal command substitution for the shell-injection probe.
+  prefix='$(touch${IFS}branch-prefix-shell-safe-marker)'
   mkdir -p "$home/data"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" some-proj --mode local-only --branch-prefix "$prefix" >/dev/null 2>&1 \
     || fail "a ref-format-valid metacharacter prefix should scaffold safely"
@@ -1326,7 +1301,6 @@ test_branch_prefix_command_is_shell_safe() {
   # shellcheck disable=SC2016 # The sed expression intentionally contains literal backticks.
   command=$(sed -n 's/^1\. First action: create your branch: `\(.*\)`$/\1/p' "$brief")
   [ -n "$command" ] || fail "generated brief exposed no branch-creation command"
-  repo="$TMP_ROOT/branch-prefix-shell-safe-repo"
   git init -q "$repo" || fail "could not initialize shell-safety fixture repository"
   ( cd "$repo" && eval "$command" ) || fail "generated branch-creation command did not run"
   assert_absent "$marker" "generated branch command executed the prefix's command substitution"
@@ -1498,12 +1472,12 @@ test_herdr_lab_contract_is_explicit_and_complete
 test_herdr_lab_contract_quotes_foreign_firstmate_path
 test_herdr_lab_omission_is_loud_for_ship_and_scout
 test_documented_global_replace_leaves_the_herdr_gate_intact
-test_herdr_lab_contract_applies_to_scouts_but_not_secondmates
+test_herdr_lab_contract_applies_to_scouts
 test_pause_verb_override_renders_all_brief_scaffolds
 test_ship_and_scout_teach_validation_round_pause
-test_scout_and_secondmate_load_decision_hold_policy
-test_scout_and_secondmate_scaffold
-test_scout_lavish_line_follows_presentation_floor
+test_scout_loads_decision_hold_policy
+test_scout_scaffold
+test_scout_brief_asks_for_a_text_report
 test_workers_wait_without_spending_turns
 test_wait_no_turns_absent_keeps_the_previous_brief
 test_home_brief_include_is_appended_last

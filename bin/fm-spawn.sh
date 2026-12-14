@@ -63,7 +63,7 @@
 #   transaction; call fm-control rather than this flag directly unless you are
 #   deliberately re-launching an already-stopped task. Every identity axis -
 #   backend, kind, project or home, worktree, endpoint - comes from the task's
-#   validated state/<id>.meta, so --backend, --scout, --secondmate, a project
+#   validated state/<id>.meta, so --backend, --scout, a project
 #   positional, and batch pairs are all refused alongside it; only harness,
 #   model, and effort may change, which is what makes a harness switch one
 #   ordinary relaunch. It refuses unless the recorded endpoint is positively
@@ -98,8 +98,7 @@
 #   is authorized). Without it, bin/fm-backend.sh's fm_backend_name resolves
 #   the backend: herdr by default, tmux as the fallback.
 #   Spawn-capable backends are the herdr and tmux adapters.
-#   codex-app is not a known backend yet; docs/codex-app-backend.md owns that
-#   blocked backend contract. tmux spawns do not write backend= to meta;
+#   tmux spawns do not write backend= to meta;
 #   absent backend= means tmux.
 #   A backend spawn refusal (missing dependency, version gate, unauthenticated
 #   socket, or unsupported mode) is terminal for that selected backend;
@@ -137,7 +136,7 @@
 #   can serialize and each still replace its own exact husk. The flag acts
 #   only on that fresh ship or scout spawn path: --relaunch reuses the
 #   recorded endpoint without taking this lock, so the flag has no effect
-#   there, and a secondmate spawn never projects. Unbounded
+#   there. Unbounded
 #   blocking on a third-party session lock is never the default. The exact
 #   response-derived new workspace is inserted immediately after its owning
 #   parent (firstmate or 2ndmate-<id>) contiguous child block. Ordering never
@@ -183,11 +182,8 @@
 #   spawns require an explicit harness so firstmate cannot silently skip dispatch
 #   profile consultation. Fresh explicit-adapter launches also pass through
 #   bin/fm-quota-failover.sh pick; its header owns quota substitution and deferral.
-#   A --secondmate spawn is exempt from explicit-harness consultation and resolves the SECONDMATE
-#   harness (config/secondmate-harness -> config/crew-harness -> own), so the
-#   secondmate-vs-crewmate split is DURABLE across every respawn (recovery,
-#   /updatefirstmate, restart). A bare adapter name (claude|codex|pi|omp|agy)
-#   overrides it for this spawn (either kind). A non-flag string containing
+#   A bare adapter name (claude|codex|pi|omp|agy)
+#   overrides it for this spawn. A non-flag string containing
 #   whitespace is treated as a RAW launch command - the escape hatch for verifying
 #   new adapters. For pi, fm-spawn resolves the selected executable
 #   name from PATH once, probes that concrete path with --help, and launches the
@@ -211,28 +207,10 @@
 #   never lists) passes through unvalidated with a stderr notice, and a bare
 #   fuzzy pattern is left to omp's own matcher. A crewmate or scout loads its
 #   per-task busy-state extension with -e from state/ (outside the worktree, so
-#   auto-discovery cannot load it a second time); a secondmate names only that
-#   state/<id>.omp-ext.ts busy extension with -e and relies on omp
-#   auto-discovering the home's tracked .omp/extensions/ for the rest
-#   (verified, omp 18.1.11: a file named both ways loads twice, and discovery is
-#   cwd-only with no trust dialog).
-#   config/secondmate-harness may also carry an optional model and effort as extra
-#   whitespace-separated tokens ("<harness> [<model>] [<effort>]"). For a
-#   --secondmate spawn, those tokens apply only when this spawn also resolves its
-#   harness from config/secondmate-harness. An explicit per-spawn --harness,
-#   positional harness arg, or raw launch command starts with clean model/effort
-#   defaults unless the caller also passes explicit --model/--effort flags. When
-#   the file governs the spawn, its model/effort tokens are re-resolved on every
-#   respawn exactly like the harness axis, and explicit --model/--effort flags
-#   still win over the file's tokens.
-#   A --secondmate spawn also propagates the primary's declared inherited local
-#   material, so the secondmate's OWN crewmates inherit primary config and the
-#   secondmate receives the primary's read-only shared captain-preference file
-#   (fm-config-inherit-lib.sh). A successful launch clears pending inherited
-#   config reread generations because the new agent reads the converged files.
+#   auto-discovery cannot load it a second time; verified, omp 18.1.11: a file
+#   named both ways loads twice).
 #   --scout records kind=scout in the task's meta (report deliverable, scratch worktree;
-#   see AGENTS.md task lifecycle); --secondmate records kind=secondmate and launches in a
-#   provisioned firstmate home; the default is kind=ship.
+#   see AGENTS.md task lifecycle); the default is kind=ship.
 #   Ship/scout spawns refuse to launch unless the resolved task path is a real
 #   git worktree root distinct from both the spawning project and its repository's
 #   primary checkout, including when the spawning project is a linked worktree.
@@ -247,8 +225,7 @@
 #   also receives `export FM_TASK_ID=<task-id>` before the launch command, on
 #   the same channel as GOTMPDIR, and bin/fm-test-run.sh refuses to execute the
 #   behavior suite from the repository primary checkout while that marker is
-#   set (its header owns the refusal). A secondmate runs in its own home and is
-#   not marked.
+#   set (its header owns the refusal).
 #   Only after this isolation check, every fresh ship or scout requires a clean
 #   task worktree. When an origin configuration is detected, spawn fetches it,
 #   resolves the current remote default branch (or uses --base-branch, described
@@ -287,7 +264,7 @@
 #   task teardown removes only the current home's launch namespace.
 # Launch environment (config/launch-env-allowlist):
 #   Absent means unchanged ambient inheritance. A present readable regular file
-#   opts every launch (ship, scout, secondmate, raw command, and relaunch) into
+#   opts every launch (ship, scout, raw command, and relaunch) into
 #   /usr/bin/env -i followed by /bin/sh -c of the existing launch command.
 #   Each line is one POSIX environment name, never a value or shell expression;
 #   blank lines and lines beginning with # are ignored. Invalid input refuses
@@ -313,7 +290,7 @@
 #   See docs/configuration.md for provider/Git setup and supported limits.
 # Claude permission mode (config/claude-permission-mode):
 #   One token selecting the permission flag every claude launch (ship, scout,
-#   secondmate, and relaunch) carries. Absent or `bypass` keeps today's
+#   and relaunch) carries. Absent or `bypass` keeps today's
 #   `--dangerously-skip-permissions`; `auto` launches with `--permission-mode
 #   auto` instead, Claude Code's classifier-reviewed mode, for a captain who
 #   refuses to run workers in bypass mode. Every other part of the claude launch
@@ -321,7 +298,7 @@
 #   value, or an unreadable file, refuses the spawn before any endpoint,
 #   worktree, or record exists and names the accepted values. The file is read
 #   on every spawn and relaunch, so a change reaches the next launch without a
-#   restart, and it is inherited into secondmate homes (bin/fm-config-inherit-lib.sh).
+#   restart.
 # Worker tool exclusions:
 #   docs/configuration.md "Worker tool exclusions" owns config/crew-exclude-tools
 #   and its operator contract. Resolve it with bin/fm-exclude-tools-lib.sh
@@ -330,7 +307,7 @@
 #   Opt-in. With no file, a Claude or Pi launch is unchanged: Claude still
 #   receives this process's own CLAUDE_CONFIG_DIR when it is set, and Pi the
 #   destination pane's ambient account. A present file pins every launch of
-#   that runner from this home - ship, scout, local secondmate, raw Claude
+#   that runner from this home - ship, scout, raw Claude
 #   command, and relaunch - to the declared account root, and the spawn
 #   refuses before any endpoint, worktree, or record exists when the file is
 #   malformed, the root is unusable, or the runner's own check says it is not
@@ -338,8 +315,8 @@
 #   ranks above the root's login; a pinned Pi launch needs --model
 #   <provider>/<id> for a declared provider and also carries --provider, and a
 #   raw Pi command refuses. The pin is recorded as account= (and Pi's
-#   account_provider=) in the task record and on the spawned line. A local
-#   secondmate reads this launching home's file; pins are never inherited.
+#   account_provider=) in the task record and on the spawned line. Pins are
+#   never inherited.
 #   bin/fm-worker-account-lib.sh owns parsing, the check, and the shed list.
 #   Profile evidence for fresh launches and relaunches:
 #     model= and effort= remain the requested settings. launch_model_control,
@@ -354,7 +331,7 @@
 #     and service_tier="fast" in a bounded, token-free features-list probe.
 #     Quota and CLI probes run in the destination pane with the worker's launch
 #     environment filter; an unconfirmed probe retains default service.
-#     Only ships/scouts opt in; secondmates and raw commands do not.
+#     Only ships/scouts opt in; raw commands do not.
 #     Claude keeps CLAUDE_CODE_DISABLE_FAST_MODE=1 because its fast mode spends
 #     separate paid credits, not the measured subscription allowance.
 #     Raw launch commands retain unverified
@@ -393,8 +370,7 @@
 #     __OMPBIN__   quoted concrete omp executable path resolved from PATH
 #     __OMPEXT__   absolute path to state/<task-id>.omp-ext.ts (omp busy-state extension,
 #                  written by this script; outside the worktree so omp's cwd-only
-#                  auto-discovery cannot load it a second time; a secondmate names
-#                  this -e and still does not name its auto-discovered primary extensions)
+#                  auto-discovery cannot load it a second time)
 #     __OMPWORKERCFG__ absolute path to the tracked .omp/fm-worker-overlay.yml posture overlay
 #     __OPINPUT__   absolute path to the canonical operational-input encoder
 #     __BRIEFDOORBELL__ quoted printable doorbell naming the launch-brief record this
@@ -402,17 +378,6 @@
 #     __WORKTREE__  absolute path to the task worktree
 #     __AGYBIN__    resolved, agy-verified executable for an agy launch
 # Verified per-harness turn-end hooks are installed automatically where enabled; some live outside the worktree.
-# A --secondmate launch arms the same semantic busy contract (bin/fm-busy-lib.sh) in THIS
-# parent home for claude, pi, and omp, so the parent's active-turn
-# gate can read a busy verdict. Those hooks do not touch the parent's turn-ended marker:
-# a mate's completed turns stay in its own home. Codex stays unknown until a semantic
-# source exists. agy is refused as a secondmate.
-# A raw launch command for a claude, pi, or omp secondmate is not armed
-# and retires any arm an earlier launch of that mate left, so its verdict is unknown:
-# the raw command carries no --settings or -e flag to load the wiring.
-# A claude secondmate gets no Stop busy hook; its home's tracked Stop guard is its
-# only Stop writer, through the .fm-busy-stop pointer in that home. A home whose
-# guard predates that pointer keeps the ordinary Stop idle hook instead.
 # agy installs no worker hooks and carries no busy sidecars for a worker. Its brief rides the launch
 # command, but a fresh worktree would park it on a folder-trust dialog, so the
 # spawn pre-registers the worktree in agy's own trust store through
@@ -422,7 +387,7 @@
 # claude is the one harness whose pre-launch setup can REFUSE the spawn: before
 # any per-task state exists, and before its busy hooks are written, every
 # claude launch pre-registers the directory the pane
-# starts in - the task worktree, or the secondmate home for a --secondmate spawn -
+# starts in - the task worktree -
 # in the launching user's own Claude trust store through bin/fm-claude-trust.sh,
 # because Claude's interactive workspace-trust dialog gates a folder it has never
 # seen and firstmate cannot answer it. That helper's header owns the structural
@@ -451,14 +416,12 @@
 # worker the backlog does not own. A relaunch re-reads the row instead of
 # re-running the transition, so an eligible In-flight item is left untouched.
 # The transition is
-# skipped entirely for --secondmate spawns (persistent agents are not work
-# items), on a config/backlog-backend=manual home, and in a markdown home that
+# skipped on a config/backlog-backend=manual home, and in a markdown home that
 # keeps no data/backlog.md. An unsupported adapter or unavailable native queue
 # refuses before creating lifecycle state; fm-backlog-transition-lib.sh owns
 # the automatic transition gate.
-# On success prints: spawned <id> harness=<name> kind=<ship|scout|secondmate> [mode=<mode> yolo=<on|off>] window=<backend-target> worktree=<path>
-# A ship task records the explicit mode/yolo it was passed; a secondmate spawn records
-# mode=secondmate, yolo=off, home=, and projects=; a scout records neither, and both the
+# On success prints: spawned <id> harness=<name> kind=<ship|scout> [mode=<mode> yolo=<on|off>] window=<backend-target> worktree=<path>
+# A ship task records the explicit mode/yolo it was passed; a scout records neither, and both the
 # success line and state/<id>.meta omit them.
 # Every fresh spawn or relaunch records a new spawn_gen= incarnation token so durable
 # consumers can distinguish a replacement worker that reuses the same task id.
@@ -467,10 +430,8 @@
 # one W3C traceparent= carrier, the same value injected into the pane as
 # TRACEPARENT; the default-off path writes neither, leaving the generated meta
 # and launch environment unchanged.
-#   --traceparent <carrier> delivers a pre-validated W3C traceparent carrier
-#   for legacy parent-forwarded spawns instead of resolving one from this home's
-#   frozen decision. Local ship and scout spawns never pass it and resolve their
-#   own carrier from this home's frozen decision.
+#   The retired --traceparent <carrier> argument is refused; every spawn
+#   resolves its own carrier from this home's frozen decision.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -575,29 +536,9 @@ case "$CLAUDE_PERMISSION_MODE" in
 auto) CLAUDE_PERM_FLAG='--permission-mode auto' ;;
 *) CLAUDE_PERM_FLAG='--dangerously-skip-permissions' ;;
 esac
-# config/lavish-axi-host is the primary-owned per-machine address for the
-# shared Lavish server. Read it once per launch and refuse malformed values so
-# every worker reaches the same server instead of starting a second one.
-if ! LAVISH_AXI_HOST_CONFIG_PRESENT=$(fm_config_source_present "$CONFIG/lavish-axi-host"); then
-  exit 1
-fi
-if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
-  if [ ! -f "$CONFIG/lavish-axi-host" ] || [ ! -r "$CONFIG/lavish-axi-host" ]; then
-    echo "error: config/lavish-axi-host must be a readable regular file" >&2
-    exit 1
-  fi
-  LAVISH_AXI_HOST=$(cat "$CONFIG/lavish-axi-host") || exit 1
-  case "$LAVISH_AXI_HOST" in
-    ''|*[[:space:][:cntrl:]]*)
-      echo "error: config/lavish-axi-host must contain one non-empty address without whitespace" >&2
-      exit 1
-      ;;
-  esac
-fi
 if ! KEEP_AI_TRAILERS=$(fm_config_source_present "$CONFIG/keep-ai-trailers"); then
   exit 1
 fi
-SUB_HOME_MARKER=".fm-secondmate-home"
 if [ -e "$STATE" ] || [ -L "$STATE" ]; then
   fm_backlog_directory_present "$STATE" "state directory" || {
     echo "error: spawn refused: $FM_BACKLOG_TRANSITION_ERROR" >&2
@@ -831,18 +772,11 @@ done
   echo "error: --traceparent requires a non-empty value" >&2
   exit 1
 }
-# A parent-delivered carrier replaces this home's own resolution, so it is
-# refused unless it is a secondmate spawn carrying a strictly valid W3C value.
-# Nothing else may reach the pane's TRACEPARENT export.
+# The retired parent-delivered carrier is refused; every spawn resolves its
+# own carrier from this home's frozen trace-context decision.
 if [ "$TRACEPARENT_SET" -eq 1 ]; then
-  [ "$KIND" = secondmate ] || {
-    echo "error: --traceparent applies only to --secondmate spawns; every other spawn resolves its own carrier from this home's frozen trace-context decision" >&2
-    exit 1
-  }
-  fm_trace_context_valid "$TRACEPARENT_ARG" || {
-    echo "error: --traceparent is not a valid W3C traceparent" >&2
-    exit 1
-  }
+  echo "error: --traceparent is no longer accepted; every spawn resolves its own carrier from this home's frozen trace-context decision" >&2
+  exit 1
 fi
 case "$EFFORT" in
 '' | low | medium | high | xhigh | max | ultra) ;;
@@ -889,7 +823,7 @@ else
   # Delivery contract (AGENTS.md section 7). A ship task's mode and yolo are
   # firstmate's per-task decision, so they are required and closed-set validated
   # here rather than resolved from the project registry. Scouts deliver a report
-  # and record no delivery posture; secondmate spawns hardcode theirs.
+  # and record no delivery posture.
   if [ "$KIND" = ship ]; then
     [ "$MODE_SET" -eq 1 ] || {
       echo "error: ship spawns require --mode <no-mistakes|direct-PR|local-only>; resolve it at intake from the captain's instruction and the project's registered posture in data/projects.md" >&2
@@ -930,23 +864,19 @@ else
     fi
   else
     [ "$MODE_SET" -eq 0 ] || {
-      echo "error: --mode applies only to ship spawns; a scout delivers a report and a secondmate records its own fixed posture" >&2
+      echo "error: --mode applies only to ship spawns; a scout delivers a report" >&2
       exit 1
     }
     [ "$YOLO_SET" -eq 0 ] || {
-      echo "error: --yolo applies only to ship spawns; a scout delivers a report and a secondmate records its own fixed posture" >&2
+      echo "error: --yolo applies only to ship spawns; a scout delivers a report" >&2
       exit 1
     }
     [ "$BRANCH_PREFIX_SET" -eq 0 ] || {
-      echo "error: --branch-prefix applies only to ship spawns; a scout makes no branch and a secondmate records no ship branch" >&2
-      exit 1
-    }
-    [ "$KIND" != secondmate ] || [ "$BASE_BRANCH_SET" -eq 0 ] || {
-      echo "error: --base-branch applies only to ship and scout spawns; a secondmate charter has no task base" >&2
+      echo "error: --branch-prefix applies only to ship spawns; a scout makes no branch" >&2
       exit 1
     }
     [ "$UPSTREAM_CONSENT_SET" -eq 0 ] || {
-      echo "error: --upstream-consent applies only to ship spawns; a scout publishes nothing and a secondmate records no delivery contract" >&2
+      echo "error: --upstream-consent applies only to ship spawns; a scout publishes nothing" >&2
       exit 1
     }
   fi
@@ -1106,7 +1036,7 @@ spawn_abort_cleanup() {
 trap spawn_abort_cleanup EXIT
 
 # One lock per live Herdr session/socket, shared across all homes. <session>
-# is required so secondmate and primary spawns serialize against the same
+# is required so spawns from different homes serialize against the same
 # session without writing any other home's state directory.
 #
 # Default mode is one BOUNDED attempt. A clean create uses that default and
@@ -1468,12 +1398,6 @@ if [ "$RELAUNCH" -eq 1 ]; then
   RELAUNCH_PRIOR_HARNESS=$(fm_meta_get "$RELAUNCH_META" harness)
   KIND=$(fm_meta_get "$RELAUNCH_META" kind)
   [ -n "$KIND" ] || KIND=ship
-  # A secondmate whose endpoint is gone already has ONE owner for that
-  # recovery: the session-start liveness sweep respawns it with
-  # `fm-spawn.sh <id> --secondmate`, which stands its home's own workspace back
-  # up (bin/fm-bootstrap.sh; the secondmate-provisioning skill). Rebinding one
-  # here as well would be a second path to the same outcome, so this refuses
-  # and names the one that owns it.
 
   MODE=$(fm_meta_get "$RELAUNCH_META" mode)
   YOLO=$(fm_meta_get "$RELAUNCH_META" yolo)
@@ -1513,30 +1437,14 @@ if [ "$RELAUNCH" -eq 1 ]; then
   # With no explicit harness, a relaunch reuses the harness already recorded
   # for this task. It must NOT fall through to the fresh-spawn config
   # resolution, which would silently move an existing task onto whatever the
-  # crew or secondmate default currently says. Choosing a different harness is
+  # crew default currently says. Choosing a different harness is
   # the caller's explicit decision, made with --harness (bin/fm-control.sh
-  # resolves that decision, including a secondmate's durable pin).
+  # resolves that decision).
   ARG3=${HARNESS_ARG:-$RELAUNCH_PRIOR_HARNESS}
   [ -n "$ARG3" ] || {
     echo "error: task $ID has no recorded harness; pass --harness to relaunch it" >&2
     exit 1
   }
-elif [ "$KIND" = secondmate ]; then
-  case "${POS[1]:-}" in
-  '' | claude | codex | pi | omp | agy)
-    ARG3=${POS[1]:-}
-    ;;
-  *' '*)
-    if [ "${#POS[@]}" -gt 2 ] || [ -d "${POS[1]}" ]; then
-      ARG3=${POS[2]:-}
-    else
-      ARG3=${POS[1]}
-    fi
-    ;;
-  *)
-    ARG3=${POS[2]:-}
-    ;;
-  esac
 else
   PROJ=${POS[1]}
   ARG3=${POS[2]:-}
@@ -1699,8 +1607,7 @@ launch_template() {
   # content, which is otherwise indistinguishable from indirect prompt
   # injection. Establish only those two Firstmate-owned task channels through
   # Claude's system-prompt carrier while preserving the normal distrust of
-  # project and fetched content. A persistent secondmate receives its own
-  # supervisor contract instead, so this task-worker statement does not apply.
+  # project and fetched content.
   claude)
     printf '%s' 'CLAUDE_CODE_DISABLE_FAST_MODE=1 CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude __CLAUDEPERMFLAG__ __CLAUDEADDDIRS____CLAUDEMCP__--settings __CLAUDESETTINGS__ '
 
@@ -1731,10 +1638,6 @@ launch_template() {
   # ~/.codex untouched. An unknown feature name is a hard codex error, so a future
   # release that drops this flag fails the launch loudly instead of silently
   # restoring the modal.
-  # A secondmate is a firstmate PRIMARY in its own home, and its turn-end guard,
-  # session-start digest, and cd/arm seatbelts are exactly those project hooks
-  # (docs/turnend-guard.md, docs/sessionstart-nudge.md, docs/cd-guard.md), so the
-  # secondmate launch deliberately keeps hooks on.
   codex)
 
       printf '%s' 'codex __CODEXMCP____MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox --disable hooks __CODEXSERVICE__ -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
@@ -1754,11 +1657,9 @@ launch_template() {
   # against the fresh-profile provider wizard, --auto-approve so no approval
   # prompt can park an unattended worker, the tracked posture overlay so a
   # captain-level plan, prewalk, or usage dialog cannot either, and --cwd
-  # pinned to the worktree because omp's extension discovery is cwd-only. A
-  # secondmate loads its two primary extensions by that discovery alone:
-  # naming them with -e as well loads each twice (verified), doubling every
-  # session_stop continuation. The busy extension is the exception: it lives
-  # outside the home, so discovery never sees it, and -e is the only load.
+  # pinned to the worktree because omp's extension discovery is cwd-only. The
+  # busy extension lives outside the worktree, so discovery never sees it, and
+  # -e is its only load (naming a discovered file with -e as well loads it twice).
   omp)
     printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT FM_OMP_HARNESS=omp OMP_SKIP_SETUP=1 __OMPBIN__ --config __OMPWORKERCFG__ --auto-approve --cwd __WORKTREE__ __MODELFLAG____EFFORTFLAG__-e __OMPEXT__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     ;;
@@ -1804,14 +1705,9 @@ case "$ARG3" in
   done
   ;;
 '')
-  # No explicit harness: resolve from config. A secondmate AGENT launches on the
-  # secondmate harness (config/secondmate-harness -> config/crew-harness -> own);
-  # every other kind uses the crew harness only when no dispatch profile file is
-  # active. Resolving here on every spawn is what makes the split DURABLE - a
-  # respawn (recovery, /updatefirstmate, restart) re-resolves, so
-  # config/secondmate-harness keeps governing secondmate launches across restarts.
-  # The launch_template lookup below is the unverified-adapter guard for both
-  # kinds: a harness with no template aborts the spawn.
+  # No explicit harness: resolve from config. A spawn uses the crew harness only
+  # when no dispatch profile file is active. The launch_template lookup below is
+  # the unverified-adapter guard: a harness with no template aborts the spawn.
 
     if [ -f "$CONFIG/crew-dispatch.json" ]; then
       echo "error: config/crew-dispatch.json is active - pass an explicit harness resolved from the dispatch rules (the consultation backstop, so the rules are never silently skipped)." >&2
@@ -1835,7 +1731,7 @@ case "$ARG3" in
 esac
 
 # config/crew-exclude-tools (header above): refuse before worker provisioning
-# if this launch cannot honor the list. Secondmate agents are not covered.
+# if this launch cannot honor the list.
 EXCLUDE_TOOLS=
 
   EXCLUDE_TOOLS=$(fm_exclude_tools_check "$HARNESS" "$RAW_LAUNCH" "$CONFIG") || exit 1
@@ -1905,13 +1801,6 @@ agy)
   }
   ;;
 esac
-
-# config/secondmate-harness may carry optional model/effort tokens alongside the
-# harness ("<harness> [<model>] [<effort>]"). They apply only when this is a
-# --secondmate spawn and no explicit per-spawn harness/raw launch was supplied, so
-# the harness itself came from the secondmate config fallback chain. Resolving
-# here on every spawn makes the pin durable across respawns. Precedence: explicit
-# --model/--effort flags still win over the file's tokens.
 
 # Ultra is an explicit native capability, never a Pi thinking-level alias.
 # Validate the fully resolved profile before worktree or endpoint provisioning.
@@ -2062,8 +1951,7 @@ json_escape() {
 # and any "Block" answer on the machine lands
 # permissions.blockReadsOutsideWorkingDirectories in user settings, which
 # then refuses the same reads under --dangerously-skip-permissions too. A
-# Firstmate worker always reads outside its cwd - a secondmate's steers live
-# in the PARENT home's state/<id>.inbox, and a ship or scout worker's launch
+# Firstmate worker always reads outside its cwd - a ship or scout worker's launch
 # record, steers, and brief live in this home's state/operational-inbox,
 # state/<id>.inbox, and data/<id>, plus the code root's .agents/skills so the
 # worker can read the skill file the launch role names as the fallback for a
@@ -2114,49 +2002,7 @@ resolve_project_dir_arg() {
   esac
 }
 
-path_is_ancestor_of() {
-  local ancestor=$1 path=$2
-  [ -n "$ancestor" ] || return 1
-  [ -n "$path" ] || return 1
-  [ "$ancestor" != "$path" ] || return 1
-  case "$path" in
-  "$ancestor"/*) return 0 ;;
-  esac
-  return 1
-}
 
-
-
-validate_firstmate_operational_dirs() {
-  local abs_home=$1 abs_active_home=$2 abs_root=$3 name dir abs_dir
-  for name in data state config projects; do
-    dir="$abs_home/$name"
-    if [ -L "$dir" ] && [ ! -e "$dir" ]; then
-      echo "error: secondmate $name directory must resolve inside the secondmate home: $dir" >&2
-      return 1
-    fi
-    if [ -d "$dir" ]; then
-      abs_dir=$(cd "$dir" && pwd -P)
-    elif [ -e "$dir" ]; then
-      echo "error: secondmate $name path is not a directory: $dir" >&2
-      return 1
-    else
-      abs_dir="$abs_home/$name"
-    fi
-    if ! path_is_ancestor_of "$abs_home" "$abs_dir"; then
-      echo "error: secondmate $name directory must resolve inside the secondmate home: $dir" >&2
-      return 1
-    fi
-    if [ "$abs_dir" = "$abs_active_home" ] || path_is_ancestor_of "$abs_active_home" "$abs_dir"; then
-      echo "error: secondmate $name directory cannot be inside the active firstmate home: $dir" >&2
-      return 1
-    fi
-    if [ "$abs_dir" = "$abs_root" ] || path_is_ancestor_of "$abs_root" "$abs_dir"; then
-      echo "error: secondmate $name directory cannot be inside the firstmate repo: $dir" >&2
-      return 1
-    fi
-  done
-}
 
 
 
@@ -2168,11 +2014,11 @@ validate_firstmate_operational_dirs() {
 # The retired per-project worker limit is no longer read. A home that still
 # carries its file keeps spawning and is told once per fresh spawn; the file is
 # the captain's private state, so it is never changed here.
-if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] &&
+if [ "$RELAUNCH" -eq 0 ] &&
   { [ -e "$CONFIG/project-capacity" ] || [ -L "$CONFIG/project-capacity" ]; }; then
   echo "notice: $CONFIG/project-capacity is no longer read - workers are not counted or capped; limit heavy jobs with config/resource-locks instead (docs/configuration.md \"Resource locks\") and remove the file to silence this line" >&2
 fi
-if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ]; then
+if [ "$RELAUNCH" -eq 0 ]; then
   SPAWN_TREEHOUSE_PROJECT_LOCK=$(fm_treehouse_project_lock_path "$PROJ_ABS") || {
     echo "error: could not resolve the shared Treehouse project lock for $PROJ_ABS" >&2
     exit 1
@@ -2724,7 +2570,7 @@ W="fm-$ID"
 WORKTREE_ALLOCATOR=treehouse
 if [ "$RELAUNCH" -eq 1 ]; then
   WORKTREE_ALLOCATOR=$(fm_git_worktree_meta_allocator "$RELAUNCH_META" "$STATE/$ID.git-worktree") || exit 1
-elif [ "$KIND" != secondmate ]; then
+else
   WORKTREE_ALLOCATOR=$(fm_git_worktree_config "$CONFIG") || exit 1
 fi
 case "$WORKTREE_ALLOCATOR" in treehouse|git) ;; *) echo 'error: unknown recorded allocator' >&2; exit 1 ;; esac
@@ -2771,9 +2617,8 @@ elif [ "$RELAUNCH" -eq 0 ] && { [ -e "$STATE/$ID.git-worktree" ] || [ -L "$STATE
   exit 1
 fi
 if [ "$RELAUNCH" -eq 1 ]; then
-  # A secondmate's home already resolved WT above through the same validation a
-  # fresh secondmate spawn uses; every other kind takes the recorded worktree.
-  # Either way the worktree is REUSED, never re-created: its branch, commits and
+  # A relaunch takes the recorded worktree.
+  # The worktree is REUSED, never re-created: its branch, commits and
   # uncommitted changes are exactly as the previous agent left them, and nothing
   # below may touch them.
   WT=$RELAUNCH_WT
@@ -2795,8 +2640,8 @@ if [ "$RELAUNCH" -eq 1 ]; then
     # Herdr is the ONLY backend that reaches here: the gate above rebinds only
     # on a PROVEN-gone endpoint, and absence is provable only on herdr, whose
     # every read is scoped to the session the record names
-    # (fm_control_endpoint_absence_verdict owns that argument). tmux and every
-    # secondmate were already refused, so there is no dispatch left to make.
+    # (fm_control_endpoint_absence_verdict owns that argument). tmux was
+    # already refused, so there is no dispatch left to make.
     #
     # This deliberately uses the FLAT container shape rather than Herdr's
     # presentation projection: projection is a presentation-only layout that is
@@ -2873,23 +2718,12 @@ else
     ;;
   herdr)
     # fm_backend_herdr_workspace_label resolves the target workspace from
-    # FM_HOME. For every KIND except secondmate, this process's own FM_HOME is
-    # already the right home (the primary spawning its own crewmate/scout, or
-    # a secondmate spawning ITS OWN crewmate/scout from its own process's
-    # FM_HOME - the latter needs no glue at all). A --secondmate spawn is the
-    # one case that does: it is the PRIMARY's own fm-spawn.sh process
-    # launching a DIFFERENT home (PROJ_ABS, already validated above as the
-    # secondmate's home), so FM_HOME here still names the primary. Shadow it
-    # to PROJ_ABS for just these two calls (bash restores it automatically
-    # after each prefixed simple-command call) so the secondmate's tab lands
-    # in the secondmate's own workspace, not the primary's "firstmate" one.
+    # FM_HOME; this process's own FM_HOME is already the right home.
     #
     # Placement, separately from labeling: a crewmate/scout belongs in the
     # EXACT herdr workspace this launching process is itself running in, which
     # only its own herdr pane identity can name (a same-labeled sibling
-    # workspace must never be adopted). A --secondmate launch is the exception -
-    # it stands up a DIFFERENT home's own workspace by design - so it asks for
-    # the per-home container instead of inheriting this launcher's.
+    # workspace must never be adopted).
     HERDR_LABEL_HOME=$FM_HOME
     HERDR_LAUNCHER_RELATIONSHIP=launcher-home
 
@@ -3214,7 +3048,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     fi
   fi
   validate_spawn_worktree "relaunch" "$T"
-elif [ "$KIND" != secondmate ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
+elif [ "$WORKTREE_ALLOCATOR" != git ]; then
   if [ "$BACKEND" = herdr ]; then
     fm_backend_herdr_prepare_shell "$WT_TARGET" 'treehouse get' || {
       echo "error: task $ID's shell could not confirm readiness and submit allocation; inspect window $T" >&2
@@ -3285,8 +3119,7 @@ elif [ "$KIND" != secondmate ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
 
   # Claim the pool slot for this task. The interactive `treehouse get` sent to
   # the pane above records only a process lease (Treehouse's durable
-  # `get --lease --lease-holder`, which bin/fm-home-seed.sh uses for secondmate
-  # homes, is not this path), so Treehouse cannot say which task a slot belongs
+  # `get --lease --lease-holder` is not this path), so Treehouse cannot say which task a slot belongs
   # to once that task's worker exits - and that is exactly when the slot is
   # handed on and this task's worktree= line goes stale. The claim is what lets
   # bin/fm-teardown.sh leave a slot that has since been reassigned untouched, so
@@ -3303,7 +3136,7 @@ elif [ "$KIND" != secondmate ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
     SPAWN_SLOT_CLAIMED=1
   fi
 fi
-if [ "$RELAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
+if [ "$RELAUNCH" -eq 0 ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
   freshen_spawn_worktree_base "$WT" "$BASE_BRANCH" || exit 1
 fi
 
@@ -3318,13 +3151,9 @@ spawn_assert_agent_worktree
 # at the first point that directory is known and before any per-task state is
 # created below. The dialog gates the pane before the brief is ever read, and it
 # also gates loading the project settings written further down, so nothing armed
-# below takes effect without it. EVERY claude launch needs it, a secondmate's
-# included: its home is just as unseen by Claude as a fresh worktree, and
-# skipping the step for that kind left a standalone-clone secondmate home with
-# nothing registered and a pane wedged on a dialog firstmate cannot answer.
-# bin/fm-claude-trust.sh owns the structural scope test for both shapes and
-# refuses anything that is neither this project's own isolated worktree nor a
-# seeded secondmate home marked for this id; a refusal blocks the spawn rather
+# below takes effect without it. EVERY claude launch needs it.
+# bin/fm-claude-trust.sh owns the structural scope test and refuses anything
+# that is not this project's own isolated worktree; a refusal blocks the spawn rather
 # than launching a worker that would wedge. Refusing here rather than beside the
 # arm keeps this in the same class as the two worktree refusals just above: no
 # temp root, no retired relaunch wiring and no busy record exists yet to strand,
@@ -3418,17 +3247,11 @@ if [ "$RELAUNCH" -eq 1 ]; then
   RELAUNCH_REPLACEMENT_WT=$WT
 fi
 # Arm the semantic busy-state contract (bin/fm-busy-lib.sh) for every
-# adapter with a verified semantic source, including a --secondmate launch.
-# The parent watcher reads this home's record; skipping the arm left a
-# tmux-backed mate's active-turn gate unable to return busy. The launch
+# adapter with a verified semantic source. The launch
 # brief sent below IS a submitted turn, so the seed record is busy/fm-spawn.
 # The minted gen is embedded into each adapter's wiring so an event from a
 # superseded incarnation is rejected as stale. agy stays on its isolated
-# rendered-tail fallback, so it is not armed here. A secondmate's hooks update
-# this record and do not touch the parent's turn-ended marker. A raw launch
-# command for a claude, pi, or omp secondmate is not armed: those three reach
-# their wiring only through a launch-template flag (--settings, -e) that a raw
-# command does not carry, so the record would never be updated.
+# rendered-tail fallback, so it is not armed here.
 busy_notify_turnend=true
 WIRING_HARNESS=$HARNESS
 
@@ -3458,13 +3281,7 @@ BUSY_GEN=
     # never leave a stale busy record. Claude fires no hook for a manual
     # interrupt: fm-control preserves the adapter-owned state, while the
     # legacy fm-send --key Escape path records idle/fm-interrupt. Stop keeps
-    # the turn-ended NOTIFICATION touch for the watcher. A secondmate gets no
-    # Stop hook here: its home's tracked Stop guard (bin/fm-turnend-guard.sh)
-    # can block a Stop into a continuation that fires no UserPromptSubmit,
-    # and Claude runs Stop hooks in parallel, so the guard is that mate's only
-    # Stop writer, reading this gen from .fm-busy-stop. A home whose guard
-    # predates .fm-busy-stop would never close the turn, so that launch keeps
-    # the ordinary Stop idle hook, without the parent turn-ended touch. Every
+    # the turn-ended NOTIFICATION touch for the watcher. Every
     # hook command tolerates a refused event (|| true) so a stale-gen writer
     # can never break Claude's own lifecycle.
     # Canonical Claude launches load generated hooks through a private session
@@ -3650,13 +3467,12 @@ EOF
   esac
 
 # Per-task git hooksPath that strips AI commit trailers at the commit object.
-# Installed for every kind, including secondmate, unless the home opts in to
+# Installed for every kind unless the home opts in to
 # keeping trailers. Non-Claude runtimes can inject the trailer after the typed
 # message, so the typed message is not the object. When
 # installed, the pane receives this directory via GIT_CONFIG_* below, which
 # overrides a project's husky core.hooksPath without rewriting it; the installer
-# chains the previous hooks so they still run. Real secondmate
-# homes are firstmate clones; a launch whose worktree is not git fails closed
+# chains the previous hooks so they still run. A launch whose worktree is not git fails closed
 # rather than shipping a runtime that cannot strip.
 GIT_HOOKS_DIR="$STATE_REAL/$ID.git-hooks"
 if [ "$KEEP_AI_TRAILERS" = 0 ]; then
@@ -3668,7 +3484,7 @@ fi
 
 # Delivery posture recorded in meta so fm-teardown's safety check and the
 # validate/merge stages can branch on it. A ship task carries the explicit
-# per-task decision validated above; a secondmate's posture is fixed; a scout
+# per-task decision validated above; a scout
 # records none at all, because its deliverable is a report rather than a merge
 # (fm-teardown.sh defaults an absent mode to no-mistakes, and fm-promote.sh
 # requires an explicit mode when a scout is promoted to a ship task).
@@ -3687,20 +3503,15 @@ fi
 # only the cost of reading a few bytes of entropy.
 #
 # The session-start path owns input resolution. Spawn consumes only the frozen
-# home-session state and reuses it for the carrier and Secondmate launch prefix.
+# home-session state and reuses it for the carrier.
 #
-# The legacy --traceparent argument remains validated, but ship and scout spawns
-# refuse it and resolve their own carrier from the frozen home-session state.
-if [ "$TRACEPARENT_SET" -eq 1 ]; then
-  SPAWN_TRACE_EFFECTIVE=on
-  SPAWN_TRACEPARENT=$TRACEPARENT_ARG
+# The legacy --traceparent argument is refused; every spawn resolves its own
+# carrier from the frozen home-session state.
+SPAWN_TRACE_EFFECTIVE=$(fm_trace_context_session_effective "$STATE/.trace-context-effective")
+if [ "$SPAWN_TRACE_EFFECTIVE" = on ]; then
+  SPAWN_TRACEPARENT=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CONFIG" "$STATE/$ID.meta" || true)
 else
-  SPAWN_TRACE_EFFECTIVE=$(fm_trace_context_session_effective "$STATE/.trace-context-effective")
-  if [ "$SPAWN_TRACE_EFFECTIVE" = on ]; then
-    SPAWN_TRACEPARENT=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CONFIG" "$STATE/$ID.meta" || true)
-  else
-    SPAWN_TRACEPARENT=
-  fi
+  SPAWN_TRACEPARENT=
 fi
 
 if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
@@ -3710,7 +3521,7 @@ if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
   # authoritative setter.
   for env_name in HOME PATH USER LOGNAME SHELL TERM COLORTERM LANG LC_ALL LC_CTYPE \
     TMPDIR TMP TEMP GOTMPDIR TMUX TMUX_PANE HERDR_ENV HERDR_SESSION HERDR_SOCKET_PATH \
-    HERDR_PANE_ID FM_TASK_ID COMPACT_ADVISER_DISABLE LAVISH_AXI_HOST \
+    HERDR_PANE_ID FM_TASK_ID COMPACT_ADVISER_DISABLE \
     $LAUNCH_ENV_NAMES; do
     # Only validated names enter shell syntax. Values expand once, quoted, in
     # the pane shell and never become source text or spawn-process snapshots.
@@ -4021,8 +3832,7 @@ omp) LAUNCH=${LAUNCH//__OMPBIN__/"$(shell_quote "$OMP_BIN")"} ;;
 agy) LAUNCH=${LAUNCH//__AGYBIN__/"$(shell_quote "$AGY_BIN")"} ;;
 esac
 LAUNCH=${LAUNCH//__WORKTREE__/$sq_worktree}
-# A record-backed launch brief is published into the state dir of the pane
-# receiving it, which for a secondmate is its own home, not this primary's.
+# A record-backed launch brief is published into this home's state dir.
 case "$LAUNCH" in
 *__BRIEFDOORBELL__*)
   case "$KIND" in
@@ -4116,7 +3926,7 @@ if [ "$KEEP_AI_TRAILERS" = 0 ]; then
   GIT_CONFIG_ENV_FILE=$(shell_quote "$LAUNCH_DIR/git-config.$SPAWN_GEN.sh")
   LAUNCH="$(shell_quote "$FM_ROOT/bin/fm-git-strip-ai-trailers.sh") env-file $(shell_quote "$GIT_HOOKS_DIR") $GIT_CONFIG_ENV_FILE && . $GIT_CONFIG_ENV_FILE || return 1 2>/dev/null || exit 1; $LAUNCH"
 fi
-# Every agent this fleet launches - crewmate, scout, and secondmate, on a fresh
+# Every agent this fleet launches - crewmate and scout, on a fresh
 # spawn and on a relaunch alike - runs with the compact-adviser kill switch on.
 # This is an export statement rather than a forwarded ambient name or a
 # command-prefix assignment, so it carries the value across an entire compound
@@ -4127,9 +3937,6 @@ fi
 # LAUNCH_ENV_PREFIX construction below sets it again at the `env -i` boundary,
 # so under an enabled allowlist the switch is established before the wrapping
 # `/bin/sh` starts rather than only inside the command that shell runs.
-if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
-  LAUNCH="export LAVISH_AXI_HOST=$(shell_quote "$LAVISH_AXI_HOST"); $LAUNCH"
-fi
 # Every launch also exports the absolute path of this task's steering inbox, so
 # the constant doorbell line (bin/fm-task-inbox-lib.sh) can name
 # "$FM_TASK_INBOX" instead of a path that grows with the home's depth. Like the
@@ -4185,19 +3992,16 @@ spawn_send_text_line "$T" "export GOTMPDIR=$TASK_TMP/gotmp"
 # pre-launch channel, so later commands in that shell inherit it too. The launch
 # command independently establishes the value for the agent process itself.
 spawn_send_text_line "$T" "export COMPACT_ADVISER_DISABLE=1"
-if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
-  spawn_send_text_line "$T" "export LAVISH_AXI_HOST=$(shell_quote "$LAVISH_AXI_HOST")"
-fi
 # Mark the pane as a task worker so bin/fm-test-run.sh can refuse to run the
 # suite in the repository's primary checkout. Ship and scout workers are the
-# ones assigned an isolated worktree; a secondmate runs its own home instead.
+# ones assigned an isolated worktree.
 # The id reached a validated bare-slug charset above, so it carries no shell
 # syntax of its own.
 if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   spawn_send_text_line "$T" "export FM_TASK_ID=$ID"
 fi
 # Send through the exact channel that already ships GOTMPDIR, so every backend
-# and harness - ship, scout, and secondmate - gets it before launch. Skipped
+# and harness - ship and scout - gets it before launch. Skipped
 # entirely when trace context is off.
 if [ -n "$SPAWN_TRACEPARENT" ]; then
   if spawn_send_text_line "$T" "export TRACEPARENT=$SPAWN_TRACEPARENT"; then

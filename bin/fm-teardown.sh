@@ -415,7 +415,6 @@ for _teardown_source in \
   fm-gate-refuse-lib.sh \
   fm-pr-lib.sh \
   fm-env-lib.sh \
-  fm-secondmate-parent-lib.sh \
   fm-operational-input.sh \
   fm-marker-lib.sh \
   fm-tmux-lib.sh \
@@ -446,8 +445,6 @@ unset _teardown_source
 . "$SCRIPT_DIR/fm-gate-refuse-lib.sh"
 # shellcheck source=bin/fm-pr-lib.sh
 . "$SCRIPT_DIR/fm-pr-lib.sh"
-# shellcheck source=bin/fm-secondmate-parent-lib.sh
-. "$SCRIPT_DIR/fm-secondmate-parent-lib.sh"
 # shellcheck source=bin/fm-nm-run-lib.sh
 . "$SCRIPT_DIR/fm-nm-run-lib.sh"
 if [ "$#" -lt 1 ] || ! fm_task_id_path_safe "$1"; then
