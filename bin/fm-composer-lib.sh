@@ -1143,13 +1143,36 @@ _fm_composer_classify_rows() {  # <screen> <styled> <ambiguous> <first-row> <las
   fi
 }
 
+# OMP 19.6.0 draws a bright Shift+Tab key hint on the empty input row.
+# Strip only its styled, right-aligned suffix beside an OMP status row, before
+# ghost stripping loses the italic/muted label that distinguishes it from input.
+# Plain captures and normally styled typed copies retain their refusal verdict.
+_fm_composer_bare_row_raw() {  # <screen> <styled> <row> -> raw input row
+  local screen=$1 styled=$2 row=$3 raw next esc hint tail prefix
+  raw=$(_fm_composer_screen_row "$row" "$screen")
+  if [ "$styled" = 1 ]; then
+    esc=$(printf '\033')
+    hint="${esc}[38;2;0;180;255m⇧⇥${esc}[39m ${esc}[3m${esc}[38;2;141;148;163mto change thinking effort"
+    # A capture may serialize the final reset on this row or the next one.
+    tail=${raw%"${esc}[0m"}
+    prefix=${tail%"$hint"}
+    if [ "$prefix" != "$tail" ] && [[ "$prefix" = *'  ' ]]; then
+      next=$(_fm_composer_screen_row "$((row + 1))" "$screen" | fm_composer_strip_ansi)
+      if _fm_composer_row_is_omp_status "$next"; then
+        raw=$prefix
+      fi
+    fi
+  fi
+  printf '%s' "$raw"
+}
+
 # _fm_composer_classify_bare_row: the bare agent-glyph row verdict, including
 # the styled=0 degradation: without styling, trailing text after the glyph may
 # be the harness's own idle suggestion (claude's rotating dim hint, codex's
 # `Use /skills ...`), so it must read `unknown` rather than a false `pending`.
 _fm_composer_classify_bare_row() {  # <screen> <styled> <row>
   local screen=$1 styled=$2 row=$3 raw content plain state
-  raw=$(_fm_composer_screen_row "$row" "$screen")
+  raw=$(_fm_composer_bare_row_raw "$screen" "$styled" "$row")
   content=$(_fm_composer_row_content "$raw" "$styled")
   plain=$(_fm_composer_row_content "$raw" 0)
   _fm_composer_bare_row_strip_furniture_var content
@@ -1461,7 +1484,11 @@ EOF
   _fm_composer_select_cursorless "$plain" || return 1
   row=$FM_COMPOSER_SELECTED_FIRST
   while [ "$row" -le "$FM_COMPOSER_SELECTED_LAST" ]; do
-    raw=$(_fm_composer_screen_row "$row" "$screen")
+    if [ "$FM_COMPOSER_SELECTED_KIND" = bare ] && [ "$row" -eq "$FM_COMPOSER_SELECTED_FIRST" ]; then
+      raw=$(_fm_composer_bare_row_raw "$screen" "$styled" "$row")
+    else
+      raw=$(_fm_composer_screen_row "$row" "$screen")
+    fi
     content=$(_fm_composer_row_content "$raw" "$styled")
     placeholder_position=0
     case "$FM_COMPOSER_SELECTED_KIND" in

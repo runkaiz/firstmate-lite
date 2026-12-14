@@ -477,6 +477,44 @@ test_matrix_omp_idle_followup_suggestion() {
   pass "matrix: omp muted-grey idle follow-up suggestions read empty while typed, colored, and unstyled inputs stay safe"
 }
 
+test_matrix_omp_thinking_effort_hint() {
+  # OMP 19.6.0's empty borderless row has a right-aligned bright key glyph
+  # followed by italic muted text; normal typed copies must remain pending.
+  local hint status screen typed plain out caps
+  hint="${ESC}[38;2;0;180;255m⇧⇥${ESC}[39m ${ESC}[3m${ESC}[38;2;141;148;163mto change thinking effort"
+  status="${ESC}[0m ${ESC}[38;2;141;148;163mπ${ESC}[39m · GPT-5.2 · 4.7%/400K"
+  screen=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m                         $hint"$'\n'"$status"
+  plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi)
+  for caps in "$CAPS_STYLED" "$CAPS_STYLED_NOID" "$CAPS_TMUX"; do
+    assert_screen "omp bright thinking hint is empty" empty "$caps" "$screen" 2
+    typed=${screen/"$hint"/"${hint}${ESC}[0m"}
+    assert_screen "omp hint with same-row reset is empty" empty "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m$hint"$'\n'"$status"
+    assert_screen "hint styling without right-alignment gap is pending" pending "$caps" "$typed" 2
+    typed=${screen/❯ /❯ real typed input}
+    assert_screen "omp hint preserves typed prefix" pending "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m⇧⇥ to change thinking effort${ESC}[39m"$'\n'"$status"
+    assert_screen "omp typed copy of hint is pending" pending "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;0;180;255m⇧⇥${ESC}[39m to change thinking effort"$'\n'"$status"
+    assert_screen "bright key glyph alone is not furniture" pending "$caps" "$typed" 2
+    typed=${screen/to change thinking effort/to change thinking effort typed suffix}
+    assert_screen "omp hint with trailing text is pending" pending "$caps" "$typed" 2
+    typed=${screen/π/not-an-omp-footer}
+    # Keep the footer free of the independent context-usage status signature.
+    typed=${typed/4.7%\/400K/no context stats}
+    assert_screen "hint styling without omp status is pending" pending "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m                         $hint"$'\nwrapped user input\n'"$status"
+    assert_screen "hint-like text before wrapped user input is pending" pending "$caps" "$typed" 3
+  done
+  assert_screen "unstyled omp hint stays unknown" unknown "$CAPS_PLAIN" "$plain"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
+  [ -z "$out" ] || fail "omp hint must not be extracted as user input, got '$out'"
+  typed=${screen/❯ /❯ real typed input}
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$typed")
+  [ "$out" = 'real typed input' ] || fail "omp hint stripping must preserve typed input, got '$out'"
+  pass "matrix: omp thinking hint is furniture only with styling and adjacent status; real input remains pending"
+}
+
 # codex_cell <grey> <glyph>: one codex 0.154 starfield cell exactly as the
 # harness draws it - a truecolor grey foreground, the composer's grey
 # background, the braille glyph, then a reset.
@@ -1051,6 +1089,7 @@ test_matrix_codex_dim_hint_row
 test_matrix_herdr_halfblock_rule_bounds_bare_wrap
 test_matrix_omp_status_row_bounds_bare_composer
 test_matrix_omp_idle_followup_suggestion
+test_matrix_omp_thinking_effort_hint
 test_matrix_codex_idle_starfield_furniture
 test_matrix_pi_separated_needs_identity
 test_matrix_pi_dollar_status_footer_is_empty
