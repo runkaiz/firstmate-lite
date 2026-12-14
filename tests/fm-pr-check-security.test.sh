@@ -2773,29 +2773,86 @@ SH
 }
 
 test_poll_metadata_survives_lifecycle_receipts() {
-  local dir state before head
-  dir=$(make_case lifecycle-metadata)
-  state="$dir/home/state"
+  local dir state before head receipt placement
   head=0123456789abcdef0123456789abcdef01234567
-  write_poll_meta "$state" task-a https://github.com/o/r/pull/1 'spawn_gen=s123.456.789' "pr_head=$head"
-  seed_canonical_poll "$dir" task-a https://github.com/o/r/pull/1
-  before=$(fm_pr_sha256 "$state/task-a.pr-poll-registration")
-  printf '%s\n' 'control_relaunch_tx=42.20261029T010203Z.123' >> "$state/task-a.meta"
-  fm_pr_poll_artifacts_valid "$state" task-a "$POLL" \
-    || fail "relaunch metadata after PR readiness invalidated the poll"
-  [ "$FM_PR_META_URL" = https://github.com/o/r/pull/1 ] && [ "$FM_PR_META_NUMBER" = 1 ] \
-    || fail "lifecycle receipts changed the canonical PR identity"
-  [ "$(fm_pr_sha256 "$state/task-a.pr-poll-registration")" = "$before" ] \
-    || fail "lifecycle validation rewrote authentication evidence"
-  cp "$state/task-a.meta" "$dir/accepted.meta"
-  printf '%s\n' 'unknown_lifecycle=allowed' >> "$state/task-a.meta"
-  ! fm_pr_poll_artifacts_valid "$state" task-a "$POLL" \
-    || fail "unknown post-PR metadata was accepted"
-  cp "$dir/accepted.meta" "$state/task-a.meta"
-  printf '%s\n' 'pr=https://github.com/o/r/pull/2' >> "$state/task-a.meta"
-  ! fm_pr_poll_artifacts_valid "$state" task-a "$POLL" \
-    || fail "a second PR identity was accepted after lifecycle metadata"
-  pass "PR poll identity and authentication survive supported post-readiness lifecycle receipts only"
+  for receipt in s123.456.789 legacy; do
+    for placement in before after; do
+      dir=$(make_case "lifecycle-metadata-$receipt-$placement")
+      state="$dir/home/state"
+      write_poll_meta "$state" task-a https://github.com/o/r/pull/1 'spawn_gen=s123.456.789' "pr_head=$head"
+      if [ "$placement" = before ]; then
+        printf 'worker_stopped=%s\n' "$receipt" > "$dir/stopped.meta"
+        cat "$state/task-a.meta" >> "$dir/stopped.meta"
+        mv "$dir/stopped.meta" "$state/task-a.meta"
+      fi
+      seed_canonical_poll "$dir" task-a https://github.com/o/r/pull/1
+      before=$(fm_pr_sha256 "$state/task-a.pr-poll-registration")
+      if [ "$placement" = after ]; then
+        printf 'worker_stopped=%s\n' "$receipt" >> "$state/task-a.meta"
+      fi
+      printf '%s\n' 'control_relaunch_tx=42.20261029T010203Z.123' >> "$state/task-a.meta"
+      fm_pr_poll_artifacts_valid "$state" task-a "$POLL" \
+        || fail "stop/relaunch metadata $placement PR readiness invalidated the poll"
+      [ "$FM_PR_META_URL" = https://github.com/o/r/pull/1 ] && [ "$FM_PR_META_NUMBER" = 1 ] \
+        || fail "lifecycle receipts changed the canonical PR identity"
+      [ "$(fm_pr_sha256 "$state/task-a.pr-poll-registration")" = "$before" ] \
+        || fail "lifecycle validation rewrote authentication evidence"
+      cp "$state/task-a.meta" "$dir/accepted.meta"
+      printf '%s\n' 'unknown_lifecycle=allowed' >> "$state/task-a.meta"
+      ! fm_pr_poll_artifacts_valid "$state" task-a "$POLL" \
+        || fail "unknown post-PR metadata was accepted"
+      cp "$dir/accepted.meta" "$state/task-a.meta"
+      printf '%s\n' 'pr=https://github.com/o/r/pull/2' >> "$state/task-a.meta"
+      ! fm_pr_poll_artifacts_valid "$state" task-a "$POLL" \
+        || fail "a second PR identity was accepted after lifecycle metadata"
+    done
+  done
+  pass "PR poll identity and authentication survive supported lifecycle receipts before and after readiness"
+}
+
+test_worker_exit_preserves_registered_merge_poll() {
+  local dir state generation before rc out
+  for generation in s123.456.789 legacy; do
+    dir=$(make_case "stopped-worker-merge-$generation")
+    state="$dir/home/state"
+    write_task_meta "$dir"
+    printf 'harness=claude\n' >> "$state/task-a.meta"
+    if [ "$generation" != legacy ]; then printf 'spawn_gen=%s\n' "$generation" >> "$state/task-a.meta"; fi
+    printf 'pr=https://github.com/o/r/pull/1\n' >> "$state/task-a.meta"
+    seed_canonical_poll "$dir" task-a https://github.com/o/r/pull/1
+    before=$(fm_pr_sha256 "$state/task-a.pr-poll-registration")
+    cat > "$dir/fakebin/tmux" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in
+  list-windows) printf 'fm-task-a\n' ;;
+  display-message)
+    case "$*" in
+      *pane_current_command*) printf 'zsh\n' ;;
+      *) exit 1 ;;
+    esac
+    ;;
+  *) exit 1 ;;
+esac
+SH
+    chmod +x "$dir/fakebin/tmux"
+    FM_HOME="$dir/home" FM_ROOT_OVERRIDE="$dir/root" PATH="$dir/fakebin:$BASE_PATH" \
+      "$ROOT/bin/fm-control.sh" task-a exit > "$dir/exit.out" 2> "$dir/exit.err" \
+      || fail "worker exit failed: $(cat "$dir/exit.err")"
+    grep -Fxq "worker_stopped=$generation" "$state/task-a.meta" || fail "exit did not persist its stop receipt"
+    fm_pr_poll_artifacts_valid "$state" task-a "$POLL" || fail "worker exit invalidated the registered poll"
+    [ "$(fm_pr_sha256 "$state/task-a.pr-poll-registration")" = "$before" ] \
+      || fail "worker exit changed the PR poll registration"
+    add_stop_custom_check "$dir"
+    rc=0
+    FM_TEST_GH_LOG="$dir/gh.log" FM_TEST_GH_STATE=MERGED run_watcher_bounded "$dir/home" "$dir/fakebin" \
+      > "$dir/watch.out" 2> "$dir/watch.err" || rc=$?
+    [ "$rc" -eq 0 ] || fail "stopped-worker watcher failed: $(cat "$dir/watch.err")"
+    out=$(cat "$dir/watch.out")
+    case "$out" in check:*task-a.check.sh:*merged) ;; *) fail "stopped worker lost its merged PR notification: $out" ;; esac
+    ack_watcher_cycle "$state" || fail "stopped-worker merge acknowledgement failed"
+    assert_poll_absent "$state" task-a
+  done
+  pass "confirmed worker exit preserves registered PR polls through merge notification and retirement"
 }
 
 test_lifecycle_metadata_rejects_duplicates_and_malformed_values() {
@@ -2805,7 +2862,8 @@ test_lifecycle_metadata_rejects_duplicates_and_malformed_values() {
   # shellcheck disable=SC2016 # Literal command-substitution bytes must remain inert test data.
   for row in \
     'control_relaunch_tx=' 'control_relaunch_tx=unknown' 'control_relaunch_tx=$(touch sentinel)' \
-    'pr_head=not-a-head'; do
+    'worker_stopped=' 'worker_stopped=bad value' 'worker_stopped=bad/value' \
+    'worker_stopped=$(touch sentinel)' 'pr_head=not-a-head'; do
     for placement in before after; do
       write_poll_meta "$state" task-a https://github.com/o/r/pull/1
       if [ "$placement" = before ]; then
@@ -2820,16 +2878,29 @@ test_lifecycle_metadata_rejects_duplicates_and_malformed_values() {
     done
   done
   for row in 'control_relaunch_tx=42.20261029T010203Z.123' \
+    'worker_stopped=s123.456.789' 'worker_stopped=legacy' \
     'pr_head=0123456789abcdef0123456789abcdef01234567'; do
-    write_poll_meta "$state" task-a https://github.com/o/r/pull/1 "$row"
-    printf '%s\n' "$row" >> "$state/task-a.meta"
-    ! fm_pr_metadata_identity_parse "$state/task-a.meta" \
-      || fail "duplicate metadata straddling the PR was accepted"
+    for placement in before after split; do
+      case "$placement" in
+        before) write_poll_meta "$state" task-a https://github.com/o/r/pull/1 "$row" "$row" ;;
+        after)
+          write_poll_meta "$state" task-a https://github.com/o/r/pull/1
+          printf '%s\n' "$row" "$row" >> "$state/task-a.meta"
+          ;;
+        split)
+          write_poll_meta "$state" task-a https://github.com/o/r/pull/1 "$row"
+          printf '%s\n' "$row" >> "$state/task-a.meta"
+          ;;
+      esac
+      ! fm_pr_metadata_identity_parse "$state/task-a.meta" \
+        || fail "duplicate metadata was accepted ($placement)"
+    done
   done
   [ ! -e sentinel ] || fail "metadata bytes were executed"
   pass "supported lifecycle fields and PR heads reject duplicates and malformed values before or after identity"
 }
 
+test_worker_exit_preserves_registered_merge_poll
 test_poll_metadata_survives_lifecycle_receipts
 test_lifecycle_metadata_rejects_duplicates_and_malformed_values
 test_parser_matrix
