@@ -607,48 +607,7 @@ That warning rendered in the same shape as the trust dialog, with the selection 
 That gate is not a production blocker, because a normal environment has already accepted it and the treatment arm above ran against the real config and saw neither dialog.
 This change does not address that warning and does not claim to.
 
-### Secondmate homes
-
-Verified 2026-09-11 on Claude Code 2.1.269.
-A secondmate launches in its own firstmate home rather than a task worktree, and that home meets the same gate.
-The control arm launched a standalone-clone secondmate home that the store had no entry for, the way `bin/fm-spawn.sh --secondmate` launches one.
-
-```sh
-tmux -L <sock> new-session -d -s ctrl -x 180 -y 44 -c <home> \
-  "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false claude --dangerously-skip-permissions"
-```
-
-```
- Accessing workspace:
- /private/tmp/fm-sm-trust-live-69759/fm-homes/livemate-n1
- Quick safety check: Is this a project you created or one you trust? ...
- ❯ No, exit
-   Yes, I trust this folder
-```
-
-The treatment arm pre-registered that same home through the secondmate-home mode and launched it identically against the operator's real config.
-
-```sh
-bin/fm-claude-trust.sh --secondmate-home <home> livemate-n1
-```
-
-```
-trusted: /private/tmp/fm-sm-trust-live-69759/fm-homes/livemate-n1
-```
-
-```
- ▐▛███▛█   Claude Code v2.1.269
-▝▜██████▀  Opus 4.8 with high effort · Claude Max
-  ▝▝ ▝▝    /private/tmp/fm-sm-trust-live-69759/fm-homes/livemate-n1
-...
-❯
-  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents
-```
-
-No dialog appeared, the composer was reached, and neither did the machine-scoped bypass warning, because this ran against the real config.
-The lab home was deleted and the test entry was removed from the store and verified absent, with the same point-in-time caveat as the worktree arms above.
-
-`bin/fm-spawn.sh` therefore pre-registers the directory every claude launch starts in through `bin/fm-claude-trust.sh` before launch, and `tests/fm-claude-trust.test.sh` pins both halves of the scope contract for both shapes: a fresh worktree and a seeded secondmate home are trusted, and an out-of-scope path is refused.
+`bin/fm-spawn.sh` pre-registers each Claude worker's isolated task worktree through `bin/fm-claude-trust.sh` before launch; `tests/fm-claude-trust.test.sh` covers trust registration and out-of-scope refusal.
 That automated spawn case runs against a fake claude, so it asserts the store entry and the launch command and nothing more; the live arms above are what establish that the entry actually suppresses the dialog.
 The composer-classification record below observes the same gate from the other side, where an untrusted worktree left Claude unverified because the guard reads a first-launch trust dialog as an unreadable composer.
 
@@ -735,19 +694,13 @@ ok - pi 0.86.1: the pin check reads auth check and the model listing, and refuse
 
 The guard submits no prompt and spends no tokens, so it runs by default wherever a runner is installed; rerun it after every Claude or Pi upgrade.
 
-## Secondmate busy contract
+## Claude Stop event sequencing
 
-Verified 2026-09-22 on this host with Claude Code 2.1.278 and Pi 0.86.1; output below is excerpted for the retained adapters.
+Verified 2026-09-22 with Claude Code 2.1.278.
 
-A tmux-backed secondmate's active-turn gate reads the parent home's semantic busy record.
-Launches of pi and omp arm that record and load the same hook or extension an ordinary worker uses, and those hooks do not touch the parent's turn-ended marker.
-A Claude secondmate arms the same record through busy hooks in the parent home's `state/<id>.claude-settings.json`, passed as Claude Code's `--settings` file, and does not write the mate home's `.claude/settings.local.json`.
-That `--settings` load and the merge of its hook entries with the home's own hooks rest on Claude Code's documentation (<https://code.claude.com/docs/en/cli-reference>, <https://code.claude.com/docs/en/hooks>) and not on a live run recorded in this section: the sample output below predates the `--settings` mechanism.
-A Claude secondmate is the one exception on Stop: its home's tracked Stop guard is the only Stop writer, recording idle when it allows the Stop and busy when it blocks it into a continuation, because Claude runs Stop hooks in parallel.
 Claude Code 2.1.278 was probed live in a scratch project with logging `UserPromptSubmit` and `Stop` hooks.
-A synchronous Stop hook that exits 2 forced a continuation with no `UserPromptSubmit`, which is why the guard itself records busy when it blocks.
+A synchronous Stop hook that exits 2 forced a continuation with no `UserPromptSubmit`.
 An `asyncRewake` Stop hook that exited 2 six seconds after the turn ended woke a new turn, and `UserPromptSubmit` fired 45ms after that hook exited.
-So a secondmate turn started by the Stop auto-arm reopens busy through the same `UserPromptSubmit` hook as a typed prompt, and the auto-arm needs no busy writer of its own.
 
 ```text
 # asyncRewake probe                # synchronous block probe
@@ -757,33 +710,6 @@ rewake 1790092386.979819188        block 1790092418.692480013
 ups    1790092387.025050498        stop  1790092419.717886938
 stop   1790092388.953108486
 ```
-Codex stays unverified.
-
-The portable regression is `tests/fm-busy-adapter-wiring.test.sh`.
-It spawns those harnesses through the real `bin/fm-spawn.sh --secondmate` path on a fake tmux pane, drives the generated hook or extension, and runs the stall gate while the record is busy and again after it goes idle.
-
-The live guard is `tests/fm-secondmate-busy-contract-live-e2e.test.sh`.
-It runs by default wherever tmux is installed.
-`FM_SECONDMATE_BUSY_LIVE=1` forces an absent binary to fail rather than skip.
-The spawn pane is a sleeper, so the launch brief is never delivered to a model.
-Each installed armed harness is then started for real, with no prompt and no keystrokes.
-
-```sh
-bash tests/fm-secondmate-busy-contract-live-e2e.test.sh
-```
-
-```text
-# claude 2.1.278 (Claude Code): real process stayed up; pane tail classify=busy fm-spawn
-ok - claude 2.1.278 (Claude Code): a tmux secondmate spawn arms a busy verdict the active-turn gate can see
-# pi 0.86.1: real process stayed up; pane tail classify=unknown launch-prompt
-ok - pi 0.86.1: a tmux secondmate spawn arms a busy verdict the active-turn gate can see
-# skip: omp is not installed on this machine, so its secondmate busy contract is unverified here
-# skip: codex is not installed on this machine, so its secondmate busy contract is unverified here
-ok - secondmate busy contract live guard checked every installed harness
-```
-
-Pi's real parked pane classified `unknown launch-prompt`.
-That is the launch-prompt backstop: the same spawn's record classified `busy fm-spawn` for a non-prompt mid-turn tail, which is what the active-turn gate reads while a turn is in progress.
 
 ## Codex hook trust
 
@@ -840,7 +766,7 @@ $ ls "$TURNEND"
 `tests/fm-codex-hook-layer-live-e2e.test.sh` is the command that refreshes this record.
 It captures the launch `bin/fm-spawn.sh` actually builds, replays those exact flags against the installed Codex, and fails naming the harness and version if the hook layer comes back on.
 It spends no model tokens, so it runs by default wherever Codex is installed.
-The portable half, `tests/fm-spawn-dispatch-profile.test.sh`, pins the split the launch template makes: a crewmate launches hook-free while a secondmate, which runs a primary session on this repository's own project hooks, keeps them.
+The portable half, `tests/fm-spawn-dispatch-profile.test.sh`, pins the worker launch template's hook-free flags.
 
 ## Composer classification matrix
 
@@ -1325,7 +1251,7 @@ The projected spawn in that run used the historical empty opt-in file, so a home
 One concurrent cross-home recovery case refused under contention on a loaded machine and passed on an immediate rerun; recovery-path presentation lock contention remains a deliberate hard refusal by default rather than a flat fallback, which default-on makes reachable from any Herdr home.
 Callers that need concurrent recoveries to serialize can pass `fm-spawn.sh --herdr-resume-lock-wait`.
 The flag applies to a fresh ship or scout spawn, and the multi-task path forwards it to each per-pair spawn.
-It has no effect on `--relaunch` and `--secondmate`, because those paths take no exact-resume presentation-order lock.
+It has no effect on `--relaunch`, because that path takes no exact-resume presentation-order lock.
 That run measured the default-on projection on Herdr 0.8.0 only, while the focus-flash regression below was last run on 0.7.5 before the flip, so neither run covered a defective release under default-on projection; the version floor and the focus-flash suite's Part C close that gap.
 
 The restored-shell session-start cleanup ran on 2026-07-24 against Herdr 0.7.5 protocol 17:
@@ -1812,7 +1738,7 @@ The merge suite and the security suite dominate the wall time.
 
 ## Oh My Pi (omp)
 
-omp runs crewmate, scout, secondmate, and primary work; [`supervision.md`](supervision.md#omp-oh-my-pi-native-delivery-2026-09-05) owns the primary evidence.
+omp runs crewmate, scout, and primary work; [`supervision.md`](supervision.md#omp-oh-my-pi-native-delivery-2026-09-05) owns the primary evidence.
 The evidence below was produced on 2026-09-05 against omp 18.1.11 (`~/.local/bin/omp`, a Bun-compiled single binary) on macOS 26 arm64 through the Herdr backend with the `openai-codex/gpt-6-astra` model, building on the 2026-09-02 adapter investigation against 18.1.2.
 
 ### Process identity and markers

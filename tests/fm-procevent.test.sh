@@ -2283,6 +2283,15 @@ HORPHAN="$TMP_ROOT/orphan-dead-owner"; new_home "$HORPHAN"
 fm_test_track_procevent_home "$HORPHAN"
 HKEEP="$TMP_ROOT/orphan-live-owner"; new_home "$HKEEP"
 fm_test_track_procevent_home "$HKEEP"
+# A host subreaper (for example systemd --user) may adopt an orphan before PID 1.
+# Record the existing ancestors so adoption still proves the listener escaped
+# the launching session, without requiring a particular host process layout.
+orphan_reapers=' 1 '
+orphan_ancestor=$PPID
+while [ "$orphan_ancestor" -gt 1 ] 2>/dev/null; do
+  orphan_reapers="$orphan_reapers$orphan_ancestor "
+  orphan_ancestor=$(ps -o ppid= -p "$orphan_ancestor" 2>/dev/null | tr -d '[:space:]')
+done
 orphan_pe "$HORPHAN" register fixture orphan-src -- "$ORPHAN_STUB" "$TMP_ROOT/orphan-dead" >/dev/null
 orphan_pe "$HKEEP" register fixture keep-src -- "$QUIET_STUB" "$TMP_ROOT/orphan-live" >/dev/null
 orphan_pe "$HORPHAN" reconcile >/dev/null
@@ -2301,8 +2310,10 @@ ORPHAN_DESCENDANT=$(cat "$TMP_ROOT/orphan-dead.descendant")
 # The reproduction condition itself: the listener is already an orphan in the
 # kernel's sense before anything is asserted about reaping it.
 orphan_ppid=$(ps -o ppid= -p "$ORPHAN_PID" 2>/dev/null | tr -d '[:space:]')
-[ "$orphan_ppid" = 1 ] \
-  || fail "the listener under test was not reparented away from its session (ppid $orphan_ppid)"
+case "$orphan_reapers" in
+  *" $orphan_ppid "*) ;;
+  *) fail "the listener under test was not reparented away from its session (ppid $orphan_ppid)" ;;
+esac
 kill -0 -"$ORPHAN_PID" 2>/dev/null \
   || fail "the listener's process group was not running"
 kill -0 "$ORPHAN_DESCENDANT" 2>/dev/null \

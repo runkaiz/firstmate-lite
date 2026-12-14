@@ -164,28 +164,6 @@ That its duration landed within 3% of the two clean runs is evidence the elevate
 These durations are not comparable with the six-member run above: that measurement was taken on a different machine state, and the gap is far larger than two short scripts can account for, so it is not evidence about the two new members.
 For the same reason the 1.72x four-worker figure recorded above is left as a statement about that measurement rather than restated as current.
 
-### secondmate: admitted
-
-- Date: 2026-09-03
-- Command: `bin/fm-test-isolation-proof.sh --pool secondmate --jobs 4`
-- Result: two consecutive runs, 21 candidates, 0 failures.
-
-| Run | Summary |
-|---|---|
-| 1 | `FM_ISOLATION_SUMMARY total=21 failed=0 concurrency=4 duration_ms=536586` |
-| 2 | `FM_ISOLATION_SUMMARY total=21 failed=0 concurrency=4 duration_ms=571247` |
-
-An earlier proof on 2026-09-03 refused this family on `tests/fm-backlog-handoff.test.sh`, failing two runs of three with `Task "pre-move-crash" not found in this backlog`.
-The cause was in the case's crash injection, not in shared secondmate state.
-Its fake `tasks-axi` killed the handoff and then slept a fixed second before delegating to the real binary, expecting to be torn down during that pause.
-Nothing tore it down: the fake outlives the process it kills, so on a host slow enough for the case's next assertions to take longer than a second, the orphan woke up and completed the very move the case requires left undone, which then made the recovery step fail.
-Direct observation of the source and destination backlogs during the injected crash showed exactly that, the item moving one second after the crash while the case was still asserting.
-
-The injection is now decided by observation rather than by a clock.
-`fm_fake_crash_injector` in `tests/lib.sh` drops an `fm-crash-inject <pid>` shim that signals the target and returns only once that process is observably gone, and the pre-move fake never delegates the move at all.
-All four crash injections in that file use it, so none of them is a wall-clock bet any more.
-Under a synthetic five-minute load average above 30, the case failed on the old injection and passed six of six on the new one, and the whole script passed end to end twice at that load.
-
 ### session-bootstrap: admitted
 
 - Date: 2026-09-03
@@ -229,8 +207,10 @@ The historical proof archive also included the since-retired Pi branch extension
 
 ## Production runner effect of the 2026-09-03 admissions
 
-Each family measured with `bin/fm-test-run.sh --family <name> --jobs <n>` on the same host, back to back, every run reporting 0 failures.
-Together the pairs quantify the effect when a plain `--changed` or script-list selection contains all three families: the automatic scheduler gives each admitted family its own concurrent phase and leaves unproven work in the serial tail.
+The table below archives the 2026-09-03 measurements, including the since-removed `secondmate` family.
+`bin/fm-test-run.sh` owns current family membership and concurrency admission.
+Each family was measured with `bin/fm-test-run.sh --family <name> --jobs <n>` on the same host, back to back, every run reporting 0 failures.
+Together the pairs quantify that dated selection of all three families; the automatic scheduler gives each currently admitted family its own concurrent phase and leaves unproven work in the serial tail.
 Curated `--family`, `--lane`, and `--all` selections remain serial unless the caller explicitly requests an admissible `--jobs` value, as documented by `bin/fm-test-run.sh --help`.
 
 | family | scripts | `--jobs 1` | `--jobs 4` | speedup | recovered |
@@ -241,7 +221,7 @@ Curated `--family`, `--lane`, and `--all` selections remain serial unless the ca
 | total | 60 | 2714.1s | 1000.9s | 2.71x | 1713.2s (28.6 min) |
 
 No test was removed, weakened, or skipped to get there.
-The three families retain the same coverage guarantees; what changed is one crash injection that no longer races, one equivalent condition-based assertion that no longer reads the host's speed, and a family map that no longer files a real-Herdr regression and an opt-in live script where they cannot run.
+The measured change preserved coverage while replacing a racing crash injection and a host-speed assertion, and correcting family placement for a real-Herdr regression and an opt-in live script.
 
 ## Scope
 
