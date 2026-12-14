@@ -1361,29 +1361,39 @@ test_worker_unpause_clears_pause_tracking() {
 # cleanup at any point of a poll. A TERM trap body cannot promise that: bash
 # defers it until the blocked command returns, and bash 5.2 can drop it outright
 # when it is pending as a command substitution is parsed, which left CI watchers
-# polling after reap until the job timed out. The Herdr pane read here blocks on
-# a FIFO whose writer never writes, so only a TERM honored mid-poll stops the
-# watcher inside the bound; the released lock and acknowledgeable stop record
-# prove its cleanup still ran.
+# polling after reap until the job timed out. An unhandled steering message
+# reaches the retained Herdr pane-read path. Only that read blocks on a FIFO;
+# status and agent probes must finish normally. The stopped read process,
+# released lock, and acknowledgeable stop record prove its cleanup still ran.
 test_term_stops_a_watcher_blocked_inside_a_poll() {
-  local dir state fakebin out fifo sig pid holder i rc
+  local dir state fakebin out fifo sig pid holder capture_pid i rc
   dir=$(make_case term-blocked-poll); state="$dir/state"; fakebin="$dir/fakebin"
   out="$dir/watch.out"; fifo="$dir/pane.fifo"
   mkfifo "$fifo"
-  fm_test_write_herdr_meta "$state/blocked.meta" blocked kind=ship
-  cat > "$fakebin/herdr" <<'SH'
+  fm_test_fake_herdr "$fakebin"
+  fm_test_herdr_task "$dir" "$fakebin" blocked kind=ship
+  fm_test_fake_herdr_pane_set "$fakebin" wblocked:p1 agent claude
+  FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1" && fm_task_inbox_write "$2" blocked "please continue"
+  ' _ "$ROOT/bin/fm-task-inbox-lib.sh" "$state" >/dev/null \
+    || fail "could not enqueue the steering message for the blocked read"
+  cat > "$fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
-cat "$FM_TEST_BLOCK_FIFO" >/dev/null
-exit 1
+if [ "$1 $2" = 'pane read' ]; then
+  printf '%s\n' "$$" > "$FM_TEST_CAPTURE_PID"
+  exec cat "$FM_TEST_BLOCK_FIFO" >/dev/null
+fi
 SH
-  chmod +x "$fakebin/herdr"
+  chmod +x "$fakebin/.herdr-hook"
   printf 'working: implementing\n' > "$state/blocked.status"
   sig=$(seen_sig "$state/blocked.status"); printf '%s' "$sig" > "$state/.seen-blocked_status"
   # Opening the write end waits for the capture to open the read end, and the
   # holder then keeps it open without writing, so that capture blocks mid-poll.
   ( exec 3> "$fifo"; : > "$dir/capture-blocked"; exec sleep 30 ) &
   holder=$!
-  PATH="$fakebin:$PATH" FM_TEST_BLOCK_FIFO="$fifo" \
+  fm_test_track_process "$holder"
+  PATH="$fakebin:$PATH" FM_TEST_BLOCK_FIFO="$fifo" FM_TEST_CAPTURE_PID="$dir/capture.pid" \
+    FM_TASK_INBOX_GRACE_SECS=0 FM_BACKEND_HERDR_EVENTS_FORCE=0 \
     FM_STATE_OVERRIDE="$state" FM_POLL=1 FM_SIGNAL_GRACE=1 \
     FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
   pid=$!
@@ -1399,6 +1409,11 @@ SH
   kill "$pid" 2>/dev/null || true
   wait_for_exit "$pid" 100
   rc=$?
+  capture_pid=$(cat "$dir/capture.pid")
+  if is_live_non_zombie "$capture_pid"; then
+    kill "$holder" 2>/dev/null || true
+    fail "watcher cleanup left its blocked pane-read child alive"
+  fi
   kill "$holder" 2>/dev/null || true
   wait "$holder" 2>/dev/null || true
   [ "$rc" -ne 124 ] || fail "TERM did not stop a watcher blocked inside a poll"
