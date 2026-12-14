@@ -194,7 +194,7 @@ A task record pinned to the removed Treehouse allocator (metadata `allocator=tre
 Native reservation recovery and cleanup require `lsof`.
 
 The optional `config/git-worktree-root` holds one absolute directory path outside the project, its primary checkout and the active Firstmate home.
-When it is absent, task copies go under `${XDG_DATA_HOME:-$HOME/.local/share}/firstmate/task-copies`.
+When it is absent, task copies go under `${XDG_DATA_HOME:-$HOME/.local/share}/firstmate-task-copies`.
 The root's parent must exist (spawn creates the default root's parent privately); the root must be owned by the current user and not writable by group or others.
 Bootstrap reports `WORKTREE_ALLOCATOR:` for a configured root that is not one absolute path.
 Each task receives its own new copy without pooling or reuse across task identities.

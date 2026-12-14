@@ -322,7 +322,8 @@ reclaim_fixture() {  # <name> <id> -> sets RC_HOME RC_PROJ RC_WT RC_FB
     || fail "could not seed the $name reclaim copy"
   printf 'unlanded work\n' > "$RC_WT/in-progress.txt"
   fm_test_write_herdr_meta "$RC_HOME/state/$id.meta" "$id" allocator=git "worktree=$RC_WT" \
-    "project=$RC_PROJ" harness=claude kind=ship mode=no-mistakes yolo=off
+    "project=$RC_PROJ" harness=claude kind=ship mode=no-mistakes yolo=off \
+    durable_note=keep-this-record
   RC_FB=$(fm_test_make_spawn_fakebin "$TMP_ROOT/reclaim-$name-fake")
 }
 
@@ -357,7 +358,10 @@ test_spawn_native_reclaim_adopts_recorded_copy() {
   reclaim_write_v2_journal "$RC_HOME" "$RC_ID"
   reservation="$TMP_ROOT/reclaim-adopt.reservation"
   cp "$RC_HOME/state/$RC_ID.git-worktree" "$reservation"
-  out=$(fm_test_run_spawn "$RC_HOME" "$RC_WT" "$RC_FB" "$RC_ID" "$RC_PROJ" claude --mode no-mistakes --yolo off 2>&1)
+  out=$(fm_test_run_spawn "$RC_HOME" "$RC_WT" "$RC_FB" "$RC_ID" "$RC_PROJ" claude --mode no-mistakes --yolo off 2>&1) \
+    || fail "restart reclaim did not complete: $out"
+  [ "$(fm_meta_get "$RC_HOME/state/$RC_ID.meta" durable_note)" = keep-this-record ] \
+    || fail "restart reclaim erased durable metadata"
   assert_contains "$out" "native reclaim task=$RC_ID adopts recorded worktree=$RC_WT" \
     "a version 2 restart reclaim did not adopt the recorded native copy"
   assert_not_contains "$out" "task metadata already exists" \
@@ -366,6 +370,66 @@ test_spawn_native_reclaim_adopts_recorded_copy() {
     "a restart reclaim allocated a new native copy"
   reclaim_assert_copy_untouched "$reservation" "restart reclaim adoption"
   pass "fm-spawn.sh: a Herdr version 2 restart reclaim adopts the recorded native copy with its work intact"
+}
+
+test_spawn_native_reclaim_failures_keep_record() {
+  local stage out reservation status
+  for stage in text enter backlog; do
+    RC_ID="reclaimfail$stage"
+    reclaim_fixture "fail-$stage" "$RC_ID"
+    reclaim_write_v2_journal "$RC_HOME" "$RC_ID"
+    reservation="$TMP_ROOT/reclaim-fail-$stage.reservation"
+    cp "$RC_HOME/state/$RC_ID.git-worktree" "$reservation"
+    cat > "$RC_FB/.herdr-hook" <<'SH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  'pane send-text')
+    case "${4:-}" in
+      ". '"*)
+        : > "${0%/*}/launch-attempted"
+        [ "$RECLAIM_FAILURE" != text ] || exit 1
+        ;;
+    esac
+    ;;
+  'pane send-keys')
+    if [ "$RECLAIM_FAILURE" = enter ] && [ "${4:-}" = enter ] && [ -f "${0%/*}/launch-attempted" ]; then
+      exit 1
+    fi
+    ;;
+esac
+SH
+    chmod +x "$RC_FB/.herdr-hook"
+    fm_test_tasks_toml "$RC_HOME/.tasks.toml"
+    "$ROOT/bin/fm-queue.py" add "$RC_ID" 'restart reclaim failure' --kind ship --file "$RC_HOME/data/backlog.md" >/dev/null \
+      || fail "could not seed the reclaim backlog"
+    cat > "$RC_FB/reclaim-queue" <<'SH'
+#!/usr/bin/env bash
+if [ "$RECLAIM_FAILURE" = backlog ] && [ "${1:-}" = start ]; then
+  : > "${0%/*}/backlog-attempted"
+  printf 'injected reclaim backlog failure\n' >&2
+  exit 1
+fi
+exec "$RECLAIM_QUEUE" "$@"
+SH
+    chmod +x "$RC_FB/reclaim-queue"
+    out=$(RECLAIM_FAILURE="$stage" RECLAIM_QUEUE="$ROOT/bin/fm-queue.py" FM_QUEUE_TEST_CLI="$RC_FB/reclaim-queue" \
+      fm_test_run_spawn "$RC_HOME" "$RC_WT" "$RC_FB" "$RC_ID" "$RC_PROJ" claude --mode no-mistakes --yolo off 2>&1)
+    status=$?
+    [ "$status" -ne 0 ] || fail "$stage reclaim failure unexpectedly succeeded"
+    [ -f "$RC_FB/launch-attempted" ] || fail "$stage reclaim did not reach launch delivery: $out"
+    [ "$stage" != backlog ] || [ -f "$RC_FB/backlog-attempted" ] \
+      || fail "backlog reclaim did not reach the injected commit failure: $out"
+    [ "$(fm_meta_get "$RC_HOME/state/$RC_ID.meta" durable_note)" = keep-this-record ] \
+      || fail "$stage reclaim failure erased durable task metadata"
+    [ "$(fm_meta_get "$RC_HOME/state/$RC_ID.meta" worktree)" = "$RC_WT" ] \
+      || fail "$stage reclaim failure lost its recorded copy"
+    [ "$(fm_meta_get "$RC_HOME/state/$RC_ID.meta" allocator)" = git ] \
+      || fail "$stage reclaim failure lost its recorded allocator"
+    reclaim_assert_copy_untouched "$reservation" "$stage reclaim failure"
+    out=$(fm_test_run_spawn "$RC_HOME" "$RC_WT" "$RC_FB" "$RC_ID" --relaunch 2>&1) \
+      || fail "guarded relaunch could not recover after $stage reclaim failure: $out"
+  done
+  pass "fm-spawn.sh: reclaim delivery and backlog failures retain metadata and permit guarded relaunch"
 }
 
 test_spawn_native_reclaim_refusals_keep_copy() {
@@ -507,6 +571,7 @@ test_resolve_selector_three_forms
 test_backend_of_selector_matches_explicit_target_meta
 test_spawn_symlinked_project_prefix_avoids_false_refusal
 test_spawn_native_reclaim_adopts_recorded_copy
+test_spawn_native_reclaim_failures_keep_record
 test_spawn_native_reclaim_refusals_keep_copy
 test_spawn_refuses_unknown_backend_flag
 test_spawn_refuses_codex_app_backend_flag

@@ -25,9 +25,6 @@
 #               carrying trailing non-idle text degrades to `unknown` rather
 #               than `pending`: the text may be the harness's own idle
 #               suggestion, and a false `pending` blocks every safe caller.
-#   cursor=1    a cursor row is supplied (no current adapter supplies one;
-#               herdr reports cursor=0). The cursor anchors shape selection: the shape containing the cursor is the
-#               composer. Without it, the bottom-most shape wins.
 #   identity=1  a native agent identity/state probe exists (herdr `agent get`). Identity is what
 #               makes Pi's blank separated composer and agy's `>` separated
 #               composer provable; with identity=0 those shapes stay `unknown`.
@@ -702,12 +699,10 @@ fm_composer_classify_content() {  # <bordered> <content> [idle_re] [idle_case] [
 
 # --- The screen classifier ---------------------------------------------------
 #
-# fm_composer_classify_screen <caps> <screen> [cursor_row] [identity]
+# fm_composer_classify_screen <caps> <screen> [identity]
 #   <caps>       newline-separated key=value capability facts (see header).
 #   <screen>     the captured screen: ANSI-preserving when styled=1, plain
 #                otherwise.
-#   [cursor_row] zero-based row index of the cursor within <screen>, only
-#                meaningful when caps carry cursor=1.
 #   [identity]   "<agent>\t<status>" from the backend's native identity probe,
 #                or `probe-absent` when the probe found no live identity; only
 #                meaningful when caps carry identity=1.
@@ -769,20 +764,17 @@ _fm_composer_titled_rule_row() {  # <trimmed-row> <plain-rule-spaces>
 
 # Row-scan results are returned through FM_COMPOSER_SCAN_* globals (bash 3.2
 # has no nameref); they are internal to this owner.
-_fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
-  local pane=$1 cy=${2:-}
+_fm_composer_scan_screen() {  # <plain-screen>
+  local pane=$1
   local line indent left_stripped trimmed kind family side_family
   local top_inner top_spaces='' geometry_check=0 geometry_ambiguous=0
   local content_inner content_spaces bottom_inner bottom_spaces glyph
   local current_indent='' current_family='' row=0 top=-1 valid=0 content_rows=0
-  # Complete-box results: the box containing the cursor (cursor mode) or the
-  # bottom-most complete box (no cursor).
+  # Complete-box results: the bottom-most complete box.
   FM_COMPOSER_SCAN_BOX_TOP=-1
   FM_COMPOSER_SCAN_BOX_BOTTOM=-1
   FM_COMPOSER_SCAN_BOX_AMBIG=0
   FM_COMPOSER_SCAN_INCOMPLETE_BOX_FROM=-1
-  FM_COMPOSER_SCAN_UNSAFE=0
-  FM_COMPOSER_SCAN_CURSOR_EDGE=0
   FM_COMPOSER_SCAN_BARE_ROW=-1
   FM_COMPOSER_SCAN_UNCLAIMED_ROW=-1
   FM_COMPOSER_SCAN_PI_PAIR_FOUND=0
@@ -883,16 +875,8 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
     elif fm_composer_leading_agent_glyph_var glyph "$trimmed"; then
       FM_COMPOSER_SCAN_BARE_ROW=$row
     fi
-    # Cursor safety: a cursor sitting on a structural edge row is never an
-    # input row.
-    if [ -n "$cy" ] && [ "$row" -eq "$cy" ] && fm_composer_row_has_edge "$trimmed"; then
-      FM_COMPOSER_SCAN_CURSOR_EDGE=1
-    fi
     # Complete-box state machine (all border families, geometry, ambiguity).
     if [ "$kind" = top ] || { [ "$kind" = ascii ] && [ "$top" -lt 0 ]; }; then
-      if [ -n "$cy" ] && [ "$top" -ge 0 ] && [ "$top" -lt "$cy" ] && [ "$cy" -le "$row" ]; then
-        FM_COMPOSER_SCAN_UNSAFE=1
-      fi
       top=$row
       FM_COMPOSER_SCAN_INCOMPLETE_BOX_FROM=$row
       current_family=$family
@@ -937,31 +921,15 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
             fi
           fi
         fi
-        if [ -n "$cy" ]; then
-          if [ "$top" -lt "$cy" ] && [ "$cy" -le "$row" ]; then
-            FM_COMPOSER_SCAN_BOX_TOP=$top
-            FM_COMPOSER_SCAN_BOX_BOTTOM=$row
-            FM_COMPOSER_SCAN_BOX_AMBIG=$geometry_ambiguous
-            FM_COMPOSER_SCAN_BOX_GLYPH_ROW=$box_glyph_row
-            FM_COMPOSER_SCAN_BOX_GLYPH=$box_glyph
-          fi
-        else
-          FM_COMPOSER_SCAN_BOX_TOP=$top
-          FM_COMPOSER_SCAN_BOX_BOTTOM=$row
-          FM_COMPOSER_SCAN_BOX_AMBIG=$geometry_ambiguous
-          FM_COMPOSER_SCAN_BOX_GLYPH_ROW=$box_glyph_row
-          FM_COMPOSER_SCAN_BOX_GLYPH=$box_glyph
-        fi
+        FM_COMPOSER_SCAN_BOX_TOP=$top
+        FM_COMPOSER_SCAN_BOX_BOTTOM=$row
+        FM_COMPOSER_SCAN_BOX_AMBIG=$geometry_ambiguous
+        FM_COMPOSER_SCAN_BOX_GLYPH_ROW=$box_glyph_row
+        FM_COMPOSER_SCAN_BOX_GLYPH=$box_glyph
         FM_COMPOSER_SCAN_INCOMPLETE_BOX_FROM=-1
       else
         if [ "$FM_COMPOSER_SCAN_INCOMPLETE_BOX_FROM" -lt 0 ]; then
           FM_COMPOSER_SCAN_INCOMPLETE_BOX_FROM=$row
-        fi
-        if [ -n "$cy" ]; then
-          if { [ "$top" -ge 0 ] && [ "$top" -lt "$cy" ] && [ "$cy" -le "$row" ]; } \
-             || [ "$row" -eq "$cy" ]; then
-            FM_COMPOSER_SCAN_UNSAFE=1
-          fi
         fi
       fi
       top=-1
@@ -1007,9 +975,6 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
   done <<EOF
 $pane
 EOF
-  if [ -n "$cy" ] && [ "$top" -ge 0 ] && [ "$top" -lt "$cy" ]; then
-    FM_COMPOSER_SCAN_UNSAFE=1
-  fi
 }
 
 # 0 when a mismatched bottom border reads as a legitimate TITLE: the trimmed
@@ -1219,37 +1184,16 @@ _fm_composer_bare_row_strip_furniture_var() {  # <varname>
   fi
 }
 
-# _fm_composer_wrap_region_ok: 0 when every row STRICTLY BELOW <glyph-row>
-# through <cursor-row> is non-blank and carries no structural edge - the
-# contiguity proof that those rows are the bare composer's wrapped input
-# rather than unrelated screen content.
-_fm_composer_wrap_region_ok() {  # <plain-screen> <glyph-row> <cursor-row>
-  local plain=$1 g=$2 cy=$3 row line trimmed glyph
-  row=$((g + 1))
-  while [ "$row" -le "$cy" ]; do
-    line=$(_fm_composer_screen_row "$row" "$plain")
-    trimmed=$line
-    fm_composer_normalize_trim_var trimmed
-    [ -n "$trimmed" ] || return 1
-    if fm_composer_row_has_edge "$trimmed"; then return 1; fi
-    if _fm_composer_row_is_omp_status "$trimmed"; then return 1; fi
-    if _fm_composer_row_is_braille_furniture "$trimmed"; then return 1; fi
-    if fm_composer_leading_shell_glyph_var glyph "$trimmed"; then return 1; fi
-    row=$((row + 1))
-  done
-  return 0
-}
-
 # _fm_composer_classify_bare_wrap: the bare composer plus its wrap region.
 # Content is the glyph row (glyph stripped) plus every continuation row down
-# to the cursor. Ghost-stripped-to-nothing rows are an empty composer whose
+# to the last selected row. Ghost-stripped-to-nothing rows are an empty composer whose
 # suggestion happened to wrap; any surviving text is pending when styling can
 # prove it real and unknown otherwise (the same styled=0 degradation as the
 # glyph row itself).
-_fm_composer_classify_bare_wrap() {  # <screen> <styled> <glyph-row> <cursor-row>
-  local screen=$1 styled=$2 g=$3 cy=$4 row raw content glyph='' text_seen=0
+_fm_composer_classify_bare_wrap() {  # <screen> <styled> <glyph-row> <last-row>
+  local screen=$1 styled=$2 g=$3 last=$4 row raw content glyph='' text_seen=0
   row=$g
-  while [ "$row" -le "$cy" ]; do
+  while [ "$row" -le "$last" ]; do
     raw=$(_fm_composer_screen_row "$row" "$screen")
     content=$(_fm_composer_row_content "$raw" "$styled")
     if [ "$row" -eq "$g" ]; then
@@ -1471,7 +1415,7 @@ fm_composer_extract_selected_content() {  # <caps> <screen>
 $caps
 EOF
   plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi)
-  _fm_composer_scan_screen "$plain" '' 1
+  _fm_composer_scan_screen "$plain"
   _fm_composer_select_cursorless "$plain" || return 1
   row=$FM_COMPOSER_SELECTED_FIRST
   while [ "$row" -le "$FM_COMPOSER_SELECTED_LAST" ]; do
@@ -1605,73 +1549,21 @@ fm_composer_dialog_sink_release() {
   fi
 }
 
-fm_composer_classify_screen() {  # <caps> <screen> [cursor_row] [identity]
-  local caps=$1 screen=$2 cy=${3:-} identity=${4:-}
-  local styled=0 cursor=0 has_identity=0 kv plain
+fm_composer_classify_screen() {  # <caps> <screen> [identity]
+  local caps=$1 screen=$2 identity=${3:-}
+  local styled=0 has_identity=0 kv plain
   # Note the dialog before any early return so a pending picker is still named.
   fm_composer_note_blocking_dialog "$screen" || true
   while IFS= read -r kv; do
     case "$kv" in
       styled=1) styled=1 ;;
-      cursor=1) cursor=1 ;;
       identity=1) has_identity=1 ;;
     esac
   done <<EOF
 $caps
 EOF
-  [ "$cursor" = 1 ] || cy=''
-  if [ -n "$cy" ]; then
-    case "$cy" in *[!0-9]*) printf 'unknown'; return 0 ;; esac
-  fi
   plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi)
-  _fm_composer_scan_screen "$plain" "$cy"
-  if [ -n "$cy" ]; then
-    # Cursor mode: the shape CONTAINING the cursor is the composer.
-    if [ "$FM_COMPOSER_SCAN_UNSAFE" = 1 ]; then
-      printf 'unknown'; return 0
-    fi
-    if [ "$FM_COMPOSER_SCAN_BOX_TOP" -ge 0 ]; then
-      _fm_composer_classify_rows "$screen" "$styled" "$FM_COMPOSER_SCAN_BOX_AMBIG" \
-        "$((FM_COMPOSER_SCAN_BOX_TOP + 1))" "$((FM_COMPOSER_SCAN_BOX_BOTTOM - 1))"
-      return 0
-    fi
-    if [ "$FM_COMPOSER_SCAN_BARE_ROW" -ge 0 ] && [ "$cy" -eq "$FM_COMPOSER_SCAN_BARE_ROW" ]; then
-      if [ "$FM_COMPOSER_SCAN_PI_PAIR_FOUND" = 1 ] \
-         && [ "$cy" -gt "$FM_COMPOSER_SCAN_PI_OPEN" ] \
-         && [ "$cy" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; then
-        _fm_composer_classify_bare_pi_overlap "$screen" "$styled" "$has_identity" "$identity" "$cy"
-      else
-        _fm_composer_classify_bare_row "$screen" "$styled" "$cy"
-      fi
-      return 0
-    fi
-    # A bare composer's WRAP region: long typed input wraps below the glyph
-    # row, and the cursor lands on a continuation row that carries no glyph of
-    # its own. When every row from the glyph row down to the cursor is
-    # non-blank and non-structural, the cursor is inside that composer's
-    # wrapped input - an IDENTIFIED region, so the strict blank-row rule does
-    # not apply and a swallowed Enter on a long message still reads pending
-    # and earns its retry.
-    if [ "$FM_COMPOSER_SCAN_BARE_ROW" -ge 0 ] && [ "$cy" -gt "$FM_COMPOSER_SCAN_BARE_ROW" ] \
-       && _fm_composer_wrap_region_ok "$plain" "$FM_COMPOSER_SCAN_BARE_ROW" "$cy"; then
-      _fm_composer_classify_bare_wrap "$screen" "$styled" "$FM_COMPOSER_SCAN_BARE_ROW" "$cy"
-      return 0
-    fi
-    if [ "$FM_COMPOSER_SCAN_PI_PAIR_FOUND" = 1 ] \
-       && [ "$cy" -gt "$FM_COMPOSER_SCAN_PI_OPEN" ] \
-       && [ "$cy" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; then
-      _fm_composer_pi_verdict "$screen" "$styled" "$has_identity" "$identity"
-      return 0
-    fi
-    if [ "$FM_COMPOSER_SCAN_CURSOR_EDGE" = 1 ]; then
-      printf 'unknown'; return 0
-    fi
-    # STRICT: a blank or otherwise unidentified cursor row has no positive
-    # container proof. This replaced the permissive blank-cursor-row rule
-    # (captain decision blank-row-injection-posture).
-    printf 'unknown'
-    return 0
-  fi
+  _fm_composer_scan_screen "$plain"
   # No cursor: the bottom-most shape wins, with the pi-separator staleness
   # rules layered on (a live pi composer pair below the generic candidate
   # proves that candidate stale).

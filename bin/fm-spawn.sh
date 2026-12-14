@@ -876,6 +876,7 @@ SPAWN_TASK_SET_LOCK=
 SPAWN_TASK_SET_LOCK_HELD=0
 SPAWN_PROJECT_COPY_LOCK=
 SPAWN_PROJECT_COPY_LOCK_HELD=0
+SPAWN_REPLACEMENT=$RELAUNCH
 RELAUNCH_REPLACEMENT_PENDING=0
 RELAUNCH_REPLACEMENT_BUSY_GEN=
 RELAUNCH_REPLACEMENT_HARNESS=
@@ -2364,6 +2365,9 @@ spawn_native_reclaim_adopt() {
   fi
   fm_git_worktree_identity "$STATE" "$ID" "$FM_HOME" "$PROJ_ABS" "$recorded" || exit 1
   WT=$recorded
+  SPAWN_REPLACEMENT=1
+  RELAUNCH_META=$meta
+  RELAUNCH_PRIOR_HARNESS=$(fm_meta_get "$meta" harness)
 }
 
 if [ "$RELAUNCH" -eq 1 ]; then
@@ -2923,7 +2927,7 @@ exclude_path() {
   mkdir -p "$(dirname "$EXCL")"
   grep -qxF "$rel" "$EXCL" 2>/dev/null || echo "$rel" >>"$EXCL"
 }
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
   # Retire the previous incarnation's per-task harness wiring before arming the
   # new one. Without this, a harness switch would leave the old adapter's hook
   # files and turn-end token registry entries behind, and even a same-harness
@@ -2962,7 +2966,7 @@ BUSY_GEN=
       echo "error: failed to arm the busy-state contract for $ID" >&2
       exit 1
     }
-    [ "$RELAUNCH" -ne 1 ] || RELAUNCH_REPLACEMENT_BUSY_GEN=$BUSY_GEN
+    [ "$SPAWN_REPLACEMENT" -ne 1 ] || RELAUNCH_REPLACEMENT_BUSY_GEN=$BUSY_GEN
     ;;
   esac
   case "$WIRING_HARNESS" in
@@ -3330,7 +3334,7 @@ if [ "$SPAWN_META_LOCK_HELD" != 1 ]; then
   fm_lock_acquire_wait "$SPAWN_META_LOCK"
   SPAWN_META_LOCK_HELD=1
 fi
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
   SPAWN_META_TMP="$STATE/.$ID.meta.relaunch.${BASHPID:-$$}"
 else
   SPAWN_META_TMP="$STATE/.$ID.meta.spawn.${BASHPID:-$$}"
@@ -3383,7 +3387,7 @@ preserve_relaunch_meta() {
     echo "herdr_pane_id=$HERDR_PANE_ID"
   fi
 
-  if [ "$RELAUNCH" -eq 1 ]; then
+  if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
     preserve_relaunch_meta
   fi
   if [ "$SPAWN_CONTROL_PARENT" = 1 ] && [ -n "${FM_CONTROL_RELAUNCH_TX:-}" ]; then
@@ -3393,7 +3397,7 @@ preserve_relaunch_meta() {
   echo "error: task record for $ID could not be prepared at $SPAWN_META_PATH" >&2
   exit 1
 }
-if [ "$RELAUNCH" -eq 0 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 0 ]; then
   if ! fm_backlog_atomic_transition publish "$SPAWN_META_TMP" "$STATE/$ID.meta" "task record" "$STATE"; then
     echo "error: task record for $ID could not be published ($FM_BACKLOG_TRANSITION_ERROR)" >&2
     exit 1
@@ -3449,7 +3453,7 @@ spawn_report_preserved_state() {
   return 1
 }
 
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
   SPAWN_META_PUBLISH_STARTED=1
   if ! fm_backlog_atomic_transition publish "$SPAWN_META_TMP" "$STATE/$ID.meta" "task record" "$STATE"; then
     echo "error: replacement task record for $ID could not be published ($FM_BACKLOG_TRANSITION_ERROR)" >&2
@@ -3789,7 +3793,7 @@ else
   fi
 fi
 if [ "$SPAWN_BACKLOG_COMMIT_STATUS" -ne 0 ]; then
-  if [ "$RELAUNCH" -eq 0 ]; then
+  if [ "$SPAWN_REPLACEMENT" -eq 0 ]; then
     if spawn_fresh_commit_rollback; then
       echo "error: task $ID's backlog item could not be moved to In flight ($FM_BACKLOG_TRANSITION_ERROR); its record was removed so no worker is left that the backlog does not own - close out endpoint $T and local copy $WT by hand, then re-run the spawn" >&2
     else

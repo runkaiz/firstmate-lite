@@ -60,7 +60,7 @@ fm_git_worktree_config() { # <config-dir> -> allocator (always git)
 
 # fm_git_worktree_root: the native task-copy root. config/git-worktree-root wins
 # when present and must hold one absolute path; otherwise the default is
-# ${XDG_DATA_HOME:-$HOME/.local/share}/firstmate/task-copies. Read-only:
+# ${XDG_DATA_HOME:-$HOME/.local/share}/firstmate-task-copies. Read-only:
 # fm_git_worktree_allocate creates and validates the root itself.
 fm_git_worktree_root() { # <config-dir> -> root
   local value
@@ -71,7 +71,7 @@ fm_git_worktree_root() { # <config-dir> -> root
   else
     [ -n "${XDG_DATA_HOME:-}" ] || [ -n "${HOME:-}" ] \
       || { fm_git_worktree_error 'cannot default git-worktree-root without HOME or XDG_DATA_HOME'; return 1; }
-    value=${XDG_DATA_HOME:-$HOME/.local/share}/firstmate/task-copies
+    value=${XDG_DATA_HOME:-$HOME/.local/share}/firstmate-task-copies
   fi
   case "$value" in
     /*) ;;

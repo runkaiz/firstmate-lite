@@ -50,6 +50,33 @@ write_native_meta() {  # <meta> <id> <kind>
     'spawn_gen=s1792922400.123.456' 'allocator=git'
 }
 
+for layout in xdg home; do
+  CASE="$TMP_ROOT/default-$layout"
+  user_home="$CASE/user"
+  data_home="$user_home/.local/share"
+  [ "$layout" != xdg ] || data_home="$CASE/data"
+  HOME_DIR="$user_home/firstmate"
+  PROJ="$data_home/firstmate"
+  fm_test_spawn_home "$HOME_DIR" codex
+  rm "$HOME_DIR/config/git-worktree-root"
+  fm_git_init_commit "$PROJ"
+  BASE=$(git -C "$PROJ" rev-parse HEAD)
+  MAIN=$(git -C "$PROJ" symbolic-ref --short HEAD)
+  xdg_home=$data_home
+  [ "$layout" != home ] || xdg_home=
+  COPY_ROOT=$(HOME="$user_home" XDG_DATA_HOME="$xdg_home" fm_git_worktree_root "$HOME_DIR/config") \
+    || fail "could not resolve the $layout default copy root"
+  allocate defaultcopy || fail "$layout default could not allocate against the shared installation"
+  WT=$FM_GIT_WORKTREE_PATH
+  [ -z "$(git -C "$PROJ" status --porcelain)" ] || fail "$layout default dirtied the shared installation"
+  case "$WT/" in "$PROJ/"*|"$HOME_DIR/"*) fail "$layout default copy is inside the installation or home" ;; esac
+  remove_copy defaultcopy || fail "$layout default copy could not be retired"
+  printf '%s\n' "$CASE/custom-copies" > "$HOME_DIR/config/git-worktree-root"
+  [ "$(HOME="$user_home" XDG_DATA_HOME="$xdg_home" fm_git_worktree_root "$HOME_DIR/config")" = "$CASE/custom-copies" ] \
+    || fail "$layout default overrode the configured root"
+done
+pass 'native default copies stay outside the shared installation and operational home'
+
 make_case resume
 allocate resumed || fail 'initial native allocation failed'
 WT=$FM_GIT_WORKTREE_PATH

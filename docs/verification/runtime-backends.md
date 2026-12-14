@@ -678,7 +678,7 @@ bash -c '. bin/fm-composer-lib.sh
   caps=$(printf "styled=1\ncursor=0\nidentity=1\nrows=20")
   cap=$(tail -n 20 claude-2.1.236-idle-herdr.ansi)
   v=$(fm_composer_classify_screen "$caps" "$cap")
-  [ "$v" != need-identity ] || v=$(fm_composer_classify_screen "$caps" "$cap" "" "$(printf "claude\tidle")")
+  [ "$v" != need-identity ] || v=$(fm_composer_classify_screen "$caps" "$cap" "$(printf "claude\tidle")")
   printf "%s\n" "$v"'
 ```
 
