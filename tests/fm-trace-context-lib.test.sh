@@ -214,6 +214,7 @@ ef_res=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$NOMETA"); ef_r
 pass "entropy failure omits telemetry safely: mint reports failure, resolve returns success with no carrier"
 
 (
+  # shellcheck disable=SC2329 # Called indirectly by fm_trace_context_resolve through mint.
   fm_trace_context_hex() {
     case "$1" in
       16) printf '%s' 1234567890abcdef1234567890abcdef ;;

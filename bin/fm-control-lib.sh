@@ -169,13 +169,6 @@ fm_control_interrupt_clear_key() {  # <harness>
   esac
 }
 
-fm_control_interrupt_ack_source() {  # <harness>
-  case "${1-}" in
-    claude|codex|pi|omp|agy) printf 'none' ;;
-    *) return 1 ;;
-  esac
-}
-
 # The command that exits the agent from its own composer.
 fm_control_exit_command() {  # <harness>
   case "${1-}" in
