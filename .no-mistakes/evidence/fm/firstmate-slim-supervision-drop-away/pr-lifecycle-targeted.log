@@ -1,0 +1,3 @@
+ok - confirmed worker exit preserves registered PR polls through merge notification and retirement
+ok - PR poll identity and authentication survive supported lifecycle receipts before and after readiness
+ok - supported lifecycle fields and PR heads reject duplicates and malformed values before or after identity

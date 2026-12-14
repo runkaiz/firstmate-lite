@@ -1,0 +1,8 @@
+Installed omp 19.6.0 loaded the tracked extensions and accepted /fm-watch-arm-omp. Its child arm emitted:
+
+⁣FIRSTMATE_OP: v1 watcher: FIRSTMATE WATCHER WAKE: watcher: FAILED - omp extension could not restore watcher continuity after 5 retries
+watcher: FAILED - refusing to arm from a disposable validation checkout: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/bin
+
+Run bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.
+
+The lab was stopped via its private tmux socket. No gate bypass was enabled.

@@ -1,0 +1,1 @@
+Both named private fm-lab tmux servers reported no server running. No processes referenced the disposable .v lab paths. Removed the complete .v test tree; no source or test changes retained.

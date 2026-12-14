@@ -1,0 +1,423 @@
+$ bash bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/backstop3
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/backstop3
+[exit 0]
+$ bash bin/fm-watch-checkpoint.sh --seconds 1
+checkpoint: no actionable wake within 1s
+[exit 124]
+$ bash bin/fm-wake-drain.sh
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+done done: standalone completion
+failed failed: standalone failure
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 0 --recovery-generation 2337633.1797230973.MN2aFx
+[exit 0]
+Persisted terminal presentation snapshots:
+recovery:2337633.1797230973.MN2aFx	done	28	strong:65:13715841736:2026-12-13 22:49:33.513133735 -0800
+recovery:2337633.1797230973.MN2aFx	failed	27	strong:65:13715841737:2026-12-13 22:49:33.514198368 -0800
+$ bash bin/fm-wake-drain.sh --ack-through 0 --recovery-generation 2337633.1797230973.MN2aFx
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+[exit 0]
+$ bash -c '. bin/fm-wake-lib.sh; fm_wake_append signal done.status "signal: done.status"'
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+1797230975	1	signal	done.status	signal: done.status
+wake annotation: latest wake-EVENT observed at drain, not current state: done.status: done: standalone completion
+PROACTIVE MODE: off
+Use baseline orchestration; any earlier proactive instruction is inactive.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 2340732.1797230975.Fxx8q0
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  Pending work needs supervision, but no live watcher process holds this home lock (last beat: 4s ago).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+[exit 0]
+$ bash bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 2340732.1797230975.Fxx8q0
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+done failed: replacement status generation
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+cap00 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+cap01 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001
+cap02 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002
+cap03 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003
+cap04 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004
+cap05 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005
+cap06 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006
+cap07 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007
+cap08 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008
+cap09 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000009
+cap10 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010
+cap11 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011
+cap12 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000012
+cap13 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000013
+cap14 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000014
+cap15 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000015
+cap16 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000016
+cap17 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000017
+STATUS OUTCOME BACKSTOP: 12 more omitted (byte cap)
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+cap18 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000018
+cap19 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000019
+cap20 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020
+cap21 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000021
+cap22 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000022
+cap23 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000023
+cap24 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000024
+cap25 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000025
+cap26 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000026
+cap27 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000027
+cap28 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000028
+cap29 done: 00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000029
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+[exit 0]
+OBSERVED: standalone terminal recovery, no replay, delayed signal annotation, generation replacement, and byte-cap continuation all preserved.
+$ bash bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/monitor
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/monitor
+[exit 0]
+$ bash bin/fm-watch-checkpoint.sh --seconds 2
+checkpoint: no actionable wake within 2s
+[exit 124]
+$ bash bin/fm-wake-drain.sh
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 0 --recovery-generation 2370401.1797230999.HFk68p
+[exit 0]
+$ bash bin/fm-wake-drain.sh --ack-through 0 --recovery-generation 2370401.1797230999.HFk68p
+[exit 0]
+$ bash bin/fm-watch-checkpoint.sh --seconds 15
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/monitor/state/terminal.status
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+1797231000	2	signal	terminal.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/monitor/state/terminal.status
+wake annotation: latest wake-EVENT observed at drain, not current state: terminal.status: done: direct core watcher result
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+terminal done: direct core watcher result
+PROACTIVE MODE: off
+Use baseline orchestration; any earlier proactive instruction is inactive.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 2371238.1797231000.ukOmf3
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  Pending work needs supervision, but no live watcher process holds this home lock (last beat: 0s ago).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+[exit 0]
+$ bash -c '. bin/fm-wake-lib.sh; fm_wake_append check newer "check: arrived during handling"'
+[exit 0]
+$ bash bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 2371238.1797231000.ukOmf3
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+1797231001	3	check	newer	check: arrived during handling
+PROACTIVE MODE: off
+Use baseline orchestration; any earlier proactive instruction is inactive.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 3 --recovery-generation 2371238.1797231000.ukOmf3
+WARNING: watcher still down (same stale episode; last beat: 1s ago, grace 300s) - full banner already printed this episode.
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+[exit 0]
+$ bash bin/fm-wake-drain.sh --ack-through 3 --recovery-generation 2371238.1797231000.ukOmf3
+[exit 0]
+$ bash bin/fm-wake-drain.sh
+[exit 0]
+OBSERVED: legacy away/host flags do not intercept core monitoring; checkpoint timeout cleans its lock; terminal signal wakes; presentation is durable; older acknowledgement preserves a newer wake.
+$ bash bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/policy
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/policy
+[exit 0]
+$ bash bin/fm-proactive.sh status
+PROACTIVE MODE: off
+[exit 0]
+$ bash bin/fm-proactive.sh on
+PROACTIVE MODE: on
+[exit 0]
+$ bash bin/fm-supervision-instructions.sh --harness claude
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: claude
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision.
+- Ordinary wake: the Stop-owned auto-arm (bin/fm-claude-stop-autoarm.sh) already owns watcher continuity; drain and handle the wake, and do not arm another cycle yourself.
+PROACTIVE MODE: on
+# Proactive orchestration policy (active only while the preference is on)
+
+Continue approved work through routine handoffs and already-approved next steps without a fresh permission question or a phase-by-phase chat report.
+New no-mistakes briefs generated while on use the worker's immediate validation handoff owned by `bin/fm-dod-lib.sh`, removing the implementation-done/firstmate-invocation round trip.
+Within that accepted task, an unambiguous bounded reversible defect repair is authorized by this mode: have the responsible worker fix it without asking whether it should be fixed.
+Approved landing includes wrap-up: carry worker, tab and copy retirement through under the [ship-landing](../ship-landing/SKILL.md) cleanup rules until cleanup succeeds or a genuine refusal needs the captain.
+Firstmate still delegates project changes, and an implementation worker still routes validation ask-user findings to firstmate under [ask-user-authority](../ask-user-authority/SKILL.md).
+That policy remains the authority for deciding findings; do not forward an unambiguous in-scope finding merely because the gate calls it ask-user.
+
+Reuse the current startup digest, presented wake records, and completed validation evidence instead of repeating their preflights at each handoff.
+Read again when evidence is missing, stale, contradictory, or the next action's owning guard requires a fresh check.
+Keep focused validation of affected behavior, the selected delivery pipeline, real required checks, truthful failures, and useful outcome reports.
+Skip routine phase chatter and duplicate no-change reports; surface meaningful results and failures.
+Record discovered work that cannot fit the current bounded task through the existing [work queue](../work-queue/SKILL.md), preserving its authority and eligibility instead of treating discovery as authorization to dispatch it.
+
+Decide a call yourself when you hold a confident recommendation that stays inside the captain's accepted direction and is reversible: act on it (land, dispatch the next queued step, pick the recommended option) and report the outcome with its reason in one line instead of presenting options.
+Escalate only a genuine direction change, product ambiguity the accepted direction does not settle, or material scope expansion, with the smallest useful choice while independent approved work continues.
+Honor explicit stops, holds, declined or deferred work, and task boundaries immediately; proactive mode never releases a captain hold.
+It authorizes no unrelated project, open-ended improvement, new publication scope, credential/private-data access, destructive, irreversible, or security-sensitive action beyond existing explicit authority.
+Preserve GPU/resource spending grants, unlanded-work protection, isolation, capacity, and the existing supervision owner.
+Read-only or lock-refused sessions remain read-only.
+Never toggle yolo, waive validation, or take over a worker-owned pipeline.
+
+ON supplies recorded standing approval under [ship-landing](../ship-landing/SKILL.md) for authorized in-scope ordinary GitHub PR merges and local-only landings even with project yolo off.
+Treat this as standing approval in that owner's existing authority order, never as a parallel override.
+Land only after validation for the exact current head passes, required PR checks and reviews pass where applicable, and findings are resolved.
+Use `bin/fm-pr-merge.sh <task-id> <pr-url> --proactive` or `bin/fm-merge-local.sh <task-id> --proactive`; their headers own action-time preference and landing guards.
+When this `--proactive` landing path is available, use it rather than asking for landing approval; never ask solely because yolo is off.
+Explicit review-first or do-not-merge instructions, explicit task restrictions, captain holds, failed or missing validation, and destructive, irreversible, or security-sensitive exceptions still require the captain.
+Check accepted scope and unresolved findings before using this authority, keep publication within existing consent, and report the actual full-URL or local landing outcome.
+OFF withdraws this additional authority immediately for subsequent actions; baseline explicit or yolo authority remains separate.
+Non-GitHub PR merges retain their baseline authority.
+- Load work-queue for native queue capture/pickup, startup reconciliation, and reconsideration on heartbeat or completion/teardown.
+
+Mode: Claude Stop-hook-owned supervision.
+
+When this session owns supervision:
+1. Drain first with `bin/fm-wake-drain.sh`; after handling everything, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.
+2. The Stop `asyncRewake` hook (`bin/fm-claude-stop-autoarm.sh`) owns every watcher arm and re-arm, never you; an actionable close wakes you as a `Stop hook feedback` message.
+3. On a `Stop hook feedback` wake (`signal:`, `stale:`, `check:`, or `heartbeat`), drain first and handle the wake; do not run `bin/fm-watch-arm.sh`, and act only on real wake records, the drain's `OPEN DECISIONS` and `UNREAD STATUS` entries, or a real watcher reason line, never an attach-status line alone.
+4. On the one automatic-mechanism failure notice (`firstmate watcher auto-arm FAILED ...`), drain and inspect the failure without turning it into a repeating manual-arm loop.
+5. If the Stop hook does not claim the home or reports an exhausted failure, inspect its registration and watcher startup path before ending blind; the turn-end guard (`bin/fm-turnend-guard.sh --claude`) is the final backstop.
+6. Waiting on the hook-owned cycle is silent.
+
+[`watcher-continuity.md`](../watcher-continuity.md) and [`turnend-guard.md`](../turnend-guard.md) own the arm, successor, and guard mechanics.
+
+[exit 0]
+$ bash bin/fm-supervision-instructions.sh --harness codex
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: codex
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision.
+- Ordinary wake: take the next foreground bin/fm-watch-checkpoint.sh checkpoint as directed below.
+PROACTIVE MODE: on
+# Proactive orchestration policy (active only while the preference is on)
+
+Continue approved work through routine handoffs and already-approved next steps without a fresh permission question or a phase-by-phase chat report.
+New no-mistakes briefs generated while on use the worker's immediate validation handoff owned by `bin/fm-dod-lib.sh`, removing the implementation-done/firstmate-invocation round trip.
+Within that accepted task, an unambiguous bounded reversible defect repair is authorized by this mode: have the responsible worker fix it without asking whether it should be fixed.
+Approved landing includes wrap-up: carry worker, tab and copy retirement through under the [ship-landing](../ship-landing/SKILL.md) cleanup rules until cleanup succeeds or a genuine refusal needs the captain.
+Firstmate still delegates project changes, and an implementation worker still routes validation ask-user findings to firstmate under [ask-user-authority](../ask-user-authority/SKILL.md).
+That policy remains the authority for deciding findings; do not forward an unambiguous in-scope finding merely because the gate calls it ask-user.
+
+Reuse the current startup digest, presented wake records, and completed validation evidence instead of repeating their preflights at each handoff.
+Read again when evidence is missing, stale, contradictory, or the next action's owning guard requires a fresh check.
+Keep focused validation of affected behavior, the selected delivery pipeline, real required checks, truthful failures, and useful outcome reports.
+Skip routine phase chatter and duplicate no-change reports; surface meaningful results and failures.
+Record discovered work that cannot fit the current bounded task through the existing [work queue](../work-queue/SKILL.md), preserving its authority and eligibility instead of treating discovery as authorization to dispatch it.
+
+Decide a call yourself when you hold a confident recommendation that stays inside the captain's accepted direction and is reversible: act on it (land, dispatch the next queued step, pick the recommended option) and report the outcome with its reason in one line instead of presenting options.
+Escalate only a genuine direction change, product ambiguity the accepted direction does not settle, or material scope expansion, with the smallest useful choice while independent approved work continues.
+Honor explicit stops, holds, declined or deferred work, and task boundaries immediately; proactive mode never releases a captain hold.
+It authorizes no unrelated project, open-ended improvement, new publication scope, credential/private-data access, destructive, irreversible, or security-sensitive action beyond existing explicit authority.
+Preserve GPU/resource spending grants, unlanded-work protection, isolation, capacity, and the existing supervision owner.
+Read-only or lock-refused sessions remain read-only.
+Never toggle yolo, waive validation, or take over a worker-owned pipeline.
+
+ON supplies recorded standing approval under [ship-landing](../ship-landing/SKILL.md) for authorized in-scope ordinary GitHub PR merges and local-only landings even with project yolo off.
+Treat this as standing approval in that owner's existing authority order, never as a parallel override.
+Land only after validation for the exact current head passes, required PR checks and reviews pass where applicable, and findings are resolved.
+Use `bin/fm-pr-merge.sh <task-id> <pr-url> --proactive` or `bin/fm-merge-local.sh <task-id> --proactive`; their headers own action-time preference and landing guards.
+When this `--proactive` landing path is available, use it rather than asking for landing approval; never ask solely because yolo is off.
+Explicit review-first or do-not-merge instructions, explicit task restrictions, captain holds, failed or missing validation, and destructive, irreversible, or security-sensitive exceptions still require the captain.
+Check accepted scope and unresolved findings before using this authority, keep publication within existing consent, and report the actual full-URL or local landing outcome.
+OFF withdraws this additional authority immediately for subsequent actions; baseline explicit or yolo authority remains separate.
+Non-GitHub PR merges retain their baseline authority.
+- Load work-queue for native queue capture/pickup, startup reconciliation, and reconsideration on heartbeat or completion/teardown.
+
+Mode: Codex foreground checkpoint.
+
+When this session owns supervision:
+1. Drain first with `bin/fm-wake-drain.sh`.
+   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`; until then the work remains durable for idempotent re-handling after interruption.
+2. First cycle: run one foreground watcher checkpoint with `bin/fm-watch-checkpoint.sh --seconds "${FM_CODEX_WATCH_CHECKPOINT:-180}"`.
+3. Ordinary wake: if the command prints `signal:`, `stale:`, `check:`, or `heartbeat`, drain queued wakes, handle that wake, then start the next checkpoint.
+4. If the command prints `checkpoint:` or exits 124 with no wake, drain queued wakes anyway, process any queued user message now visible to Codex, then start the next checkpoint.
+5. Never use shell `&` or Codex background tasks for firstmate watcher supervision.
+6. Do not run `bin/fm-watch-arm.sh` as Codex's normal supervision command.
+   If it is ever shelled anyway, a backgrounded, piped, or bundled anti-pattern is denied automatically by the PreToolUse seatbelt (`bin/fm-arm-pretool-check.sh`) registered in `.codex/hooks.json`.
+7. Failure or missing cycle only: drain queued wakes, inspect the failure, then start a fresh foreground checkpoint.
+
+Codex cannot reason while a foreground tool call is running.
+The bounded checkpoint returns control regularly so user messages and queued wakes can be handled without relying on background-task wake semantics.
+
+[exit 0]
+$ bash bin/fm-supervision-instructions.sh --harness omp
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: omp
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision.
+- Ordinary wake: the omp extension already owns watcher continuity; do not arm another cycle.
+PROACTIVE MODE: on
+# Proactive orchestration policy (active only while the preference is on)
+
+Continue approved work through routine handoffs and already-approved next steps without a fresh permission question or a phase-by-phase chat report.
+New no-mistakes briefs generated while on use the worker's immediate validation handoff owned by `bin/fm-dod-lib.sh`, removing the implementation-done/firstmate-invocation round trip.
+Within that accepted task, an unambiguous bounded reversible defect repair is authorized by this mode: have the responsible worker fix it without asking whether it should be fixed.
+Approved landing includes wrap-up: carry worker, tab and copy retirement through under the [ship-landing](../ship-landing/SKILL.md) cleanup rules until cleanup succeeds or a genuine refusal needs the captain.
+Firstmate still delegates project changes, and an implementation worker still routes validation ask-user findings to firstmate under [ask-user-authority](../ask-user-authority/SKILL.md).
+That policy remains the authority for deciding findings; do not forward an unambiguous in-scope finding merely because the gate calls it ask-user.
+
+Reuse the current startup digest, presented wake records, and completed validation evidence instead of repeating their preflights at each handoff.
+Read again when evidence is missing, stale, contradictory, or the next action's owning guard requires a fresh check.
+Keep focused validation of affected behavior, the selected delivery pipeline, real required checks, truthful failures, and useful outcome reports.
+Skip routine phase chatter and duplicate no-change reports; surface meaningful results and failures.
+Record discovered work that cannot fit the current bounded task through the existing [work queue](../work-queue/SKILL.md), preserving its authority and eligibility instead of treating discovery as authorization to dispatch it.
+
+Decide a call yourself when you hold a confident recommendation that stays inside the captain's accepted direction and is reversible: act on it (land, dispatch the next queued step, pick the recommended option) and report the outcome with its reason in one line instead of presenting options.
+Escalate only a genuine direction change, product ambiguity the accepted direction does not settle, or material scope expansion, with the smallest useful choice while independent approved work continues.
+Honor explicit stops, holds, declined or deferred work, and task boundaries immediately; proactive mode never releases a captain hold.
+It authorizes no unrelated project, open-ended improvement, new publication scope, credential/private-data access, destructive, irreversible, or security-sensitive action beyond existing explicit authority.
+Preserve GPU/resource spending grants, unlanded-work protection, isolation, capacity, and the existing supervision owner.
+Read-only or lock-refused sessions remain read-only.
+Never toggle yolo, waive validation, or take over a worker-owned pipeline.
+
+ON supplies recorded standing approval under [ship-landing](../ship-landing/SKILL.md) for authorized in-scope ordinary GitHub PR merges and local-only landings even with project yolo off.
+Treat this as standing approval in that owner's existing authority order, never as a parallel override.
+Land only after validation for the exact current head passes, required PR checks and reviews pass where applicable, and findings are resolved.
+Use `bin/fm-pr-merge.sh <task-id> <pr-url> --proactive` or `bin/fm-merge-local.sh <task-id> --proactive`; their headers own action-time preference and landing guards.
+When this `--proactive` landing path is available, use it rather than asking for landing approval; never ask solely because yolo is off.
+Explicit review-first or do-not-merge instructions, explicit task restrictions, captain holds, failed or missing validation, and destructive, irreversible, or security-sensitive exceptions still require the captain.
+Check accepted scope and unresolved findings before using this authority, keep publication within existing consent, and report the actual full-URL or local landing outcome.
+OFF withdraws this additional authority immediately for subsequent actions; baseline explicit or yolo authority remains separate.
+Non-GitHub PR merges retain their baseline authority.
+- Load work-queue for native queue capture/pickup, startup reconciliation, and reconsideration on heartbeat or completion/teardown.
+
+Mode: omp (Oh My Pi) extension background wake.
+
+When this session owns supervision:
+1. Drain first with `bin/fm-wake-drain.sh`.
+   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`; until then the work remains durable for idempotent re-handling after interruption.
+2. Confirm the omp primary auto-loaded both project extensions from `.omp/extensions/`; omp has no project-trust gate, so a plain `omp` started with this home as its working directory loads them with no dialog.
+   If `bin/fm-session-start.sh` reported the omp extensions as not loaded, restart omp inside this home; pass `-e /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.omp/extensions/fm-primary-turnend-guard.ts -e /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.omp/extensions/fm-primary-omp-watch.ts` only when omp must start from another directory, because omp loads a file named both ways twice.
+3. Initial process cycle only: make the one required `fm_watch_arm_omp` call; if startup already owned the fleet lock, this is an ownership-based no-op.
+   Use `/fm-watch-arm-omp` only as a human-entered fallback.
+   Never run `bin/fm-watch-arm.sh` through omp's bash tool because that foreground arm can wedge the agent and bypasses extension-owned cleanup.
+4. If the extension says no live session holds the lock, run `bin/fm-session-start.sh` to reclaim the session lock, then call `fm_watch_arm_omp` again.
+5. The extension starts `bin/fm-watch-arm.sh --restart`, keeps the child attached to the live omp process, and owns every later successor launch.
+6. Ordinary same-process session replacement (`/new`, `/resume`, `/fork`) retires only the prior generation; when the replacement owns the fleet lock, its `session_start` arms the new generation without a model turn or another `fm_watch_arm_omp` call.
+   The generation-owner contract and in-flight actionable-close handoff live in `.omp/extensions/fm-primary-omp-watch.ts`; because omp reports no shutdown reason, every shutdown with a pending actionable close persists the handoff, and the next owning `session_start` in any process replays it.
+7. After an actionable child close, the extension rechecks session-lock ownership and verifies one successor before it delivers the follow-up wake; its bounded fallback is defined in `docs/watcher-continuity.md`.
+8. Ordinary work, turn completion, and ordinary signal, stale, check, heartbeat, or other wake handling: do not call `fm_watch_arm_omp` again because continuity is extension-owned rather than model-memory-owned.
+9. An unexpected child close enters bounded exponential retry, and an exhausted retry or lost session lock is surfaced as a watcher failure instead of disappearing.
+10. Missing, failed, or unhealthy cycle only: if a later notification explicitly reports one of those repair conditions, drain queued wakes, inspect the failure text, call `fm_watch_arm_omp`, and restart omp inside this home if the extensions are not loaded.
+   A redundant call while the extension owns an arm child or scheduled retry is an ownership-based `watcher: unchanged` no-op, not an independent health claim.
+11. Never use shell `&` for watcher supervision.
+   The arm mechanism above is extension-owned, not a model tool call, but a manual recovery probe that backgrounds, pipes, or bundles the arm is denied automatically by the pre-tool seatbelt (`bin/fm-arm-pretool-check.sh`, wired into the turn-end guard extension at `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.omp/extensions/fm-primary-turnend-guard.ts`).
+
+The turn-end guard on omp is structural, not advisory: `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.omp/extensions/fm-primary-turnend-guard.ts` answers omp's blocking `session_stop` hook, and when `bin/fm-turnend-guard.sh` returns 2 it forces one continuation carrying the guard text, bounded to one per turn by the `stop_hook_active` flag omp sets on the continuation's own stop.
+An interrupted turn never raises `session_stop`, so a supervisor-initiated interrupt is not guarded; `bin/fm-control.sh` owns that postcondition.
+
+Every actionable wake is delivered directly to this conversation.
+
+The turn-end guard extension lives at `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.omp/extensions/fm-primary-turnend-guard.ts`.
+The watcher extension lives at `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.omp/extensions/fm-primary-omp-watch.ts`.
+Both are tracked, project-local `.omp/extensions/*.ts` files that omp auto-discovers from this home with no trust dialog; `bin/fm-session-start.sh` reports when the running omp session has not loaded both required extensions.
+
+[exit 0]
+$ bash bin/fm-supervision-instructions.sh --harness agy
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: agy
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision.
+- Ordinary wake: drain and handle it, then re-arm with bin/fm-watch-arm.sh as a tracked agy background command if supervision is still required.
+PROACTIVE MODE: on
+# Proactive orchestration policy (active only while the preference is on)
+
+Continue approved work through routine handoffs and already-approved next steps without a fresh permission question or a phase-by-phase chat report.
+New no-mistakes briefs generated while on use the worker's immediate validation handoff owned by `bin/fm-dod-lib.sh`, removing the implementation-done/firstmate-invocation round trip.
+Within that accepted task, an unambiguous bounded reversible defect repair is authorized by this mode: have the responsible worker fix it without asking whether it should be fixed.
+Approved landing includes wrap-up: carry worker, tab and copy retirement through under the [ship-landing](../ship-landing/SKILL.md) cleanup rules until cleanup succeeds or a genuine refusal needs the captain.
+Firstmate still delegates project changes, and an implementation worker still routes validation ask-user findings to firstmate under [ask-user-authority](../ask-user-authority/SKILL.md).
+That policy remains the authority for deciding findings; do not forward an unambiguous in-scope finding merely because the gate calls it ask-user.
+
+Reuse the current startup digest, presented wake records, and completed validation evidence instead of repeating their preflights at each handoff.
+Read again when evidence is missing, stale, contradictory, or the next action's owning guard requires a fresh check.
+Keep focused validation of affected behavior, the selected delivery pipeline, real required checks, truthful failures, and useful outcome reports.
+Skip routine phase chatter and duplicate no-change reports; surface meaningful results and failures.
+Record discovered work that cannot fit the current bounded task through the existing [work queue](../work-queue/SKILL.md), preserving its authority and eligibility instead of treating discovery as authorization to dispatch it.
+
+Decide a call yourself when you hold a confident recommendation that stays inside the captain's accepted direction and is reversible: act on it (land, dispatch the next queued step, pick the recommended option) and report the outcome with its reason in one line instead of presenting options.
+Escalate only a genuine direction change, product ambiguity the accepted direction does not settle, or material scope expansion, with the smallest useful choice while independent approved work continues.
+Honor explicit stops, holds, declined or deferred work, and task boundaries immediately; proactive mode never releases a captain hold.
+It authorizes no unrelated project, open-ended improvement, new publication scope, credential/private-data access, destructive, irreversible, or security-sensitive action beyond existing explicit authority.
+Preserve GPU/resource spending grants, unlanded-work protection, isolation, capacity, and the existing supervision owner.
+Read-only or lock-refused sessions remain read-only.
+Never toggle yolo, waive validation, or take over a worker-owned pipeline.
+
+ON supplies recorded standing approval under [ship-landing](../ship-landing/SKILL.md) for authorized in-scope ordinary GitHub PR merges and local-only landings even with project yolo off.
+Treat this as standing approval in that owner's existing authority order, never as a parallel override.
+Land only after validation for the exact current head passes, required PR checks and reviews pass where applicable, and findings are resolved.
+Use `bin/fm-pr-merge.sh <task-id> <pr-url> --proactive` or `bin/fm-merge-local.sh <task-id> --proactive`; their headers own action-time preference and landing guards.
+When this `--proactive` landing path is available, use it rather than asking for landing approval; never ask solely because yolo is off.
+Explicit review-first or do-not-merge instructions, explicit task restrictions, captain holds, failed or missing validation, and destructive, irreversible, or security-sensitive exceptions still require the captain.
+Check accepted scope and unresolved findings before using this authority, keep publication within existing consent, and report the actual full-URL or local landing outcome.
+OFF withdraws this additional authority immediately for subsequent actions; baseline explicit or yolo authority remains separate.
+Non-GitHub PR merges retain their baseline authority.
+- Load work-queue for native queue capture/pickup, startup reconciliation, and reconsideration on heartbeat or completion/teardown.
+
+Mode: Antigravity CLI continuous background supervision.
+
+When this session owns supervision:
+1. Drain first with `bin/fm-wake-drain.sh`.
+   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.
+2. Start or re-arm only while the shared [supervision-need predicate](../turnend-guard.md#supervision-need) requires a watcher.
+   Run `bin/fm-watch-arm.sh` as its own agy `run_command` call with `WaitMsBeforeAsync: 1000` and `IsDaemon: false`.
+   Omit `NotificationTimeoutSeconds`.
+   Once agy reports the task is running in the background, let it wait for an actionable wake while the composer remains available for chat.
+3. On a completion notification, drain first and read the task result if needed.
+   The explicit `watcher: idle - no work needs supervision` completion means the arm declined to start or the running watcher stood down after the home stopped needing supervision.
+4. On a failure, drain first and inspect the failure before starting a replacement.
+   Keep an existing healthy background task through ordinary chat turns.
+5. Never use shell `&`, pipe or bundle the arm command, or use a daemon task for it.
+
+The workspace Stop hook gives the lock owner one recovery turn when work needs supervision and there is no live watcher.
+The tracked command stays active until the watcher delivers a wake, stands down on idle, or needs recovery.
+Antigravity's terminal-tool completion notification delivers the result in the interactive TUI.
+
+[exit 0]
+$ bash bin/fm-proactive.sh off
+PROACTIVE MODE: off
+[exit 0]
+$ bash bin/fm-supervision-instructions.sh --harness codex
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: codex
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision.
+- Ordinary wake: take the next foreground bin/fm-watch-checkpoint.sh checkpoint as directed below.
+PROACTIVE MODE: off
+Use baseline orchestration; any earlier proactive instruction is inactive.
+- Load work-queue for native queue capture/pickup, startup reconciliation, and reconsideration on heartbeat or completion/teardown.
+
+Mode: Codex foreground checkpoint.
+
+When this session owns supervision:
+1. Drain first with `bin/fm-wake-drain.sh`.
+   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`; until then the work remains durable for idempotent re-handling after interruption.
+2. First cycle: run one foreground watcher checkpoint with `bin/fm-watch-checkpoint.sh --seconds "${FM_CODEX_WATCH_CHECKPOINT:-180}"`.
+3. Ordinary wake: if the command prints `signal:`, `stale:`, `check:`, or `heartbeat`, drain queued wakes, handle that wake, then start the next checkpoint.
+4. If the command prints `checkpoint:` or exits 124 with no wake, drain queued wakes anyway, process any queued user message now visible to Codex, then start the next checkpoint.
+5. Never use shell `&` or Codex background tasks for firstmate watcher supervision.
+6. Do not run `bin/fm-watch-arm.sh` as Codex's normal supervision command.
+   If it is ever shelled anyway, a backgrounded, piped, or bundled anti-pattern is denied automatically by the PreToolUse seatbelt (`bin/fm-arm-pretool-check.sh`) registered in `.codex/hooks.json`.
+7. Failure or missing cycle only: drain queued wakes, inspect the failure, then start a fresh foreground checkpoint.
+
+Codex cannot reason while a foreground tool call is running.
+The bounded checkpoint returns control regularly so user messages and queued wakes can be handled without relying on background-task wake semantics.
+
+[exit 0]
+OBSERVED: proactive preference persists on/off and the emitted instructions route all four primary harnesses to their core monitor protocol.

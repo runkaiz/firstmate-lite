@@ -1,0 +1,227 @@
+$ tmux -L fm-lab new-session -d -s primary -x 120 -y 40 -c /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F -e FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h 'codex --disable hooks --no-daemon'
+[exit 0]
+$ tmux -L fm-lab new-window -t primary -n fm-probe -c /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/w 'bash /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/worker.sh'
+[exit 0]
+$ tmux -L fm-lab capture-pane -p -t primary:fm-probe
+
+                                            ████████████
+                                               ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                               ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                               ▒▒  ██                  █
+                                                   ██       v19.6.0
+
+                                              Tip: Please use nerdfont 😭.
+
+
+❯                                                                                           ⇧⇥ to change thinking effort
+ π · ◒ Qwen4-35B-A3B Heretic v3 UD-Q5_K_XL (Strata) · 🌳 …8/01M9SJYE553R2V0AE7VZDYKP3F · ⑂ detached ?1 · ◫ 14.3%/131K ⟲
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[exit 0]
+$ tmux -L fm-lab capture-pane -p -t primary:fm-probe
+
+                                            ████████████
+                                               ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                               ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                               ▒▒  ██                  █
+                                                   ██       v19.6.0
+
+                                              Tip: Please use nerdfont 😭.
+
+
+❯                                                                                           ⇧⇥ to change thinking effort
+ π · ◒ Qwen4-35B-A3B Heretic v3 UD-Q5_K_XL (Strata) · 🌳 …8/01M9SJYE553R2V0AE7VZDYKP3F · ⑂ detached ?1 · ◫ 14.3%/131K ⟲
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[exit 0]
+$ tmux -L fm-lab display-message -p -t primary:fm-probe '#{socket_path},1,0'
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h/tmux/tmux-1000/fm-lab,1,0
+[exit 0]
+$ bash -c '. bin/fm-pr-lib.sh; fm_pr_poll_prepare "$FM_HOME/state" probe github https://github.com/o/r/pull/1 github.com o/r 1 bin/fm-pr-poll.sh && fm_pr_poll_publish_prepared && fm_pr_poll_artifacts_valid "$FM_HOME/state" probe bin/fm-pr-poll.sh && echo "PR poll authenticated before exit"'
+PR poll authenticated before exit
+[exit 0]
+$ bash bin/fm-send.sh probe --key Escape
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+[exit 0]
+$ bash bin/fm-control.sh probe exit
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+stopped probe harness=omp backend=tmux endpoint=primary:fm-probe worktree=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/w
+[exit 0]
+$ tmux -L fm-lab capture-pane -p -t primary:fm-probe
+
+                                            ████████████
+                                               ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                               ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                               ▒▒  ██                  █
+                                                   ██       v19.6.0
+
+                                              Tip: Please use nerdfont 😭.
+
+
+❯                                                                                           ⇧⇥ to change thinking effort
+ π · ◒ Qwen4-35B-A3B Heretic v3 UD-Q5_K_XL (Strata) · 🌳 …8/01M9SJYE553R2V0AE7VZDYKP3F · ⑂ detached ?1 · ◫ 14.3%/131K ⟲
+bash-5.3$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[exit 0]
+$ bash -c '. bin/fm-pr-lib.sh; fm_pr_poll_artifacts_valid "$FM_HOME/state" probe bin/fm-pr-poll.sh && printf "PR poll remains authenticated after exit: %s\n" "$FM_PR_META_URL"'
+PR poll remains authenticated after exit: https://github.com/o/r/pull/1
+[exit 0]
+$ bash bin/fm-control.sh probe exit
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+already-stopped probe harness=omp backend=tmux endpoint=primary:fm-probe worktree=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/w
+[exit 0]
+$ bash bin/fm-send.sh probe /help
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: task probe has a confirmed-stop receipt; use fm-control relaunch before reactivation (ordinary inbox messages remain preserved); nothing was typed
+[exit 1]
+$ bash bin/fm-send.sh primary:fm-probe 'printf unsafe > injected.txt'
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: task probe has a confirmed-stop receipt; use fm-control relaunch before reactivation (ordinary inbox messages remain preserved); nothing was typed
+[exit 1]
+$ bash bin/fm-send.sh probe --key Enter
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: task probe has a confirmed-stop receipt; use fm-control relaunch before reactivation (ordinary inbox messages remain preserved); nothing was typed
+[exit 1]
+$ bash bin/fm-send.sh probe 'preserved inbox message after exit'
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+fm-send: doorbell not typed because the agent in primary:fm-probe has exited; the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h/state/probe.inbox/002.msg for recovery (stuck-crewmate-recovery), and the watcher will not re-ring a dead pane
+[exit 0]
+$ bash bin/fm-send.sh primary:fm-probe 'printf unsafe > injected.txt'
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SJYE553R2V0AE7VZDYKP3F/.v/h
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: task probe has no confirmed live worker; use fm-control relaunch before typed delivery; nothing was typed
+[exit 1]
+$ bash -c '. bin/fm-pr-lib.sh; fm_pr_poll_artifacts_valid "$FM_HOME/state" probe bin/fm-pr-poll.sh'
+[exit 1]
+$ bash -c '. bin/fm-pr-lib.sh; fm_pr_poll_artifacts_valid "$FM_HOME/state" probe bin/fm-pr-poll.sh'
+[exit 1]
+$ bash -c '. bin/fm-pr-lib.sh; fm_pr_poll_artifacts_valid "$FM_HOME/state" probe bin/fm-pr-poll.sh'
+[exit 1]
+$ tmux -L fm-lab capture-pane -p -t primary:fm-probe
+
+                                            ████████████
+                                               ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                               ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                               ▒▒  ██                  █
+                                                   ██       v19.6.0
+
+                                              Tip: Please use nerdfont 😭.
+
+
+❯                                                                                           ⇧⇥ to change thinking effort
+ π · ◒ Qwen4-35B-A3B Heretic v3 UD-Q5_K_XL (Strata) · 🌳 …8/01M9SJYE553R2V0AE7VZDYKP3F · ⑂ detached ?1 · ◫ 14.3%/131K ⟲
+bash-5.3$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[exit 0]
+OBSERVED: real omp exited through fm-control; endpoint and uncommitted work preserved; text and raw-key delivery refused; inbox enqueue preserved; authenticated PR poll unchanged; invalid metadata refused; no shell command executed.
+$ tmux -L fm-lab kill-server
+[exit 0]
