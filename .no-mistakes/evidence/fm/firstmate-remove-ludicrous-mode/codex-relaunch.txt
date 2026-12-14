@@ -1,0 +1,40 @@
+Eligible quota, stale legacy override, and sparespeed enabled.
+WORKER FAST MODE: on
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/home
+warn: no registry at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/home/data/projects.md; defaulting example to no-mistakes off
+Preparing worktree (detached HEAD 53c5f5b)
+HEAD is now at 53c5f5b Disposable fixture
+native allocation task=speed-relaunch-4121893 source_ref=refs/heads/main base=53c5f5be372593686795653a3a495f2e8e9e9ec4 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/copies/speed-relaunch-4121893/worktree
+launch-profile: requested_model=gpt-5.6-luna requested_effort=low model_control=flag effort_control=flag service_control=codex-fast effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned speed-relaunch-4121893 harness=codex kind=scout window=fm-lab-speed-relaunch-4121898-12491:w3:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/copies/speed-relaunch-4121893/worktree
+launch_service_control=codex-fast
+
+  Meet GPT-6 Luna
+
+  Our latest Luna is significantly more efficient, so your usage limits go even further.
+  Reach for it for any job that doesn't require frontier intelligence.
+
+› 1. Try new model
+  2. Use existing model
+
+  enter/esc confirm · ^c quit
+
+$ bin/fm-control.sh speed-relaunch-4121893 relaunch --note "Quota snapshot is now unavailable"
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/home
+error: task speed-relaunch-4121893's endpoint reads 'unreadable' rather than a positively classified state; refusing to send a lifecycle command into an unattributed endpoint
+error: relaunch of speed-relaunch-4121893 failed while stopping the old agent and its state is 'unreadable', so it was not proven stopped; its original instructions were restored and the durable record was retained for recovery
+Retry after closing the original lab task tab.
+{"id":"cli:tab:close","result":{"type":"ok"}}
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/home
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+launch-profile: requested_model=gpt-5.6-luna requested_effort=low model_control=flag effort_control=flag service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+relaunched speed-relaunch-4121893 harness=codex from=codex model=gpt-5.6-luna effort=low backend=herdr endpoint=fm-lab-speed-relaunch-4121898-12491:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/copies/speed-relaunch-4121893/worktree
+launch_service_control=codex-default
+Relaunch retained worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speed-relaunch.G9VG4m/copies/speed-relaunch-4121893/worktree

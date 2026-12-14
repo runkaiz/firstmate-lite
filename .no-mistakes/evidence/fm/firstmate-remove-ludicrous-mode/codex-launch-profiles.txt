@@ -1,0 +1,99 @@
+Legacy override present, sparespeed disabled, quota snapshot eligible.
+WORKER FAST MODE: off
+$ bin/fm-spawn.sh speed-2788-4105756-stale <sample> --scout --harness codex --model gpt-5.6-luna --effort low --backend herdr
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/home
+warn: no registry at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/home/data/projects.md; defaulting sample to no-mistakes off
+Preparing worktree (detached HEAD ddf3634)
+HEAD is now at ddf3634 Disposable fixture
+native allocation task=speed-2788-4105756-stale source_ref=refs/heads/main base=ddf363439d42a65b7bbe38e7f1dbe87228f78160 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/copies/speed-2788-4105756-stale/worktree
+launch-profile: requested_model=gpt-5.6-luna requested_effort=low model_control=flag effort_control=flag service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned speed-2788-4105756-stale harness=codex kind=scout window=fm-lab-worker-speed-4105760-18812:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/copies/speed-2788-4105756-stale/worktree
+
+  Folder access
+  /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab
+  .beGLSl/copies/speed-2788-4105756-stale/worktree
+
+  Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository
+  root:
+  /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab
+  .beGLSl/home/projects/sample
+
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission
+  settings. Folder settings can run code automatically, even without a model request.
+  Continue only if you trust these files. Your trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back
+launch_service_control=codex-default
+Sparespeed enabled, quota snapshot eligible.
+WORKER FAST MODE: on
+$ bin/fm-spawn.sh speed-2788-4105756-healthy <sample> --scout --harness codex --model gpt-5.6-luna --effort low --backend herdr
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+warn: no registry at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/home/data/projects.md; defaulting sample to no-mistakes off
+Preparing worktree (detached HEAD ddf3634)
+HEAD is now at ddf3634 Disposable fixture
+native allocation task=speed-2788-4105756-healthy source_ref=refs/heads/main base=ddf363439d42a65b7bbe38e7f1dbe87228f78160 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/copies/speed-2788-4105756-healthy/worktree
+launch-profile: requested_model=gpt-5.6-luna requested_effort=low model_control=flag effort_control=flag service_control=codex-fast effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned speed-2788-4105756-healthy harness=codex kind=scout window=fm-lab-worker-speed-4105760-18812:w3:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/copies/speed-2788-4105756-healthy/worktree
+
+  Folder access
+  /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab
+  .beGLSl/copies/speed-2788-4105756-healthy/worktree
+
+  Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository
+  root:
+  /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab
+  .beGLSl/home/projects/sample
+
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission
+  settings. Folder settings can run code automatically, even without a model request.
+  Continue only if you trust these files. Your trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back
+launch_service_control=codex-fast
+--provider codex --full --json --no-credential-refresh
+Legacy override and sparespeed both present, quota runway too tight for fast.
+$ bin/fm-spawn.sh speed-2788-4105756-tight <sample> --scout --harness codex --model gpt-5.6-luna --effort low --backend herdr
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+warn: no registry at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/home/data/projects.md; defaulting sample to no-mistakes off
+Preparing worktree (detached HEAD ddf3634)
+HEAD is now at ddf3634 Disposable fixture
+native allocation task=speed-2788-4105756-tight source_ref=refs/heads/main base=ddf363439d42a65b7bbe38e7f1dbe87228f78160 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/copies/speed-2788-4105756-tight/worktree
+launch-profile: requested_model=gpt-5.6-luna requested_effort=low model_control=flag effort_control=flag service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned speed-2788-4105756-tight harness=codex kind=scout window=fm-lab-worker-speed-4105760-18812:w4:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/copies/speed-2788-4105756-tight/worktree
+
+  Folder access
+  /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab
+  .beGLSl/copies/speed-2788-4105756-tight/worktree
+
+  Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository
+  root:
+  /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab
+  .beGLSl/home/projects/sample
+
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission
+  settings. Folder settings can run code automatically, even without a model request.
+  Continue only if you trust these files. Your trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back
+launch_service_control=codex-default
+$ bin/fm-control.sh speed-2788-4105756-healthy relaunch --note "Check the updated quota snapshot"
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VDPTKFK5WDDR7GRX22GPK4/.speedlab.beGLSl/home
+error: task speed-2788-4105756-healthy's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'relaunch'
+error: relaunch of speed-2788-4105756-healthy failed while stopping the old agent, which is still running; its original instructions were restored

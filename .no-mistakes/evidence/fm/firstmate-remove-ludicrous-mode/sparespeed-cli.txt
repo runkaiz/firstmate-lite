@@ -1,0 +1,25 @@
+$ bin/fm-sparespeed.sh --help
+Usage: fm-sparespeed.sh [on|off|status]
+$ bin/fm-sparespeed.sh 
+WORKER FAST MODE: off
+Placed a stale override flag from the previous release in the disposable home.
+$ bin/fm-sparespeed.sh status
+WORKER FAST MODE: off
+$ bin/fm-sparespeed.sh on
+WORKER FAST MODE: on
+$ bin/fm-sparespeed.sh status
+WORKER FAST MODE: on
+$ bin/fm-sparespeed.sh --ludicrous off
+Usage: fm-sparespeed.sh [on|off|status]
+Exit status: 2
+$ bin/fm-sparespeed.sh off
+WORKER FAST MODE: off
+$ bin/fm-sparespeed.sh status
+WORKER FAST MODE: off
+
+Base-commit comparison in a separate disposable home
+$ fm-sparespeed.sh --ludicrous on
+LUDICROUS MODE: on
+$ fm-sparespeed.sh status
+WORKER FAST MODE: off
+LUDICROUS MODE: on (overrides worker fast mode)

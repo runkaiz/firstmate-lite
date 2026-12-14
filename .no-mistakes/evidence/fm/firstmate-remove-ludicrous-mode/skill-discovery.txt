@@ -1,0 +1,25 @@
+Codex app-server skills/list (repository skills)
+agent-skill-trigger-index
+ahoy
+ask-user-authority
+bootstrap-diagnostics
+captain-hold-lifecycle
+contribution-follow-up
+diagnostic-reasoning
+firstmate-coding-guidelines
+firstmate-self-repo
+harness-adapters
+operational-home-layout
+proactive
+process-event-sources
+project-management
+quota-array-dispatch
+scout-completion
+session-start-recovery
+ship-landing
+sparespeed
+stow
+stuck-crewmate-recovery
+updatefirstmate
+validation-supervision
+work-queue
