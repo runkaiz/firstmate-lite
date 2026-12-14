@@ -723,6 +723,7 @@ test_exit_drops_meta_busy_gen_with_the_sidecar() {
   gen=$("$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" t1)
   printf 'busy_gen=%s\n' "$gen" >> "$dir/home/state/t1.meta"
   grep -v '^busy_gen=' "$dir/home/state/t1.meta" > "$dir/expected.meta"
+  printf 'worker_stopped=legacy\n' >> "$dir/expected.meta"
   out=$(run_control "$dir" t1 exit); rc=$?
   expect_code 0 "$rc" "exiting a codex agent should succeed"$'\n'"$out"
   [ ! -e "$dir/home/state/t1.busy-gen" ] && [ ! -e "$dir/home/state/t1.busy-state" ] \
@@ -855,6 +856,72 @@ EOF
   pass "fm-control-lib: only a runtime's own recorded session has a relaunch resume form"
 }
 
+test_typed_delivery_requires_a_live_worker() {
+  local dir command out rc
+  dir=$(new_case send-liveness)
+  add_task "$dir" t1 claude
+  for command in zsh unknown-agent; do
+    alive_as "$dir" "$command"
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$SEND" fmses:fm-t1 'pwd > result.txt' 2>&1); rc=$?
+    expect_code 1 "$rc" "unattributed worker accepted text: $out"
+    assert_contains "$out" "no confirmed live worker" "text refusal did not identify liveness"
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$SEND" t1 --key Enter 2>&1); rc=$?
+    expect_code 1 "$rc" "unattributed worker accepted a raw key: $out"
+    assert_contains "$out" "no confirmed live worker" "key refusal did not identify liveness"
+    [ ! -s "$dir/fake/literal" ] && [ ! -s "$dir/fake/keys" ] || fail "input reached an unattributed worker"
+  done
+  alive_as "$dir" claude
+  out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+    FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" fmses:fm-t1 /status 2>&1); rc=$?
+  expect_code 0 "$rc" "a live worker could not receive text: $out"
+  [ "$(literals "$dir")" = /status ] || fail "live worker did not receive its command"
+  out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+    FM_ROOT_OVERRIDE="$dir/home" "$SEND" t1 --key Enter 2>&1); rc=$?
+  expect_code 0 "$rc" "a live worker could not receive a raw key: $out"
+  pass "typed text and keys require liveness and still reach live workers"
+}
+
+test_stopped_worker_refuses_typed_delivery_and_preserves_inbox() {
+  local dir harness selector out rc message
+  for harness in $VERIFIED_HARNESSES; do
+    dir=$(new_case "stopped-send-$harness")
+    add_task "$dir" t1 "$harness"
+    alive_as "$dir" "$harness"
+    out=$(run_control "$dir" t1 exit); rc=$?
+    expect_code 0 "$rc" "worker exit failed: $out"
+    : > "$dir/fake/literal"
+    : > "$dir/fake/keys"
+    for selector in t1 fm-t1 fmses:fm-t1; do
+      for message in /status '$review' 'pwd > result.txt'; do
+        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = 'pwd > result.txt' ]; then continue; fi
+        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = '$review' ] && [ "$harness" != codex ]; then continue; fi
+        out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+          FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" "$selector" "$message" 2>&1); rc=$?
+        expect_code 1 "$rc" "$harness/$selector accepted typed steer after exit: $out"
+        assert_contains "$out" "confirmed-stop receipt" "stopped steer did not name the refusal"
+      done
+      for message in Enter Escape C-c; do
+        out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+          FM_ROOT_OVERRIDE="$dir/home" "$SEND" "$selector" --key "$message" 2>&1); rc=$?
+        expect_code 1 "$rc" "$harness/$selector accepted a raw key after exit: $out"
+        assert_contains "$out" "confirmed-stop receipt" "stopped key did not name the refusal"
+      done
+    done
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$SEND" t1 'preserve this steer for relaunch' 2>&1); rc=$?
+    expect_code 0 "$rc" "ordinary stopped-worker inbox delivery failed: $out"
+    set -- "$dir/home/state/t1.inbox/"*.msg
+    [ -f "$1" ] || fail "stopped-worker inbox did not preserve the steer"
+    assert_grep 'preserve this steer for relaunch' "$1" "inbox lost the steer body"
+    [ ! -s "$dir/fake/literal" ] && [ ! -s "$dir/fake/keys" ] || fail "input reached the stopped worker"
+  done
+  pass "confirmed exit blocks every typed steer and raw key while preserving ordinary inbox delivery"
+}
+
+test_typed_delivery_requires_a_live_worker
+test_stopped_worker_refuses_typed_delivery_and_preserves_inbox
 test_exit_types_each_harness_verified_command
 test_interrupt_sends_each_harness_verified_key
 test_unverified_harness_is_refused

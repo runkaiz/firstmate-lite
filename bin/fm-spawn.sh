@@ -3601,7 +3601,7 @@ SPAWN_META_PATH=$SPAWN_META_TMP
 preserve_relaunch_meta() {
   awk -F= '
     BEGIN {
-      split("allocator window endpoint_task_id worktree project harness kind mode yolo branch tasktmp base_branch upstream_consent model effort launch_model_control launch_effort_control launch_service_control effective_profile account account_provider busy_gen spawn_gen traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id home projects control_relaunch_tx", keys, " ")
+      split("allocator window endpoint_task_id worktree project harness kind mode yolo branch tasktmp base_branch upstream_consent model effort launch_model_control launch_effort_control launch_service_control effective_profile account account_provider busy_gen spawn_gen traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id home projects control_relaunch_tx worker_stopped", keys, " ")
       for (i in keys) owned[keys[i]] = 1
     }
     !($1 in owned)

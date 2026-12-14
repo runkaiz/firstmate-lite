@@ -710,10 +710,90 @@ test_status_ack_retires_only_its_captured_snapshot() {
   pass "receipt recording releases presentation and retires only its captured snapshot entries"
 }
 
+test_backstop_status_ack_is_bound_to_its_wake() {
+  make_world backstop-status-ack
+  write_child "$MAIN" child 'done: ready for approval'
+  queue_status_wake heartbeat check
+  queue_status_wake later check
+  present_status_wake
+  assert_grep 'child done: ready for approval' "$WORLD/drain.out" "backstop did not present terminal outcome"
+  run_status_drain --ack-through 1 --recovery-generation "$STATUS_GENERATION" || fail "partial ack failed"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] || fail "earlier cutoff acknowledged a later presentation"
+  ack_status_wake
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "backstop presentation lacked a handled receipt"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "handled backstop repeated its outcome"
+  pass "backstop status snapshots are acknowledged only through their presented wake"
+}
+
+publish_empty_recovery() {
+  : > "$MAIN/state/.wake-queue"
+  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" bash -c '
+    . "$1/bin/fm-wake-lib.sh"
+    fm_recovery_marker_publish "$FM_STATE_OVERRIDE/.watcher-down" handling
+  ' _ "$ROOT" || fail "empty recovery publication failed"
+}
+
+test_empty_recovery_ack_records_terminal_receipts() {
+  local state
+  for state in 'done' failed; do
+    make_world "empty-recovery-$state"
+    write_child "$MAIN" child "$state: waiting for approval"
+    publish_empty_recovery
+    present_status_wake
+    [ "$STATUS_SEQ" = 0 ] || fail "empty recovery did not name its zero cutoff"
+    assert_grep "$state: waiting for approval" "$WORLD/drain.out" "empty recovery did not present terminal backstop"
+    run_status_drain --ack-through 0 --recovery-generation different-generation || fail "stale empty ack failed"
+    [ "$(outcome_count "$MAIN" presented)" = 0 ] || fail "wrong generation acknowledged terminal backstop"
+    ack_status_wake
+    [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "empty recovery did not record terminal receipt"
+    FM_FAKE_CREW_STATE="$state" run_reconcile "$MAIN" --startup
+    [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "empty recovery repeated a handled backstop"
+  done
+  pass "empty-queue recovery acknowledgements bind terminal receipts to their presented generation"
+}
+
+test_empty_recovery_ack_preserves_unpresented_outcomes() {
+  local mutation state
+  for mutation in append replace sibling unseen new-generation; do
+    make_world "empty-recovery-$mutation"
+    write_child "$MAIN" child 'done: original outcome'
+    publish_empty_recovery
+    if [ "$mutation" = unseen ]; then
+      STATUS_SEQ=0
+      STATUS_GENERATION=$(sed 's/.*://' "$MAIN/state/.watcher-down")
+    else
+      present_status_wake
+    fi
+    state='done'
+    case "$mutation" in
+      append)
+        printf 'failed: later validation failure\n' >> "$MAIN/state/child.status"
+        state=failed
+        ;;
+      replace)
+        mv "$MAIN/state/child.status" "$WORLD/original.status"
+        printf 'done: original outcome\n' > "$MAIN/state/child.status"
+        ;;
+      sibling) write_child "$MAIN" other 'done: never presented sibling' ;;
+      new-generation) publish_empty_recovery ;;
+    esac
+    ack_status_wake
+    age "$MAIN/state/child.status"
+    FM_FAKE_CREW_STATE="$state" run_reconcile "$MAIN" --startup
+    [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "$mutation: empty acknowledgement hid an unpresented outcome"
+  done
+  pass "empty recovery preserves changed logs, unseen outcomes, and newer recovery generations"
+}
+
+
 test_status_receipts_do_not_deadlock_cleanup
 test_status_ack_retires_only_its_captured_snapshot
 test_handled_status_wake_suppresses_inactive_duplicate
 test_status_ack_preserves_unpresented_outcomes
+test_backstop_status_ack_is_bound_to_its_wake
+test_empty_recovery_ack_records_terminal_receipts
+test_empty_recovery_ack_preserves_unpresented_outcomes
 test_main_direct_terminal_presentation_receipt
 test_inactive_receipt_ignores_later_status_prose
 test_pr_field_requires_recorded_pr_or_ready_signal_line

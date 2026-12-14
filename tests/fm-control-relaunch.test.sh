@@ -461,6 +461,9 @@ test_same_harness_relaunch_keeps_identity_and_reuses_the_endpoint() {
   local dir out rc gen_before gen_after
   dir=$(new_case same rl1)
   add_ship_task "$dir" rl1 claude
+  out=$(run_control "$dir" rl1 exit); rc=$?
+  expect_code 0 "$rc" "exit before relaunch should succeed: $out"
+  [ -n "$(meta_field "$dir" rl1 worker_stopped)" ] || fail "exit did not record its stop"
   gen_before=$("$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" rl1)
   printf 'busy_gen=%s\n' "$gen_before" >> "$dir/home/state/rl1.meta"
   out=$(run_control "$dir" rl1 relaunch --note "stopped mid-refactor"); rc=$?
@@ -472,6 +475,10 @@ test_same_harness_relaunch_keeps_identity_and_reuses_the_endpoint() {
     || fail "the worktree must be reused, not reallocated"
   [ "$(meta_field "$dir" rl1 kind)" = ship ] || fail "kind must survive the relaunch"
   [ "$(meta_field "$dir" rl1 project)" = "$dir/proj" ] || fail "project must survive the relaunch"
+  [ -z "$(meta_field "$dir" rl1 worker_stopped)" ] || fail "replacement kept the old stop receipt"
+  out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+    FM_ROOT_OVERRIDE="$dir/home" "$ROOT/bin/fm-send.sh" rl1 --key Enter 2>&1); rc=$?
+  expect_code 0 "$rc" "replacement worker refused a typed key: $out"
   gen_after=$(meta_field "$dir" rl1 busy_gen)
   [ -n "$gen_after" ] && [ "$gen_after" != "$gen_before" ] \
     || fail "a relaunch must arm a fresh busy generation, got '$gen_after'"
@@ -1960,7 +1967,7 @@ test_herdr_reclaim_adopts_a_pane_that_outlived_its_server() {
 }
 
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server() {
-  local dir out rc=0
+  local dir out rc=0 selector
   herdr_case_or_skip gone-herdr-exit rl72 || {
     echo "skip - herdr exit needs jq (the herdr adapter parses JSON with it)"
     return 0
@@ -1975,6 +1982,23 @@ test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server() {
     "a pane that survived its server's restart was never gone"
   [ "$(meta_field "$dir" rl72 window)" = 'fmlab:%7' ] \
     || fail "exit must leave the recorded endpoint exactly as it found it"
+  for selector in rl72 'fmlab:%7'; do
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$ROOT/bin/fm-send.sh" "$selector" 'pwd > result.txt' 2>&1); rc=$?
+    if [ "$selector" = rl72 ]; then
+      expect_code 0 "$rc" "stopped Herdr worker lost its inbox steer: $out"
+    else
+      expect_code 1 "$rc" "stopped Herdr endpoint accepted typed text: $out"
+      assert_contains "$out" "confirmed-stop receipt" "Herdr text refusal did not name the stop"
+    fi
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$ROOT/bin/fm-send.sh" "$selector" --key Enter 2>&1); rc=$?
+    expect_code 1 "$rc" "stopped Herdr worker accepted a raw key: $out"
+    assert_contains "$out" "confirmed-stop receipt" "Herdr key refusal did not name the stop"
+  done
+  if grep -E 'pane send-(text|key)' "$dir/fake/herdr-log" >/dev/null; then
+    fail "stopped Herdr worker received typed input"
+  fi
   pass "fm-control exit: a herdr pane that outlived its stopped server is already-stopped, not gone"
 }
 

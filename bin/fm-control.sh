@@ -560,6 +560,26 @@ clear_retired_meta_busy_gen() {  # <gen>
   fm_lock_release "$lock"
 }
 
+record_worker_stop() {
+  local lock tmp generation rc=0
+  lock=$(fm_meta_lock_path "$META") || return 1
+  fm_lock_try_acquire "$lock" || return 1
+  if [ ! -f "$META" ] || [ -L "$META" ]; then
+    fm_lock_release "$lock"
+    return 1
+  fi
+  generation=$(fm_meta_get "$META" spawn_gen)
+  tmp=$(mktemp "$META.stopped.XXXXXX") || { fm_lock_release "$lock"; return 1; }
+  if ! awk '!/^worker_stopped=/' "$META" > "$tmp" \
+    || ! printf 'worker_stopped=%s\n' "${generation:-legacy}" >> "$tmp" \
+    || ! chmod 600 "$tmp" || ! mv -f "$tmp" "$META"; then
+    rm -f "$tmp"
+    rc=1
+  fi
+  fm_lock_release "$lock"
+  return "$rc"
+}
+
 retire_busy_incarnation() {
   local gen=
   if [ -f "$STATE/$ID.busy-gen" ]; then
@@ -1066,6 +1086,7 @@ case "$VERB" in
     ;;
   exit)
     result=$(do_exit)
+    record_worker_stop || die "worker stopped, but its stop receipt could not be recorded; retry exit (work is preserved)"
     echo "$result $ID harness=$HARNESS backend=$BACKEND endpoint=$T worktree=$WT"
     ;;
   relaunch)

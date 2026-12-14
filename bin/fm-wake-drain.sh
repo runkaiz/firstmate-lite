@@ -236,8 +236,9 @@ acknowledge_inactive_outcomes() { # <mode> <newline-separated-fingerprints>
 }
 
 commit_status_wake_snapshots() {
-  local rows=$1 tmp epoch seq kind key payload task endpoint ident
-  [ -n "${FM_WAKE_PRESENTED_STATUS_SNAPSHOTS:-}" ] || return 0
+  local rows=$1 tmp epoch seq kind key payload task endpoint ident binding=${ACK_THROUGH:-0}
+  if [ "$binding" = 0 ]; then binding="recovery:${RECOVERY_MARKER_TOKEN##*:}"; fi
+  [ -n "${FM_WAKE_PRESENTED_STATUS_SNAPSHOTS:-}${FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS:-}" ] || return 0
   tmp=$(mktemp "$STATE/.status-wake-presented.XXXXXX") || return 1
   if [ -e "$STATUS_WAKE_SNAPSHOTS" ] || [ -L "$STATUS_WAKE_SNAPSHOTS" ]; then
     if [ ! -f "$STATUS_WAKE_SNAPSHOTS" ] || [ -L "$STATUS_WAKE_SNAPSHOTS" ] \
@@ -255,6 +256,11 @@ commit_status_wake_snapshots() {
         || { rm -f "$tmp"; return 1; }
     done <<< "$FM_WAKE_PRESENTED_STATUS_SNAPSHOTS"
   done <<< "$rows"
+  while IFS=$'\t' read -r task endpoint ident; do
+    [ -n "$task" ] || continue
+    printf '%s\t%s\t%s\t%s\n' "$binding" "$task" "$endpoint" "$ident" >> "$tmp" \
+      || { rm -f "$tmp"; return 1; }
+  done <<< "${FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS:-}"
   if ! LC_ALL=C sort -u "$tmp" -o "$tmp" || ! _fm_atomic_replace "$tmp" "$STATUS_WAKE_SNAPSHOTS"; then
     rm -f "$tmp"
     return 1
@@ -300,6 +306,53 @@ acknowledge_status_wake_snapshots() {
   fi
   fm_lock_release "$lock"
   return "$rc"
+}
+
+print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
+  local snapshot=$1 task endpoint ident event event_endpoint line verb key receipt
+  local output='' used=0 shown=0 omitted=0 bytes item_bytes=220 global_bytes=4000 rc=0
+  STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED=
+  while IFS=$(printf '\t') read -r task endpoint ident; do
+    [ -n "$task" ] || continue
+    receipt=$(status_outcome_backstop_cursor_offset "$STATE/$task.status") || { rc=1; break; }
+    [ "$receipt" -lt "$endpoint" ] || continue
+    status_snapshot_latest_event "$STATE/$task.status" "$endpoint" "$ident" || continue
+    event=$FM_STATUS_SNAPSHOT_EVENT_LINE
+    event_endpoint=$FM_STATUS_SNAPSHOT_EVENT_ENDPOINT
+    [ "$receipt" -lt "$event_endpoint" ] || continue
+    status_is_captain_relevant "$event" || continue
+    verb=$(status_line_verb "$event")
+    case "$verb" in
+      needs-decision|blocked)
+        key=$(_fm_decision_key "$event") || key=
+        [ -z "$key" ] || continue
+        ;;
+    esac
+    line="$task $event"
+    fm_cap_line_var "$line" $((item_bytes - 1))
+    line=$FM_LINE_CAP_LINE
+    bytes=$(( ${#line} + 1 ))
+    if [ $((used + bytes)) -gt "$global_bytes" ]; then
+      omitted=$((omitted + 1))
+      continue
+    fi
+    output="$output$line
+"
+    STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$task$(printf '\t')$event_endpoint
+"
+    used=$((used + bytes))
+    shown=$((shown + 1))
+  done <<EOF
+$snapshot
+EOF
+
+  [ "$rc" -eq 0 ] || return 1
+  [ "$shown" -gt 0 ] || [ "$omitted" -gt 0 ] || return 0
+  printf 'STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):\n' || return 1
+  printf '%s' "$output" || return 1
+  if [ "$omitted" -gt 0 ]; then
+    printf 'STATUS OUTCOME BACKSTOP: %d more omitted (byte cap)\n' "$omitted" || return 1
+  fi
 }
 
 # Print still-unread informational status lines (note: answers and pending-reply
@@ -480,13 +533,15 @@ print_wake_ack_required() {  # <sequence> <generation>
 }
 
 print_status_sections() {
-  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
+  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared task endpoint ident
+  FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS=
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   [ -n "$snapshot" ] || return 0
   acknowledged=$(status_acknowledge_presented_snapshot "$STATE" "$snapshot" "$fully_presented") || return 1
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
     print_unread_status_section "$snapshot" \
+      && print_status_outcome_backstop_section "$snapshot" \
       && print_open_decisions_section "$snapshot" \
       && print_record_divergence_section
   } > "$prepared"; then
@@ -504,6 +559,13 @@ print_status_sections() {
     rm -f -- "$prepared"
     return 1
   fi
+  while IFS=$'\t' read -r task endpoint ident; do
+    [ -n "$task" ] || continue
+    if printf '%s' "$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED" | cut -f1 | grep -Fxq -- "$task"; then
+      FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS="$FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS$task$(printf '\t')$endpoint$(printf '\t')$ident
+"
+    fi
+  done <<< "$snapshot"
   rm -f -- "$prepared"
 }
 

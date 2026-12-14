@@ -567,10 +567,6 @@ fm_send_feed_resolved_holds() { # <answer-text>
 # unknown and treated as non-codex (the safe default that keeps the fast path).
 # The target's BACKEND comes from selector meta, from matching an explicit target
 # back to recorded meta, or from strict explicit-target shape validation.
-# Do not add a separate passive liveness preflight here. Active send paths own
-# backend readiness: herdr, for example, must route through its session-aware
-# target_ready path before sending. A failed backend send is still surfaced below as a hard
-# error with the attempted resolution attached.
 
 # Typed input can execute a shell command after an agent exits. Serialize it
 # with lifecycle control. Inbox enqueue itself cannot reactivate an agent.
@@ -592,6 +588,14 @@ fm_send_require_active_worker() {
      [ "$(fm_backend_target_of_meta "$TARGET_META")" != "$T" ] ||
      [ "$(fm_backend_of_meta "$TARGET_META")" != "$TARGET_BACKEND" ]; then
     echo "error: task $id changed endpoint before typed delivery; nothing was typed" >&2
+    return 1
+  fi
+  if [ -n "$(fm_meta_get "$TARGET_META" worker_stopped)" ]; then
+    echo "error: task $id has a confirmed-stop receipt; use fm-control relaunch before reactivation (ordinary inbox messages remain preserved); nothing was typed" >&2
+    return 1
+  fi
+  if [ "$(fm_backend_agent_state "$TARGET_BACKEND" "$T" 2>/dev/null)" != alive ]; then
+    echo "error: task $id has no confirmed live worker; use fm-control relaunch before typed delivery; nothing was typed" >&2
     return 1
   fi
 }
