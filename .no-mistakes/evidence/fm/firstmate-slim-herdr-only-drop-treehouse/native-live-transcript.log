@@ -1,0 +1,233 @@
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh name native-proof
+fm-lab-native-proof-2409131-16618
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh provision fm-lab-native-proof-2409131-16618
+[exit=0]
+
+$ git init -q -b main /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project
+[exit=0]
+
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project add .
+[exit=0]
+
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project -c user.name=Test -c user.email=test@example.invalid commit -qm initial
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-brief.sh proof project --mode local-only --herdr-lab --project /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/intent.txt --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/spec.txt
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/proof/brief.md (ship, mode=local-only)
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh run fm-lab-native-proof-2409131-16618 workspace create --cwd /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project --label firstmate --no-focus
+{"id":"cli:workspace:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project","focused":true,"foreground_cwd":"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project","pane_id":"w1:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t1","terminal_id":"term_662977d6bc27f1","workspace_id":"w1"},"tab":{"agent_status":"unknown","focused":true,"label":"1","number":1,"pane_count":1,"tab_id":"w1:t1","workspace_id":"w1"},"type":"workspace_created","workspace":{"active_tab_id":"w1:t1","agent_status":"unknown","focused":true,"label":"firstmate","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w1"}}}
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-spawn.sh proof /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project sh -c 'echo native-lab-ready' --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+Preparing worktree (detached HEAD 59c0520)
+HEAD is now at 59c0520 initial
+native allocation task=proof source_ref=refs/heads/main base=59c0520edf3ea03289b69cbdc9c971c45ccb4f5f worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree
+launch-profile: requested_model=default requested_effort=default model_control=unverified effort_control=unverified service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned proof harness=sh kind=ship mode=local-only yolo=off window=fm-lab-native-proof-2409131-16618:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree
+[exit=0]
+
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project worktree list --porcelain
+worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project
+HEAD 59c0520edf3ea03289b69cbdc9c971c45ccb4f5f
+branch refs/heads/main
+
+worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree
+HEAD 59c0520edf3ea03289b69cbdc9c971c45ccb4f5f
+detached
+
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh run fm-lab-native-proof-2409131-16618 workspace list
+{"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[{"active_tab_id":"w1:t1","agent_status":"unknown","focused":true,"label":"firstmate","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w1"},{"active_tab_id":"w2:t2","agent_status":"unknown","focused":false,"label":"└ proof · p:_pYECYpOvv0rWbL8VCMsPw","number":2,"pane_count":1,"tab_count":1,"workspace_id":"w2"}]}}
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh run fm-lab-native-proof-2409131-16618 pane read w2:p2 --format text
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/proje
+ct$ test ! -d '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/tmp/fm-herdr-rea
+dy.Kt3rq7rA' || : > '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/tmp/fm-her
+dr-ready.Kt3rq7rA/ready'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/proje
+ct$ cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/pr
+oof/worktree'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ export GOTMPDIR=/tmp/fm-proof/gotmp
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ export COMPACT_ADVISER_DISABLE=1
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ export FM_TASK_ID=proof
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ . '/tmp/fm-proof+8948a77cac63b791854e628a50be202d38796b763735046b37372e0376aeea3c/launch.s1797252644.
+2409354.30002.sh'
+native-lab-ready
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh run fm-lab-native-proof-2409131-16618 pane report-agent w2:p2 --source live-test --agent codex --state working --seq 1
+[exit=0]
+
+$ fm_backend_wait_transition herdr [owned lab session] 8 [lab state] [task pane]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh run fm-lab-native-proof-2409131-16618 pane report-agent w2:p2 --source live-test --agent codex --state blocked --message live event proof --seq 2
+[exit=0]
+w2:p2	w2		blocked	codex
+[wait transition exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh run fm-lab-native-proof-2409131-16618 pane release-agent w2:p2 --source live-test --agent codex --seq 3
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh stop fm-lab-native-proof-2409131-16618
+{"session":{"default":false,"name":"fm-lab-native-proof-2409131-16618","running":false,"session_dir":"/home/runkai/.config/herdr/sessions/fm-lab-native-proof-2409131-16618","socket_path":"/home/runkai/.config/herdr/sessions/fm-lab-native-proof-2409131-16618/herdr.sock"},"stopped":true}
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh provision fm-lab-native-proof-2409131-16618
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-spawn.sh proof /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project sh -c 'echo native-lab-ready' --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+native reclaim task=proof adopts recorded worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree
+warning: quarantined herdr presentation for proof is dead or agent-free; exact bound reclaim may proceed, otherwise spawning flat
+launch-profile: requested_model=default requested_effort=default model_control=unverified effort_control=unverified service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+[exit=1]
+
+Confirmed failed live restart reclaim retained metadata, ownership reservation, and unique tracked work.
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh stop fm-lab-native-proof-2409131-16618
+{"session":{"default":false,"name":"fm-lab-native-proof-2409131-16618","running":false,"session_dir":"/home/runkai/.config/herdr/sessions/fm-lab-native-proof-2409131-16618","socket_path":"/home/runkai/.config/herdr/sessions/fm-lab-native-proof-2409131-16618/herdr.sock"},"stopped":true}
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh provision fm-lab-native-proof-2409131-16618
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-spawn.sh proof /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project sh -c 'echo native-lab-ready' --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+native reclaim task=proof adopts recorded worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree
+warning: quarantined herdr presentation for proof is dead or agent-free; exact bound reclaim may proceed, otherwise spawning flat
+launch-profile: requested_model=default requested_effort=default model_control=unverified effort_control=unverified service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned proof harness=sh kind=ship mode=local-only yolo=off window=fm-lab-native-proof-2409131-16618:w2:p4 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-teardown.sh proof
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree; preserving copy
+Tracked changes (unique work; never preserved):
+ M README.md
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+next: tracked changes are unique work; land or deliberately recover them first - --preserve-untracked never moves them
+teardown: closed the idle endpoint; preserving the copy and task records
+[exit=1]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-teardown.sh proof
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  report.txt (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/proof/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-teardown.sh proof --preserve-untracked report.txt
+[exit=1]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-teardown.sh proof --force
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+REFUSED: native allocator never force-discards a copy
+[exit=1]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-teardown.sh proof --preserve-untracked report.txt
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+preserved: report.txt -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/proof/preserved-artifacts/files/report.txt
+warning: herdr presentation journal for proof was not retired by its close; no workspace cleanup was attempted
+teardown proof complete (window fm-lab-native-proof-2409131-16618:w2:p4, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree)
+Backlog: proof just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/backlog.md - move proof to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+[exit=0]
+
+$ cat /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/proof/preserved-artifacts/receipt
+1797252652	077dc21035c5f584c72efff7229d7f66cf56fd794eed26669d3225b2bec383c0	report.txt
+[exit=0]
+
+$ cat /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/proof/preserved-artifacts/files/report.txt
+irreplaceable task artifact
+[exit=0]
+
+$ cat /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/proof/preserved-artifacts/journal/eafb4aff19bc57c3106afe5e1d4aef0b6422e0de242745e6e94f7d5733ab1cc1
+path	report.txt
+.	13747180883	33188	f:28:b33eb4176417b7205103b8503e894cdb5af88a8c01efc77922228f27101a6226
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh run fm-lab-native-proof-2409131-16618 workspace list
+{"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[{"active_tab_id":"w1:t1","agent_status":"unknown","focused":true,"label":"firstmate","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w1"}]}}
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-spawn.sh proof /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project sh -c 'echo native-lab-ready' --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+error: the 'tmux' runtime backend was removed from Firstmate; switch to herdr in config/backend or FM_BACKEND (or remove the setting)
+[exit=1]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-spawn.sh proof /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project sh -c 'echo native-lab-ready' --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+error: native worktree: config/worktree-allocator names treehouse, which was removed; native git worktree is the only task-copy allocator, so delete config/worktree-allocator or set it to git
+[exit=1]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-brief.sh legacy project --mode local-only --herdr-lab --project /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/intent.txt --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/spec.txt
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/legacy/brief.md (ship, mode=local-only)
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-spawn.sh legacy --relaunch
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+error: native worktree: task legacy was allocated by the removed Treehouse pool; native git worktree is the only allocator now, so inspect and land or preserve its copy by hand, then retire its records; preserving task state
+[exit=1]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-teardown.sh legacy
+error: native worktree: task legacy was allocated by the removed Treehouse pool; native git worktree is the only allocator now, so inspect and land or preserve its copy by hand, then retire its records; preserving task state
+[exit=1]
+
+$ git clone --quiet --no-hardlinks /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/xdg/firstmate
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-brief.sh defaultcopy firstmate --mode local-only --herdr-lab --project /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/xdg/firstmate --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/intent.txt --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/spec.txt
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/defaultcopy/brief.md (ship, mode=local-only)
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-spawn.sh defaultcopy /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/xdg/firstmate sh -c 'echo default-root-ready' --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+Preparing worktree (detached HEAD 59c0520)
+HEAD is now at 59c0520 initial
+native allocation task=defaultcopy source_ref=refs/heads/main base=59c0520edf3ea03289b69cbdc9c971c45ccb4f5f worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/xdg/firstmate-task-copies/defaultcopy/worktree
+launch-profile: requested_model=default requested_effort=default model_control=unverified effort_control=unverified service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned defaultcopy harness=sh kind=ship mode=local-only yolo=off window=fm-lab-native-proof-2409131-16618:w3:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/xdg/firstmate-task-copies/defaultcopy/worktree
+[exit=0]
+
+$ git -C /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/xdg/firstmate status --porcelain
+[exit=0]
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-teardown.sh defaultcopy
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown defaultcopy complete (window fm-lab-native-proof-2409131-16618:w3:p2, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/xdg/firstmate-task-copies/defaultcopy/worktree)
+Backlog: defaultcopy just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home/data/backlog.md - move defaultcopy to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+[exit=0]
+
+Verified: dirty and force refusals retain work; explicit preservation retains exact artifact bytes; removed selections and legacy retirement refuse without data loss.
+
+$ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/bin/fm-herdr-lab.sh teardown fm-lab-native-proof-2409131-16618
+[exit=0]

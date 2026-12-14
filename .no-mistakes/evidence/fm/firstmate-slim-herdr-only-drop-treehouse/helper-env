@@ -1,0 +1,3 @@
+case "$0" in
+  */bin/fm-herdr-lab.sh) export PATH="$VALIDATION_REAL_PATH" ;;
+esac

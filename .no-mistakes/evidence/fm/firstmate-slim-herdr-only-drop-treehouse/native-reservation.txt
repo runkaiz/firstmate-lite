@@ -1,0 +1,9 @@
+schema=fm-git-worktree.v1
+task=proof
+home=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/home
+project=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project
+common=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/project/.git
+root=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies
+path=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/proof/worktree
+base=59c0520edf3ea03289b69cbdc9c971c45ccb4f5f
+source_ref=refs/heads/main

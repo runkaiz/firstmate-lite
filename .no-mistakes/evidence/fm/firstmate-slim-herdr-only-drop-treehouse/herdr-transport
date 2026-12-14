@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -eu
+args=("$@")
+session=${HERDR_SESSION:-}
+n=${#args[@]}
+if ((n >= 2)) && [ "${args[n-2]}" = --session ]; then
+  session=${args[n-1]}
+  unset 'args[n-1]' 'args[n-2]'
+fi
+case "$session" in fm-lab-*) ;; *) echo 'transport refuses non-lab session' >&2; exit 2 ;; esac
+if [ -n "${VALIDATION_FAIL_LAUNCH:-}" ] && [ "${args[0]:-} ${args[1]:-}" = 'pane send-text' ]; then
+  case "${args[3]:-}" in
+    '. '*) printf 'launch delivery rejected\n' > "$VALIDATION_FAIL_LAUNCH"; exit 1 ;;
+  esac
+fi
+if [ "${args[0]:-}" = --version ]; then
+  exec "$VALIDATION_REAL_HERDR" "${args[@]}" --session "$session"
+fi
+export PATH=${VALIDATION_REAL_PATH:-${PATH#*:}}
+exec "$VALIDATION_ROOT/bin/fm-herdr-lab.sh" run "$session" "${args[@]}"

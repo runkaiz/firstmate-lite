@@ -1,0 +1,22 @@
+ok - fm_backend_name: FM_BACKEND env > config/backend, returned verbatim
+ok - fm_backend_name: Herdr is the default, silent and independent of ambient multiplexer markers
+ok - fm_backend_detect: HERDR_ENV=1 -> herdr; no marker or a tmux marker -> undetected
+ok - fm_backend_validate: herdr accepted, unknown and retired codex-app backends refused loudly
+ok - a removed backend selection gets a plain switch-to-herdr message
+ok - zsh: fm_backend_source recognizes known backends and rejects unknown ones
+ok - zsh: fm_backend_source keeps PATH intact while loading a backend adapter
+ok - bash: fm_backend_source recognizes known backends and rejects unknown ones
+ok - fm_backend_source: missing adapter fails before lifecycle continuation
+ok - fm_backend_source: unreadable adapter fails before lifecycle continuation
+ok - fm_backend_validate_spawn: herdr is spawn-supported
+ok - fm_meta_get / fm_backend_of_meta: read last key=value; a backend-less legacy record reads as tmux
+ok - fm_backend_resolve_selector: session:pane literal, exact task id first, fm-<id> label fallback, fm-* miss refused
+ok - fm_backend_of_selector: matching metadata decides the backend; unmatched explicit targets use herdr
+ok - fm-spawn.sh: a project reached through a symlinked prefix (e.g. macOS /tmp -> /private/tmp) does not trip the isolation guard's false refusal
+ok - fm-spawn.sh: a Herdr version 2 restart reclaim adopts the recorded native copy with its work intact
+ok - fm-spawn.sh: reclaim delivery and backlog failures retain metadata and permit guarded relaunch
+ok - fm-spawn.sh: restart reclaim without a version 2 journal, with presentation off, on a legacy record, or on a foreign copy refuses and keeps the copy
+ok - fm-spawn.sh --backend bogus is refused loudly
+ok - fm-spawn.sh --backend codex-app is refused
+ok - fm-spawn.sh honors FM_BACKEND and refuses an unimplemented value loudly
+ok - fm-spawn.sh: tmux through --backend, FM_BACKEND, or config/backend is refused before anything is created

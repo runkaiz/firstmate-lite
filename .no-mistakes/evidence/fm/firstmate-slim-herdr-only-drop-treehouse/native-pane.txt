@@ -1,0 +1,19 @@
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/proje
+ct$ test ! -d '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/tmp/fm-herdr-rea
+dy.Kt3rq7rA' || : > '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/tmp/fm-her
+dr-ready.Kt3rq7rA/ready'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/proje
+ct$ cd -- '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copies/pr
+oof/worktree'
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ export GOTMPDIR=/tmp/fm-proof/gotmp
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ export COMPACT_ADVISER_DISABLE=1
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ export FM_TASK_ID=proof
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$ . '/tmp/fm-proof+8948a77cac63b791854e628a50be202d38796b763735046b37372e0376aeea3c/launch.s1797252644.
+2409354.30002.sh'
+native-lab-ready
+runkai@griffin:/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9T7GBEKYR4YV016KA6MBH2D/.test-phase/manual/copie
+s/proof/worktree$
