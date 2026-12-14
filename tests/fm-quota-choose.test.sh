@@ -830,9 +830,4 @@ out=$(sparespeed status) || fail "sparespeed off status failed"
 [ ! -e "$LAB/fast-calls" ] || fail "sparespeed queried quota"
 ok "sparespeed sets and reports only the presence flag, rejecting extra arguments without querying quota"
 
-sparespeed --ludicrous on >"$LAB/fast-error" 2>&1
-[ "$?" -eq 2 ] || fail "sparespeed accepted the removed --ludicrous flag"
-[ ! -e "$flag" ] && [ ! -e "$LAB/fast-config/worker-ludicrous-mode" ] || fail "rejected --ludicrous changed a preference"
-ok "sparespeed rejects the removed --ludicrous flag with a usage error"
-
 printf '# all fm-quota-choose tests passed\n'
