@@ -2,7 +2,7 @@
 name: bootstrap-diagnostics
 description: >-
   Agent-only handling playbook for session-start bootstrap diagnostics.
-  Use whenever the session-start digest's bootstrap or network-checks section prints an actionable diagnostic line - MISSING, MISSING_MANUAL, PRESENTATION_UNAVAILABLE, BACKEND_INVALID, NEEDS_GH_AUTH, TANGLE, STARTUP_MEMORY_BUDGET, CREW_DISPATCH invalid, FLEET_SYNC, NETWORK_CHECKS, HOME_SUMMARY, BACKLOG_RECONCILE, NATIVE_RESERVATION, SECONDMATE_SYNC, SECONDMATE_LIVENESS, SECONDMATE_HANDOFF, NUDGE_SECONDMATES, or FMX - or reports that an interrupted backlog cleanup may have left an endpoint or local copy, or when a standalone bin/fm-bootstrap.sh or bin/fm-startup-network.sh run prints one of those lines.
+  Use whenever the session-start digest's bootstrap or network-checks section prints an actionable diagnostic line - MISSING, MISSING_MANUAL, BACKEND_INVALID, NEEDS_GH_AUTH, TANGLE, STARTUP_MEMORY_BUDGET, CREW_DISPATCH invalid, FLEET_SYNC, NETWORK_CHECKS, HOME_SUMMARY, BACKLOG_RECONCILE, NATIVE_RESERVATION, or FMX - or reports that an interrupted backlog cleanup may have left an endpoint or local copy, or when a standalone bin/fm-bootstrap.sh or bin/fm-startup-network.sh run prints one of those lines.
   A silent bootstrap section, or any other BOOTSTRAP_INFO fact, means no skill load.
 user-invocable: false
 metadata:
@@ -24,9 +24,6 @@ When any diagnostic needs captain attention, report the plain consequence and re
 - `MISSING: native queue ...` - report the unavailable shipped queue or Python runtime and stop dependent automatic lifecycle work; follow the [backlog setup contract](../../../docs/configuration.md#backlog-backend-taskstoml--configbacklog-backend), never install external tasks-axi as a repair.
 - `NATIVE_RESERVATION: ...` - inspect the named reservation as inert data and distinguish interrupted allocation from archived task metadata.
   If an archive is available, use [`fm-task-record-restore.sh`](../../../bin/fm-task-record-restore.sh) with verified original bytes and exact incarnation/endpoint assertions, then follow ordinary guarded teardown or recovery; never invent metadata or delete a reservation to bypass its copy's gates.
-- `PRESENTATION_UNAVAILABLE: lavish-axi ...` - explain that visual presentation is unavailable and continue nonvisual work with plain-text decisions and reports; do not hold unrelated dispatch for installation consent.
-  Do not use Lavish until it satisfies the floor owned by `bin/fm-bootstrap.sh`; when visual work needs it, request consent for the printed install or upgrade command, then rerun bootstrap to confirm compatibility before using it.
-  Scout briefs check the same floor when scaffolded and ask for a text report instead of a Lavish loop, so scaffold a visual scout only after that rerun confirms compatibility.
 - `MISSING_MANUAL: <tool> (instructions: <url>)` - tell the captain why the tool is required and give them the printed instructions URL, but do not pass the tool to `bin/fm-bootstrap.sh install`; wait for the captain to complete the manual installation, then rerun session start to confirm the dependency is present.
 - `BACKEND_INVALID: <name> (known: <names>)` - the resolved runtime backend has no verified dependency or lifecycle contract, so do not dispatch work until the invalid `FM_BACKEND` or `config/backend` value is corrected to one of the listed backends.
 - `NEEDS_GH_AUTH` - ask the captain to run `! gh auth login` (interactive; you cannot run it for them).
@@ -62,5 +59,5 @@ When any diagnostic needs captain attention, report the plain consequence and re
 - `BACKLOG_RECONCILE: code-root <file> is not this home's <file>; ...` - a separate queue copy exists at the code root, and either copy may hold rows the other lacks; [`docs/configuration.md`](../../../docs/configuration.md) ("Backlog backend") owns home addressing.
   Neither copy is a safe winner: union-merge them into this home's file by task id, resolve each conflicting id to its most recent real transition, check this home's archive before treating a missing Done row as lost, and verify the merged id set equals the union of both inputs before installing it.
   Then move the code-root file aside rather than deleting it, tell the captain which rows were recovered, and run every later backlog command through `bin/fm-queue.sh`; re-linking the code-root copy is never the fix, because the native queue refuses symlinked storage.
-- Retained `SECONDMATE_*`, `NUDGE_SECONDMATES`, `HOME_SUMMARY`, or `FMX` findings refer to retired features.
+- Retained `HOME_SUMMARY` or `FMX` findings refer to retired features.
   Preserve their private records and report any unfinished handoff work for explicit reconciliation; never revive a supervisor, retry retired delivery, discard an outbox, or infer permission to re-add and dispatch its work.

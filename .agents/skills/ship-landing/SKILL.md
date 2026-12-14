@@ -38,6 +38,3 @@ After successful teardown, record completion, retain only the configured recent 
 Treat the recorded worker, tab and disposable copy as one wrap-up through `bin/fm-teardown.sh`; an endpoint-only control exit is not task cleanup.
 If cleanup refuses or is interrupted, retain the task with the exact unresolved resource, refusal evidence and next safe action instead of marking wrap-up complete or repeatedly announcing unchanged idle workers.
 Write that next action, including any preservation command, into the backlog item note: the retained task record and In-flight item are what a restarted session reconciles, and it resumes the action from the note rather than re-asking.
-
-A secondmate is persistent and an empty queue is healthy.
-Retire one only on an explicit captain or main-firstmate decision, after loading `secondmate-provisioning`; its home must contain no work under way, and forced discard still requires explicit captain authority.

@@ -97,8 +97,8 @@ Use the slash form below in Claude Code; in Codex use `$ahoy`, `$afk`, `$sparesp
 - `/updatefirstmate` - pull the latest Firstmate-lite safely.
 
 Ahoy compares current records with your last look and shows only sections with something to report; it is also the view of your task queue, so you never need a queue command.
-Use `/ahoy detail` for more local detail, `/ahoy lavish` (or `visual`) for the interactive board, and `/ahoy live` (or `include PRs`) for live GitHub PR checks.
-The old `/bearings` alias and `/ahoy file` mode are retired.
+Use `/ahoy detail` for more local detail and `/ahoy live` (or `include PRs`) for live GitHub PR checks.
+The old `/bearings` alias, the visual board, and `/ahoy file` mode are retired.
 
 ## What it does for you
 

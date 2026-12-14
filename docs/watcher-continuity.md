@@ -397,7 +397,7 @@ It also covers a host-only close retained across session replacement and a close
 - Interrupted handling replay.
 - Generation-bound acknowledgement.
 - A persistent live successor after recovery.
-- An idle live Lavish source that stays quiet until its real result wakes promptly.
+- An idle live source that stays quiet until its real result wakes promptly.
 - An append that reopens a silently retired empty recovery.
 - A watcher close inside the handling window that must leave the printed acknowledgement valid.
 - A re-arm whose recovery cycle is slowed after confirmation and must still surface rather than read as a watcher that stayed live.

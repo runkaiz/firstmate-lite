@@ -9,16 +9,16 @@
 # reporters, a self-cleaning temp root, fakebin/PATH-shim helpers, deterministic
 # git identity and fixture builders, state/<id>.meta writers, and the common
 # string/exit-code/file assertions. Shared fake-toolchain and spawn-world
-# builders live in tests/fixtures.sh; wake-queue mocks in wake-helpers.sh;
-# secondmate-lifecycle mocks in secondmate-helpers.sh. Suite-specific fakes
+# builders live in tests/fixtures.sh; wake-queue mocks in wake-helpers.sh.
+# Suite-specific fakes
 # that encode a single test's terminal or lifecycle assumptions still belong
 # with the tests that own them.
 #
 # ROOT is exported as the firstmate repo root (this file lives in tests/), so a
 # sourcing test can use "$ROOT/bin/..." without recomputing it.
 
-# Idempotent guard: behavior-area helper files (secondmate-helpers.sh,
-# wake-helpers.sh, fixtures.sh) source this library for ROOT/fail/pass, and the
+# Idempotent guard: behavior-area helper files (wake-helpers.sh,
+# fixtures.sh) source this library for ROOT/fail/pass, and the
 # test that includes them may also source it directly. Re-sourcing must not wipe
 # the registered-cleanup array or reset state.
 if [ -n "${FM_TEST_LIB_SOURCED:-}" ]; then

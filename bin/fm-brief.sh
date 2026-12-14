@@ -41,8 +41,6 @@
 # Python 3.9+ is required only when --quote is used.
 #   --scout writes the scout contract instead: the deliverable is a report at
 #   data/<task-id>/report.md (no branch, no push, no PR) and the worktree is scratch.
-#   It offers the Lavish review loop only when `fm-bootstrap.sh lavish-compatible`
-#   confirms the legacy board-compatibility floor; otherwise it asks for a text report.
 #   --herdr-lab is mandatory when the task will issue Herdr lifecycle commands.
 #   It adds the hard isolation contract backed by bin/fm-herdr-lab.sh.
 #   The flag stays explicit even with section-file input: task prose and the
@@ -203,7 +201,6 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 case "$CONFIG" in /*) ;; *) CONFIG="$PWD/$CONFIG" ;; esac
 KIND=ship
 HERDR_LAB=0
-NO_PROJECTS=0
 # --delivery-surface records the semantic intake classification for the
 # conditional direct path; bin/fm-delivery-record.py owns its public PR record.
 MODE=
@@ -252,10 +249,8 @@ for a in "$@"; do
   fi
   case "$a" in
     --scout) KIND=scout ;;
-    --secondmate) echo "error: persistent secondmate charters are no longer supported" >&2; exit 1 ;;
     --machine|--machine=*) echo "error: remote workers are no longer supported; use a local worker" >&2; exit 1 ;;
     --herdr-lab) HERDR_LAB=1 ;;
-    --no-projects) NO_PROJECTS=1 ;;
     --delivery-surface) want_value=delivery-surface ;;
     --delivery-surface=*) DELIVERY_SURFACE=${a#--delivery-surface=} ;;
     --mode) want_value=mode ;;
@@ -282,6 +277,7 @@ for a in "$@"; do
     # brief input. Refuse it loudly so it is never silently dropped here and then
     # believed to have been recorded.
     --yolo|--yolo=*) echo "error: --yolo is not a brief input; pass it to bin/fm-spawn.sh, which records the task's merge posture" >&2; exit 1 ;;
+    --*) echo "error: unknown option: $a" >&2; exit 1 ;;
     *) POS+=("$a") ;;
   esac
 done
@@ -391,10 +387,6 @@ printf -v BRANCH_Q '%q' "$BRANCH"
 
 
 
-if [ "$NO_PROJECTS" -eq 1 ] && [ "$KIND" != secondmate ]; then
-  echo "error: --no-projects applies only to --secondmate charters" >&2
-  exit 1
-fi
 
 # The optional home-local include is read before anything is written, so an
 # unusable file never leaves a partial scaffold behind.
@@ -423,13 +415,10 @@ append_brief_include() {
 
 # The resource-lock section is rendered before anything is written as well, so
 # an unreadable declaration never drops a limit from a brief silently.
-RESOURCE_LOCKS_SECTION=
-if [ "$KIND" != secondmate ]; then
-  RESOURCE_LOCKS_SECTION=$(FM_HOME="$FM_HOME" FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-resource-lock.sh" brief) || {
-    echo "error: the resource-lock declaration is unreadable; fix it so workers are told this machine's limits (docs/configuration.md \"Resource locks\")" >&2
-    exit 1
-  }
-fi
+RESOURCE_LOCKS_SECTION=$(FM_HOME="$FM_HOME" FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-resource-lock.sh" brief) || {
+  echo "error: the resource-lock declaration is unreadable; fix it so workers are told this machine's limits (docs/configuration.md \"Resource locks\")" >&2
+  exit 1
+}
 
 append_resource_locks() {
   [ -n "$RESOURCE_LOCKS_SECTION" ] || return 0
@@ -630,11 +619,6 @@ else
 fi
 
 if [ "$KIND" = scout ]; then
-if "$SCRIPT_DIR/fm-bootstrap.sh" lavish-compatible >/dev/null 2>&1; then
-  LAVISH_LINE='If your deliverable is a visual artifact the captain will review and iterate on, use the lavish-axi rule: arm your board with bin/fm-procevent-lavish.sh arm <artifact.html> --for <task-id>; never run lavish-axi poll yourself. Re-arm with the reply after each nonterminal round to acknowledge it, route the board feedback through your steering inbox, write needs-decision [key=board-review] with the live board URL when the captain owes a decision, and stop at session_ended or an empty End without re-arming - acknowledge that final round with bin/fm-procevent.sh handled <source-id> <sequence> to conclude and retire your board.'
-else
-  LAVISH_LINE='Lavish is unavailable (lavish-axi is missing or below its supported version floor), so deliver your findings as a text report without Lavish, even for a visual deliverable.'
-fi
 cat > "$BRIEF" <<EOF
 You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.
 
@@ -679,7 +663,6 @@ $WAIT_BLOCK$INBOX_SECTION
 # Definition of done
 Write your findings to \`$DATA/$ID/report.md\`.
 The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
-$LAVISH_LINE
 Before reporting done, read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the report and any visual review.
 When the report is complete, append \`done [at=<epoch>]: {one-line conclusion}\` to the status file and stop.
 If your findings reveal work that should ship (e.g. you reproduced a bug and the fix is clear), say so in the report; firstmate may promote this task in place, and you would then receive mode-specific ship instructions as a follow-up message.

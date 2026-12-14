@@ -106,7 +106,7 @@ init_changed_fixture_repo() {
     fm-harness-adapter-instructions-live-e2e.test.sh \
     fm-harness-adapter-references.test.sh \
     fm-backend-herdr-smoke.test.sh \
-    fm-secondmate-safety.test.sh \
+    fm-startup-memory-budget.test.sh \
     fm-session-start.test.sh \
     fm-backend.test.sh \
     fm-pr-merge.test.sh \
@@ -138,7 +138,7 @@ init_changed_fixture_repo() {
   : >"$repo/tests/unread-thing.sh"
   : >"$repo/tests/supervision-host-fixture.sh"
   printf '# shared-probe-fixture.sh\n' >>"$repo/tests/fm-pr-merge.test.sh"
-  printf '# shared-probe-fixture.sh\n' >>"$repo/tests/fm-secondmate-safety.test.sh"
+  printf '# shared-probe-fixture.sh\n' >>"$repo/tests/fm-startup-memory-budget.test.sh"
   printf '# supervision-host-fixture.sh\n' >>"$repo/tests/fm-supervision-host.test.sh"
   printf '# supervision-host-fixture.sh\n' >>"$repo/tests/fm-supervision-host-recovery.test.sh"
   # A nested fixture whose consuming suite names only the fixture directory,
@@ -315,7 +315,7 @@ test_changed_dependency_selection_and_unmapped_failure() {
   printf '\n' >>"$repo/tests/lib.sh"
   listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
   assert_contains "$listed" "tests/fm-pr-merge.test.sh" "shared helper selects pr-forge dependents"
-  assert_contains "$listed" "tests/fm-secondmate-safety.test.sh" "shared helper selects secondmate dependents"
+  assert_contains "$listed" "tests/fm-startup-memory-budget.test.sh" "shared helper selects session-bootstrap dependents"
   assert_contains "$listed" "tests/fm-bearings-snapshot.test.sh" "shared helper selects snapshot dependents"
   git -C "$repo" add tests/lib.sh
   git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm helper-change
@@ -323,7 +323,7 @@ test_changed_dependency_selection_and_unmapped_failure() {
   printf '\n' >>"$repo/tests/git-config-helpers.sh"
   listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
   assert_contains "$listed" "tests/fm-pr-merge.test.sh" "git-config helper selects lib.sh dependents"
-  assert_contains "$listed" "tests/fm-secondmate-safety.test.sh" "git-config helper selects secondmate dependents"
+  assert_contains "$listed" "tests/fm-startup-memory-budget.test.sh" "git-config helper selects session-bootstrap dependents"
   assert_contains "$listed" "tests/fm-bearings-snapshot.test.sh" "git-config helper selects snapshot dependents"
   git -C "$repo" add tests/git-config-helpers.sh
   git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm git-config-helper-change
@@ -1474,8 +1474,8 @@ test_changed_shared_fixture_selects_its_readers() {
   listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
   assert_contains "$listed" "tests/fm-pr-merge.test.sh" \
     "shared test fixture selects its pr-forge reader"
-  assert_contains "$listed" "tests/fm-secondmate-safety.test.sh" \
-    "shared test fixture selects its secondmate reader"
+  assert_contains "$listed" "tests/fm-startup-memory-budget.test.sh" \
+    "shared test fixture selects its session-bootstrap reader"
   case "$listed" in
     *fm-backend.test.sh*)
       fail "shared test fixture selection widened past its readers: $listed" ;;

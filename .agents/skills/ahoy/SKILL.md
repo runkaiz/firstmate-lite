@@ -2,7 +2,7 @@
 name: ahoy
 description: >-
   Give a ten-second catch-up when the captain invokes /ahoy, asks for a morning brief, status report, catch-up, "where did I leave off", or "what is in the works".
-  Detail, visual/lavish board and live/include PRs are explicit opt-ins.
+  Detail and live/include PRs are explicit opt-ins.
 user-invocable: true
 metadata:
   internal: true
@@ -24,8 +24,8 @@ Do not create a second fleet reader, reinterpret raw status tails, probe project
 Default mode uses local/cached records without a live PR sweep.
 Pass `--include-prs` only for explicit `live` or `include PRs` requests.
 For `detail`, reveal only the snapshot surfaces needed by the request.
-For explicit `lavish` or `visual` mode, load `ahoy-board`; ordinary chat creates no report or board.
-File-report mode and the `/bearings` alias are retired.
+Ordinary chat creates no report file.
+File-report mode, the visual board, and the `/bearings` alias are retired.
 Do not read or write old status-report files.
 
 ## Chat contract
@@ -78,4 +78,3 @@ Keep detailed plans, options, evidence, usage accounting, and operational ids ou
 
 Beyond the snapshot command's documented writes, never dispatch, steer, merge, answer a call, change queue state, or clean up during a catch-up.
 Name any needed action and leave execution to the normal lifecycle.
-Only explicit board mode writes its board, binding, and source registration; its later answer wake follows `ahoy-board`.

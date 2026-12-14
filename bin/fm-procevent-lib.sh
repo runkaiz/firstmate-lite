@@ -19,10 +19,10 @@
 # and a captured result with no durable handled acknowledgement remains eligible
 # for bounded re-announcement - including across a restart between publication
 # and handling - until `fm-procevent.sh handled` records it. It proves nothing
-# about the source side of the handoff. In particular the currently published
-# `lavish-axi poll` destructively clears feedback before returning it, so a
-# result lost between that clearing and this runner reading the process output
-# is unrecoverable. A Firstmate wrapper cannot close that window, and marking a
+# about the source side of the handoff. In particular a source that
+# destructively clears its feedback before returning it can lose a result
+# between that clearing and this runner reading the process output, and that
+# loss is unrecoverable. A Firstmate wrapper cannot close that window, and marking a
 # result handled says nothing about whether a paired external effect performed
 # before that call actually completed: a crash between the effect and the
 # acknowledgement can still repeat the effect on replay. Never describe this
@@ -37,7 +37,6 @@ fm_procevent_claim_root() {
 
 fm_procevent_registry_dir() { printf '%s\n' "$1/procevent"; }
 fm_procevent_inbox_dir()    { printf '%s\n' "$1/procevent-inbox"; }
-fm_procevent_capture_reservation_dir() { printf '%s\n' "$1/procevent-capture-reservations"; }
 
 # A source id names a private file and a bounded wake slug, so it is held to the
 # same path-safe shape as a task id. Adapters derive it from canonical source
@@ -74,41 +73,6 @@ fm_procevent_adapter_valid() {
     ''|*[!a-z0-9-]*) return 1 ;;
   esac
   [ "${#a}" -le 32 ]
-}
-
-fm_procevent_extension_id_valid() {
-  local id=${1-}
-  case "$id" in
-    ''|[!a-z0-9]*|*[-.]|*[!a-z0-9.-]*|*..*|*.-*|*-.*|*--*) return 1 ;;
-  esac
-  [ "${#id}" -le 128 ]
-}
-
-fm_procevent_extension_version_valid() {
-  local version=${1-}
-  case "$version" in
-    ''|*[!A-Za-z0-9.+-]*) return 1 ;;
-  esac
-  [ "${#version}" -le 128 ]
-}
-
-fm_procevent_digest_valid() {
-  local digest=${1-} hex
-  case "$digest" in sha256:*) ;; *) return 1 ;; esac
-  hex=${digest#sha256:}
-  [ "${#hex}" -eq 64 ] || return 1
-  case "$hex" in *[!0-9a-f]*) return 1 ;; esac
-}
-
-fm_procevent_extension_config_ref_valid() {
-  local ref=${1-}
-  local LC_ALL=C
-  [ -n "$ref" ] && [ "${#ref}" -le 512 ] || return 1
-  ! printf '%s' "$ref" | grep -q '[[:cntrl:]]'
-}
-
-fm_procevent_extension_registration_token_valid() {
-  fm_procevent_digest_valid "${1-}"
 }
 
 # fm_procevent_any_registered <state>
@@ -410,141 +374,6 @@ fm_procevent_registration_publish_locked() {  # <state> <adapter> <source-id> <a
   return 1
 }
 
-# Publish one task-owned registration. The single source record persists across
-# rounds; the handled marker, not a second ownership record, holds the round open.
-fm_procevent_task_registration_publish_locked() {  # <state> <adapter> <source-id> <task-id> <argv...>
-  local state=$1 adapter=$2 id=$3 task=$4 reg dest tmp arg identity
-  shift 4
-  fm_procevent_adapter_valid "$adapter" || return 1
-  fm_procevent_source_id_valid "$id" || return 1
-  fm_pr_task_id_valid "$task" || return 1
-  [ "$#" -ge 1 ] || return 1
-  for arg in "$@"; do
-    case "$arg" in *$'\n'*) return 1 ;; esac
-  done
-  reg=$(fm_procevent_registry_dir "$state")
-  (umask 077; mkdir -p "$reg") || return 1
-  [ -d "$reg" ] && [ ! -L "$reg" ] || return 1
-  dest="$reg/$id.source"
-  tmp=$(umask 077; mktemp "$reg/.source.XXXXXX") || return 1
-  if {
-    printf 'adapter=%s\n' "$adapter"
-    printf 'kind=task-owned\n'
-    printf 'owner_task=%s\n' "$task"
-    printf 'argc=%s\n' "$#"
-    printf 'argv:\n'
-    printf '%s\n' "$@"
-  } > "$tmp" && chmod 0600 "$tmp" \
-    && identity=$(fm_pr_file_identity "$tmp") \
-    && fm_procevent_launch_floor_reset_locked "$state" "$id" "$identity" \
-    && mv -f -- "$tmp" "$dest"; then
-    fm_procevent_launch_floor_prune_locked "$state" "$id" "$identity" 2>/dev/null || :
-    return 0
-  fi
-  rm -f -- "$tmp"
-  return 1
-}
-
-# Publish one extension-owned registration. Its identity fields and random
-# registration token are immutable owner evidence; the executable argv is never
-# stored because the tracked host constructs that command at run time.
-fm_procevent_extension_registration_publish_locked() {  # <state> <adapter> <source-id> <extension-id> <extension-version> <capability-version> <package-digest> <binding-digest> <config-ref> <registration-token>
-  local state=$1 adapter=$2 id=$3 extension_id=$4 extension_version=$5 capability_version=$6
-  local package_digest=$7 binding_digest=$8 config_ref=$9 registration_token=${10} reg dest tmp identity
-  fm_procevent_adapter_valid "$adapter" || return 1
-  fm_procevent_source_id_valid "$id" || return 1
-  fm_procevent_extension_id_valid "$extension_id" || return 1
-  fm_procevent_extension_version_valid "$extension_version" || return 1
-  [ "$capability_version" = 1 ] || return 1
-  fm_procevent_digest_valid "$package_digest" || return 1
-  fm_procevent_digest_valid "$binding_digest" || return 1
-  fm_procevent_extension_config_ref_valid "$config_ref" || return 1
-  fm_procevent_extension_registration_token_valid "$registration_token" || return 1
-  reg=$(fm_procevent_registry_dir "$state")
-  (umask 077; mkdir -p "$reg") || return 1
-  [ -d "$reg" ] && [ ! -L "$reg" ] || return 1
-  dest="$reg/$id.source"
-  tmp=$(umask 077; mktemp "$reg/.source.XXXXXX") || return 1
-  if {
-    printf 'adapter=%s\n' "$adapter"
-    printf 'owner=extension\n'
-    printf 'extension_schema=fm-procevent-extension-owner.v1\n'
-    printf 'extension_id=%s\n' "$extension_id"
-    printf 'extension_version=%s\n' "$extension_version"
-    printf 'capability_version=%s\n' "$capability_version"
-    printf 'package_digest=%s\n' "$package_digest"
-    printf 'binding_digest=%s\n' "$binding_digest"
-    printf 'config_ref=%s\n' "$config_ref"
-    printf 'registration_token=%s\n' "$registration_token"
-    printf 'argc=0\n'
-    printf 'argv:\n'
-  } > "$tmp" && chmod 0600 "$tmp" \
-    && identity=$(fm_pr_file_identity "$tmp") \
-    && fm_procevent_launch_floor_reset_locked "$state" "$id" "$identity" \
-    && mv -f -- "$tmp" "$dest"; then
-    fm_procevent_launch_floor_prune_locked "$state" "$id" "$identity" 2>/dev/null || :
-    return 0
-  fi
-  rm -f -- "$tmp"
-  return 1
-}
-
-# Load an extension-owned registration under the caller's source lock.
-# 0 = valid extension owner, 1 = ordinary built-in registration, 2 = malformed
-# extension owner. Sets FM_PROCEVENT_EXTENSION_* on success.
-fm_procevent_extension_registration_load_locked() {  # <state> <source-id>
-  local state=$1 id=$2 file adapter_line owner_line schema_line id_line version_line capability_line
-  local package_line binding_line config_line token_line argc_line argv_line extra
-  file="$(fm_procevent_registry_dir "$state")/$id.source"
-  [ -f "$file" ] && [ ! -L "$file" ] || return 2
-  owner_line=$(sed -n '2p' "$file") || return 2
-  [ "$owner_line" = owner=extension ] || return 1
-  [ "$(fm_pr_file_mode "$file")" = 600 ] \
-    && [ "$(fm_pr_file_link_count "$file")" = 1 ] || return 2
-  {
-    IFS= read -r adapter_line \
-      && IFS= read -r owner_line \
-      && IFS= read -r schema_line \
-      && IFS= read -r id_line \
-      && IFS= read -r version_line \
-      && IFS= read -r capability_line \
-      && IFS= read -r package_line \
-      && IFS= read -r binding_line \
-      && IFS= read -r config_line \
-      && IFS= read -r token_line \
-      && IFS= read -r argc_line \
-      && IFS= read -r argv_line \
-      && ! IFS= read -r extra
-  } < "$file" || return 2
-  [ "$owner_line" = owner=extension ] || return 2
-  [ "$schema_line" = extension_schema=fm-procevent-extension-owner.v1 ] || return 2
-  [ "$capability_line" = capability_version=1 ] || return 2
-  [ "$argc_line" = argc=0 ] && [ "$argv_line" = argv: ] || return 2
-  FM_PROCEVENT_EXTENSION_ADAPTER=${adapter_line#adapter=}
-  FM_PROCEVENT_EXTENSION_ID=${id_line#extension_id=}
-  FM_PROCEVENT_EXTENSION_VERSION=${version_line#extension_version=}
-  # shellcheck disable=SC2034 # Public loader output consumed by fm-procevent.sh.
-  FM_PROCEVENT_EXTENSION_CAPABILITY_VERSION=${capability_line#capability_version=}
-  FM_PROCEVENT_EXTENSION_PACKAGE_DIGEST=${package_line#package_digest=}
-  FM_PROCEVENT_EXTENSION_BINDING_DIGEST=${binding_line#binding_digest=}
-  FM_PROCEVENT_EXTENSION_CONFIG_REF=${config_line#config_ref=}
-  FM_PROCEVENT_EXTENSION_REGISTRATION_TOKEN=${token_line#registration_token=}
-  [ "$adapter_line" = "adapter=$FM_PROCEVENT_EXTENSION_ADAPTER" ] || return 2
-  [ "$id_line" = "extension_id=$FM_PROCEVENT_EXTENSION_ID" ] || return 2
-  [ "$version_line" = "extension_version=$FM_PROCEVENT_EXTENSION_VERSION" ] || return 2
-  [ "$package_line" = "package_digest=$FM_PROCEVENT_EXTENSION_PACKAGE_DIGEST" ] || return 2
-  [ "$binding_line" = "binding_digest=$FM_PROCEVENT_EXTENSION_BINDING_DIGEST" ] || return 2
-  [ "$config_line" = "config_ref=$FM_PROCEVENT_EXTENSION_CONFIG_REF" ] || return 2
-  [ "$token_line" = "registration_token=$FM_PROCEVENT_EXTENSION_REGISTRATION_TOKEN" ] || return 2
-  fm_procevent_adapter_valid "$FM_PROCEVENT_EXTENSION_ADAPTER" || return 2
-  fm_procevent_extension_id_valid "$FM_PROCEVENT_EXTENSION_ID" || return 2
-  fm_procevent_extension_version_valid "$FM_PROCEVENT_EXTENSION_VERSION" || return 2
-  fm_procevent_digest_valid "$FM_PROCEVENT_EXTENSION_PACKAGE_DIGEST" || return 2
-  fm_procevent_digest_valid "$FM_PROCEVENT_EXTENSION_BINDING_DIGEST" || return 2
-  fm_procevent_extension_config_ref_valid "$FM_PROCEVENT_EXTENSION_CONFIG_REF" || return 2
-  fm_procevent_extension_registration_token_valid "$FM_PROCEVENT_EXTENSION_REGISTRATION_TOKEN" || return 2
-}
-
 # Exact legacy registration comparison used by conditional built-in retirement.
 fm_procevent_registration_matches_locked() {  # <state> <adapter> <source-id> <argv...>
   local state=$1 adapter=$2 id=$3 reg dest tmp arg status=1
@@ -668,12 +497,6 @@ fm_procevent_claim_recorded_state_root_valid() {
     && [ "$state_mode" = "$FM_PROCEVENT_CLAIM_STATE_MODE" ]
 }
 
-fm_procevent_claim_capture_reservation_remove_locked() {
-  [ -n "${FM_PROCEVENT_CLAIM_STATE_ROOT:-}" ] || return 0
-  fm_procevent_claim_recorded_state_root_valid || return 1
-  fm_procevent_capture_reservation_remove_claim "$FM_PROCEVENT_CLAIM_STATE_ROOT" "$FM_PROCEVENT_CLAIM_TOKEN"
-}
-
 # fm_procevent_claim_generation_gone_locked
 # True only when the loaded claim's owner is stale and the process group it led
 # independently has no members left. The separate group check also covers a
@@ -708,20 +531,6 @@ fm_procevent_claim_generation_gone_locked() {
 fm_procevent_claim_undisplaceable_locked() {  # <source-id>
   [ -e "$(fm_procevent_claim_path "$1")" ] || return 1
   ! fm_procevent_claim_generation_gone_locked
-}
-
-# Capture-reservation cleanup for a claim being reclaimed.
-#
-# Reservation records are keyed by CLAIM TOKEN, and every replacement claims a
-# fresh token, so a dead generation's leftovers can never collide with the
-# generation that replaces it. They are hygiene, not an ownership invariant -
-# the runner's own successful-capture path already tidies them best-effort.
-# The cleanup is still attempted and remains authoritative for a generation
-# that is not provably gone; it stops being a veto only after the stale owner
-# and independent group check prove the whole generation gone.
-fm_procevent_claim_capture_reservation_reclaim_locked() {
-  fm_procevent_claim_capture_reservation_remove_locked && return 0
-  fm_procevent_claim_generation_gone_locked
 }
 
 # fm_procevent_group_alive <pid>
@@ -807,19 +616,12 @@ fm_procevent_claim_acquire_locked() {
               status=1
             fi
           fi
-          if [ "$status" -eq 0 ]; then
-            fm_procevent_claim_capture_reservation_reclaim_locked || status=1
-          fi
-          # Every cleanup above tidies leftovers that belong to the DEAD
-          # generation - its staging file and its capture reservation, both keyed
-          # by ITS claim token - and a replacement always claims a fresh token,
-          # so nothing a failed tidy-up leaves behind can collide with the
-          # generation that replaces it.
-          # fm_procevent_claim_capture_reservation_reclaim_locked already states
-          # that rule for the reservation record; the staging file takes the same
-          # rule here, and so does the shape check on the registry directory
-          # recorded to hold it, which only decides whether that removal is safe
-          # to attempt. Once the stale owner and the
+          # The cleanup above tidies a leftover that belongs to the DEAD
+          # generation - its staging file, keyed by ITS claim token - and a
+          # replacement always claims a fresh token, so nothing a failed tidy-up
+          # leaves behind can collide with the generation that replaces it.
+          # The shape check on the registry directory recorded to hold it only
+          # decides whether that removal is safe to attempt. Once the stale owner and the
           # independently absent process group prove the whole generation gone,
           # the documented ownership promise is already granted, so a failed
           # tidy-up may leave litter and nothing more. Vetoing the claim instead
@@ -950,16 +752,15 @@ fm_procevent_claim_adopt_registration_locked() {  # <source-id> <home> <pid> <to
 }
 
 # fm_procevent_claim_release_locked <source-id> <home> <pid> <token>
-# The live owner uses this path for its own release. Reservation cleanup must
-# succeed normally; stale-generation relaxation is never consulted.
+# The live owner uses this path for its own release; stale-generation
+# relaxation is never consulted.
 fm_procevent_claim_release_locked() {
   fm_procevent_claim_release_mode_locked release "$@"
 }
 
 # fm_procevent_claim_release_terminal_self_locked <source-id> <home> <pid> <token>
 # A live runner uses this only while retiring its own terminal source mid-capture.
-# Its in-flight reservation is transient, so attempt cleanup without making that
-# cleanup a veto; exact ownership still must match before releasing the claim.
+# Exact ownership still must match before releasing the claim.
 fm_procevent_claim_release_terminal_self_locked() {
   fm_procevent_claim_release_mode_locked terminal-self "$@"
 }
@@ -980,15 +781,7 @@ fm_procevent_claim_release_mode_locked() {
     && [ "$FM_PROCEVENT_CLAIM_PID" = "$pid" ] \
     && [ "$FM_PROCEVENT_CLAIM_TOKEN" = "$token" ]; then
     case "$mode" in
-      reclaim)
-        fm_procevent_claim_capture_reservation_reclaim_locked || return 1
-        ;;
-      terminal-self)
-        fm_procevent_claim_capture_reservation_remove_locked || true
-        ;;
-      release)
-        fm_procevent_claim_capture_reservation_remove_locked || return 1
-        ;;
+      reclaim|terminal-self|release) ;;
       *) return 1 ;;
     esac
     rm -f -- "$claim"
@@ -1070,167 +863,36 @@ fm_procevent_capture_inbox_prepare() {
   printf '%s\n' "$inbox"
 }
 
-# Print the validated physical registry directory, like the inbox and
-# reservation preparers beside it, so a caller that pins the boundary with
-# `pwd -P` compares against the same physical path this validated.
-fm_procevent_extension_staging_prepare() {
-  local state=$1 registry
-  state=$(fm_procevent_state_root_resolve "$state") || return 1
-  registry=$(fm_procevent_registry_dir "$state")
-  fm_procevent_private_directory_valid "$registry" 1 || return 1
-  printf '%s\n' "$registry"
-}
-
-fm_procevent_capture_reservation_prepare() {
-  local state=$1 reservation
-  state=$(fm_procevent_state_root_resolve "$state") || return 1
-  reservation=$(fm_procevent_capture_reservation_dir "$state")
-  if [ ! -e "$reservation" ] && [ ! -L "$reservation" ]; then
-    (umask 077; mkdir "$reservation") || return 1
-  fi
-  fm_procevent_private_directory_valid "$reservation" 1 || return 1
-  printf '%s\n' "$reservation"
-}
-
-fm_procevent_capture_reservation_remove_claim() {  # <state> <claim-token>
-  local state=$1 token=$2 reservation record
-  case "$token" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  reservation=$(fm_procevent_capture_reservation_dir "$state")
-  [ -d "$reservation" ] || return 0
-  fm_procevent_private_directory_valid "$reservation" 1 || return 1
-  for record in "$reservation"/.extension-capture-"$token".*.json \
-    "$reservation"/.extension-capture-"$token".*.consumed-*; do
-    [ -e "$record" ] || continue
-    [ -f "$record" ] && [ ! -L "$record" ] || return 1
-    rm -f -- "$record" || return 1
-  done
-}
-
-# fm_procevent_capture <state> <source-id> <adapter> <output-file> [<task-id>]
-#   [<extension-id> <extension-version> <capability-version> <package-digest> <binding-digest>]
+# fm_procevent_capture <state> <source-id> <adapter> <output-file>
 # Atomically store the completed output at 0600 and print its durable path. The
 # rename is the commit point; nothing referencing this result may be published
-# before it returns successfully. Extension captures retain immutable package
-# identity beside the legacy adapter sidecar, so later classification cannot
-# silently move to a replacement binding.
+# before it returns successfully.
 fm_procevent_capture() {
-  local state=$1 id=$2 adapter=$3 src=$4 extension_id=${5-} extension_version=${6-}
-  local capability_version=${7-} package_digest=${8-} binding_digest=${9-} task_owner=${5-}
-  local inbox seq dest tmp adapter_dest adapter_tmp owner_dest='' owner_tmp='' extension_dest='' extension_tmp=''
-  [ "$#" -eq 4 ] || [ "$#" -eq 5 ] || [ "$#" -eq 9 ] || return 1
+  local state=$1 id=$2 adapter=$3 src=$4
+  local inbox seq dest tmp adapter_dest adapter_tmp
+  [ "$#" -eq 4 ] || return 1
   fm_procevent_source_id_valid "$id" || return 1
   fm_procevent_adapter_valid "$adapter" || return 1
-  if [ "$#" -eq 5 ]; then
-    fm_pr_task_id_valid "$task_owner" || return 1
-  fi
-  if [ "$#" -eq 9 ]; then
-    fm_procevent_extension_id_valid "$extension_id" || return 1
-    fm_procevent_extension_version_valid "$extension_version" || return 1
-    [ "$capability_version" = 1 ] || return 1
-    fm_procevent_digest_valid "$package_digest" || return 1
-    fm_procevent_digest_valid "$binding_digest" || return 1
-  fi
-  if [ "$#" -eq 9 ]; then
-    if [ "${FM_PROCEVENT_CAPTURE_PINNED_INBOX:-}" != 1 ]; then
-      inbox=$(fm_procevent_capture_inbox_prepare "$state") || return 1
-      (
-        CDPATH='' cd -- "$inbox" 2>/dev/null || exit 1
-        [ "$(pwd -P)" = "$inbox" ] || exit 1
-        FM_PROCEVENT_CAPTURE_PINNED_INBOX=1 \
-          FM_PROCEVENT_CAPTURE_ABSOLUTE_INBOX="$inbox" \
-          fm_procevent_capture "$@"
-      )
-      return $?
-    fi
-    inbox=.
-  else
-    inbox=$(fm_procevent_inbox_dir "$state")
-    (umask 077; mkdir -p "$inbox") || return 1
-  fi
+  inbox=$(fm_procevent_inbox_dir "$state")
+  (umask 077; mkdir -p "$inbox") || return 1
   seq=1
   while [ -e "$inbox/$id.$seq.result" ]; do seq=$((seq + 1)); done
   dest="$inbox/$id.$seq.result"
   adapter_dest="$inbox/$id.$seq.adapter"
-  if [ "$#" -eq 5 ]; then
-    owner_dest="$inbox/$id.$seq.owner-task"
-  fi
-  if [ "$#" -eq 9 ]; then
-    [ ! -e "$dest" ] && [ ! -L "$dest" ] \
-      && [ ! -e "$adapter_dest" ] && [ ! -L "$adapter_dest" ] || return 1
-  fi
   tmp=$(umask 077; mktemp "$inbox/.capture.XXXXXX") || return 1
   adapter_tmp=$(umask 077; mktemp "$inbox/.adapter.XXXXXX") || { rm -f -- "$tmp"; return 1; }
-  if [ "$#" -eq 5 ]; then
-    owner_tmp=$(umask 077; mktemp "$inbox/.owner-task.XXXXXX") || { rm -f -- "$tmp" "$adapter_tmp"; return 1; }
-  fi
-  if [ "$#" -eq 9 ]; then
-    extension_dest="$inbox/$id.$seq.extension"
-    [ ! -e "$extension_dest" ] && [ ! -L "$extension_dest" ] || {
-      rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp"
-      return 1
-    }
-    extension_tmp=$(umask 077; mktemp "$inbox/.extension.XXXXXX") \
-      || { rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp"; return 1; }
-  fi
-  if ! cat "$src" > "$tmp"; then rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"; return 1; fi
-  if ! printf '%s\n' "$adapter" > "$adapter_tmp"; then rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"; return 1; fi
-  if [ "$#" -eq 5 ] && ! printf '%s\n' "$task_owner" > "$owner_tmp"; then
-    rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"
-    return 1
-  fi
-  if [ "$#" -eq 9 ] && ! {
-    printf 'schema=fm-procevent-extension-owner.v1\n'
-    printf 'extension_id=%s\n' "$extension_id"
-    printf 'extension_version=%s\n' "$extension_version"
-    printf 'capability_version=%s\n' "$capability_version"
-    printf 'package_digest=%s\n' "$package_digest"
-    printf 'binding_digest=%s\n' "$binding_digest"
-  } > "$extension_tmp"; then
-    rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"
-    return 1
-  fi
+  if ! cat "$src" > "$tmp"; then rm -f -- "$tmp" "$adapter_tmp"; return 1; fi
+  if ! printf '%s\n' "$adapter" > "$adapter_tmp"; then rm -f -- "$tmp" "$adapter_tmp"; return 1; fi
   if ! chmod 0600 "$tmp" "$adapter_tmp"; then
-    rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"
+    rm -f -- "$tmp" "$adapter_tmp"
     return 1
   fi
-  if [ "$#" -eq 5 ] && ! chmod 0600 "$owner_tmp"; then
-    rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"
-    return 1
-  fi
-  if [ "$#" -eq 9 ] && ! chmod 0600 "$extension_tmp"; then
-    rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"
-    return 1
-  fi
-  if ! mv -f -- "$adapter_tmp" "$adapter_dest"; then rm -f -- "$tmp" "$adapter_tmp" "$owner_tmp" "$extension_tmp"; return 1; fi
-  if [ "$#" -eq 5 ] && ! mv -f -- "$owner_tmp" "$owner_dest"; then
-    rm -f -- "$tmp" "$adapter_dest" "$owner_tmp" "$extension_tmp"
-    return 1
-  fi
-  if [ "$#" -eq 9 ] && ! mv -f -- "$extension_tmp" "$extension_dest"; then
-    rm -f -- "$tmp" "$adapter_dest" "$owner_dest" "$extension_tmp"
-    return 1
-  fi
+  if ! mv -f -- "$adapter_tmp" "$adapter_dest"; then rm -f -- "$tmp" "$adapter_tmp"; return 1; fi
   if ! mv -f -- "$tmp" "$dest"; then
-    rm -f -- "$tmp" "$adapter_dest" "$owner_dest"
-    [ -z "$extension_dest" ] || rm -f -- "$extension_dest"
+    rm -f -- "$tmp" "$adapter_dest"
     return 1
   fi
-  if [ "$#" -eq 9 ]; then
-    printf '%s\n' "$FM_PROCEVENT_CAPTURE_ABSOLUTE_INBOX/$id.$seq.result"
-  else
-    printf '%s\n' "$dest"
-  fi
-}
-
-fm_procevent_result_owner_task() {  # <result-path>
-  local file="${1%.result}.owner-task" task extra
-  [ -f "$file" ] && [ ! -L "$file" ] || return 1
-  {
-    IFS= read -r task && ! IFS= read -r extra
-  } < "$file" || return 1
-  [ -z "$extra" ] || return 1
-  fm_pr_task_id_valid "$task" || return 1
-  printf '%s\n' "$task"
+  printf '%s\n' "$dest"
 }
 
 # fm_procevent_pending <state>
@@ -1347,39 +1009,3 @@ fm_procevent_result_adapter() {
   printf '%s\n' "$adapter"
 }
 
-# Load immutable extension identity for one captured result.
-# 0 = valid extension sidecar, 1 = built-in result (sidecar absent),
-# 2 = malformed or unsafe extension sidecar.
-fm_procevent_result_extension_load() {  # <result-path>
-  local result=$1 file="${1%.result}.extension" schema_line id_line version_line capability_line
-  local package_line binding_line extra
-  [ -e "$file" ] || return 1
-  [ -f "$file" ] && [ ! -L "$file" ] || return 2
-  [ "$(fm_pr_file_mode "$file")" = 600 ] \
-    && [ "$(fm_pr_file_link_count "$file")" = 1 ] || return 2
-  {
-    IFS= read -r schema_line \
-      && IFS= read -r id_line \
-      && IFS= read -r version_line \
-      && IFS= read -r capability_line \
-      && IFS= read -r package_line \
-      && IFS= read -r binding_line \
-      && ! IFS= read -r extra
-  } < "$file" || return 2
-  [ "$schema_line" = schema=fm-procevent-extension-owner.v1 ] || return 2
-  [ "$capability_line" = capability_version=1 ] || return 2
-  FM_PROCEVENT_RESULT_EXTENSION_ID=${id_line#extension_id=}
-  FM_PROCEVENT_RESULT_EXTENSION_VERSION=${version_line#extension_version=}
-  # shellcheck disable=SC2034 # Public loader output consumed by fm-procevent.sh.
-  FM_PROCEVENT_RESULT_EXTENSION_CAPABILITY_VERSION=${capability_line#capability_version=}
-  FM_PROCEVENT_RESULT_EXTENSION_PACKAGE_DIGEST=${package_line#package_digest=}
-  FM_PROCEVENT_RESULT_EXTENSION_BINDING_DIGEST=${binding_line#binding_digest=}
-  [ "$id_line" = "extension_id=$FM_PROCEVENT_RESULT_EXTENSION_ID" ] || return 2
-  [ "$version_line" = "extension_version=$FM_PROCEVENT_RESULT_EXTENSION_VERSION" ] || return 2
-  [ "$package_line" = "package_digest=$FM_PROCEVENT_RESULT_EXTENSION_PACKAGE_DIGEST" ] || return 2
-  [ "$binding_line" = "binding_digest=$FM_PROCEVENT_RESULT_EXTENSION_BINDING_DIGEST" ] || return 2
-  fm_procevent_extension_id_valid "$FM_PROCEVENT_RESULT_EXTENSION_ID" || return 2
-  fm_procevent_extension_version_valid "$FM_PROCEVENT_RESULT_EXTENSION_VERSION" || return 2
-  fm_procevent_digest_valid "$FM_PROCEVENT_RESULT_EXTENSION_PACKAGE_DIGEST" || return 2
-  fm_procevent_digest_valid "$FM_PROCEVENT_RESULT_EXTENSION_BINDING_DIGEST" || return 2
-}

@@ -10,8 +10,6 @@
 # selection precedence. The zellij, cmux, and orca backends were removed;
 # fm_backend_validate names them so a home still configured for one gets a
 # plain switch-to-herdr-or-tmux message instead of an unknown-name error.
-# Codex App is intentionally not in the known set.
-# docs/codex-app-backend.md owns that blocked backend contract.
 #
 # Compatibility contract: a task's meta may omit `backend=`; every reader here
 # treats that as `tmux` (fm_backend_of_meta), and fm-spawn.sh does not write

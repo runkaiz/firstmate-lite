@@ -29,10 +29,10 @@ test_primary_and_secondmate_instruction_generation() {
     "generated implementation brief retained conflicting captain-only wording"
 
   local rc=0 out
-  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" FM_SECONDMATE_CHARTER='Handle sample work.' \
-    "$BRIEF" authority-mate --secondmate --no-projects 2>&1) || rc=$?
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
+    "$BRIEF" authority-mate --secondmate 2>&1) || rc=$?
   [ "$rc" -ne 0 ] || fail "retired supervisor brief was accepted"
-  assert_contains "$out" 'persistent secondmate charters are no longer supported' "retired brief refusal lost its reason"
+  assert_contains "$out" 'unknown option: --secondmate' "retired brief refusal lost its reason"
   charter="$home/data/authority-mate/brief.md"
   assert_absent "$charter" "retired supervisor brief created authority instructions"
   pass "workers receive the authority rule and retired supervisor charters are refused before publication"

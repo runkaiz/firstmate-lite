@@ -75,10 +75,6 @@
       "target": "docs/verification/runtime-backends.md"
     },
     {
-      "source": "docs/codex-app-backend.md",
-      "target": "docs/verification/runtime-backends.md"
-    },
-    {
       "source": "docs/trace-context.md",
       "target": "docs/verification/trace-context.md"
     }
@@ -105,15 +101,7 @@
       "audience": "agent-runtime"
     },
     {
-      "path": ".agents/skills/decision-hold-lifecycle/SKILL.md",
-      "audience": "agent-runtime"
-    },
-    {
       "path": ".agents/skills/diagnostic-reasoning/SKILL.md",
-      "audience": "agent-runtime"
-    },
-    {
-      "path": ".agents/skills/firstmate-codexapp/SKILL.md",
       "audience": "agent-runtime"
     },
     {
@@ -233,10 +221,6 @@
       "audience": "maintainer-architecture"
     },
     {
-      "path": "docs/codex-app-backend.md",
-      "audience": "operator-current"
-    },
-    {
       "path": "docs/configuration.md",
       "audience": "operator-current"
     },
@@ -249,19 +233,7 @@
       "audience": "maintainer-architecture"
     },
     {
-      "path": "docs/extension-bindings.md",
-      "audience": "maintainer-architecture"
-    },
-    {
       "path": "docs/examples/crew-dispatch.json",
-      "audience": "operator-example"
-    },
-    {
-      "path": "docs/examples/process-event-extension/file-signal.mjs",
-      "audience": "operator-example"
-    },
-    {
-      "path": "docs/examples/process-event-extension/firstmate-extension.json",
       "audience": "operator-example"
     },
     {
@@ -350,10 +322,6 @@
     },
     {
       "path": "docs/verification/dispatch-auth.md",
-      "audience": "maintainer-verification"
-    },
-    {
-      "path": "docs/verification/dispatch-resolve.md",
       "audience": "maintainer-verification"
     },
     {
@@ -447,10 +415,6 @@
     {
       "path": "docs/queue.md",
       "audience": "operator-current"
-    },
-    {
-      "path": ".agents/skills/ahoy-board/SKILL.md",
-      "audience": "agent-runtime"
     },
     {
       "path": ".agents/skills/contribution-follow-up/SKILL.md",
