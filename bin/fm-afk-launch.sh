@@ -21,8 +21,8 @@
 # current mandate and authoritative work records under the existing leases.
 # Quiet entry does not request an away review. A queue failure returns nonzero
 # and names the standing record, which is retained for a retry of enter.
-# For away mode (not quiet mode) on a claude, cursor, opencode, omp, grok, or
-# codex primary whose home runs the supervision host (fm_supervision_host_enabled:
+# For away mode (not quiet mode) on a claude, omp, or codex primary whose home
+# runs the supervision host (fm_supervision_host_enabled:
 # by default on Claude, by config/supervision-host elsewhere), no daemon is
 # launched because the host runs the away session; `enter` there adds one line
 # when the host has no engine, because every away wake then reaches main. An agy
@@ -57,7 +57,7 @@
 # Why the terminal lifecycle exists (docs/herdr-backend.md "Away-mode daemon terminal launch"):
 # bin/fm-afk-start.sh execs the supervise daemon in the FOREGROUND of whatever
 # terminal it is already in. Harnesses with a native in-pane tracked-background
-# tool (claude, grok) run it there directly and it is fine. A harness with NO
+# tool (claude) run it there directly and it is fine. A harness with NO
 # native background mechanism (codex) has to manufacture a terminal, and doing that
 # by SPLITTING the captain's active pane visibly shrinks it - the regression this
 # script fixes. Instead this creates a non-visible tracked terminal (a herdr tab/
@@ -235,7 +235,7 @@ fm_afk_launch_primary_harness() {
 # home runs it (docs/supervision-host.md).
 fm_afk_launch_host_primary() {  # <harness>
   case "$1" in
-    claude|cursor|opencode|omp|grok|codex) return 0 ;;
+    claude|omp|codex) return 0 ;;
   esac
   return 1
 }

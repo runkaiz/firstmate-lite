@@ -66,10 +66,8 @@ From a combined checkout, launch the agent directly:
 | --- | --- | --- |
 | Claude Code | `claude` | - |
 | Oh My Pi | `omp` | Use `FM_OMP_HARNESS=omp omp` when starting inside a Claude Code pane. |
-| Grok | `grok --trust` | `--trust` loads the project hooks. |
-| Cursor Agent | `cursor-agent --trust` | Run it interactively, not with `-p`. |
 | Antigravity CLI | `agy` | Verified on 1.5.21 with tmux. Trust the Firstmate workspace and enable its hooks; away/quiet is [unsupported](docs/supervision-protocols/agy.md). |
-| Codex, OpenCode | `codex`, `opencode` | See their [supervision limits](docs/turnend-guard.md). |
+| Codex | `codex` | See its [supervision limits](docs/turnend-guard.md). |
 
 ### 4. Say hello
 
@@ -89,7 +87,7 @@ A while later:
 
 A few handy commands once you are under way:
 
-Use the slash form below in Claude Code and Grok; in Codex use `$ahoy`, `$afk`, `$sparespeed on|off|status`, `$ludicrous on|off|status`, `$stow`, and `$updatefirstmate`.
+Use the slash form below in Claude Code; in Codex use `$ahoy`, `$afk`, `$sparespeed on|off|status`, `$ludicrous on|off|status`, `$stow`, and `$updatefirstmate`.
 
 - `/ahoy` - a ten-second catch-up: what shipped, what is moving, what is next, and what needs me.
 - `/afk` - I'm stepping away; keep the crew going and brief me when I'm back.

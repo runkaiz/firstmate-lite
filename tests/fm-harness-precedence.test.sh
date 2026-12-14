@@ -128,18 +128,15 @@ named_bin() {  # <dir> <name>
 
 # --- 1. A foreign marker never renames a markerless harness -----------------
 
-# codex, opencode, kimi, muse, and agy publish no identity marker, so before
-# this boundary existed ANY retained marker renamed them outright. This is the
-# reported live failure, generalized to every markerless adapter and to both
-# foreign markers that can be retained.
+# codex, omp, and agy publish no vendor marker (omp uses FM_OMP_HARNESS only),
+# so a retained foreign marker must never rename them.
 test_markerless_ancestry_outranks_foreign_marker() {
   local dir fakebin bin got name
   dir="$TMP_ROOT/markerless"
   fakebin=$(blind_ancestry_bin "$dir/blind")
-  for name in codex opencode kimi muse-bin-0.1.0 agy; do
+  for name in codex agy omp; do
     bin=$(named_bin "$dir/$name-tree" "$name")
     local expect=$name
-    case "$name" in muse-bin-*) expect=muse ;; esac
 
     got=$(under_process "$bin")
     [ "$got" = "$expect" ] \
@@ -153,9 +150,9 @@ test_markerless_ancestry_outranks_foreign_marker() {
     [ "$got" = "$expect" ] \
       || fail "$name ancestry with an inherited CLAUDECODE resolved '$got', expected $expect"
 
-    got=$(under_process "$bin" CURSOR_AGENT=1)
+    got=$(under_process "$bin" PI_CODING_AGENT=true)
     [ "$got" = "$expect" ] \
-      || fail "$name ancestry with an inherited CURSOR_AGENT resolved '$got', expected $expect"
+      || fail "$name ancestry with an inherited PI_CODING_AGENT resolved '$got', expected $expect"
   done
   pass "a markerless harness keeps its identity under an inherited foreign marker"
 }
@@ -170,53 +167,40 @@ test_genuine_marker_and_ancestry_agree() {
   got=$(under_process "$bin" CLAUDECODE=1)
   [ "$got" = claude ] || fail "a genuine claude session resolved '$got', expected claude"
 
-  bin=$(named_bin "$dir/cursor-tree" cursor-agent)
-  got=$(under_process "$bin" CURSOR_AGENT=1)
-  [ "$got" = cursor ] || fail "a genuine cursor session resolved '$got', expected cursor"
-  got=$(under_process "$bin" CURSOR_INVOKED_AS=cursor-agent)
-  [ "$got" = cursor ] || fail "a genuine cursor session (launcher marker) resolved '$got', expected cursor"
-
-  bin=$(named_bin "$dir/grok-tree" grok)
-  got=$(under_process "$bin" GROK_AGENT=1)
-  [ "$got" = grok ] || fail "a genuine grok session resolved '$got', expected grok"
-  # grok 1.0.0 hook processes carry no GROK_AGENT at all, so ancestry alone must
-  # still answer for them.
+  bin=$(named_bin "$dir/omp-tree" omp)
+  got=$(under_process "$bin" FM_OMP_HARNESS=omp)
+  [ "$got" = omp ] || fail "a genuine omp session resolved '$got', expected omp"
   got=$(under_process "$bin")
-  [ "$got" = grok ] || fail "an unmarked grok hook process resolved '$got', expected grok"
+  [ "$got" = omp ] || fail "an unmarked omp process resolved '$got', expected omp"
 
   pass "a harness that publishes a marker inside its own process tree is unchanged"
 }
 
-# Cursor is the case that motivated the pre-existing marker ordering: a cursor
-# session started by hand under a claude primary carries BOTH markers. Ancestry
-# is silent about which owns the tree there, so the ordering still decides.
-test_cursor_ordering_still_decides_when_ancestry_is_silent() {
+test_marker_layer_decides_when_ancestry_is_silent() {
   local fakebin got
-  fakebin=$(blind_ancestry_bin "$TMP_ROOT/cursor-ordering")
-  got=$(with_blind_ancestry "$fakebin" CLAUDECODE=1 CURSOR_AGENT=1)
-  [ "$got" = cursor ] || fail "both markers with no ancestry resolved '$got', expected cursor"
-  got=$(with_blind_ancestry "$fakebin" CLAUDECODE=1 CURSOR_INVOKED_AS=cursor-agent)
-  [ "$got" = cursor ] || fail "both markers (launcher form) with no ancestry resolved '$got', expected cursor"
+  fakebin=$(blind_ancestry_bin "$TMP_ROOT/marker-ordering")
   got=$(with_blind_ancestry "$fakebin" CLAUDECODE=1)
   [ "$got" = claude ] || fail "CLAUDECODE with no ancestry resolved '$got', expected claude"
+  got=$(with_blind_ancestry "$fakebin" PI_CODING_AGENT=true)
+  [ "$got" = pi ] || fail "PI_CODING_AGENT with no ancestry resolved '$got', expected pi"
+  got=$(with_blind_ancestry "$fakebin" FM_OMP_HARNESS=omp)
+  [ "$got" = unknown ] || fail "FM_OMP_HARNESS alone without omp ancestry resolved '$got', expected unknown"
+  got=$(with_blind_ancestry "$fakebin" CURSOR_AGENT=1 GROK_AGENT=1 GEMINI_CLI=1)
+  [ "$got" = unknown ] \
+    || fail "removed harness markers with no ancestry resolved '$got', expected unknown"
   got=$(with_blind_ancestry "$fakebin")
   [ "$got" = unknown ] \
     || fail "no marker and no ancestry resolved '$got', expected unknown"
-  pass "with ancestry silent, the marker layer and its cursor-first ordering still decide"
+  pass "with ancestry silent, only retained harness markers decide and removed markers stay unknown"
 }
 
-# The symmetric half of the same bug: cursor-agent's marker reaches a nested
-# claude worker's environment, and the nearer claude ancestor must win.
-test_retained_cursor_marker_does_not_rename_a_nested_claude() {
+test_retained_pi_marker_does_not_rename_a_nested_claude() {
   local bin got
   bin=$(named_bin "$TMP_ROOT/nested-claude" claude)
-  got=$(under_process "$bin" CURSOR_AGENT=1 CLAUDECODE=1)
+  got=$(under_process "$bin" PI_CODING_AGENT=true CLAUDECODE=1)
   [ "$got" = claude ] \
-    || fail "a claude tree carrying a retained CURSOR_AGENT resolved '$got', expected claude"
-  got=$(under_process "$bin" CURSOR_INVOKED_AS=cursor-agent CLAUDECODE=1)
-  [ "$got" = claude ] \
-    || fail "a claude tree carrying a retained cursor launcher marker resolved '$got', expected claude"
-  pass "a retained cursor marker does not rename a nested claude worker"
+    || fail "a claude tree carrying a retained PI_CODING_AGENT resolved '$got', expected claude"
+  pass "a retained foreign marker does not rename a nested claude worker"
 }
 
 # --- 3. Pi keeps the marker's more specific identity ------------------------
@@ -818,8 +802,8 @@ test_supervision_protocol_follows_corrected_verdict() {
 
 test_markerless_ancestry_outranks_foreign_marker
 test_genuine_marker_and_ancestry_agree
-test_cursor_ordering_still_decides_when_ancestry_is_silent
-test_retained_cursor_marker_does_not_rename_a_nested_claude
+test_marker_layer_decides_when_ancestry_is_silent
+test_retained_pi_marker_does_not_rename_a_nested_claude
 test_pi_ancestry_matches_plain_pi
 test_interpreter_args_match_does_not_outrank_a_marker
 test_native_child_of_an_interpreter_shim_decides_at_comm_strength

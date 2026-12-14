@@ -1675,7 +1675,7 @@ fm_backend_herdr_server_ensure() {  # <session>
   [ "$running" = "true" ] && return 0
   (
     unset FM_HOME FM_ROOT_OVERRIDE FM_STATE_OVERRIDE FM_DATA_OVERRIDE FM_PROJECTS_OVERRIDE FM_CONFIG_OVERRIDE \
-      CURSOR_AGENT CURSOR_INVOKED_AS CLAUDECODE PI_CODING_AGENT GROK_AGENT FM_SUPERVISION_MODEL
+      CLAUDECODE PI_CODING_AGENT FM_SUPERVISION_MODEL
     fm_backend_herdr_cli "$session" server </dev/null >/dev/null 2>&1 &
   ) || return 1
   for i in $(seq 1 20); do
@@ -3154,8 +3154,7 @@ fm_backend_herdr_normalize_key() {  # <key>
     Enter|enter) printf 'enter' ;;
     Escape|escape|Esc|esc) printf 'escape' ;;
     C-c|c-c|ctrl+c|Ctrl+C) printf 'ctrl+c' ;;
-    # C-u clears a composer line. fm-send.sh's muse interrupt path needs it to
-    # drop the prompt muse restores into the composer after Escape.
+    # C-u clears a composer line.
     C-u|c-u|ctrl+u|Ctrl+U) printf 'ctrl+u' ;;
     *) printf '%s' "$1" ;;
   esac
@@ -3214,13 +3213,11 @@ fm_backend_herdr_visible_capture_ansi() {  # <target>
 # These functions are the ONLY herdr-specific composer knowledge left: the
 # ANSI viewport capture (`--source visible`, which needs no line count and so
 # no small-N workaround), the native `agent get` identity probe, and the
-# capability descriptor. Every shape - the bordered
-# box, the bare agent-glyph row, opencode's left-bar, and pi's
-# identity-gated separated pair (which this adapter pioneered) - now lives in
-# the shared owner (bin/fm-composer-lib.sh, fm_composer_classify_screen), so
-# a new harness shape is taught there once and every backend learns it in the
-# same commit. The muse `⟩` glyph this adapter's local bare-prompt pattern
-# silently omitted is exactly the drift class that consolidation removes.
+# capability descriptor. Every shape - the bordered box, the bare agent-glyph
+# row, and pi's/agy's identity-gated separated pair (which this adapter
+# pioneered) - now lives in the shared owner (bin/fm-composer-lib.sh,
+# fm_composer_classify_screen), so a new harness shape is taught there once and
+# every backend learns it in the same commit.
 
 fm_backend_herdr_agent_identity_raw() {  # <session> <pane> -> <agent>\t<status>
   local out
@@ -3349,42 +3346,32 @@ fm_backend_herdr_rendered_busy_state() {  # <target> [harness] -> busy|idle|unkn
 #     the composer fallback. A cleared composer is delivery; a proven-pending
 #     composer on an idle pane is a swallow; extra Enter on an already-empty
 #     composer is a no-op, not a duplicate delivery of <text>.
-# Fallback path, for a harness whose native agent-state is never legibly idle
-# (measured live: herdr reports a cursor pane `blocked` in every state - idle,
-# mid-turn, and after - so the idle-baseline path above is structurally
-# unreachable for it). That harness always lands in the composer branch, and
-# cursor's mid-turn composer row renders its own placeholder beside a
-# right-aligned `ctrl+c to stop`, so the content verdict is `pending` on a
-# composer that holds no user text at all and every steer reported delivery
-# unconfirmed on a message that had actually landed.
-# The escape is the SAME semantic signal the idle-baseline path uses, read from
-# the pane's verified busy footer instead of native agent-state, and it is the
-# rendered-footer twin of the tmux submit core's turn-started confirmation
-# (bin/fm-tmux-lib.sh): an idle-to-busy transition ACROSS our Enter is proof the
-# harness accepted the submission. The baseline is taken before the first Enter
-# and only when the native baseline was not legibly idle, so the idle-baseline
-# path still never reads pane content until native stays idle. A pane already
-# mid-turn cannot use a rendered-footer transition as proof of this Enter;
-# only the separate retries-exhausted, proven-pending queued-Enter verdict can
-# confirm delivery from its native working state.
-# Queued-while-busy Enter (OpenCode 1.18.4, and any harness that keeps typed
-# text visible until the current turn ends): after the retry budget, a proven
-# pending composer plus native agent_status=working is delivered, not swallowed.
-# blocked is not working, so a Cursor pane that is blocked in every state does
-# not receive this conversion. On an idle native baseline, a rendered busy
-# footer may supply the same generating signal because live Claude never leaves
-# idle. The policy is fm_composer_queued_enter_verdict; this adapter only
-# supplies the busy primitive.
+# Fallback path, for a harness whose native agent-state is never legibly idle:
+# an idle-to-busy transition ACROSS our Enter, read from the pane's verified
+# busy footer instead of native agent-state (the rendered-footer twin of the
+# tmux submit core's turn-started confirmation in bin/fm-tmux-lib.sh), is proof
+# the harness accepted the submission. The baseline is taken before the first
+# Enter and only when the native baseline was not legibly idle, so the
+# idle-baseline path still never reads pane content until native stays idle. A
+# pane already mid-turn cannot use a rendered-footer transition as proof of this
+# Enter; only the separate retries-exhausted, proven-pending queued-Enter
+# verdict can confirm delivery from its native working state.
+# Queued-while-busy Enter (for any harness that keeps typed text visible until
+# the current turn ends): after the retry budget, a proven pending composer plus
+# native agent_status=working is delivered, not swallowed. blocked is not
+# working. On an idle native baseline, a rendered busy footer may supply the
+# same generating signal because live Claude never leaves idle. The policy is
+# fm_composer_queued_enter_verdict; this adapter only supplies the busy
+# primitive.
 # Echoes empty|pending|unknown|send-failed, a subset of the proof-carrying
 # submit vocabulary. Empty means confirmed submitted for every backend; how
 # each backend confirms it is an internal decision.
 #
 # fm_backend_herdr_queued_enter_busy: delivery-busy for the shared queued-Enter
 # conversion. Native agent_status=working is generating; blocked is not (a
-# permission prompt, or Cursor's always-blocked native state, is not a queued
-# mid-turn). When <allow-rendered> is 1, an idle native baseline may also take
-# the pane's rendered busy footer, because live Claude keeps agent_status idle
-# through a whole turn.
+# permission prompt is not a queued mid-turn). When <allow-rendered> is 1, an
+# idle native baseline may also take the pane's rendered busy footer, because
+# live Claude keeps agent_status idle through a whole turn.
 fm_backend_herdr_queued_enter_busy() {  # <target> <allow-rendered>
   local target=$1 allow_rendered=${2:-0} raw
   raw=$(fm_backend_herdr_agent_status_raw "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE")
@@ -3425,11 +3412,11 @@ fm_backend_herdr_proof_lines() {  # <text>
 # viewport is the one bound that always contains the composer.
 # Styled capture is preferred. An empty or failed styled read falls through to
 # the plain capture so a missing ANSI format does not look like an empty draft.
-# This read serves only the Claude payload proof, so the grok-tuned
-# dark-truecolor ghost strip is off (FM_COMPOSER_GHOST_LUMA_MAX=0): Claude
-# 2.1.283 draws a typed slash command in muted grey 38;2;112;112;112 (verified
-# live), which that strip dropped, judging a typed /exit unsent. Claude's own
-# ghost suggestion is SGR-2 dim and is still stripped.
+# This read serves only the Claude payload proof, so the dark-truecolor ghost
+# strip is off (FM_COMPOSER_GHOST_LUMA_MAX=0): Claude 2.1.283 draws a typed
+# slash command in muted grey 38;2;112;112;112 (verified live), which that strip
+# dropped, judging a typed /exit unsent. Claude's own ghost suggestion is SGR-2
+# dim and is still stripped.
 fm_backend_herdr_composer_content() {  # <target>
   local target=$1 cap caps
   if cap=$(fm_backend_herdr_visible_capture_ansi "$target" 2>/dev/null) && [ -n "$cap" ]; then

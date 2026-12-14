@@ -17,7 +17,7 @@ bash bin/fm-test-run.sh tests/fm-task-delivery.test.sh
 ```
 
 Both commands passed with `failed=0 skipped_gate=0`.
-The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, opencode, grok, cursor, omp, and unknown fallback.
+The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, omp, agy, and unknown fallback.
 The shared wake presentation carries the current mode and compact policy reference for MAIN and the supervision host, without changing the branch's byte-stable system prompt or its lease/role partition.
 The delivery fixture reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` and verifies that new proactive no-mistakes briefs omit the intermediate done/invocation exchange, retain the current-mode recheck and explicit holds, and restore the baseline when off.
 Merge fixtures prove ordinary green reviewed PRs can use the proactive path with yolo off, while off/malformed/revoked mode, unresolved/unreadable reviews, red/missing checks, holds, queues, and waivers refuse before the forge merge.
@@ -90,7 +90,7 @@ The loopback provider rejected the requests after capture, so this verifies nati
 
 ### Combined checkout transport
 
-The cross-harness transport pass ran on 2026-07-17 with Codex 0.144.4, Grok 0.2.103, OpenCode 1.17.18, and the tracked Claude hook wiring.
+The cross-harness transport pass ran on 2026-07-17 with Codex 0.144.4 and the tracked Claude hook wiring.
 
 Codex command shape:
 
@@ -102,20 +102,6 @@ codex exec --ephemeral --dangerously-bypass-hook-trust \
 ```
 
 Observed result: the `SessionStart` hook completed and its stdout reached model context.
-
-Grok command shape:
-
-```sh
-grok --trust -p 'Follow any SessionStart hook context before this prompt.' \
-  --permission-mode bypassPermissions --output-format plain
-```
-
-Observed result: the project hook ran, but its stdout did not reach model context.
-This is the current Grok fail-open limit.
-
-OpenCode was checked in both headless and interactive modes.
-`client.session.promptAsync` accepted the nudge in both cases; the persistent TUI completed the generated turn, while `opencode run` exited before another turn.
-This is the current headless fail-open limit.
 
 ### omp (Oh My Pi) native delivery, 2026-09-05
 
@@ -158,7 +144,6 @@ finished=1786048723
 The worker started before the harness exited and published 6s after it was gone.
 
 Codex was not installed as a run-tier lab in this measurement, so its evidence for this fact is NOT refreshed; `tests/fm-sessionstart-hook-live-e2e.test.sh` asserts it for each installed Claude and Codex exec adapter and is the command that refreshes their record.
-Cursor's separate primary live guard covers its source-free session-open transport but does not claim this detached-worker measurement.
 A harness that did reap the worker degrades loudly rather than silently: the leftover record reads as an abandoned run needing a rerun, and the next session start re-derives every finding, because these sweeps are idempotent detectors.
 
 Current deterministic and live entry points:
@@ -168,17 +153,10 @@ tests/fm-sessionstart-nudge.test.sh
 tests/fm-session-start.test.sh
 tests/fm-startup-network.test.sh
 FM_SESSIONSTART_HOOK_LIVE_E2E=1 tests/fm-sessionstart-hook-live-e2e.test.sh
-FM_OPENCODE_LIVE_E2E=1 tests/fm-opencode-primary-live-e2e.test.sh
 ```
 
 `tests/fm-sessionstart-hook-live-e2e.test.sh` is the command that refreshes the Claude and Codex exec table above; run it after upgrading any of those harnesses.
 It reports an absent adapter explicitly and refuses to pass when neither adapter was installed.
-Cursor's refresh command is `FM_CURSOR_PRIMARY_LIVE_E2E=1 tests/fm-cursor-primary-live-e2e.test.sh`, recorded under [Cursor primary park](#cursor-primary-park-2026-08-13).
-
-`tests/fm-opencode-primary-live-e2e.test.sh` loads the [current Ahoy skill](../../.agents/skills/ahoy/SKILL.md) with its snapshot executable for first-message and later-message catch-ups.
-Its shared `tests/ahoy-live-helpers.sh` fixture checks the delivery artifact, the existing queued follow-up becoming unblocked, empty-inventory and contribution-count omission, queue preservation, and a fresh observation checkpoint.
-The native cases also assert that session start runs exactly once.
-Refresh live evidence for this contract with the native live entry point above.
 
 ### Per-task endpoint reads cannot truncate the digest
 
@@ -206,11 +184,8 @@ Each pass polled `state/<id>.busy-state` while a real turn ran.
 | --- | --- | --- | --- |
 | Pi | 0.82.0 | Extension `agent_start` / `agent_settled` with `ctx.isIdle()` | The spawn seed `busy source=fm-spawn`, then `busy source=pi-ext event=agent-start`, then `idle source=pi-ext event=agent-settled`; the turn-end marker was still touched. |
 | omp | 18.1.11 | Extension `agent_start` / `agent_end` without `willContinue` | Live Herdr scout on `openai-codex/gpt-6-astra` (2026-09-05): the spawn seed `busy source=fm-spawn`, then `busy source=omp-ext event=agent-start`, then `idle source=omp-ext event=agent-end` at the natural end of the brief; a steer through `fm-send` reopened `busy … agent-start`, and a control-plane interrupt closed it with `idle … agent-end` (omp fires `agent_end` on an interrupted turn). `ctx.isIdle()` is deliberately not consulted because it reads false at a natural TUI `agent_end`. |
-| OpenCode | 1.17.18 | Plugin `session.status` | In a real TUI pane: seed, then `busy source=opencode-plugin event=session-busy`, then `idle source=opencode-plugin event=session-status-idle`. |
 | Claude | 2.1.220 (Claude Code) | Hooks `UserPromptSubmit`, `Stop`, `StopFailure`, `SessionEnd` | `UserPromptSubmit` fired for the argv launch prompt and each steer, and `Stop` closed every completed turn. A mid-stream Escape interrupt fired no closing hook, which is why the firstmate-controlled clear exists. `StopFailure` and `SessionEnd` are wired from the four hook names present in the installed binary; only the abnormal paths they cover were not reproduced live. |
 | Codex | codex-cli 0.145.0 | None usable | See below; classifies `unknown codex-unverified`. |
-| Kimi (standalone) | not installed | None usable | No binary on `PATH`, so the gate stays closed and it classifies `unknown kimi-unverified`. |
-| Grok | 0.2.112 | Isolated rendered-tail fallback | Retained unconverted; the approved audit could not credit a live structured-lifecycle run. |
 
 Codex was probed two ways, both refused:
 
@@ -236,197 +211,13 @@ tests/fm-crew-state.test.sh
 
 [Antigravity CLI Stop recovery and idle wake evidence](agy.md#primary-startup-and-supervision) is recorded with the agy adapter.
 
-The blocking and bounded-follow-up mechanisms were validated across the six harnesses below on 2026-07-08 through 2026-09-21, with Claude's replacement Stop-owned path revalidated on 2026-09-21, Cursor's stop-hook park validated on 2026-08-13, and omp's blocking `session_stop` hook validated on 2026-09-05.
+The blocking and bounded-follow-up mechanisms were validated across the harnesses below on 2026-07-08 through 2026-09-21, with Claude's replacement Stop-owned path revalidated on 2026-09-21 and omp's blocking `session_stop` hook validated on 2026-09-05.
 
 | Harness | Version verified | Mechanism | Observed result |
 | --- | --- | --- | --- |
 | Claude | 2.1.278 | Cooperative blocking `Stop` guard plus `asyncRewake` auto-arm | A fresh unsupervised session received the full session-start digest through the tracked `SessionStart` hook, reclaimed a stale dead-owner lock, completed two tokenless rewake cycles with no model arm command or guard continuation, and left a competing live owner unchanged. |
 | Codex | 0.142.1 | Blocking `Stop` hook | Hook process root stayed anchored to the trusted checkout and one continuation ran. |
-| OpenCode | 1.17.6 | Passive `session.idle` callback | Throwing could not block, while `promptAsync` scheduled one TUI follow-up; headless remained fail-open. |
 | omp | 18.1.11 | Blocking `session_stop` hook returning `{ continue: true, additionalContext }` | In the isolated rpc lab (2026-09-05), the successor watcher was frozen with `SIGSTOP` until its beacon passed the lab `FM_GUARD_GRACE` of 20s while its arm child stayed attached (a killed watcher closes its arm child and the extension re-arms before the guard can fire); the next turn end raised the guard, the guard spy recorded `rc=2` followed by a stop carrying `stop_hook_active: true`, omp compelled a continuation carrying the `turn-end-guard` operational text, the `fm_watch_arm_omp` invocation count then rose to at least two, and a live watcher held the home lock after the thaw; the flagged stop was allowed, so exactly one continuation ran. `session_stop` never fired for an interrupted turn. |
-| Grok | 0.2.112 native and 0.2.73 pre-native | Running-payload adaptive `Stop` | Native false-to-true continuation stayed in one process with two model turns and zero resume launches; the field-absent pre-native process launched exactly one guarded resume. |
-| Cursor | 2026.08.11-e8db854 | Awaited `stop` hook park returning one `followup_message` | Exit 2 ended the turn normally, proving it cannot block; a returned follow-up ran a genuine second turn; a sleeping hook held the boundary open and the wake landed after it; `loop_limit` stopped the hook being invoked at its ceiling. |
-
-### Cursor primary park, 2026-08-13
-
-Cursor was validated as a primary on 2026-08-13 against the installed CLI on macOS 26.5.2 arm64 with tmux 3.6a, in a throwaway firstmate home on a private tmux socket, never against a live home and never with a user-scope hook.
-
-Mechanism facts established first, in a separate throwaway workspace:
-
-| Question | Method | Result |
-| --- | --- | --- |
-| Can `stop` block? | hook exits 2 | No. The turn ended normally; Cursor's blocked-response mapper returns `{}` for the `stop` step. |
-| Can `stop` force one turn? | hook returns `{"followup_message":...}` | Yes. A genuine second turn ran and answered. |
-| Can `stop` park? | hook sleeps, then returns a follow-up | Yes. It is awaited; a 20s sleep held the boundary and the follow-up landed after it. |
-| What is `loop_count`? | four consecutive follow-ups, then a real user message | `0,1,2,3`, then `0` again. It counts follow-up-driven stops since the last real user message. |
-| Does `loop_limit` bind? | `loop_limit: 2` with an always-follow-up hook | Yes. The hook was invoked at `loop_count` 0 and 1 and never at 2. |
-| Does a captain message terminate an existing park? | captain message typed during a 600s park | No. Cursor leaves the park running, and without a baton an older park can still deliver after the captain turn's next `stop` has started another park. |
-| Does Cursor load `.claude/settings.json`? | Claude-shaped `SessionStart`, `PreToolUse`, `Stop` in the same workspace | `SessionStart` and `PreToolUse` fired with a CURSOR-shaped payload carrying `cursor_version`; `Stop` did not fire. |
-
-The integration itself is exercised by the opt-in guard:
-
-```sh
-FM_CURSOR_PRIMARY_LIVE_E2E=1 tests/fm-cursor-primary-live-e2e.test.sh
-```
-
-Observed output:
-
-```text
-harness: cursor-agent 2026.08.11-e8db854
-ok - cursor primary: the sessionStart hook takes the fleet lock as the Cursor process itself
-ok - cursor primary: the run-tier session start completes every stage
-ok - cursor primary: sessionStart additional_context reaches model context before the first turn
-ok - cursor primary: the stop-hook park delivers a real watcher wake as one follow-up
-ok - cursor primary: the park owns exactly one arm cycle with a live watcher beacon
-ok - cursor primary: the captain keeps control and the older park stands down after the next stop claim
-ok - cursor primary: an away-mode escalation is delivered, confirmed, and processed
-```
-
-The live run proved that session start acquires the fleet lock through Cursor's structural process identity in `bin/fm-cursor-lib.sh`; `tests/fm-session-lock-ancestry.test.sh` pins the same ancestry path portably.
-It also proved that Cursor's `autoarm` supervision model lets the mid-turn pull guard accept a fresh beacon after the between-turn watcher closes; `tests/fm-guard-stale-banner.test.sh` pins that model-aware verdict.
-The baton is claimed only by the next `stop`, so an actionable close before that claim can still produce one real follow-up from the sole existing park; durable wake handling is idempotent, and any older park still running after the claim stands down.
-The step is now registered for the dialog mirror, but still does not invalidate the park baton; [turnend-guard.md](../turnend-guard.md) owns the remaining pre-claim window and deferred fix.
-
-Away-mode delivery needed no daemon change once the composer reader was correct for Cursor; [`runtime-backends.md`](runtime-backends.md#composer) owns that evidence.
-
-Cursor compaction instruction refresh is DEFERRED and not shipped, so a Cursor primary does not re-emit its digest after a compaction.
-Two static facts decided that: `PreCompactRequestResponse` carries only `user_message`, and `preCompact` is absent from the `additional_context` step set (`index.js` @ 4814884), so the step cannot inject a digest and any delivery has to be routed through a later boundary.
-A staged-then-delivered design is rejected because carrying a digest across two concurrently running `stop` hooks can deliver it twice or strand it indefinitely, while closing those races enlarges a critical section inside a hook Cursor awaits at the turn boundary.
-Native `preCompact` firing was not observed because a real compaction could not be forced in the isolated session, so the surface has no empirical basis yet.
-It is therefore recorded as uncovered in the same sense as the Codex interactive TUI, and `tests/fm-cursor-primary.test.sh` asserts `preCompact` stays unregistered so it cannot return unnoticed without its own design and evidence.
-
-The Grok adaptive matrix ran on 2026-07-28 with separate scratch repositories and homes, dedicated tmux sockets, one target plus one control window, ambient tmux variables removed, and a socket-bound wrapper first in `PATH`.
-
-```sh
-FM_GROK_STOP_LIVE_E2E=1 \
-  FM_GROK_NATIVE_BIN="$native_grok_0_2_112" \
-  FM_GROK_LEGACY_BIN="$official_pre_native_grok_0_2_73" \
-  tests/fm-grok-stop-live-e2e.test.sh
-```
-
-Observed bounded output:
-
-```text
-ok - grok 0.2.112 (9bbd559437aa) [stable] native Stop kept one session across false->true, two model turns, and zero resume processes
-ok - grok 0.2.73 (9ff14c43bbe5) [stable] legacy Stop omitted capability, resumed exactly once, and stopped normally
-ok - Grok adaptive Stop real-process matrix passed with exact target cleanup and control-window survival
-```
-
-The same run proved the Claude-compatible Stop entries stay inert under `GROK_AGENT`, the legacy resume carries `GROK_TURNEND_GUARD_ACTIVE=1`, and every replacement root is removed after exact target cleanup while its control window survives.
-That inertness result is scoped to the builds it exercised: it did not establish that `GROK_AGENT` reaches a Grok HOOK process, and on grok 1.0.0 it does not, so the marker set was widened to `GROK_HOOK_EVENT` as well (docs/turnend-guard.md "Harness integrations").
-`tests/fm-turnend-guard.test.sh` now pins every tracked `.claude/settings.json` hook entry against a real grok 1.0.0 hook environment so the inertness contract is covered deterministically rather than only by the opt-in live matrix.
-
-The secondmate-home scope and manual-repair wake path were measured with Claude Code 2.1.207 on 2026-07-12, when a native background completion re-invoked the idle model with no human input.
-The current Stop-owned main/secondmate inclusion and child-worktree exclusion are covered deterministically by `tests/fm-claude-stop-autoarm.test.sh`.
-Session-lock ownership in `bin/fm-session-lock-lib.sh` is decided against a session's whole contiguous harness ancestry rather than one chosen pid, so the Stop auto-arm reaches its lock owner wherever that owner sits: a pid of Claude Code's multi-level `bg-spare` hook worker chain, or an inner pid when a harness-named daemon parents the session.
-A background Claude session whose transient helper chain is recycled loses that contiguity while its recorded owner stays alive, so the library also accepts a trusted same-session id: `CLAUDE_CODE_SESSION_ID` counts only when `CLAUDE_PID` is a Claude-shaped member of the current run, it must equal the id `bin/fm-lock.sh` recorded in `state/.lock-session`, and the recorded pid must still be a live harness, while every weaker combination (no id, no sidecar, an untrusted id, a different id, a dead recorded pid) leaves the ancestry verdict unchanged.
-For such a session `bin/fm-lock.sh` records `CLAUDE_PID` on lock line 1 instead of the outermost chain pid, so a shared daemon or front-end that outlives the session never keeps a dead session's lock alive, and a same-session confirmation never rewrites a live line 1.
-Harness identity is read from the executable path and `argv[0]` as well as the command basename, because Claude Code's native installer names the per-session executable by its version (`.../share/claude/versions/2.1.220`): `ps -o comm=` reports that path on macOS and the bare version string on Linux, and neither basename names a harness.
-`tests/fm-session-lock-ancestry.test.sh` pins both platforms' reporting semantics behind a deterministic process table and runs the real Stop auto-arm in version-named, daemon-parented, and combined real process trees.
-The same suite drives the ancestry and session-id signals apart in that table, asserting the divergence itself so no case is vacuous, and runs a real orphaned front-end, daemon, pty-host, and bg-spare tree whose daemon is ended mid-run: the same id keeps arming through the real `bin/fm-lock.sh`, `bin/fm-claude-stop-autoarm.sh`, and `bin/fm-turnend-guard.sh --claude` with lock line 1 and the sidecar untouched, a different id, an untrusted id, and no id each keep the live-owner refusal naming the recorded id, and the dead front-end is reclaimed onto the spare's pid rather than the outermost pty-host.
-`tests/fm-turnend-foreign-owner-repro.py` keeps the genuinely foreign live owner as the negative control and adds the same-id positive control.
-Both ran on 2026-09-18 on macOS with bash 3.2.57 as the fake harness interpreter:
-
-```sh
-tests/fm-session-lock-ancestry.test.sh
-tests/fm-turnend-foreign-owner-arm-fix.test.sh
-```
-
-Observed output, bounded to the lines the new coverage adds:
-
-```text
-ok - session-lock: a trusted same-session id keeps owning a recycled background chain, and nothing weaker does
-ok - session-lock: a trusted id anchors the lock on the model-loop process, anything else on the outermost pid
-ok - session-lock e2e: a background session keeps its lock and its supervision across a recycled helper chain
-same-session acquisition rc=0 stdout='lock acquired: harness pid 41994\nlock_rc=0\n' stderr=''
-other-session acquisition rc=0 stdout='lock_rc=1\n' stderr='error: another live firstmate session holds the lock (pid 41994, session synthetic-same); operate read-only until resolved\n'
-FIXED same-session id owns the lock; a different id is still foreign
-COMPLETE
-```
-
-No live unattended Claude background session ran on the verifying machine: that topology is documented by the real process listings in issues #3902, #2314, #3398, and #4066, and the coverage above is the structural predicate plus those executable fixtures, not a live pass.
-[`sessionstart-nudge.md`](../sessionstart-nudge.md#shared-wrapper-and-safety) owns the nudge wrapper's separate ancestry check and its redundant-nudge behavior after helper-chain recycling.
-`tests/fm-watch-arm.test.sh` runs real watcher and arm cycles against durable on-disk state to verify that a delivered reason survives until post-handling acknowledgement and stops replaying after acknowledgement, while an unrelated queue append cannot make a watcher cycle that delivered nothing look successful.
-The same suite seeds a keyed open decision in a retained worker's status log, establishes the incremental OPEN DECISIONS cursor, interrupts supervision, and checks queued-wake recovery against the [recovery episode contract](../watcher-continuity.md#recovery-episode-acknowledgement); the next ordinary drain still folds the open decision after an empty re-arm.
-It also covers silent empty re-arms, new status written during downtime, interrupted handling, handling-window generation reuse, non-fatal moved-generation acknowledgement with sequence-bounded consumption, and a persistent successor remaining live after recovery is acknowledged.
-
-The Claude product live path ran with Claude Code 2.1.278 on 2026-09-21.
-The same guard also passed once under Claude Code 2.1.236 and 2.1.219 during this verification.
-
-```sh
-claude --version
-FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-stop-autoarm-live-e2e.test.sh
-```
-
-Observed output:
-
-```text
-2.1.278 (Claude Code)
-ok - Claude 2.1.278 (Claude Code) live E2E reclaimed a stale session lock through session start, completed two tokenless Stop-owned rewake cycles, and preserved the competing-live-owner boundary
-```
-
-Current entry points:
-
-```sh
-tests/fm-turnend-guard.test.sh
-tests/fm-supervision-instructions.test.sh
-FM_GROK_STOP_LIVE_E2E=1 FM_GROK_NATIVE_BIN="$native_grok" FM_GROK_LEGACY_BIN="$pre_native_grok" tests/fm-grok-stop-live-e2e.test.sh
-```
-
-The Claude auto-arm false-failure, guard-predicate, and monotonic bounded fail-open correction was verified on 2026-08-02 with the installed ShellCheck 0.11.0 and isolated behavior suites.
-
-```sh
-bin/fm-lint.sh
-bin/fm-doc-audience-check.sh
-bin/fm-test-run.sh tests/fm-claude-stop-autoarm.test.sh tests/fm-guard-stale-banner.test.sh tests/fm-turnend-guard.test.sh tests/fm-supervision-instructions.test.sh
-```
-
-Observed output:
-
-```text
-fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
-fm-doc-audience-check: ok surfaces=61 local_links=174
-FM_TEST_SUMMARY total=4 failed=0 skipped_gate=0 duration_ms=102585
-```
-
-The fresh-beacon portion of the model-aware pull-guard predicate (`bin/fm-guard.sh` accepts a beacon within grace without a live watcher under the Claude Stop auto-arm model) was verified on 2026-08-04 with the installed ShellCheck 0.11.0 and the same isolated behavior suites.
-
-```sh
-bin/fm-lint.sh
-bin/fm-doc-audience-check.sh
-bin/fm-test-run.sh tests/fm-claude-stop-autoarm.test.sh tests/fm-guard-stale-banner.test.sh tests/fm-turnend-guard.test.sh tests/fm-supervision-instructions.test.sh
-```
-
-Observed output:
-
-```text
-fm-lint.sh: ShellCheck 0.11.0 (pinned 0.11.0)
-fm-doc-audience-check: ok surfaces=64 local_links=188
-FM_TEST_SUMMARY total=4 failed=0 skipped_gate=0 duration_ms=80078
-```
-
-The broader relevant regression pass was rerun on 2026-08-02 without live-home or daemon mutation.
-
-```sh
-```
-
-Observed output:
-
-```text
-FM_TEST_SUMMARY total=8 failed=0 skipped_gate=0 duration_ms=617507
-```
-
-The actionable-close ordering correction was reverified on 2026-08-02 against an identity-matched live successor.
-
-```sh
-tests/fm-claude-stop-autoarm.test.sh >/dev/null && echo "fm-claude-stop-autoarm: ok"
-```
-
-Observed output:
-
-```text
-fm-claude-stop-autoarm: ok
-```
 
 ### Claude drops the exit 2 of a hook it timed out, 2026-09-23
 
@@ -454,17 +245,13 @@ No credential material was copied into a fixture.
 ```text
 Claude Code 2.1.278
 codex-cli 0.144.4
-OpenCode 1.17.18
-grok 0.2.103 (89c3d36fb6f1) [stable]
 ```
 
 | Harness | Exact opt-in command | Observed guarantee |
 | --- | --- | --- |
 | Claude | `FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-stop-autoarm-live-e2e.test.sh` | The tracked `SessionStart` hook reclaimed a stale owner before two Stop-owned cycles, and a competing live owner prevented arm, rewake, epoch write, or lock replacement. |
 | Codex | `FM_CODEX_LIVE_E2E=1 tests/fm-codex-continuity-live-e2e.test.sh` | The one-second foreground checkpoint returned without switching to the arm wrapper. |
-| OpenCode | `FM_OPENCODE_LIVE_E2E=1 tests/fm-opencode-primary-live-e2e.test.sh` | A verified successor existed before prompt handling, with no model re-arm or turn-end fallback. |
 | omp | `FM_OMP_LIVE_E2E=1 tests/fm-omp-primary-live-e2e.test.sh` | One initial `fm_watch_arm_omp` invocation (the openai-codex model reaches extension tools through omp's `xd://` virtual-file bridge, a `write` to `xd://fm_watch_arm_omp`, counted as the same invocation) started a live watcher; an actionable close spawned a ledger-linked successor and woke main exactly once; the lab is reaped by path, and omp 18.1.11 did not exit within 30s of its rpc stdin closing, recorded as a note. omp 18.1.11, 2026-09-05. |
-| Grok | `FM_GROK_LIVE_E2E=1 tests/fm-grok-continuity-live-e2e.test.sh` | Native task completion surfaced the actionable close and the cycle ledger recorded `reason=actionable-signal`. |
 
 The immediate handling-successor poll was verified with real watcher processes and an isolated home.
 The regression proved a handling successor durably queued a crew event within the bounded poll window.
@@ -610,10 +397,9 @@ tests/fm-watch-arm.test.sh
 
 ### Non-Pi primaries
 
-This supports the per-primary routing in [supervision-host.md](../supervision-host.md): with `config/supervision-host`, the Cursor, OpenCode, Grok, and Codex arm owners run the host with the Claude engine, and without it nothing changes.
-It was measured on 2026-09-24 on macOS 26.6.2 arm64 with Claude Code 2.1.281 as the engine (`sonnet`), codex-cli 0.155.1, cursor-agent 2026.09.23-86fc751, OpenCode 1.18.32, grok 1.0.41, and Claude Code 2.1.281 as primaries, and Pi 0.87.0 workers on `openai-codex/gpt-5.6-sol`, in disposable lab homes on private tmux sockets.
+This supports the per-primary routing in [supervision-host.md](../supervision-host.md): with `config/supervision-host`, the Codex and omp arm owners run the host with the Claude engine, and without it nothing changes.
+It was measured on 2026-09-24 on macOS 26.6.2 arm64 with Claude Code 2.1.281 as the engine (`sonnet`), codex-cli 0.155.1 and Claude Code 2.1.281 as primaries, and Pi 0.87.0 workers on `openai-codex/gpt-5.6-sol`, in disposable lab homes on private tmux sockets.
 omp is not installed on the measuring machine, so its routing rests on `tests/fm-omp-harness.test.sh` alone.
-OpenCode's OpenAI login on that machine rejects `gpt-5.6-sol` and has exhausted its `gpt-5.5` usage, so the OpenCode primary ran on OpenCode's free `opencode/big-pickle`.
 
 Each primary supervised the same session: an attended worker it landed itself, three gated workers, and an away window whose words pre-answered a keyed decision, named a steer, asked for a stopped worker to be told to continue, and ordered a queued item dispatched once another finished.
 The lab opened the gates, interrupted a worker mid-turn, tried a main-actor steer on a task the engine held, let the park reach its boundary under shortened bounds, and returned while an engine turn was in flight.
@@ -621,41 +407,32 @@ The lab opened the gates, interrupted a worker mid-turn, tried a main-actor stee
 | Case | Observed |
 | --- | --- |
 | Away entry | every primary wrote the away record and started no daemon; Codex's checkpoint reported its raised bound under `FM_CODEX_WATCH_CHECKPOINT_AWAY=900` (bound 900, limit 2130) |
-| Decision the words pre-answered | the engine answered it on all five primaries and reported `per your away instructions:`; main stayed parked |
-| Steer the words named | the engine delivered it on all five, and the finished work carries it |
-| Worker stopped mid-task | the engine told it to continue and confirmed it working again (Codex, Cursor, Grok, OpenCode) |
-| Main steer during an engine turn | `fm-send.sh` exited 6 with `task ... is leased to the branch supervision actor ... retry after that actor releases it` on all five |
-| Dispatch the words ordered with no override | the worker launched on the primary's own runtime (`codex`, `cursor`, `grok`, `claude`); on OpenCode the home's saved default dispatch profile (Pi) took precedence, as configured |
+| Decision the words pre-answered | the engine answered it and reported `per your away instructions:`; main stayed parked |
+| Steer the words named | the engine delivered it, and the finished work carries it |
+| Worker stopped mid-task | the engine told it to continue and confirmed it working again |
+| Main steer during an engine turn | `fm-send.sh` exited 6 with `task ... is leased to the branch supervision actor ... retry after that actor releases it` |
+| Dispatch the words ordered with no override | the worker launched on the primary's own runtime (`codex`, `claude`) |
 | Boundary | main drained, acknowledged, and re-parked on every primary |
-| Return during an engine turn | the finished turn's outcome reached main: Codex and Grok through the host's hand-back line, Cursor through the queued `check: supervision-host outcome <n> ... was recorded after the captain returned` wake after the captain's message superseded the park, Claude through both, and OpenCode in the return brief |
+| Return during an engine turn | the finished turn's outcome reached main: Codex through the host's hand-back line, Claude through both the hand-back line and queued check wake |
 | Malformed engine result (Claude) | handed back as Stop-hook feedback that kept the `supervision-host:` line and named itself not a return |
 | A wake that lands between main's drain and its acknowledgement | main's acknowledgement claims only rows at or below its cutoff, so the away session can still take a later row; `tests/fm-wake-queue.test.sh` pins this, and no live run reached that window after the change |
 
-Engine turns cost $0.06 to $0.79 each; whole away windows cost $0.66 (Claude), $1.21 (Cursor), $1.64 (OpenCode), $2.51 (Grok), and $3.76 (Codex, two windows).
-An engine-dispatched Grok 1.0.41 worker stops on Grok's workspace-trust prompt for a project under `/private/tmp`; the engine held it for the captain rather than answering it.
+Engine turns cost $0.06 to $0.79 each; whole away windows cost $0.66 (Claude) and $3.76 (Codex, two windows).
 
-Without `config/supervision-host`, attended and away sessions on Codex, Cursor, and Grok primaries ran identically on the tree before this change (`9284978f`) and with it: the attended worker landed and was cleaned up, `/afk` started the daemon, the away finish was delivered, the return brief rendered, and nothing landed.
-The OpenCode pair could not run, because every primary turn hit the model rejection or usage limit above in both trees.
+Without `config/supervision-host`, attended and away sessions on Codex primaries ran identically on the tree before this change (`9284978f`) and with it: the attended worker landed and was cleaned up, `/afk` started the daemon, the away finish was delivered, the return brief rendered, and nothing landed.
 The live guards gave the same results in both trees:
 
 | Guard | Before | After |
 | --- | --- | --- |
 | `FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-stop-autoarm-live-e2e.test.sh` | ok | ok |
 | `FM_SUPERVISION_HOST_LIVE_E2E=1 tests/fm-supervision-host-live-e2e.test.sh` | ok | ok |
-| `FM_CURSOR_PRIMARY_LIVE_E2E=1 tests/fm-cursor-primary-live-e2e.test.sh` | 7 of 7 ok | 7 of 7 ok |
 | `FM_CODEX_LIVE_E2E=1 tests/fm-codex-continuity-live-e2e.test.sh` | ok | ok |
-| `FM_GROK_LIVE_E2E=1 tests/fm-grok-continuity-live-e2e.test.sh` | ok | ok |
-| `FM_GROK_STOP_LIVE_E2E=1 tests/fm-grok-stop-live-e2e.test.sh` (native 1.0.41, legacy 0.2.102) | `not ok - native path expected two Stop payloads, got 3` | same |
-| `FM_OPENCODE_LIVE_E2E=1 tests/fm-opencode-primary-live-e2e.test.sh` | `not ok - ... "The usage limit has been reached","statusCode":429` | same |
-
-The Grok stop guard was last verified on 0.2.112 and has drifted from Grok 1.0.41 in both trees.
 
 Deterministic entry points:
 
 ```sh
 tests/fm-supervision-host.test.sh
 tests/fm-wake-queue.test.sh
-tests/fm-cursor-primary.test.sh
 tests/fm-omp-harness.test.sh
 tests/fm-watch-checkpoint.test.sh
 tests/fm-supervision-instructions.test.sh
@@ -664,15 +441,13 @@ tests/fm-afk-launch.test.sh
 
 ### Dialog mirror writers
 
-This supports [The dialog mirror](../supervision-host.md#the-dialog-mirror): the tracked Claude and Cursor registrations record the captain's prompt and main's reply, and Claude's Stop-hook rewake is not recorded as the captain's words.
-It was measured on 2026-09-25 on macOS 26.5.2 arm64 with Claude Code 2.1.282 (`haiku`) and cursor-agent 2026.09.23-86fc751, each in a disposable lab primary on a private tmux socket.
+This supports [The dialog mirror](../supervision-host.md#the-dialog-mirror): the tracked Claude registrations record the captain's prompt and main's reply, and Claude's Stop-hook rewake is not recorded as the captain's words.
+It was measured on 2026-09-25 on macOS 26.5.2 arm64 with Claude Code 2.1.282 (`haiku`) in a disposable lab primary on a private tmux socket.
 
 ```text
 $ FM_HOST_MIRROR_LIVE_E2E=1 tests/fm-host-mirror-live-e2e.test.sh
 ok - claude 2.1.282 (Claude Code): a turn the harness started itself was not mirrored as the captain's words
 ok - claude 2.1.282 (Claude Code): the tracked registrations mirrored the captain prompt and main reply
-ok - cursor 2026.09.23-86fc751: the tracked registrations mirrored the captain prompt and main reply
-ok - host mirror live: 2 harness(es) proved their writers
 ```
 
 On 2026-10-07, the Claude path passed again on Linux 7.0.0-34-generic x86_64 with Claude Code 2.1.293 (`haiku`) and a managed policy that displayed `auto mode on` at its idle composer.
@@ -690,7 +465,6 @@ The runs above exercised these payload fields:
 | Primary | Captain text | Main text |
 | --- | --- | --- |
 | Claude | `UserPromptSubmit` `.prompt` | `Stop` `.last_assistant_message` |
-| Cursor | `beforeSubmitPrompt` `.prompt` | `afterAgentResponse` `.text` |
 
 Deterministic entry point:
 

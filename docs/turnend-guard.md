@@ -23,7 +23,6 @@ Do not infer this guard's scope, loop safety, or compatibility tradeoffs for tho
 | How long a beacon stays fresh | [Guard grace and the poll cadence](#guard-grace-and-the-poll-cadence) |
 | How each harness blocks or follows up | [Harness integrations](#harness-integrations) |
 | Claude's Stop auto-arm cooperation, block budget, and fail-open | [Claude cooperative mode](#claude-cooperative-mode) |
-| Cursor's parked hook | [Cursor park](#cursor-park) |
 | Known gaps | [Compatibility limits](#compatibility-limits) |
 | Tests and live evidence | [Regression coverage](#regression-coverage) |
 
@@ -263,11 +262,8 @@ Each enabled primary harness adapts its own turn-end mechanism to the shared gua
 | --- | --- | --- |
 | Claude | Two `Stop` hooks in `.claude/settings.json` | Blocks with exit status 2, cooperating with the Stop auto-arm |
 | Codex | `Stop` hook in `.codex/hooks.json` | Blocks with exit status 2 |
-| OpenCode | `session.idle` in `.opencode/plugins/fm-primary-turnend-guard.js` | Passive callback that schedules one follow-up |
 | omp | `session_stop` in `.omp/extensions/fm-primary-turnend-guard.ts` | Blocking hook that compels one continuation |
-| Cursor | `stop` hook in `.cursor/hooks.json` | Cannot block, so it parks and returns at most one follow-up |
 | Antigravity CLI | `Stop` hook in `.agents/hooks.json` | Requests one continuation with a JSON decision |
-| Grok | `Stop` hook in `.grok/hooks/fm-primary-turnend-guard.json` | Native blocking, or one legacy `grok --resume` fallback |
 
 The registrations in detail:
 
@@ -277,37 +273,19 @@ The registrations in detail:
   A home whose guard predates `.fm-busy-stop` cannot close the turn, so that launch keeps the ordinary `Stop` idle hook instead.
   [Runtime backend verification](verification/runtime-backends.md#secondmate-busy-contract) owns the live evidence.
 - Codex registers a `Stop` hook in `.codex/hooks.json`, anchors the executable to the hook process working directory, verifies a Firstmate-shaped hook-bearing root, and passes the original payload to the shared guard.
-- OpenCode listens for `session.idle` in `.opencode/plugins/fm-primary-turnend-guard.js`, lets the watcher coordinator act first, and calls `client.session.promptAsync` once when the guard returns 2.
 - omp answers its blocking `session_stop` hook in `.omp/extensions/fm-primary-turnend-guard.ts`, passing the payload's own `stop_hook_active` to the shared guard.
   When the guard returns 2, it returns `{ continue: true, additionalContext }`, so the continuation is compelled rather than requested.
   The continuation's stop carries `stop_hook_active: true`, which bounds it to one per turn, and omp's own cap of eight consecutive continuations is the second backstop.
   `session_stop` never fires for an interrupted turn or a task session, so those boundaries are deliberately unguarded.
-- Cursor registers a `stop` hook in `.cursor/hooks.json` and delegates the whole turn boundary to `bin/fm-turnend-guard-cursor.sh`, the park described below.
-  Cursor also loads `<project>/.claude/settings.json`, so every tracked Claude-shaped entrypoint whose event Cursor covers stands down on a Cursor-delivered payload through `bin/fm-hook-host-lib.sh`.
-  That predicate reads the delivered payload's own `cursor_version`, never the environment.
-  Cursor exports `CURSOR_INVOKED_AS`, `CURSOR_PROJECT_DIR`, and `CURSOR_VERSION` into every child process, so an environment guard would also disable the hooks of a Claude session started by hand from a Cursor pane, which is the hazard the `GROK_SESSION_ID` exclusion below records.
-  The guarded set is the `SessionStart` entry, the two `PreToolUse` Bash entries, and both `Stop` entries.
-  Cursor 2026.08.11-e8db854 does not fire the Claude-shaped `Stop` entry at all, but it is guarded anyway because Cursor has no `asyncRewake`.
-  If a later build did fire it, `bin/fm-claude-stop-autoarm.sh` would run synchronously inside Cursor's stop step and hold that turn open for its declared multi-hour timeout, exactly the wedge grok 1.0.0 produced.
 - Antigravity CLI forwards a normal first `Stop` from the lock-owning primary to the shared guard through [`bin/fm-agy-primary-hook.sh`](../bin/fm-agy-primary-hook.sh).
   The adapter translates exit 2 into a JSON continuation and honors the CLI's cancellation and continuation fields.
   The [agy protocol](supervision-protocols/agy.md) owns ordinary wake delivery.
-- Grok registers a `Stop` hook in `.grok/hooks/fm-primary-turnend-guard.json` and delegates capability selection to `bin/fm-turnend-guard-grok.sh`.
-  The tracked Claude Stop entries are inert when `GROK_AGENT` or `GROK_HOOK_EVENT` is present, so Grok's Claude-compatible settings loading cannot create a second continuation path.
-  Both markers are required because Grok does not inject the same variables into every process kind.
-  grok 0.2.73 set `GROK_AGENT` for child and tool processes, while grok 1.0.0 hook processes carry `GROK_HOOK_EVENT`, `GROK_HOOK_NAME`, `GROK_SESSION_ID`, and `GROK_WORKSPACE_ROOT` but no `GROK_AGENT`.
-  A guard keyed on `GROK_AGENT` alone therefore stopped firing on grok 1.0.0, and the resulting Claude-only auto-arm ran synchronously under Grok.
-  Grok has no `asyncRewake`, so it waited on the foregrounded watcher for the declared 28800-second timeout and the Grok turn never ended.
-  Do NOT widen this guard to `GROK_SESSION_ID`: Grok injects that into every child process, so it can survive into a Claude session that Grok launched and would silently disable Claude's own continuity.
-  The same marker guard carries every tracked `.claude/settings.json` entry whose event Grok already covers through its own `.grok/hooks/` registration, which is both `Stop` entries, the `SessionStart` entry, and the two `PreToolUse` Bash entries.
-  `bin/fm-subagent-pretool-check.sh` is the one deliberate unguarded exception because no Grok registration covers the subagent-spawn event, recorded in [`subagent-guard.md`](subagent-guard.md) "Known residual gap".
-  `tests/fm-turnend-guard.test.sh` pins that inventory so neither the guarded set nor the exception can change silently.
 - pi-code, Pi's Claude-hook compatibility extension, also loads `<project>/.claude/settings.json` and has no `asyncRewake`, so it awaits every Stop hook it delivers.
   `bin/fm-claude-stop-autoarm.sh` therefore stands down on a pi-code-delivered payload.
-  Otherwise its foreground arm would run synchronously and hold Pi's turn open for the declared multi-hour timeout, exactly the wedge Cursor and grok 1.0.0 would produce (issue #3343).
-  The discriminator is the payload's own `transcript_path`, not the environment and not the shared foreign-host predicate above.
+  Otherwise its foreground arm would run synchronously and hold Pi's turn open for the declared multi-hour timeout (issue #3343).
+  The discriminator is the payload's own `transcript_path`, not the environment.
   pi-code stamps it with Pi's session file under `/.pi/`, a path component a Claude transcript never carries.
-  The stand-down fails toward running, matching the guards above, so no payload, no `jq`, or no `transcript_path` still arms, and every other Claude-shaped hook pi-code delivers keeps running.
+  The stand-down fails toward running, so no payload, no `jq`, or no `transcript_path` still arms, and every other Claude-shaped hook pi-code delivers keeps running.
 
 ### Claude and Codex blocking
 
@@ -427,101 +405,12 @@ The alarm cannot repeat during that failure episode, and a later unhealthy stop 
 A positively verified healthy watcher clears the failure notice, alarm, and block budget for a future independent episode.
 A Claude failure notice describes the automatic mechanism as broken and does not direct a routine manual background arm.
 
-### Passive adapters
+### omp blocking hook and adapter failures
 
-OpenCode exposes a passive callback for this purpose.
-Its adapter fails open at the hook boundary to protect the user session.
-When the predicate blocks, it schedules one bounded follow-up.
-omp is the exception among the Pi-derived harnesses: its `session_stop` hook blocks like Codex's `Stop` hook, so no passive latch is needed and the `stop_hook_active` loop guard applies unchanged.
+omp's `session_stop` hook blocks like Codex's `Stop` hook, so no passive latch is needed and the `stop_hook_active` loop guard applies unchanged.
+Any generated turn-end guard follow-up uses the canonical `turn-end-guard` kind after the U+2063 `FIRSTMATE_OP: ` prefix, following the [operational-input protocol](../bin/fm-operational-input.sh).
 
-The generated prompts use the canonical `turn-end-guard` kind after the U+2063 `FIRSTMATE_OP: ` prefix, following the [operational-input protocol](../bin/fm-operational-input.sh).
-OpenCode owns its loop latch; its forced follow-up is supported for persistent TUI sessions and remains fail-open in headless `opencode run`.
-
-### Grok capability selection
-
-Grok makes exactly one typed capability decision from each running Stop payload:
-
-- A boolean `stopHookActive` selects native blocking, including both false on the initial stop and true on the bounded continuation.
-- The camel-case field has precedence when both spellings appear.
-- When it is absent, a boolean `stop_hook_active` selects the same native path for compatibility.
-- When both capability spellings are absent, the adapter preserves one pre-native `grok --resume` fallback guarded by `GROK_TURNEND_GUARD_ACTIVE` and intentionally omits `--permission-mode`.
-- Malformed JSON, a selected field with a non-boolean type, missing `jq`, missing hook prerequisites, or an already-active legacy guard allows the stop without starting either continuation path.
-
-The native path returns the shared guard's status and stderr to the same Grok process and never starts `grok --resume`.
-Grok's project hook requires the checkout to be trusted with `/hooks-trust` or launch-time `--trust`.
-Genuine pre-native builds can run the same tracked hook from an isolated global hook directory.
-
-### Cursor park
-
-Cursor cannot block a turn end at all.
-Its blocked-response mapper returns an empty object for the `stop` step, so exit 2 is a silent no-op, verified both statically and live.
-`bin/fm-turnend-guard-cursor.sh` therefore never exits 2 and never writes a banner expecting it to be read.
-Every path exits 0, and its only channel is at most one `followup_message` on stdout.
-Cursor runs that hook synchronously and awaits it, so one script owns both halves of the boundary.
-
-While supervision is needed it PARKS:
-
-1. It runs `bin/fm-watch-arm.sh` as its own tracked child.
-2. It holds the boundary open until the watcher closes.
-3. It returns an actionable close as one `watcher`-kind follow-up.
-
-It spends no model tokens while parked.
-This is the same between-turns shape as Claude's Stop auto-arm, so `fm_supervision_model` classifies Cursor as `autoarm` and the mid-turn pull guard accepts a fresh beacon without a live watcher.
-
-#### Cursor park under a Pi host
-
-The park stands down without arming when `PI_CODING_AGENT=true` and neither `CURSOR_AGENT` nor `CURSOR_INVOKED_AS` is set.
-Pi-with-Cursor-provider sessions (pi-cursor-sdk) load project `.cursor/hooks.json` into the Pi process.
-A Cursor park there would hold a Pi worker's turn open on a primary watcher cycle.
-`fm-spawn`'s cursor launch clears `PI_CODING_AGENT`.
-A hand-started cursor-agent may still inherit it.
-When either Cursor identity marker is present, the park still runs despite a leaked `PI_CODING_AGENT`.
-
-#### Cursor repair nag and loop bounds
-
-When the park cannot establish a cycle it asks this shared guard with `--cursor` and renders a returned exit 2 as one bounded `turn-end-guard` follow-up.
-Those nags are capped by `FM_CURSOR_TURNEND_BLOCK_BUDGET` (default 3) consecutive unproductive nags per session.
-A delivered wake resets that budget because it is productive work.
-
-The follow-up loop is bounded TWICE, because either bound alone is insufficient:
-
-- `loop_limit` in `.cursor/hooks.json` is Cursor's own ceiling and the only one that still holds if the adapter is broken or replaced.
-  Once `loop_count` reaches it Cursor stops invoking the hook, verified live.
-- `FM_CURSOR_TURNEND_LOOP_CEILING` (default 180) bounds the payload's `loop_count` from inside and sits deliberately BELOW the registered `loop_limit`.
-  Firstmate's bound therefore bites first and emits one final loud notice instead of supervision going silently dark at Cursor's ceiling.
-
-`loop_count` is Cursor's richer analogue of `stop_hook_active`.
-Its behavior was verified live:
-
-- It is 0 on the first stop after a real user message.
-- It increases by +1 per follow-up-driven stop.
-- The next real user message resets it to 0.
-
-### Captain messages during a Cursor park
-
-A captain message typed while the hook is parked is accepted and runs its turn immediately, and Cursor does NOT terminate the parked hook.
-The older park remains the recorded owner until that captain turn ends and the next `stop` hook claims the baton.
-An actionable watcher close in that window can therefore still be delivered by the older park as one follow-up.
-That delivery is bounded and safe.
-Only one park exists before the next `stop` claim, so it is a real wake and never a stale duplicate of another park's wake, while the durable wake queue makes handling idempotent.
-
-Each invocation publishes its sequence in `state/.cursor-park-owner` under the short publication and commit lock `state/.cursor-park-owner.lock`.
-The same bounded critical section covers the final owner and away-mode checks, follow-up output, and repair-budget commit.
-The next `stop` claim therefore makes an older park that is still running stand down without emitting or changing shared state.
-The lock is never held while the arm is sleeping, while the hook is polling, or while output is prepared.
-
-The park revalidates session ownership while polling and again inside the final commit section.
-It deliberately does not hold the fleet session lock across output, because an awaited hook must not block home-wide session acquisition.
-The remaining microsecond takeover window can produce at most one harmless wake that drains the durable queue.
-Without those records an older park still running after the next `stop` could leak one process and one stale duplicate wake.
-
-Cursor's `beforeSubmitPrompt` step fires once on a real captain message and does not fire for hook-driven follow-ups, so invalidating the park baton there would close the pre-claim window exactly.
-The step is now registered only for the [dialog mirror](supervision-host.md#the-dialog-mirror); it does not invalidate the park baton.
-Baton invalidation and the `preCompact` surface remain deferred.
-
-### Adapter failures in the pull guard
-
-If a passive adapter cannot invoke its SDK, or the Grok legacy fallback cannot find `grok` or a session id, the next pull-based `fm-guard.sh` call reports the problem.
+If a primary adapter cannot invoke its hook or SDK, the next pull-based `fm-guard.sh` call reports the problem.
 That warning uses `bin/fm-supervision-instructions.sh --repair-line`, so it always points to the active harness protocol rather than embedding another repair command.
 
 ## Compatibility limits
@@ -530,17 +419,6 @@ That warning uses `bin/fm-supervision-instructions.sh --repair-line`, so it alwa
 - A valid secondmate home is in scope.
   An idle secondmate endpoint remains healthy when the shared predicate reports no supervision need.
 - The blocking and bounded-follow-up mechanisms are limited to the primary integrations listed above.
-- OpenCode headless mode and untrusted Grok project hooks remain fail-open at the host boundary.
-- Cursor's `stop` step does not fire in headless `cursor-agent -p`, the same class of limit as OpenCode headless; firstmate primaries run interactive.
-- A Cursor primary must be launched with `--trust`, or its project hooks never load and the whole integration is inert.
-- Cursor's `preCompact` step is deliberately unregistered.
-  Its response can return only `user_message` and it is absent from Cursor's `additional_context` step set, so a post-compaction re-emit needs its own design and is deferred to a follow-up ([`sessionstart-nudge.md`](sessionstart-nudge.md) owns that uncovered surface).
-- Kimi Code CLI 0.29.1 exposes only global `[[hooks]]` configuration in `~/.kimi-code/config.toml`, including a `Stop` event with snake_case payload fields `hook_event_name`, `session_id`, `cwd`, and `stop_hook_active`.
-- Kimi has no project-level hook configuration and remains outside the primary guard integrations above.
-- Captain-approved Kimi crew wake support uses `bin/fm-kimi-turnend-hook.sh` to edit only one marker-delimited Firstmate region in that global config and install a silent always-zero hook.
-- The hook remains inert unless the payload `cwd` contains a per-task token pointer that resolves through Firstmate's private registry to one `state/<id>.turn-ended` marker.
-- Installation refuses before writing unless `python3` with `tomllib` and `jq` are available.
-- If `jq` is removed after installation, the hook remains silent and exits 0, turn-end wakes stop, and Kimi crews fall back to idle detection.
 - Unreadable hook input remains fail-open.
 - No harness adapter uses a shell ampersand to manufacture supervision.
 
@@ -564,9 +442,7 @@ That warning uses `bin/fm-supervision-instructions.sh --repair-line`, so it alwa
 - Away-mode daemon ownership between watcher cycles and over a watcher lock left behind by an exited watcher, plus its dead, pid-reused, absent, stale-beacon, and away-mode-off negatives.
 - The away-mode beacon's poll-derived grace widening for a live daemon still mid-cycle and its bound against a dead daemon, a beacon older than that wider grace, and FM_POLL's inapplicability with away mode off.
 - Missing-`jq` behavior.
-- The Claude, Codex, Grok, and OpenCode primary registrations.
-- Grok native and legacy selection.
-- Typed field precedence.
+- The Claude and Codex primary registrations.
 - Malformed input.
 - Exactly-one-path safety.
 
@@ -581,25 +457,11 @@ It proves that a live foreign owner still prevents arming while repeated non-own
 
 It also covers true-reason banner wording and reason-keyed episode dedup surviving a beacon mtime change.
 
-`tests/fm-cursor-primary.test.sh` covers the Cursor park end to end over real processes with no harness installed:
-
-- Each tracked Claude-shaped entrypoint standing down on a Cursor payload.
-- Both follow-up sources.
-- The bounded repair nag and its reset.
-- The nested loop bounds.
-- Supersession.
-- Away-mode and lock-ownership inertness.
-- Pi-host stand-down without Cursor identity and continued parking when `PI_CODING_AGENT` leaks alongside `CURSOR_AGENT` or `CURSOR_INVOKED_AS`.
-- Child-worktree exclusion.
-- That the adapter never exits 2.
-
-`tests/fm-kimi-harness.test.sh` covers the separate Kimi crew hook's format preservation, idempotence, refusal cases, token guard, spawn registration, and teardown cleanup.
 `tests/fm-supervision-instructions.test.sh` covers recovery-line ownership across supported primary harnesses.
 `tests/fm-omp-harness.test.sh` covers the omp extension pair over a fake omp API (forced continuation on exit 2, the `stop_hook_active` bound, the seatbelt block, the ownership proof).
 
-The opt-in live tests are:
+The opt-in live test is:
 
-- `FM_CURSOR_PRIMARY_LIVE_E2E=1 tests/fm-cursor-primary-live-e2e.test.sh` is the opt-in guard that proves the Cursor park behavior covered by `tests/fm-cursor-primary.test.sh` against the installed cursor-agent and fails naming the harness and version.
 - `FM_OMP_LIVE_E2E=1 tests/fm-omp-primary-live-e2e.test.sh` is the opt-in isolated omp path.
 
 [`verification/supervision.md`](verification/supervision.md#turn-end-guard) records the active cross-harness empirical evidence, including the current Claude `asyncRewake` revalidation.

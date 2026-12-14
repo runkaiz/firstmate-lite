@@ -121,10 +121,21 @@ SH
 }
 
 test_agy_claims_no_inherited_launcher_marker() {
-  local fakebin out
+  local fakebin neutral_bin out
+  # Blind real ancestry so running this test inside agy itself cannot turn
+  # the test runner's own parent process into a false positive.
+  neutral_bin=$(fm_fakebin "$TMP_ROOT/anc-neutral")
+  cat > "$neutral_bin/ps" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"ppid="*) printf '%s\n' 1; exit 0 ;;
+  *) printf '%s\n' bash; exit 0 ;;
+esac
+SH
+  chmod +x "$neutral_bin/ps"
   # AGENT=1 was observed on a live agy TUI as inherited launcher state, so it
-  # must never promote to an agy identity the way GEMINI_CLI does for gemini.
-  out=$(AGENT=1 "$HARNESS")
+  # must never promote to an agy identity.
+  out=$(AGENT=1 PATH="$neutral_bin:$PATH" "$HARNESS")
   [ "$out" != agy ] \
     || fail "an inherited AGENT=1 must never claim the agy identity, got '$out'"
   # Drive the hazard the other way: agy does not clear an inherited CLAUDECODE,

@@ -19,7 +19,7 @@
 #
 # This is the COMMON daemon entry for every backend. HOW it becomes a tracked
 # background process differs by harness/backend and is owned elsewhere:
-#   - Harnesses with a native in-pane tracked-background tool (e.g. claude, grok)
+#   - Harnesses with a native in-pane tracked-background tool (e.g. claude)
 #     run this directly via that tool, so the daemon inherits the captain pane's
 #     env and auto-discovers it.
 #   - Harnesses with NO native background mechanism (e.g. codex) run this THROUGH
@@ -114,7 +114,7 @@ daemon_lock_held_by_live_daemon() {
 }
 
 fm_afk_flag_write() {  # <state-dir> [mode]
-  local state=$1 requested_mode=${2:-} lock="$1/.cursor-park-owner.lock" \
+  local state=$1 requested_mode=${2:-} lock="$1/.afk.lock" \
     pending attempt=0 status=1 mode
   mkdir -p "$state" || return 1
   [ ! -d "$state/.afk" ] || return 1

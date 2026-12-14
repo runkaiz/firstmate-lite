@@ -9,13 +9,10 @@
 # A primary's arm owner runs this in place of bin/fm-watch-arm.sh when the home
 # runs the host (by default on Claude, by config/supervision-host elsewhere,
 # never with config/supervision-host-off; docs/configuration.md "Supervision
-# host"): the Claude Stop auto-arm
-# (bin/fm-claude-stop-autoarm.sh), the Cursor stop-hook park
-# (bin/fm-turnend-guard-cursor.sh), the OpenCode TUI plugin
-# (.opencode/plugins/fm-primary-watch-arm.js), the omp watch extension
-# (.omp/extensions/fm-primary-omp-watch.ts), Grok's model-owned background arm
-# (docs/supervision-protocols/grok.md), and Codex's foreground checkpoint
-# (bin/fm-watch-checkpoint.sh). To that owner it IS an arm: it prints the
+# host"): the Claude Stop auto-arm (bin/fm-claude-stop-autoarm.sh), the omp
+# watch extension (.omp/extensions/fm-primary-omp-watch.ts), and Codex's
+# foreground checkpoint (bin/fm-watch-checkpoint.sh). To that owner it IS an
+# arm: it prints the
 # arm's own lines and exits only when main is needed, and stays parked across
 # every close it handled itself. Each owner passes its harness as
 # FM_SUPERVISION_HOST_PRIMARY, which the engine carries as the primary pin.
@@ -33,7 +30,7 @@
 # the arm's. --restart starts the first cycle with fm-watch-arm.sh --restart,
 # and an FM_WATCH_PREDECESSOR_ARM_PID the owner passes reaches that first
 # cycle only, for owners that start their own successor after every close
-# (OpenCode, omp).
+# (omp).
 #
 # THE LOOP. It owns watcher cycles through bin/fm-watch-arm.sh. The posture is
 # the away-posture record state/.afk-contract, read at every close and again
@@ -102,14 +99,13 @@
 # prompt: each non-silent outcome recorded after the return is already a
 # durable queued wake
 # (bin/fm-branch-report.sh), so it still reaches main when the host dies at the
-# turn's end or its owner drops the handoff, as a superseded Cursor park does.
+# turn's end or its owner drops the handoff.
 #
 # THE LATCH. An opted-in host persists engine health across short-lived
 # parks; docs/supervision-host.md "The broken-session latch" owns the policy.
 #
 # THE PARK BOUNDARY. Claude drops the exit 2 of a Stop hook it terminated at
-# the hook's configured timeout (docs/verification/supervision.md), Cursor's
-# stop hook carries the same tracked 28800-second registration, and a host
+# the hook's configured timeout (docs/verification/supervision.md), and a host
 # that handles its own wakes is not shortened by them, so the host ends its
 # own park before that timeout: after FM_SUPERVISION_HOST_PARK_SECONDS (default
 # 27000, under the tracked 28800-second registration) it stops this home's

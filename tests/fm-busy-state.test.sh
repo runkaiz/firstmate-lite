@@ -218,7 +218,7 @@ test_stale_gen_record_unknown() {
 test_missing_record_unknown_not_idle() {
   local state out h
   state=$(new_state_dir missing)
-  for h in claude opencode pi; do
+  for h in claude pi omp; do
     out=$(fm_busy_classify tmux w1 "$h" t1 "$state")
     [ "$out" = "unknown missing" ] || fail "$h with no record must be 'unknown missing', got '$out'"
   done
@@ -268,8 +268,8 @@ test_source_mismatch_cross_adapter() {
   [ "$out" = "unknown source-mismatch" ] || fail "pi-ext record on a claude task must be untrusted, got '$out'"
   out=$(fm_busy_classify tmux w1 pi t1 "$state")
   [ "$out" = "busy pi-ext" ] || fail "pi-ext record on a pi task must classify, got '$out'"
-  out=$(fm_busy_classify tmux w1 grok t1 "$state")
-  [ "$out" = "unknown source-mismatch" ] || fail "grok trusts no semantic source, got '$out'"
+  out=$(fm_busy_classify tmux w1 omp t1 "$state")
+  [ "$out" = "unknown source-mismatch" ] || fail "pi-ext record on an omp task must be untrusted, got '$out'"
   pass "a record is trusted only by the adapter whose source wrote it"
 }
 
@@ -280,7 +280,7 @@ test_converted_adapters_ignore_footer_text() {
    ■■■■⬝⬝⬝⬝  esc interrupt
 Working...
 Ctrl+c:cancel'
-  for h in claude opencode pi; do
+  for h in claude pi omp; do
     out=$(fm_busy_classify tmux w1 "$h" t1 "$state" "$tail")
     [ "$out" = "unknown missing" ] || fail "$h must never classify from footer text, got '$out'"
   done
@@ -349,33 +349,6 @@ test_launch_prompt_pi_requires_both_markers() {
   pass "the Pi signature requires both the dialog heading and its decline option, not the bare word trust"
 }
 
-test_launch_prompt_gemini_dialogs() {
-  local state out
-  state=$(new_state_dir launch-prompt-gemini-trust)
-  "$EV" arm "$state" t1 >/dev/null
-  out=$(fm_busy_classify tmux w1 gemini t1 "$state" 'Do you trust the files in this folder?
-● 1. Trust folder (worktree)
-  2. Trust parent folder (project)
-  3. Don'"'"'t trust')
-  [ "$out" = "unknown launch-prompt" ] \
-    || fail "a Gemini launch parked on the workspace-trust dialog must classify unknown launch-prompt, got '$out'"
-
-  state=$(new_state_dir launch-prompt-gemini-auth)
-  "$EV" arm "$state" t1 >/dev/null
-  out=$(fm_busy_classify tmux w1 gemini t1 "$state" 'How would you like to authenticate for this project?
-● 2. Use Gemini API Key')
-  [ "$out" = "unknown launch-prompt" ] \
-    || fail "a Gemini launch parked on the auth-method picker must classify unknown launch-prompt, got '$out'"
-
-  state=$(new_state_dir launch-prompt-gemini-apikey)
-  "$EV" arm "$state" t1 >/dev/null
-  out=$(fm_busy_classify tmux w1 gemini t1 "$state" 'Enter Gemini API Key
-> ')
-  [ "$out" = "unknown launch-prompt" ] \
-    || fail "a Gemini launch parked on the API-key entry dialog must classify unknown launch-prompt, got '$out'"
-  pass "a Gemini launch parked on its trust, auth-picker, or API-key dialog classifies unknown launch-prompt"
-}
-
 test_launch_prompt_never_shortens_a_working_launch() {
   local state out
   state=$(new_state_dir launch-prompt-working)
@@ -391,15 +364,14 @@ test_launch_prompt_never_shortens_a_working_launch() {
 
 test_launch_prompt_scoped_to_armed_harnesses() {
   local state out
-  # opencode ships no trust dialog (fm-busy-lib.sh header), so it has no
-  # signature at all: even Claude's own dialog text must not reclassify it.
-  state=$(new_state_dir launch-prompt-opencode)
+  # Claude's dialog text must not reclassify a Pi launch.
+  state=$(new_state_dir launch-prompt-pi-cross)
   "$EV" arm "$state" t1 >/dev/null
-  out=$(fm_busy_classify tmux w1 opencode t1 "$state" \
+  out=$(fm_busy_classify tmux w1 pi t1 "$state" \
     'Quick safety check: Is this a project you created or one you trust?')
   [ "$out" = "busy fm-spawn" ] \
-    || fail "opencode has no launch-prompt signature and must stay busy fm-spawn, got '$out'"
-  pass "the launch-prompt backstop is scoped to harnesses with a verified signature"
+    || fail "Claude's launch-prompt signature must not reclassify a Pi task, got '$out'"
+  pass "the launch-prompt backstop is scoped to each harness's own verified signature"
 }
 
 test_launch_prompt_never_reclassifies_an_advanced_record() {
@@ -424,22 +396,7 @@ test_launch_prompt_requires_a_captured_tail() {
   pass "the launch-prompt backstop never runs without a captured tail"
 }
 
-test_grok_regex_isolated() {
-  local state out
-  state=$(new_state_dir grok-arm)
-  out=$(fm_busy_classify tmux w1 grok t1 "$state" 'thinking hard
-Ctrl+c:cancel')
-  [ "$out" = "busy grok-regex" ] || fail "grok busy tail must classify 'busy grok-regex', got '$out'"
-  out=$(fm_busy_classify tmux w1 grok t1 "$state" 'done.
-> ')
-  [ "$out" = "idle grok-regex" ] || fail "grok idle tail must classify 'idle grok-regex', got '$out'"
-  # Another adapter's footer never makes grok busy either.
-  out=$(fm_busy_classify tmux w1 grok t1 "$state" '• Working (6s • esc to interrupt)')
-  [ "$out" = "idle grok-regex" ] || fail "a claude footer must not classify grok busy, got '$out'"
-  pass "the grok fallback is regex-scoped to grok and classifies only grok tasks"
-}
-
-# --- kimi verification gate -----------------------------------------------------
+# --- codex verification gate ----------------------------------------------------
 
 test_codex_unverified_gate() {
   local state gen out
@@ -453,41 +410,16 @@ test_codex_unverified_gate() {
   pass "codex classifies unknown until a semantic source passes its verification gate"
 }
 
-test_kimi_unverified_gate() {
-  local state gen out
-  state=$(new_state_dir kimi-gate)
-  gen=$("$EV" arm "$state" t1)
-  "$EV" apply "$state" t1 busy --gen "$gen" --source kimi-hook --event user-prompt-submit
-  out=$(fm_busy_classify tmux w1 kimi t1 "$state")
-  [ "$out" = "unknown kimi-unverified" ] || fail "unverified kimi must classify unknown, got '$out'"
-  out=$(fm_busy_classify tmux w1 kimi t1 "$state" '🌒 · thinking')
-  [ "$out" = "unknown kimi-unverified" ] || fail "kimi must not classify from footer text, got '$out'"
-  pass "standalone kimi classifies unknown until the live verification gate opens"
-}
-
-test_cursor_ignores_rendered_and_native_signals() {
-  local state out
-  state=$(new_state_dir cursor-gate)
-  # Cursor's verdict comes from its own transcript, never from rendered text.
-  # With no binding to fold, the honest answer is unknown - and a rendered
-  # busy-looking footer must not change that.
-  out=$(fm_busy_classify tmux w1 cursor t1 "$state" 'Working')
-  [ "$out" = "unknown cursor-transcript" ] \
-    || fail "cursor must not classify from its rendered footer, got '$out'"
-  out=$(fm_busy_classify tmux w1 cursor t1 "$state" 'ctrl+c to stop')
-  [ "$out" = "unknown cursor-transcript" ] \
-    || fail "cursor must not classify from the ctrl+c busy token either, got '$out'"
-  # Herdr's narrower native streaming state is not cursor's turn lifecycle.
-  # shellcheck disable=SC2329 # invoked indirectly through fm_busy_classify
-  fm_backend_busy_state() { printf '%s' busy; }
-  out=$(fm_busy_classify herdr s:p cursor t1 "$state")
-  [ "$out" = "unknown cursor-transcript" ] \
-    || fail "cursor must not borrow herdr's native busy verdict, got '$out'"
-  unset -f fm_backend_busy_state
-  # The fold is a PULL source: nothing is armed, so no stored record is trusted.
-  [ -z "$(fm_busy_sources_for_harness cursor)" ] \
-    || fail "cursor must trust no stored record source; its fold has no writer"
-  pass "cursor classifies only from its transcript fold, never rendered text or native state"
+test_removed_harnesses_trust_no_sources() {
+  local state out h
+  state=$(new_state_dir removed-harnesses)
+  for h in cursor opencode grok kimi gemini muse rovo devin; do
+    [ -z "$(fm_busy_sources_for_harness "$h")" ] \
+      || fail "removed harness $h must trust no semantic source"
+    out=$(fm_busy_classify tmux w1 "$h" t1 "$state" 'Working... Ctrl+c:cancel')
+    [ "$out" = "unknown missing" ] || fail "removed harness $h must classify unknown missing, got '$out'"
+  done
+  pass "removed harnesses trust no semantic source and never classify from rendered text"
 }
 
 # --- endpoint death and native fallbacks ----------------------------------------
@@ -612,15 +544,12 @@ test_converted_adapters_ignore_footer_text
 test_launch_prompt_claude_trust_dialog
 test_launch_prompt_pi_trust_dialog
 test_launch_prompt_pi_requires_both_markers
-test_launch_prompt_gemini_dialogs
 test_launch_prompt_never_shortens_a_working_launch
 test_launch_prompt_scoped_to_armed_harnesses
 test_launch_prompt_never_reclassifies_an_advanced_record
 test_launch_prompt_requires_a_captured_tail
-test_grok_regex_isolated
 test_codex_unverified_gate
-test_kimi_unverified_gate
-test_cursor_ignores_rendered_and_native_signals
+test_removed_harnesses_trust_no_sources
 test_dead_endpoint_overrides
 test_herdr_native_busy_only
 test_record_read_leaves_caller_shell_intact
