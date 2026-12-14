@@ -55,6 +55,7 @@ case "\${1:-}" in
   display-message)
     for a in "\$@"; do
       case "\$a" in
+        *pane_current_command*) printf 'agy\n'; exit 0 ;;
         *cursor_y*) printf '0\n'; exit 0 ;;
         *pane_tty*) printf '\n'; exit 0 ;;
       esac

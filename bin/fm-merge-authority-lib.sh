@@ -37,18 +37,14 @@ _FM_MERGE_AUTHORITY_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC2034 # Public results consumed by sourcing callers.
 FM_MERGE_AUTHORITY=
 # shellcheck disable=SC2034 # Public results consumed by sourcing callers.
-FM_MERGE_AUTHORITY_REASON=
-# shellcheck disable=SC2034 # Public results consumed by sourcing callers.
 FM_MERGE_AUTHORITY_RECORD_IDENTITY=
 
 fm_merge_authority_resolve() {  # <home> <state> <meta> <task-id>
   local home=${1-} state=${2-} meta=${3-} id=${4-}
   FM_MERGE_AUTHORITY=
-  FM_MERGE_AUTHORITY_REASON='invalid'
   [ -n "$home" ] && [ -n "$state" ] && [ -n "$meta" ] && [ -n "$id" ] || return 1
 
   FM_MERGE_AUTHORITY='attended'
-  FM_MERGE_AUTHORITY_REASON='attended'
   return 0
 }
 

@@ -20,7 +20,6 @@ TMP_ROOT=$(fm_test_tmproot fm-turnend-guard)
 fm_git_identity fmtest fmtest@example.invalid
 
 REQUIRED_REASON='watcher supervision needs Stop-owned automatic recovery; inspect the hook registration and startup status before ending the turn'
-AWAY_REQUIRED_REASON='Away mode owns watcher supervision'
 
 # REQUIRED_REASON is the CLAUDE repair line, so the cases asserting it need
 # detect_own to answer claude. CLAUDECODE=1 alone no longer pins that - a
