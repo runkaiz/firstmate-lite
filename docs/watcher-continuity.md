@@ -12,7 +12,7 @@ In this document, an arm is one run of `bin/fm-watch-arm.sh`, which starts a wat
 | Which component re-arms the watcher on each harness | [Ownership](#ownership) |
 | What happens between an actionable close and the wake reaching the model | [Actionable wake ordering](#actionable-wake-ordering) |
 | How a watcher-downtime episode is announced and retired | [Recovery episode acknowledgement](#recovery-episode-acknowledgement) |
-| How each actor consumes the wake queue | [Per-actor acknowledgement](#per-actor-acknowledgement) |
+| How wake rows are drained and acknowledged | [Wake queue drain and acknowledgement](#wake-queue-drain-and-acknowledgement) |
 | What `bin/fm-watch-arm.sh` guarantees about each cycle | [Arm-layer cycle contract](#arm-layer-cycle-contract) |
 | Which test suites pin these contracts | [Regression coverage](#regression-coverage) |
 | What is not guaranteed, and where live evidence lives | [Active limits and verification](#active-limits-and-verification) |
@@ -26,8 +26,6 @@ Codex and Antigravity CLI keep their own protocols; see [Manual recovery and oth
 | --- | --- |
 | omp | `.omp/extensions/fm-primary-omp-watch.ts` |
 | Claude | `.claude/settings.json` Stop `asyncRewake` hook (`bin/fm-claude-stop-autoarm.sh`) |
-
-A home that runs the supervision host also changes what the owner runs; see [Supervision host](#supervision-host).
 
 ### omp adapter
 
@@ -54,7 +52,7 @@ Claude's `.claude/settings.json` Stop `asyncRewake` hook (`bin/fm-claude-stop-au
 Do not run the hook as a manual arm from a tool turn: a short-lived tool process cannot own its park; its header and help own the invocation contract.
 The hook fires on every Stop.
 On each Stop, an eligible primary with supervision need admits one home-scoped owner, which foregrounds `bin/fm-watch-arm.sh` inside the hook-owned process tree.
-While supervision is still needed and away mode remains inactive, an actionable close wakes the idle session through exit 2.
+While supervision is still needed, an actionable close wakes the idle session through exit 2.
 
 ### Claude session-lock ownership
 
@@ -71,7 +69,7 @@ That verdict accepts either of two cases:
 
 With that verdict, a background session keeps arming after its transient helper chain is recycled.
 [`turnend-guard.md`](turnend-guard.md#guard-predicates) owns the Claude guard's behavior when that live owner is genuinely another session.
-The stale-owner claim occurs only after the existing AFK and supervision-need gates pass.
+The stale-owner claim occurs only after the supervision-need gate passes.
 
 ### Claude arm failures
 
@@ -85,12 +83,6 @@ The beacon is `state/.last-watcher-beat`, which only the watcher process touches
 - After a successful notice, later Stop cycles exit 2 without repeating it until the turn-end guard consumes the attended fail-open.
 
 The Claude turn-end guard owns that notice commit contract, the monotonic failure progression, one-time attended fail-open, post-alarm continuation suppression, and positive recovery reset described in [`turnend-guard.md`](turnend-guard.md#harness-integrations).
-
-### Supervision host
-
-A home that runs the supervision host runs `bin/fm-supervision-host.sh` in place of the arm its re-arm owner would start.
-The host owns successive watcher cycles through the same arm.
-[supervision-host.md](supervision-host.md#failure-direction) owns the hand-back's downtime restoration, including when the successor already exited; the arm's recovery and acknowledgement contracts below still apply.
 
 ## Actionable wake ordering
 
@@ -175,7 +167,6 @@ In its `--claude` mode it cooperates with the auto-arm.
 
 A recovery episode is one generation of the `state/.watcher-down` marker.
 Presented recovery work is retired by the generation-bound acknowledgement the drain prints as `WAKE_ACK_REQUIRED`; an empty pending downtime episode is retired silently by the arm check below.
-The away return brief treats a still-open handling episode as a wake in progress, not watcher downtime; an open downtime episode remains a gap.
 
 ### Announcement
 
@@ -208,7 +199,7 @@ Any other episode is left for the next cycle's arm check.
 
 An acknowledgement carries two separable facts:
 
-- Queue-row consumption is bound to the monotonic `--ack-through` sequence (further scoped per actor - see "Per-actor acknowledgement" below).
+- Queue-row consumption is bound to the monotonic `--ack-through` sequence.
 - Only retiring the episode is bound to `--recovery-generation`.
 
 A generation mismatch therefore does not block consumption of rows through that sequence.
@@ -219,22 +210,9 @@ A concurrently appended wake has a higher sequence, remains queued, and keeps th
 Consequently, a watcher close during handling republishes the same generation as pending downtime, while the outstanding generation-bound acknowledgement stays valid.
 An acknowledged episode does not freeze the generation, because the next downtime after it opens an episode of its own.
 
-## Per-actor acknowledgement
+## Wake queue drain and acknowledgement
 
-`bin/fm-wake-drain.sh` consumes the queue per actor, not per whole-queue cutoff.
-It uses the `fm_lease_actor` identity owned by `bin/fm-lease-lib.sh`.
-The supervision host injects the branch actor into its engine environment.
-
-### Claiming rows
-
-Every presented row is claimed to exactly one actor under the durable queue lock.
-
-- Main records its presented set in `state/.main-eligible-rows`.
-- A branch grant is published through `bin/fm-wake-grant.sh` under that same lock in `state/.branch-eligible-rows`.
-  The grant is bound to the live host process and its grant generation recorded in `state/.branch-eligible-owner`.
-  Publication is refused if main already claimed any requested row.
-- A main drain validates that owner evidence under the queue lock and reclaims the grant when its process is gone or its identity no longer matches.
-- A main drain claims every currently unclaimed row and excludes an active branch grant from both presentation and acknowledgement.
+`bin/fm-wake-drain.sh` presents durable wake rows under the queue lock, records the presented sequences in `state/.wake-presented-rows`, and removes rows through `--ack-through` once handling completes.
 
 ### Lock deadlines during presentation
 
@@ -247,84 +225,30 @@ An ordinary presentation drain bounds both its initial queue-lock acquire and it
 
 Acknowledgement invocations and every other mutation-critical queue-lock acquire still block on contention, but fail without entering the protected operation when the lock's parent directory is gone, preserving acknowledgement atomicity.
 
-### Guard counts for branch-held rows
-
-Because the main drain's exclusion makes branch-granted rows invisible to main, `bin/fm-guard.sh`'s queued-wake warning counts only the rows the calling actor can itself present or retire.
-So an actor is never sent to a drain that provably has nothing for it.
-`bin/fm-wake-lib.sh` owns that per-actor count (`fm_wake_actor_pending_count`) alongside the grant row-list and owner-record reads that the drain and `bin/fm-wake-grant.sh` share.
-
-A row a live grant reserves is therefore never counted as drainable for main.
-Rather than going silent about a visibly non-empty queue, the guard prints a distinct advisory.
-That advisory names the live supervision branch as the holder and says not to drain those rows from here.
-
-The branch actor's queued-wake output stays suppressed in every case.
-A main drain with nothing of its own left, and a live grant still holding the queue, says so in one bounded line instead of exiting silently.
-
 ### Structurally unusable rows
 
-A row that lost the five appended fields or its numeric sequence can never be claimed, presented, or named by an `--ack-through` cutoff.
-A main drain retires such a row under the queue lock.
+A row that lost the five appended fields or its numeric sequence can never be presented or named by an `--ack-through` cutoff.
+The drain retires such a row under the queue lock.
 It reports how many it removed, together with those rows verbatim, bounded to the first 20 and a count of the rest, because the queue was their only durable record.
-A branch drain never retires them, because a grant can only name sequences that were structurally valid when it was published.
 
 A retirement that cannot be read or written is reported and never fails the drain.
 The rows that remain usable are still presented with their acknowledgement command, and the unusable ones stay queued for a later drain to retire.
 Failing the whole drain would strand the usable rows too.
 
-### Acknowledgement cutoffs
+### Stale acknowledgement remedy
 
-| Acknowledgement | What it deletes |
-| --- | --- |
-| Main `--ack-through <SEQ>` | Only claimed main rows at or below the cutoff. |
-| Branch | Only claimed branch rows at or below its cutoff. |
-
-A main acknowledgement first claims every unreserved row at or below its cutoff, so none is stranded.
-It leaves a row above the cutoff that arrived after presentation unowned, so an away-session grant can still take it rather than handing every later wake back to main.
-
-Every settled branch prompt releases any residual grant.
-So an omitted or failed acknowledgement leaves the durable row available to a later main drain.
-A successful acknowledgement has already removed it.
-
-An acknowledgement can remove none of the actor's rows while a presented row above the cutoff still waits.
+An acknowledgement can remove no rows while a presented row above the cutoff still waits.
 Such an acknowledgement is reported as having acknowledged nothing, together with the exact `--ack-through` and `--recovery-generation` command for that presented row.
-The presented set is read before any re-claim, so a row that arrived after presentation is never named for unseen acknowledgement.
+The presented set is read before consumption, so a row that arrived after presentation is never named for unseen acknowledgement.
 
-If a branch offer loses the claim race to main, it rejects its settlement so the watcher retains the actionable close until Pi accepts its main follow-up.
+### Drain regression tests
 
-### Branch eligibility and check rows
+`tests/fm-wake-queue.test.sh` drives the real scripts and checks that:
 
-[`supervision-host.md`](supervision-host.md) and `bin/fm-branch-dispatch-lib.mjs` own branch eligibility, mixed-queue dispatch, the pre-drain recheck, and heartbeat's all-or-nothing rule.
-
-While attended, a check-kind row is main-owned, including a heartbeat review.
-So it is never part of a branch claim and never defers one.
-Main is woken for it on that check's own triggering close.
-Under the away-posture record the exclusion lifts and a check row is offered to and claimed by the branch like every other actionable row.
-
-`fm-wake-drain.sh` never reclassifies a row itself.
-It filters the queue to the current actor's opaque claim before same-key deduplication, then presents and acknowledges only that actor-local view.
-A missing or empty branch snapshot is refused loudly rather than read as "nothing eligible", because reaching the drain without the non-empty handoff promised by the extension is a wiring bug.
-A branch acknowledgement retires the check-row receipts - inactive-outcome, inactive-reconcile notice, and secondmate stall - of exactly the granted sequences it consumes, so a branch-consumed check is never re-queued by its producer.
-Attended, a grant names no check row and each scan finds nothing.
-
-### Per-actor regression tests
-
-`tests/fm-wake-queue.test.sh`'s mixed-queue actor, stale-acknowledgement remedy, and presentation-deadline tests drive the real scripts and check that:
-
-- Branch acknowledgement cannot swallow a main row.
-- A concurrent main turn cannot present or acknowledge an active branch grant.
 - A no-op stale acknowledgement names the current presented wake's exact command.
 - Live-holder presentation contention stays bounded and retriable.
 - Acknowledgement locking remains blocking.
-
-The same suite pins the counted-equals-presentable invariant against `bin/fm-guard.sh` and `bin/fm-wake-drain.sh` together:
-
-- A branch-held row raises the held advisory rather than the ordinary queued-wake warning for main.
-- That row is presented with its acknowledgement command - with the ordinary warning restored - as soon as the grant clears.
-- Structurally unusable rows are retired by main alone while every remaining row stays presentable and acknowledgeable.
-
-Branch acknowledgement retiring the check-row receipts of exactly its granted sequences is pinned by `tests/fm-wake-queue.test.sh` for the secondmate stall receipt and by `tests/fm-inactive-reconcile.test.sh` for the inactive-outcome receipt.
-
-`tests/fm-supervision-host.test.sh` and `tests/fm-branch-supervision.test.sh` pin branch classification, claim publication and release, and the pre-drain recheck.
+- Structurally unusable rows are retired while every remaining row stays presentable and acknowledgeable.
 
 ## Arm-layer cycle contract
 
@@ -435,7 +359,7 @@ It checks that a newly appended keyed decision is classified without rereading e
 
 - The auto-arm's scope.
 - Stale and live session owners.
-- Unchanged AFK and need boundaries.
+- Unchanged supervision-need boundaries.
 - Single-flight.
 - Bounded failure retries.
 - Benign live-watcher cycle ends.

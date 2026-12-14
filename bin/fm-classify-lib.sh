@@ -2,16 +2,12 @@
 # Shared wake classifier: the common source of truth for captain-relevant status
 # tests, declared-external-wait vocabulary, and the working/paused absorb
 # classification that makes no-verb signal and stale-pane wakes safe to absorb.
-# Sourced by BOTH the always-on watcher
-# (bin/fm-watch.sh) and the away-mode daemon (bin/fm-supervise-daemon.sh) so the
-# overlapping triage policy lives in one place instead of two copies that can
-# drift apart.
+# Sourced by the watcher (bin/fm-watch.sh) and wake drain (bin/fm-wake-drain.sh).
 #
 # Most functions are pure, side-effect-free reads of status files: each takes
 # what it needs as arguments and touches no globals beyond the optional
-# FM_CAPTAIN_RE override. Consumers layer their own dedup/marker state on top (the
-# daemon keeps its escalation-digest seen-markers; the watcher keeps its .seen-*
-# signatures).
+# FM_CAPTAIN_RE override. Consumers layer their own dedup/marker state on top,
+# such as the watcher's .seen-* signatures.
 # Status-span classification captures one file endpoint and reports every
 # actionable event through that endpoint before the endpoint may be committed.
 # An absent status file is a successful empty span, while an existing status
@@ -75,8 +71,8 @@ unset _fm_classify_nounset
 
 # Captain-relevant status verbs. A status line carrying any of these is work
 # firstmate must see. Lines without these verbs are no-verb signals: the watcher
-# absorbs them only with positive provably-working evidence, while the daemon uses
-# its away-mode classification. FM_CAPTAIN_RE overrides the whole set when a home
+# absorbs them only with positive provably-working evidence.
+# FM_CAPTAIN_RE overrides the whole set when a home
 # needs a custom verb vocabulary; absent, this default applies.
 #
 # Free-text tokens (PR ready, checks green, ready in branch, merged) exist only for
@@ -103,9 +99,8 @@ FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|
 # idle worker can still surface a first-sight stale alert. It is
 # deliberately NOT in the captain-relevant set above: a pause is a "stop
 # wedge-nagging this idle pane" signal, not work to keep surfacing. This constant
-# is the ONE definition of the verb; both the watcher and the daemon read it here
-# (status_is_paused) rather than hardcoding the literal, so the vocabulary cannot
-# drift between the two consumers. FM_CLASSIFY_PAUSED_VERB overrides it.
+# is the ONE definition of the verb; consumers read it through status_is_paused
+# rather than hardcoding the literal. FM_CLASSIFY_PAUSED_VERB overrides it.
 FM_CLASSIFY_PAUSED_VERB_DEFAULT='paused'
 
 # Bounded re-surface cadence for a declared external-wait pause.
@@ -114,18 +109,16 @@ FM_CLASSIFY_PAUSED_VERB_DEFAULT='paused'
 # invisibly - it re-surfaces once for a recheck every window. Four hours by
 # default: a declared wait is by definition expected to clear on its own, so a
 # recheck is a backstop, not progress, and an hourly one only produced nagging
-# (the 2026-09-07 away-window audit). A worker that knows when its wait clears
+# in the 2026-09-07 audit. A worker that knows when its wait clears
 # names it with `until` (status_paused_until below) and is rechecked at that
-# time or this cadence bound, whichever comes first. Both consumers read
+# time or this cadence bound, whichever comes first. The watcher reads
 # FM_PAUSE_RESURFACE_SECS with this default so
-# the cadence has one owner. An item held for the captain is not rechecked at all
-# while the away-posture record exists (bin/fm-watch.sh owns that rule).
-# shellcheck disable=SC2034 # Read by the watcher and daemon (fm-watch.sh, fm-supervise-daemon.sh), not this lib.
+# the cadence has one owner.
+# shellcheck disable=SC2034 # Read by the watcher (fm-watch.sh), not this lib.
 FM_PAUSE_RESURFACE_SECS_DEFAULT=14400
 
-# fm_utc_iso_to_epoch <YYYY-MM-DDTHH:MM[:SS]Z>: the one portable UTC ISO 8601
-# reader shared by the declared-wait vocabulary and the away-posture record
-# (bin/fm-afk-contract.sh). Prints epoch seconds; returns 1 on any other shape
+# fm_utc_iso_to_epoch <YYYY-MM-DDTHH:MM[:SS]Z>: portable UTC ISO 8601
+# reader for the declared-wait vocabulary. Prints epoch seconds; returns 1 on any other shape
 # so a malformed time is refused rather than read as "now".
 fm_utc_iso_to_epoch() {  # <timestamp>
   local ts=$1
@@ -320,8 +313,7 @@ status_is_captain_relevant() {
 }
 
 # 0 if a status line's leading verb is the pause verb (paused: <reason>). A pure
-# read of the line itself, so the daemon's classify_stale can reuse the last line
-# it already read without a fm-crew-state.sh call. Matches only the verb before the
+# read of the line itself without a fm-crew-state.sh call. Matches only the verb before the
 # first colon, so a reason mentioning "paused" elsewhere does not false-match.
 status_is_paused() {  # <status-line>
   local line=$1 verb
@@ -345,9 +337,8 @@ status_is_captain_held() {  # <status-line>
 
 # 0 if a status line declares either an external-wait pause or a verified
 # captain-held transfer.
-# Both declarations can intentionally leave a crew's endpoint idle, so both
-# supervisors give them one cadence: the away-mode daemon defers the wedge and
-# ages a pause marker instead, and the watcher applies its bounded pause cadence
+# Both declarations can intentionally leave a crew's endpoint idle, so the
+# watcher applies its bounded pause cadence
 # once pause_state_class has admitted the wait (fm-watch.sh owns which liveness
 # evidence each kind of crew must supply for that).
 status_is_paused_or_captain_held() {  # <status-line>
@@ -356,7 +347,7 @@ status_is_paused_or_captain_held() {  # <status-line>
 }
 
 # The status line that holds a crew in a declared wait, or nothing when it is in
-# none. Supervisors decide the wait from this line, never from the raw latest
+# none. The watcher decides the wait from this line, never from the raw latest
 # event: a resolved line is also how firstmate answers a decision (fm-send
 # --resolve-key), and one that lands after a pause for a different phase key -
 # including the stated default key a keyless decision shares - does not end the
@@ -1238,8 +1229,7 @@ _fm_status_file_mtime() {  # <status-file>
 
 # Private scratch path for a one-shot span read, alongside the status file the
 # same way the cursor above is, and PID-scoped so concurrent readers of one log
-# (the watcher and the away-mode daemon both classify the same stream) never
-# truncate each other's chunk.
+# never truncate each other's chunk.
 _fm_status_span_scratch() {  # <status-file>
   printf '%s.span.%s' "$(_fm_open_decisions_cursor_path "$1")" "$$"
 }
@@ -1578,10 +1568,6 @@ status_heartbeat_seen_marker_path() {  # <state> <task-id>
   printf '%s/.hb-surfaced-%s' "$1" "$(printf '%s' "$2" | tr ':/.' '___')"
 }
 
-status_daemon_seen_marker_path() {  # <state> <task-id>
-  printf '%s/.subsuper-seen-status-%s' "$1" "$(printf '%s' "$2" | tr ':/.' '___')"
-}
-
 _status_presentation_signature_valid() {
   local value=$1 size ident encoded
   [ "$value" = unverifiable ] && return 0
@@ -1704,13 +1690,12 @@ status_presentation_marker_commit() {
 
 status_retire_presentation_task() {  # <state> <task-id>
   local state=$1 task=$2 lock manifest tmp data row_task ident offset backstop extra rc=0 found=0
-  local signal_marker heartbeat_marker daemon_marker home_appends home_appends_lock
+  local signal_marker heartbeat_marker home_appends home_appends_lock
   lock="$state/.status-presentation-lock"
   manifest="$state/.status-presentation-cursor"
   tmp="$manifest.tmp.$$"
   signal_marker=$(status_signal_seen_marker_path "$state" "$task")
   heartbeat_marker=$(status_heartbeat_seen_marker_path "$state" "$task")
-  daemon_marker=$(status_daemon_seen_marker_path "$state" "$task")
   home_appends="$state/.$task.home-appends"
   home_appends_lock="$home_appends.lock"
 
@@ -1725,8 +1710,7 @@ status_retire_presentation_task() {  # <state> <task-id>
     && [ ! -e "$home_appends" ] && [ ! -L "$home_appends" ] \
     && [ ! -e "$home_appends_lock" ] && [ ! -L "$home_appends_lock" ] \
     && [ ! -e "$signal_marker" ] && [ ! -L "$signal_marker" ] \
-    && [ ! -e "$heartbeat_marker" ] && [ ! -L "$heartbeat_marker" ] \
-    && [ ! -e "$daemon_marker" ] && [ ! -L "$daemon_marker" ]; then
+    && [ ! -e "$heartbeat_marker" ] && [ ! -L "$heartbeat_marker" ]; then
     if [ ! -e "$manifest" ] && [ ! -L "$manifest" ]; then
       return 0
     fi
@@ -1773,7 +1757,7 @@ EOF
   fi
   if [ "$rc" -eq 0 ]; then
     rm -f -- "$state/$task.status" "$state/.$task.open-decisions-cursor" \
-      "$home_appends" "$signal_marker" "$heartbeat_marker" "$daemon_marker" || rc=1
+      "$home_appends" "$signal_marker" "$heartbeat_marker" || rc=1
     fm_lock_remove_path "$home_appends_lock" 2>/dev/null || true
   fi
   fm_lock_release "$lock" || rc=1
@@ -2738,8 +2722,7 @@ signal_crew_provably_working() {  # <file> ...
 
 # 0 (terminal/actionable) if a stale window's latest recognized status event is
 # captain-relevant; 1 otherwise, including the no-status case. A 1 only means
-# "non-terminal"; the always-on watcher then applies crew_is_provably_working,
-# while the away-mode daemon applies its persistence recheck.
+# "non-terminal"; the watcher then applies crew_is_provably_working.
 stale_is_terminal() {  # <window> <state>
   local win=$1 state=$2 last
   last=$(last_status_line "$state/$(window_to_task "$win" "$state").status")

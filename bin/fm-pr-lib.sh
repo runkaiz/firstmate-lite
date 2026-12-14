@@ -285,12 +285,11 @@ fm_pr_metadata_identity_parse() {
         value=${line#pr_head=}
         fm_pr_head_valid "$value" || return 1
         ;;
-      afk_worker_stopped=*)
-        # The stop owner appends its generation after PR readiness. This is
-        # bookkeeping, never authority to execute or retire a PR poll.
+      worker_stopped=*)
+        # Lifecycle bookkeeping may follow PR identity; it grants no poll authority.
         stop_count=$((stop_count + 1))
         [ "$stop_count" -eq 1 ] || return 1
-        value=${line#afk_worker_stopped=}
+        value=${line#worker_stopped=}
         [[ "$value" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || return 1
         ;;
       control_relaunch_tx=*)

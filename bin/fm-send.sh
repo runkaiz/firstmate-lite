@@ -49,17 +49,6 @@
 # confirmed submit. The close is a LOCAL append for every target kind -
 # crewmate or scout - because the open-decision ledger lives in this home.
 #
-# Answering a decision is the gate-answer path and is main-owned while
-# attended: when any named key is an open needs-decision or a captain-held task
-# (a blocked: key is ordinary steering and stays lease-guarded only), the
-# supervision session is refused outright, exactly as its prompt promises, except
-# that it may approve the routine live-surface test gate
-# (fm_ask_user_live_surface_only in bin/fm-dod-lib.sh) with an approve response
-# and no skip or fix. While
-# the away-posture record exists main is parked and that one refusal relocates
-# to the branch (contract: bin/fm-lease-lib.sh); which findings firstmate may
-# decide at all remains ask-user-authority's judgment for either actor.
-#
 # Chat is also a channel that carries keyed captain answers, so the same flag
 # feeds bin/fm-captain-hold.sh's one keyed-answer intake for any key that names
 # a captain-held task in this home - the key as a task id itself, or through
@@ -86,9 +75,8 @@
 # (default 1, 0 disables) before returning: submit confirmation only proves the
 # text was accepted, but the harness needs a beat to spin up the turn before its
 # busy footer appears, so an immediate peek would otherwise see the stale idle
-# pane. The pause is typed-plane-only; the inbox plane, the shared submit core
-# (used by the away-mode daemon, which only needs "submitted"), and the --key
-# path do not pay it.
+# pane. The pause is typed-plane-only; the inbox plane, the shared submit core,
+# and the --key path do not pay it.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -310,20 +298,6 @@ fm_send_resolve_target "$RAW_TARGET" || exit 1
 T=$RESOLVED_TARGET
 shift
 
-# Supervision lease guard: a steer is overlap territory between the two
-# supervision actors, so refuse while the OTHER actor holds this task's live
-# lease. A home with no supervision branch has no lease files and passes
-# untouched (contract: bin/fm-lease-lib.sh).
-# shellcheck source=bin/fm-lease-lib.sh
-. "$SCRIPT_DIR/fm-lease-lib.sh"
-if [ -n "$TARGET_META" ]; then
-  LEASE_GUARD_TASK=$(fm_send_id_from_meta "$TARGET_META")
-  if [ -n "$LEASE_GUARD_TASK" ]; then
-    fm_lease_guard "$LEASE_GUARD_TASK" "steer (fm-send)"
-    trap 'fm_lease_guard_release' EXIT
-  fi
-fi
-
 # Collect --resolve-key flags (answerer-closes; see the header contract). They
 # must precede --key or the message text; everything after the last flag is the
 # message exactly as before, so ordinary sends are byte-identical.
@@ -501,37 +475,6 @@ if [ -n "$RESOLVE_KEYS" ]; then
     echo "error: --resolve-key '$k': no open decision or blocker with that key in $RESOLVE_STATUS_FILE, and no captain-held task '$k' or '$RESOLVE_TASK_ID-decision-$k' still open (already closed or mistyped). Re-check the OPEN DECISIONS listing, then resend without that key or with the right one; nothing was sent." >&2
     exit 1
   done
-  # The decision-answer partition (the header's "Answering a decision"
-  # contract): a key that is an open needs-decision, or already a captain-held
-  # task, is a decision, and answering one is main-owned while attended. A
-  # blocked: key is ordinary steering and takes no partition guard. Under the
-  # away-posture record the guard passes the branch instead (relocation:
-  # bin/fm-lease-lib.sh); which findings firstmate may decide at all stays
-  # ask-user-authority's judgment, for either actor.
-  # The one attended exception (bin/fm-branch-prompt.sh "Attended routine
-  # outcomes"): the supervision branch may accept a gate whose every named key
-  # is the routine live-surface test finding (fm_ask_user_live_surface_only in
-  # bin/fm-dod-lib.sh), and only with an approve response - never skip or fix.
-  fm_send_routine_live_surface_answer() {  # <message>
-    local k
-    [ "$(fm_lease_actor 2>/dev/null)" = branch ] && [ -z "$RESOLVE_HOLD_KEYS" ] && [ -n "$RESOLVE_STATUS_KEYS" ] || return 1
-    case "$1" in *'--action approve'*) ;; *) return 1 ;; esac
-    case "$1" in *'--action skip'*|*'--action fix'*) return 1 ;; esac
-    # shellcheck source=bin/fm-dod-lib.sh
-    . "$SCRIPT_DIR/fm-dod-lib.sh"
-    for k in $RESOLVE_STATUS_KEYS; do
-      fm_ask_user_live_surface_only "$RESOLVE_STATUS_FILE" "$k" || return 1
-    done
-    echo "note: the supervision branch accepts the routine live-surface test finding (${RESOLVE_STATUS_KEYS}); every other decision stays main-owned while attended" >&2
-  }
-  RESOLVE_IS_DECISION=0
-  [ -z "$RESOLVE_HOLD_KEYS" ] || RESOLVE_IS_DECISION=1
-  for k in $RESOLVE_STATUS_KEYS; do
-    [ "$(_fm_open_set_verb "$resolve_open_set" "$k")" = needs-decision ] && RESOLVE_IS_DECISION=1
-  done
-  if [ "$RESOLVE_IS_DECISION" -eq 1 ] && ! fm_send_routine_live_surface_answer "$*"; then
-    fm_lease_forbid_branch "decision answer (fm-send --resolve-key)" --away-relocated
-  fi
   # Refuse before send when a named status-log key cannot actually close: a
   # reserved key with an answered: note is a silent no-op in the fold.
   # The cap bounds the line that is actually APPENDED, and the self-announced
@@ -623,18 +566,15 @@ fm_send_feed_resolved_holds() { # <answer-text>
 # unknown and treated as non-codex (the safe default that keeps the fast path).
 # The target's BACKEND comes from selector meta, from matching an explicit target
 # back to recorded meta, or from strict explicit-target shape validation.
-# Do not add a separate passive liveness preflight here. Active send paths own
-# backend readiness: herdr, for example, must route through its session-aware
-# target_ready path before sending. A failed backend send is still surfaced below as a hard
-# error with the attempted resolution attached.
 
 # Typed input can execute a shell command after an agent exits. Serialize it
-# with lifecycle control, and require relaunch (which clears the stop receipt) for
-# a preserved stopped worker. Inbox enqueue itself cannot reactivate an agent.
+# with lifecycle control: for a recorded task, revalidate its endpoint, refuse
+# any stop receipt, and require an alive backend verdict before text or raw keys.
+# An unmatched explicit backend target has no task metadata for this guard.
+# Inbox enqueue itself cannot reactivate an agent.
 SEND_CONTROL_LOCK=
 fm_send_release_control() {
   [ -z "$SEND_CONTROL_LOCK" ] || fm_lock_release "$SEND_CONTROL_LOCK"
-  fm_lease_guard_release
 }
 fm_send_require_active_worker() {
   local id
@@ -652,8 +592,12 @@ fm_send_require_active_worker() {
     echo "error: task $id changed endpoint before typed delivery; nothing was typed" >&2
     return 1
   fi
-  if [ -n "$(fm_meta_get "$TARGET_META" afk_worker_stopped)" ]; then
-    echo "error: task $id has a confirmed-stop receipt; use fm-control relaunch before reactivation (ordinary inbox messages remain preserved)" >&2
+  if [ -n "$(fm_meta_get "$TARGET_META" worker_stopped)" ]; then
+    echo "error: task $id has a confirmed-stop receipt; use fm-control relaunch before reactivation (ordinary inbox messages remain preserved); nothing was typed" >&2
+    return 1
+  fi
+  if [ "$(fm_backend_agent_state "$TARGET_BACKEND" "$T" 2>/dev/null)" != alive ]; then
+    echo "error: task $id has no confirmed live worker; use fm-control relaunch before typed delivery; nothing was typed" >&2
     return 1
   fi
 }

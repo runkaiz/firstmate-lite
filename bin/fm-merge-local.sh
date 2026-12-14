@@ -17,26 +17,17 @@
 # this entrypoint is invoked. The lock ends after the fast-forward and its
 # terminal presentation receipt;
 # docs/captain-hold-lifecycle.md owns the accepted merge-to-cleanup residual.
-# While away, only an approved task with a reconciled done declaration,
-# a clean worker copy at the exact ship head, and no captain hold may land.
-# The supervisor still verifies the task's validation evidence and scope, as
-# attended: a done declaration is not a machine attestation of passing tests.
-# The away record lock spans the final posture check and synchronous merge.
 # A task whose cleanup kept its branch (bin/fm-teardown.sh --retain-branch) has
 # no task record; its state/<id>.retained record stands in under the same
 # guards, and a successful landing removes it.
 # --proactive uses the active proactive policy's standing approval within the
-# ship-landing authority order, for MAIN and the away session alike. Explicit
+# ship-landing authority order. Explicit
 # task restrictions and validation/scope judgments remain the supervisor's
 # responsibility; a done declaration alone is not test evidence. This path
-# requires a reconciled done declaration and a clean worker at the ship head
-# in either posture. It rechecks config/proactive under the toggle's lock and
+# requires a reconciled done declaration and a clean worker at the ship head.
+# It rechecks config/proactive under the toggle's lock and
 # holds that lock through the synchronous fast-forward; off/malformed refuses.
 # Without --proactive, existing explicit/standing/registry authority is unchanged.
-# Attended, the supervision branch lands only as its one routine exception
-# (bin/fm-branch-prompt.sh "Attended routine outcomes"): with --proactive, or
-# for a task whose record carries yolo=on, and always behind the same done,
-# clean-ship-head and captain-hold checks; anything else stays main-owned.
 # Usage: fm-merge-local.sh <task-id> [--proactive]
 set -eu
 
@@ -66,37 +57,9 @@ META="$STATE/$ID.meta"
 
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-classify-lib.sh
+. "$SCRIPT_DIR/fm-classify-lib.sh"
 "$FM_ROOT/bin/fm-guard.sh" || true
-# Role partition: landing local-only work is MAIN-owned; the supervision
-# branch reports readiness while attended (contract: bin/fm-lease-lib.sh;
-# no-op in homes without a branch actor). Away relocation reaches the narrow
-# ready-head and captain-hold checks below. This precedes reading the
-# task record, because the wrong
-# actor is refused for its role whatever it says.
-# shellcheck source=bin/fm-lease-lib.sh
-. "$SCRIPT_DIR/fm-lease-lib.sh"
-# The attended branch's routine exception: only --proactive or the task's
-# recorded yolo=on passes, and the readiness checks below then apply to it.
-BRANCH_ROUTINE=false
-branch_routine_or_forbid() {
-  local record=$STATE/$ID.meta yolo=
-  if [ "$(fm_lease_actor)" = branch ] && ! fm_lease_away_relocated; then
-    [ -f "$record" ] || record=$STATE/$ID.retained
-    [ ! -f "$record" ] || [ -L "$record" ] \
-      || yolo=$(awk -F= '$1 == "yolo" { n++; v = substr($0, 6) } END { if (n == 1) print v }' "$record")
-    if [ "$PROACTIVE" = true ] || [ "$yolo" = on ]; then
-      BRANCH_ROUTINE=true
-      return 0
-    fi
-    echo "error: local-only landing (fm-merge-local) refused - while attended the supervision branch lands only under proactive mode (--proactive) or the task's recorded yolo=on; report the ready branch and leave it to main" >&2
-    exit "$FM_LEASE_REFUSE_EXIT"
-  fi
-  BRANCH_ROUTINE=false
-  fm_lease_forbid_branch "local-only landing (fm-merge-local)" --away-relocated
-}
-branch_routine_or_forbid
-# shellcheck source=bin/fm-afk-contract.sh
-. "$SCRIPT_DIR/fm-afk-contract.sh"
 
 RETAINED="$STATE/$ID.retained"
 if [ ! -e "$META" ] && [ -f "$RETAINED" ] && [ ! -L "$RETAINED" ]; then META=$RETAINED; fi
@@ -111,7 +74,6 @@ MERGE_CONTROL_LOCK=
 PROACTIVE_LOCK=
 merge_control_cleanup() {
   [ -z "$PROACTIVE_LOCK" ] || fm_lock_release "$PROACTIVE_LOCK" || true
-  fm_afk_contract_lock_release || true
   [ -z "$MERGE_CONTROL_LOCK" ] || fm_lock_release "$MERGE_CONTROL_LOCK" || true
 }
 trap merge_control_cleanup EXIT
@@ -174,29 +136,17 @@ fi
 
 before=$(git -C "$PROJ" rev-parse --short "$DEFAULT")
 MERGE_HEAD=$(git -C "$PROJ" rev-parse --verify "refs/heads/$BRANCH")
-fm_afk_contract_lock_hold "$STATE" || {
-  echo "error: local merge refused: away-posture record could not be locked" >&2
-  exit 1
-}
-if fm_afk_contract_present "$STATE"; then
-  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-afk-contract.sh" validate >/dev/null || {
-    echo "error: local merge refused: unreadable away-posture record" >&2
-    exit 1
-  }
-fi
-# Archive/refresh may have occurred since the early actor check.
-branch_routine_or_forbid
-if [ "$PROACTIVE" = true ] || [ "$BRANCH_ROUTINE" = true ] || fm_afk_contract_away_present "$STATE"; then
+if [ "$PROACTIVE" = true ]; then
   READY_LINE=$(status_current_line "$STATE/$ID.status" ship)
   [ "$(status_line_verb "$READY_LINE")" = 'done' ] || {
-    echo "error: local merge while away, proactive, or by the supervision branch requires a reconciled done declaration; validation failures and decision waits must be resolved" >&2
+    echo "error: proactive local merge requires a reconciled done declaration; validation failures and decision waits must be resolved" >&2
     exit 1
   }
   WORKTREE=$(awk '/^worktree=/{n++; value=substr($0,10)} END{if(n==1) print value}' "$META")
   SHIP_HEAD=$MERGE_HEAD
   WORKER_HEAD=$(git -C "$WORKTREE" rev-parse --verify HEAD 2>/dev/null || true)
   [ "$WORKER_HEAD" = "$SHIP_HEAD" ] && [ -z "$(git -C "$WORKTREE" status --porcelain 2>/dev/null)" ] || {
-    echo "error: local merge while away, proactive, or by the supervision branch requires a clean worker copy at the exact ship head" >&2
+    echo "error: proactive local merge requires a clean worker copy at the exact ship head" >&2
     exit 1
   }
 fi
@@ -230,7 +180,6 @@ merge_status=0
 git -C "$PROJ" merge --ff-only "$MERGE_HEAD" >/dev/null || merge_status=$?
 [ -z "$PROACTIVE_LOCK" ] || fm_lock_release "$PROACTIVE_LOCK" || true
 PROACTIVE_LOCK=
-fm_afk_contract_lock_release || true
 [ "$merge_status" -eq 0 ] || exit "$merge_status"
 # The synchronous caller observed this ready outcome by landing it. Record its
 # presentation before a later inactive scan can ask for the same report again.

@@ -43,10 +43,12 @@ case "${1:-}" in
   display-message)
     target=
     cursor=0
+    current_command=0
     while [ $# -gt 0 ]; do
       case "$1" in
         -t) target=$2; shift 2 ;;
         *cursor_y*) cursor=1; shift ;;
+        *pane_current_command*) current_command=1; shift ;;
         *) shift ;;
       esac
     done
@@ -54,13 +56,14 @@ case "${1:-}" in
       exit 1
     fi
     [ "$cursor" = 1 ] && { printf '1\n'; exit 0; }
+    [ "$current_command" = 1 ] && { printf 'claude\n'; exit 0; }
     printf '%%1\n'
     exit 0 ;;
   capture-pane)
     printf '╭────╮\n│    │\n╰────╯\n'
     exit 0 ;;
   list-windows)
-    printf 'foreign:%s\nfm-mpf-lane-m8\nfm-lane-ok\n' "${FM_FAKE_TMUX_WINDOW:-fm-lost}"
+    printf 'foreign:%s\nfm-mpf-lane-m8\nfm-lane-ok\nfm-lane-key\n' "${FM_FAKE_TMUX_WINDOW:-fm-lost}"
     exit 0 ;;
 esac
 exit 0

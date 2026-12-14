@@ -156,8 +156,8 @@ while [ "$i" -lt 45 ]; do
 done
 OP_TOKEN="FMHERDROPPONG$$_$RANDOM"
 op_text=
-fm_operational_input_encode away-supervisor "Reply with exactly $OP_TOKEN and nothing else." op_text \
-  || fail "could not encode an away-supervisor payload"
+fm_operational_input_encode watcher "Reply with exactly $OP_TOKEN and nothing else." op_text \
+  || fail "could not encode a watcher payload"
 verdict=$(fm_backend_herdr_send_text_submit "$TARGET" "$op_text" 3 0.4 0.4) \
   || fail "send_text_submit failed to run an operational payload against Claude Code ($VERSION) on $HERDR_VER"
 [ "$verdict" = empty ] \
@@ -176,7 +176,7 @@ while [ "$i" -lt 45 ]; do
 done
 [ "$landed" = 1 ] \
   || fail "Claude Code ($VERSION) on $HERDR_VER: operational submit reported '$verdict' but the expected reply never rendered"
-pass "live Herdr submit confirm: Claude Code ($VERSION) on $HERDR_VER submits a U+2063 away-supervisor payload whose read-back drops the mark"
+pass "live Herdr submit confirm: Claude Code ($VERSION) on $HERDR_VER submits a U+2063 watcher payload whose read-back drops the mark"
 
 # The fm-control exit regression: a typed slash command (/exit) makes Claude
 # Code 2.1.283 render its command popup between the composer and the pane

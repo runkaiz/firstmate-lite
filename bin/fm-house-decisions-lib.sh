@@ -5,9 +5,9 @@
 # `needs-decision` line, and firstmate answers it. Some of those asks are the
 # captain's (a product choice, a scope change). Others are firstmate's own: the
 # home already has a rule that settles them, such as who gets the next
-# full-test-suite slot or GPU window. Without a record saying which is which,
-# the supervision session can only guess, and a guess that holds a routine ask
-# "for the captain" stalls the fleet for as long as the captain is away.
+# full-test-suite slot or GPU window. Recording them here lets wake drain print
+# the home's rule beside matching open decisions so firstmate applies it
+# consistently.
 #
 # CONTRACT.
 #   - Record: <config>/house-decisions, home-local and gitignored. Absent means
@@ -17,10 +17,10 @@
 #     worker uses in `needs-decision [key=<key>]` (characters A-Z a-z 0-9 . _ -)
 #     and <rule> is the non-empty sentence firstmate applies. Blank lines and
 #     lines starting with "#" are ignored.
-#   - A registered key is MAIN's to answer while attended and the supervision
-#     session's while away with MAIN parked, exactly as the rule says. It grants
-#     nothing else: no merge, landing, spawn, or captain authority reads this
-#     record, and a key that is not registered keeps its ordinary decision handling.
+#   - A registered key is firstmate's to answer exactly as the rule says. It
+#     grants nothing else: no merge, landing, spawn, or captain authority reads
+#     this record, and a key that is not registered keeps its ordinary decision
+#     handling.
 #   - `default` (the keyless decision) can never be registered, because a
 #     keyless ask cannot be told apart from any other keyless ask.
 #   - A malformed record (an invalid or reserved key, an empty rule, a line
@@ -28,8 +28,7 @@
 #     all: every lookup fails closed with status 2 and one diagnostic line.
 #
 # CONSUMERS. bin/fm-wake-drain.sh prints the rule beside an open
-# decision that carries a registered key. bin/fm-branch-prompt.sh "House
-# decisions" owns how the supervision session applies a rule.
+# decision that carries a registered key.
 #
 # Sourced by the drain and by tests. No side effects on source.
 

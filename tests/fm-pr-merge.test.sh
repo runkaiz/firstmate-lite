@@ -169,13 +169,6 @@ case "${1:-} ${2:-}" in
         else
           cat "$FM_TEST_GH_VIEW_JSON"
         fi
-        if [ -f "${FM_TEST_AWAY_RECORD_AFTER_VIEW:-}" ]; then
-          if [ -s "${FM_TEST_AWAY_RECORD_AFTER_VIEW}" ]; then
-            cp "$FM_TEST_AWAY_RECORD_AFTER_VIEW" "$FM_STATE_OVERRIDE/.afk-contract"
-          else
-            rm -f "$FM_STATE_OVERRIDE/.afk-contract"
-          fi
-        fi
         if [ -f "$FM_HOME/config/proactive-off-after-view" ]; then
           printf 'off\n' > "$FM_HOME/config/proactive"
         fi
@@ -194,17 +187,6 @@ case "${1:-} ${2:-}" in
   "pr merge")
     if [ -n "${FM_TEST_META_AT_MERGE:-}" ] && [ -f "${FM_STATE_OVERRIDE:-}/task-x1.meta" ]; then
       cat "$FM_STATE_OVERRIDE/task-x1.meta" > "$FM_TEST_META_AT_MERGE"
-    fi
-    # The forge call runs inside the merge's critical section, so a real
-    # away-record change attempted from here is the TOCTOU itself: whatever
-    # happens to it happens between the authority read and the merge.
-    if [ -x "${FM_TEST_AWAY_MUTATE_AT_MERGE:-}" ]; then
-      away_rc=0
-      "$FM_TEST_AWAY_MUTATE_AT_MERGE" > "$FM_TEST_AWAY_MUTATE_OUT" 2>&1 || away_rc=$?
-      printf '%s\n' "$away_rc" > "$FM_TEST_AWAY_MUTATE_RC"
-      "$FM_TEST_ROOT/bin/fm-afk-contract.sh" words \
-        > "$FM_TEST_AWAY_WORDS_AT_MERGE" 2>/dev/null \
-        || printf 'no-live-record\n' > "$FM_TEST_AWAY_WORDS_AT_MERGE"
     fi
     if [ -n "${FM_TEST_GH_MERGE_OUTPUT:-}" ]; then
       printf '%s\n' "$FM_TEST_GH_MERGE_OUTPUT"
@@ -601,13 +583,6 @@ write_github_outcome() {
     "merged=$merged" \
     "queued=$queued" \
     "base=$base" > "$case_dir/github-outcome"
-}
-
-write_away_record() {
-  local case_dir=$1
-  shift
-  FM_HOME="$case_dir/home" FM_STATE_OVERRIDE="$case_dir/state" \
-    "$ROOT/bin/fm-afk-contract.sh" enter "$@" >/dev/null
 }
 
 test_verified_merge_records_pr_and_head() {
@@ -1160,27 +1135,6 @@ test_github_plan_gated_403_reads_as_no_queue() {
   assert_no_grep 'could not be read' "$case_dir/stderr" \
     "github-plan-gated-403: a plan-gated 403 was reported as an unreadable rules response"
   pass "fm-pr-merge reads a plan-gated 403 on branch rules as no merge queue, not unreadable"
-}
-
-# The practical effect of the fix: while away, a private repository's plan-gated 403
-# must no longer refuse the merge the way any other unreadable queue response
-# does.
-test_away_plan_gated_403_does_not_block_the_merge() {
-  local case_dir rc url head
-  head=cececececececececececececececececececece
-  url=https://github.com/example/repo/pull/91
-  case_dir=$(make_case away-plan-gated-403)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  printf 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature (HTTP 403)\n' \
-    > "$case_dir/github-rules-fail-body"
-  printf '\nyolo=on\n' >> "$case_dir/state/task-x1.meta"
-  write_away_record "$case_dir"
-  FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr" \
-    || fail "away-plan-gated-403: a private repo's plan-gated 403 must not block an away merge"
-  assert_logged_gh_merge "$case_dir" 91 example/repo --squash
-  pass "away merge proceeds on a plan-gated 403 because that repository cannot have a merge queue"
 }
 
 test_github_no_queue_rule_says_nothing_about_a_queue() {
@@ -2468,68 +2422,6 @@ test_allow_red_still_waives_only_the_current_failure() {
   pass "fm-pr-merge keeps --allow-red scoped to its named check beside a superseded failure"
 }
 
-test_allow_red_is_refused_while_away() {
-  local case_dir rc head
-  head=abababababababababababababababababababab
-  case_dir=$(make_case github-allow-red-away)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" "$head"
-  write_github_red_json "$case_dir" "$head" lint
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/82 \
-    --allow-red lint \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 2 "$rc" "github-allow-red-away: --allow-red must be refused while away"
-  assert_grep '--allow-red is attended-only' "$case_dir/stderr" \
-    "github-allow-red-away: refusal did not name attended-only"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "github-allow-red-away: gh pr merge ran despite away --allow-red"
-
-  case_dir=$(make_case github-allow-red-away-after-view)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" "$head"
-  write_github_red_json "$case_dir" "$head" lint
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  mv "$case_dir/state/.afk-contract" "$case_dir/away-record-after-view"
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/82 \
-    --allow-red lint \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 2 "$rc" "github-allow-red-away-after-view: late away publication must refuse --allow-red"
-  assert_grep '--allow-red is attended-only' "$case_dir/stderr" \
-    "github-allow-red-away-after-view: late refusal did not name attended-only"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "github-allow-red-away-after-view: gh pr merge ran after late away publication"
-  pass "fm-pr-merge rechecks away presence before an attended red merge"
-}
-
-# A quiet-mode record is a present captain, not an away posture: the attended
-# red-check waiver still works and the merge is recorded as attended.
-test_quiet_record_keeps_merges_attended() {
-  local case_dir head url
-  head=adadadadadadadadadadadadadadadadadadadad
-  url=https://github.com/example/repo/pull/84
-  case_dir=$(make_case quiet-allow-red)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  write_github_red_json "$case_dir" "$head" lint
-  FM_AFK_MODE=quiet write_away_record "$case_dir"
-  FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" --allow-red lint \
-    > "$case_dir/stdout" 2> "$case_dir/stderr" \
-    || fail "quiet-allow-red: the attended waiver was refused under quiet mode: $(cat "$case_dir/stderr")"
-  assert_no_grep 'attended-only' "$case_dir/stderr" \
-    "quiet-allow-red: quiet mode was treated as away"
-  assert_logged_gh_merge "$case_dir" 84 example/repo --squash
-  [ "$(sed -n 6p "$case_dir/state/task-x1.merge-authority" 2>/dev/null || true)" = attended ] \
-    || fail "quiet-allow-red: the persisted merge authority is not attended: $(cat "$case_dir/state/task-x1.merge-authority" 2>/dev/null || true)"
-  pass "fm-pr-merge keeps a quiet-mode home's merges attended, the named red-check waiver included"
-}
-
 test_allow_red_requires_one_separate_name() {
   local case_dir rc head
   head=afafafafafafafafafafafafafafafafafafafaf
@@ -2562,221 +2454,9 @@ test_allow_red_requires_one_separate_name() {
   pass "fm-pr-merge accepts exactly one separately named red-check waiver"
 }
 
-test_away_record_permits_any_green_merge_under_away_authority() {
-  local case_dir rc url head
-  head=acacacacacacacacacacacacacacacacacacacac
-  url=https://github.com/example/repo/pull/83
-
-  # No yolo, no per-task grant: the record's presence is the whole mechanical
-  # fact, so a green merge proceeds and the ledger tags it away.
-  case_dir=$(make_case away-green)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  write_away_record "$case_dir" --words 'merge the windows fix when green'
-  FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr" || fail "away-green: a green merge under the record should succeed: $(cat "$case_dir/stderr")"
-  assert_logged_gh_merge "$case_dir" 83 example/repo --squash
-  [ "$(sed -n 6p "$case_dir/state/task-x1.merge-authority")" = away ] \
-    || fail "away-green: the durable outcome did not tag away"
-  assert_no_grep 'away-grant' "$case_dir/state/.wake-queue" \
-    "away-green: the retired away-grant tag reappeared"
-  [ "$(sed -n 6p "$case_dir/state/task-x1.merge-authority" 2>/dev/null || true)" = away ] \
-    || fail "away-green: the persisted merge authority is not away: $(cat "$case_dir/state/task-x1.merge-authority" 2>/dev/null || true)"
-
-  # A yolo=on task merges under the same away authority: the posture, not the
-  # task's standing autonomy, is what the ledger records while away.
-  case_dir=$(make_case away-yolo)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  printf '\nyolo=on\n' >> "$case_dir/state/task-x1.meta"
-  write_away_record "$case_dir"
-  FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr" || fail "away-yolo: yolo green merge should succeed"
-  [ "$(sed -n 6p "$case_dir/state/task-x1.merge-authority")" = away ] \
-    || fail "away-yolo: the durable outcome did not tag away"
-
-  # --attended-override re-enables forge flags for an explicit instruction; it
-  # never skips the record read, and the merge still lands under away authority.
-  case_dir=$(make_case away-attended-override)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  write_away_record "$case_dir" --words 'merge it when green'
-  FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" --attended-override \
-    > "$case_dir/stdout" 2> "$case_dir/stderr" || fail "away-attended-override: a green merge should succeed: $(cat "$case_dir/stderr")"
-  [ "$(sed -n 6p "$case_dir/state/task-x1.merge-authority")" = away ] \
-    || fail "away-attended-override: the durable outcome did not tag away"
-
-  # Without the record the merge is attended and the ledger row stays untagged.
-  case_dir=$(make_case attended-untagged)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr" || fail "attended-untagged: an attended green merge should succeed"
-  [ "$(sed -n 6p "$case_dir/state/task-x1.merge-authority")" = attended ] \
-    || fail "attended merge authority was not persisted"
-  pass "while the away-posture record exists any green merge lands under away authority, yolo or not, and attended merges stay untagged"
-}
-
-# While the away-posture record exists main is parked, so the supervision
-# branch actor may reach the merge gate - and meets exactly the gate main
-# would: any task merges green at its live head under away authority, a red
-# one is refused whatever the words say, and without the record the branch is
-# refused at the role partition before any forge call
-# (docs/supervision-host.md).
-test_away_branch_actor_merges_green_under_the_record() {
-  local case_dir rc url head
-  head=dadadadadadadadadadadadadadadadadadadada
-  url=https://github.com/example/repo/pull/93
-
-  case_dir=$(make_case away-branch-attended)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" "$head"
-  set +e
-  FM_SUPERVISION_ACTOR=branch run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 6 "$rc" "away-branch-attended: an attended branch must be refused at the partition"
-  assert_grep 'the supervision branch never performs this action' "$case_dir/stderr" \
-    "away-branch-attended: refusal lost the partition wording"
-  [ ! -e "$case_dir/gh.log" ] || assert_no_grep 'pr ' "$case_dir/gh.log" \
-    "away-branch-attended: gh ran for an attended branch merge"
-
-  # No yolo and no grant list: the record alone relocates the green merge.
-  case_dir=$(make_case away-branch-green)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  write_away_record "$case_dir" --words 'merge the windows fix when green'
-  FM_SUPERVISION_ACTOR=branch FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr" \
-    || fail "away-branch-green: a green merge must succeed for the branch under the record: $(cat "$case_dir/stderr")"
-  assert_grep 'main is parked' "$case_dir/stderr" \
-    "away-branch-green: the relocation note was not printed"
-  assert_logged_gh_merge "$case_dir" 93 example/repo --squash
-  [ "$(sed -n 6p "$case_dir/state/task-x1.merge-authority")" = away ] \
-    || fail "away-branch-green: the durable outcome did not tag away"
-
-  # The green gate is absolute in this posture for the branch as for main: a
-  # red check refuses on its own, and the attended waiver is refused too.
-  case_dir=$(make_case away-branch-red)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  write_github_rollup_json "$case_dir" "$head" \
-    '{"__typename":"CheckRun","name":"lint","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-09-01T00:00:00Z"}'
-  write_away_record "$case_dir" --words 'merge task-x1 even if lint is red'
-  set +e
-  FM_SUPERVISION_ACTOR=branch FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 1 "$rc" "away-branch-red: a red check must refuse the branch whatever the words say"
-  assert_grep "check 'lint' is not green" "$case_dir/stderr" \
-    "away-branch-red: refusal did not name the red check"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-branch-red: gh pr merge ran for a red branch merge while away"
-  set +e
-  FM_SUPERVISION_ACTOR=branch FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" --allow-red lint \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 2 "$rc" "away-branch-red: --allow-red must stay attended-only for the branch"
-  assert_grep 'allow-red is attended-only' "$case_dir/stderr" \
-    "away-branch-red: refusal did not name the attended-only waiver"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-branch-red: gh pr merge ran for a waived red branch merge while away"
-  pass "under the away-posture record the branch merges a green task, is refused on a red check with or without --allow-red, and is refused at the partition while attended"
-}
-
-# The race this closes: a branch merge passes the opening partition
-# because the live record exists, then the captain returns and archives that
-# record during the slow forge preflight. The locked authority recheck must
-# treat that archive as absence and refuse the branch before gh pr merge.
-# An empty away-record-after-view file is the mock's archive-during-view hook.
-test_away_branch_refuses_when_record_archived_during_preflight() {
-  local case_dir rc url head
-  head=a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7
-  url=https://github.com/example/repo/pull/127
-
-  case_dir=$(make_case away-branch-archived-during-preflight)
-  mkdir -p "$case_dir/wt" "$case_dir/home"
-  add_gh_mocks "$case_dir" "$head"
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  : > "$case_dir/away-record-after-view"
-  set +e
-  FM_SUPERVISION_ACTOR=branch FM_TEST_HOME="$case_dir/home" run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 6 "$rc" "away-branch-archived-during-preflight: an archived record must refuse the branch under the lock"
-  assert_grep 'main is parked' "$case_dir/stderr" \
-    "away-branch-archived-during-preflight: the opening partition never saw the live record"
-  assert_grep 'the supervision branch never performs this action' "$case_dir/stderr" \
-    "away-branch-archived-during-preflight: refusal lost the partition wording"
-  assert_grep 'pr view' "$case_dir/gh.log" \
-    "away-branch-archived-during-preflight: the forge preflight never ran"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-branch-archived-during-preflight: gh pr merge ran after the record was archived"
-  pass "a branch merge refuses under the lock when the away record is archived during preflight"
-}
-
-test_away_posture_refuses_asynchronous_merge_paths() {
-  local case_dir rc url head
-  head=abababababababababababababababababababab
-  url=https://github.com/example/repo/pull/89
-
-  case_dir=$(make_case away-auto-refused)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" "$head"
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  set +e
-  run_pr_merge "$case_dir" task-x1 "$url" --attended-override -- --auto --merge \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 2 "$rc" "away-auto-refused: auto-merge must be attended-only"
-  assert_grep '--auto is attended-only' "$case_dir/stderr" \
-    "away-auto-refused: refusal did not name the asynchronous flag"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-auto-refused: gh pr merge ran for an away auto-merge request"
-
-  case_dir=$(make_case away-queue-refused)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" "$head"
-  printf 'merge_method=MERGE\n' > "$case_dir/github-rules"
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  set +e
-  run_pr_merge "$case_dir" task-x1 "$url" \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 2 "$rc" "away-queue-refused: a required merge queue must refuse before submission"
-  assert_grep 'merge-queue state does not prove an immediate merge' "$case_dir/stderr" \
-    "away-queue-refused: refusal did not explain the away restriction"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-queue-refused: gh received a merge that could enter its queue"
-
-  pass "away posture permits immediate merges but refuses every asynchronous path"
-}
-
-test_away_record_does_not_bypass_red_or_identity() {
+test_pr_identity_mismatch_refuses() {
   local case_dir rc head
   head=adadadadadadadadadadadadadadadadadadadad
-  case_dir=$(make_case away-record-red)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" "$head"
-  write_github_red_json "$case_dir" "$head" lint
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/84 \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 1 "$rc" "away-record-red: the record must not waive red checks"
-  assert_grep "check 'lint' is not green" "$case_dir/stderr" \
-    "away-record-red: C1 did not refuse the red check"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-record-red: gh pr merge ran on a red PR while away"
-
   case_dir=$(make_case pr-identity-mismatch)
   mkdir -p "$case_dir/wt"
   add_gh_mocks "$case_dir" "$head"
@@ -2789,184 +2469,7 @@ test_away_record_does_not_bypass_red_or_identity() {
   expect_code 1 "$rc" "pr-identity: a different recorded URL must refuse"
   assert_grep 'is bound to https://github.com/example/repo/pull/99' "$case_dir/stderr" \
     "pr-identity: refusal did not name the recorded URL"
-  pass "the away record does not bypass red checks, and a recorded pr= must match the URL"
-}
-
-test_unreadable_away_record_refuses_merge() {
-  local case_dir rc
-  case_dir=$(make_case away-unreadable)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" aeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeae
-  printf 'not-a-contract\n' > "$case_dir/state/.afk-contract"
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/86 \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  expect_code 1 "$rc" "away-unreadable: an unreadable away record must refuse"
-  assert_grep 'away-posture record could not be read' "$case_dir/stderr" \
-    "away-unreadable: refusal did not fail closed"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-unreadable: gh pr merge ran despite an unreadable record"
-  pass "an unreadable away-posture record refuses the merge instead of skipping the record"
-}
-
-# The race this closes: the away record is read for merge authority and the
-# forge is called afterwards, so an archive (the captain's return) or a
-# replacement of the words landing in between would merge on authority that no
-# longer holds.
-# away_change_script writes the change the gh mock attempts from inside the
-# forge call, which IS that window. Its body drives the real away-record
-# commands /afk and the return use, never a file edit, and takes a one-second
-# lock bound so a contended case refuses quickly instead of waiting.
-away_change_script() {  # <case-dir> <name>; script body on stdin
-  local case_dir=$1 name=$2 path
-  path="$case_dir/$name"
-  {
-    printf '#!/usr/bin/env bash\n'
-    printf 'set -eu\n'
-    printf 'export FM_TEST_AFK_CONTRACT_LOCK_TIMEOUT=1\n'
-    printf 'CONTRACT="%s/bin/fm-afk-contract.sh"\n' "$ROOT"
-    cat
-  } > "$path"
-  chmod +x "$path"
-  printf '%s\n' "$path"
-}
-
-# Two away-record changes, each attempted from inside the merge's critical
-# section: the archive a captain return performs, and the replacement /afk with
-# new words performs. Neither may land there, and the merge must still complete
-# on the authority it read.
-test_away_record_cannot_change_between_the_authority_read_and_the_merge() {
-  local case_dir rc mutate
-  case_dir=$(make_case away-archive-at-merge)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" 1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  mutate=$(away_change_script "$case_dir" archive-at-merge <<'SH'
-"$CONTRACT" archive
-SH
-  )
-
-  export FM_TEST_AWAY_MUTATE_AT_MERGE="$mutate"
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/71 \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  unset FM_TEST_AWAY_MUTATE_AT_MERGE
-
-  expect_code 0 "$rc" "away-archive-at-merge: the green merge should still land"
-  [ -s "$case_dir/away-mutate-rc" ] \
-    || fail "away-archive-at-merge: the archive was never attempted inside the merge"
-  [ "$(cat "$case_dir/away-mutate-rc")" != 0 ] \
-    || fail "away-archive-at-merge: the archive landed inside the merge's critical section"
-  assert_grep 'locked by live process' "$case_dir/away-mutate-output" \
-    "away-archive-at-merge: the refused archive did not name the live holder"
-  assert_equals 'merge task-x1 when green' "$(cat "$case_dir/away-words-at-merge" 2>/dev/null || true)" \
-    "away-archive-at-merge: the record this merge read was not still standing at the forge call"
-  assert_grep away "$case_dir/state/task-x1.merge-authority" \
-    "away-archive-at-merge: the landed merge was not recorded under the away authority it read"
-  # The lock goes with the merge rather than leaking: the captain's return
-  # archives the record on its first try once the merge is done.
-  FM_HOME="$case_dir/home" FM_STATE_OVERRIDE="$case_dir/state" \
-    "$ROOT/bin/fm-afk-contract.sh" archive >/dev/null \
-    || fail "away-archive-at-merge: the record stayed locked after the merge"
-
-  case_dir=$(make_case away-replace-at-merge)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" 2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  mutate=$(away_change_script "$case_dir" replace-at-merge <<'SH'
-"$CONTRACT" enter --words 'hold everything for my return'
-SH
-  )
-  export FM_TEST_AWAY_MUTATE_AT_MERGE="$mutate"
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/72 \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  unset FM_TEST_AWAY_MUTATE_AT_MERGE
-
-  expect_code 0 "$rc" "away-replace-at-merge: the green merge should still land"
-  [ "$(cat "$case_dir/away-mutate-rc" 2>/dev/null || true)" != 0 ] \
-    || fail "away-replace-at-merge: the replacement landed inside the critical section"
-  assert_equals 'merge task-x1 when green' "$(cat "$case_dir/away-words-at-merge" 2>/dev/null || true)" \
-    "away-replace-at-merge: the words were replaced inside the merge's critical section"
-  pass "no away-record archive or replacement lands between the authority read and the merge"
-}
-
-# The same serialization from the other side. A record change that wins the
-# race lands BEFORE the in-lock authority read, and the merge then answers to
-# what it finds there: an unreadable record refuses rather than merging on the
-# record the opening partition saw. The lock decides an order, it never lets a
-# stale read through.
-test_a_record_made_unreadable_before_the_merge_refuses_it() {
-  local case_dir rc
-  case_dir=$(make_case away-unreadable-before-merge)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" 3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d
-  printf 'not-a-contract\n' > "$case_dir/away-record-after-view"
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/73 \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-
-  expect_code 1 "$rc" "away-unreadable-before-merge: a record made unreadable before the authority read must refuse"
-  assert_grep 'away-posture record could not be read' "$case_dir/stderr" \
-    "away-unreadable-before-merge: refusal did not fail closed"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-unreadable-before-merge: gh pr merge ran on a record that could not be read"
-  pass "a record made unreadable before the merge's own authority read refuses the merge"
-}
-
-# Fail closed. The lock is what makes the authority read and the merge one
-# action, so a merge that cannot take it has no locked window to merge in and
-# refuses - including on this attended case, where the record is absent and
-# there is no away authority to read at all.
-test_merge_refuses_when_the_away_record_cannot_be_locked() {
-  local case_dir rc holder_pid i lock
-  case_dir=$(make_case away-lock-unavailable)
-  mkdir -p "$case_dir/wt"
-  add_gh_mocks "$case_dir" 4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e
-  lock="$case_dir/state/.afk-contract.lock"
-
-  FM_STATE_OVERRIDE="$case_dir/state" bash -c '
-    . "$1"
-    fm_lock_acquire_wait "$2" || exit 10
-    printf "ready\n" > "$3"
-    while [ ! -e "$4" ]; do sleep 0.05; done
-    fm_lock_release "$2"
-  ' _ "$ROOT/bin/fm-wake-lib.sh" "$lock" "$case_dir/holder.ready" "$case_dir/release-holder" &
-  holder_pid=$!
-  i=0
-  while [ "$i" -lt 100 ] && [ ! -s "$case_dir/holder.ready" ]; do
-    sleep 0.05
-    i=$((i + 1))
-  done
-  [ -s "$case_dir/holder.ready" ] \
-    || { kill "$holder_pid" 2>/dev/null || true; fail "away-lock-unavailable: the fixture never took the record lock"; }
-
-  export FM_TEST_AFK_CONTRACT_LOCK_TIMEOUT=1
-  set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/74 \
-    > "$case_dir/stdout" 2> "$case_dir/stderr"
-  rc=$?
-  set -e
-  unset FM_TEST_AFK_CONTRACT_LOCK_TIMEOUT
-  : > "$case_dir/release-holder"
-  wait "$holder_pid" || fail "away-lock-unavailable: the fixture holder did not release cleanly"
-
-  expect_code 1 "$rc" "away-lock-unavailable: an unlockable away record must refuse the merge"
-  assert_grep 'could not be locked for the merge' "$case_dir/stderr" \
-    "away-lock-unavailable: refusal did not name the lock it could not take"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "away-lock-unavailable: gh pr merge ran without the away-record lock"
-  pass "a merge that cannot lock the away record refuses instead of merging unlocked"
+  pass "a recorded pr= must match the URL"
 }
 
 
@@ -3315,39 +2818,7 @@ test_allow_missing_follows_the_allow_red_rules() {
   assert_no_grep 'pr merge' "$case_dir/gh.log" \
     "allow-missing-duplicate: gh pr merge ran for two waivers"
 
-  case_dir=$(make_case github-allow-missing-away)
-  add_gh_mocks "$case_dir" "$head"
-  write_github_required "$case_dir" ruleset:validate
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  run_required_case "$case_dir" 102 --allow-missing validate
-  expect_code 2 "$RC" "allow-missing-away: the waiver must be refused while away"
-  assert_grep '--allow-missing is attended-only' "$case_dir/stderr" \
-    "allow-missing-away: the refusal did not name attended-only"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "allow-missing-away: gh pr merge ran despite an away waiver"
-
-  case_dir=$(make_case github-allow-missing-away-after-view)
-  add_gh_mocks "$case_dir" "$head"
-  write_github_required "$case_dir" ruleset:validate
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  mv "$case_dir/state/.afk-contract" "$case_dir/away-record-after-view"
-  run_required_case "$case_dir" 102 --allow-missing validate
-  expect_code 2 "$RC" "allow-missing-away-after-view: late away publication must refuse the waiver"
-  assert_grep '--allow-missing is attended-only' "$case_dir/stderr" \
-    "allow-missing-away-after-view: the late refusal did not name attended-only"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "allow-missing-away-after-view: gh pr merge ran after late away publication"
-
-  case_dir=$(make_case github-unreported-away)
-  add_gh_mocks "$case_dir" "$head"
-  write_github_required "$case_dir" ruleset:validate
-  write_away_record "$case_dir" --words 'merge task-x1 when green'
-  run_required_case "$case_dir" 103
-  expect_code 1 "$RC" "unreported-away: the away record must not waive an unreported check"
-  assert_no_grep 'pr merge' "$case_dir/gh.log" \
-    "unreported-away: gh pr merge ran with an unreported check while away"
-
-  pass "fm-pr-merge --allow-missing is single use, attended-only, and GitHub-only like --allow-red"
+  pass "fm-pr-merge --allow-missing is single use and GitHub-only like --allow-red"
 }
 
 
@@ -3377,19 +2848,8 @@ test_unfinished_rerun_keeps_a_check_red
 test_supersession_never_crosses_check_names
 test_undated_runs_never_supersede
 test_allow_red_still_waives_only_the_current_failure
-test_allow_red_is_refused_while_away
-test_quiet_record_keeps_merges_attended
 test_allow_red_requires_one_separate_name
-test_away_record_permits_any_green_merge_under_away_authority
-test_away_branch_actor_merges_green_under_the_record
-test_away_branch_refuses_when_record_archived_during_preflight
-test_away_posture_refuses_asynchronous_merge_paths
-test_away_plan_gated_403_does_not_block_the_merge
-test_away_record_does_not_bypass_red_or_identity
-test_unreadable_away_record_refuses_merge
-test_away_record_cannot_change_between_the_authority_read_and_the_merge
-test_a_record_made_unreadable_before_the_merge_refuses_it
-test_merge_refuses_when_the_away_record_cannot_be_locked
+test_pr_identity_mismatch_refuses
 test_required_check_that_never_reported_refuses
 test_required_checks_reported_and_green_merge
 test_red_and_unreported_checks_are_reported_together

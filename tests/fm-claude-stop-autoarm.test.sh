@@ -33,23 +33,15 @@ install_autoarm_scripts() {
   cp "$ROOT/bin/fm-path-lib.sh" "$dir/bin/fm-path-lib.sh"
   cp "$ROOT/bin/fm-session-lock-lib.sh" "$dir/bin/fm-session-lock-lib.sh"
   cp "$ROOT/bin/fm-lock.sh" "$dir/bin/fm-lock.sh"
-  cp "$ROOT/bin/fm-afk-contract.sh" "$dir/bin/fm-afk-contract.sh"
-  cp "$ROOT/bin/fm-classify-lib.sh" "$dir/bin/fm-classify-lib.sh"
-  cp "$ROOT/bin/fm-timeout-lib.sh" "$dir/bin/fm-timeout-lib.sh"
-  cp "$ROOT/bin/fm-supervision-engine-lib.sh" "$dir/bin/fm-supervision-engine-lib.sh"
-  chmod +x "$dir/bin/fm-claude-stop-autoarm.sh" "$dir/bin/fm-lock.sh" "$dir/bin/fm-afk-contract.sh"
+  chmod +x "$dir/bin/fm-claude-stop-autoarm.sh" "$dir/bin/fm-lock.sh"
 }
 
-# A Claude home runs the supervision host unless config/supervision-host-off
-# opts it out, so the fixture home opts out: most cases exercise the plain arm,
-# and the supervision-host cases below remove the opt-out.
 make_primary_dir() {
   local dir=$1
   mkdir -p "$dir/state" "$dir/config"
   git init -q "$dir"
   git -C "$dir" commit -q --allow-empty -m init
   : > "$dir/AGENTS.md"
-  : > "$dir/config/supervision-host-off"
   install_autoarm_scripts "$dir"
   printf '%s\n' "$dir"
 }
@@ -193,16 +185,6 @@ printf 'signal: task.status done: fixture\n'
 exit 0
 SH
       ;;
-    afk-appears)
-      cat >> "$dir/bin/fm-watch-arm.sh" <<'SH'
-: > "$FM_HOME/state/.afk"
-printf 'pending:downtime:fixture-generation\n' > "$FM_HOME/state/.watcher-down"
-touch "$FM_HOME/state/.last-watcher-beat"
-printf 'watcher: started pid=%s (beacon fresh)\n' "$$"
-printf 'stale: fixture-win actionable\n'
-exit 0
-SH
-      ;;
     records-grace)
       cat >> "$dir/bin/fm-watch-arm.sh" <<'SH'
 printf '%s\n' "${FM_GUARD_GRACE:-unset}" > "$FM_HOME/state/arm-received-grace"
@@ -331,34 +313,8 @@ test_inert_when_lock_held_by_other_harness() {
   pass "auto-arm: inert without arm, rewake, or lock replacement when another live harness owns the home"
 }
 
-test_inert_when_afk() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/afk")
-  : > "$dir/state/task.meta"
-  : > "$dir/state/.afk"
-  : > "$dir/state/.claude-autoarm-failure-notified"
-  : > "$dir/state/.claude-autoarm-failure-alarmed"
-  write_arm_fixture "$dir" actionable
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 0 "$status" "hook must never arm or rewake while away mode owns triage"
-  [ ! -e "$dir/state/arm-ran" ] || fail "hook armed while state/.afk existed"
-  assert_present "$dir/state/.claude-autoarm-failure-notified" "AFK without positive recovery reset the failure notice"
-  assert_present "$dir/state/.claude-autoarm-failure-alarmed" "AFK without positive recovery reset the attended alarm"
-  pass "auto-arm: inert while AFK owns supervision"
-}
-
-test_stale_lock_recovery_preserves_afk_and_need_gates() {
-  local afk_dir idle_dir out status
-  afk_dir=$(make_primary_dir "$TMP_ROOT/stale-afk")
-  : > "$afk_dir/state/task.meta"
-  : > "$afk_dir/state/.afk"
-  printf '9999999\n' > "$afk_dir/state/.lock"
-  write_arm_fixture "$afk_dir" actionable
-  out=$(printf '%s\n' '{"session_id":"stale-afk"}' | FM_HOME="$afk_dir" "$FAKE_CLAUDE" -c '"$FM_HOME/bin/fm-claude-stop-autoarm.sh"' 2>&1); status=$?
-  expect_code 0 "$status" "a stale owner must not widen the AFK gate"
-  [ "$(cat "$afk_dir/state/.lock")" = 9999999 ] || fail "AFK stale lock was reclaimed despite away ownership"
-  [ ! -e "$afk_dir/state/arm-ran" ] || fail "stale AFK home armed"
-
+test_stale_lock_recovery_preserves_need_gate() {
+  local idle_dir out status
   idle_dir=$(make_primary_dir "$TMP_ROOT/stale-idle")
   printf '9999999\n' > "$idle_dir/state/.lock"
   write_arm_fixture "$idle_dir" actionable
@@ -366,7 +322,7 @@ test_stale_lock_recovery_preserves_afk_and_need_gates() {
   expect_code 0 "$status" "a stale owner must not widen the supervision-need gate"
   [ "$(cat "$idle_dir/state/.lock")" = 9999999 ] || fail "idle stale lock was reclaimed without supervision need"
   [ ! -e "$idle_dir/state/arm-ran" ] || fail "stale idle home armed"
-  pass "auto-arm: stale-owner recovery leaves the AFK and supervision-need gates unchanged"
+  pass "auto-arm: stale-owner recovery leaves the supervision-need gate unchanged"
 }
 
 test_resolves_outermost_claude_pid_in_nested_bgspare_chain() {
@@ -1340,18 +1296,6 @@ test_need_vanished_mid_cycle_closes_quietly() {
   pass "auto-arm: need vanishing mid-cycle closes without a rewake"
 }
 
-test_afk_mid_cycle_suppresses_rewake() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/afk-mid")
-  : > "$dir/state/task.meta"
-  write_arm_fixture "$dir" afk-appears
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 0 "$status" "AFK appearing mid-cycle must suppress the primary rewake"
-  [ -z "$out" ] || fail "AFK-suppressed close produced output: $out"
-  [ "$(epoch_outcome "$dir")" = afk ] || fail "epoch must record outcome=afk, got: $(epoch_outcome "$dir")"
-  pass "auto-arm: mid-cycle AFK hands triage to the daemon with no rewake"
-}
-
 test_active_in_marked_secondmate_home() {
   local dir out status
   dir=$(make_secondmate_dir "$TMP_ROOT/secondmate")
@@ -1376,157 +1320,6 @@ test_long_poll_grace_reaches_arm_wrapper() {
   pass "auto-arm: a long FM_POLL with FM_GUARD_GRACE unset reaches fm-watch-arm.sh with the derived grace"
 }
 
-# Supervision-host fixture variants, installed per test as
-# <dir>/bin/fm-supervision-host.sh. Each run appends its pid to state/host-ran
-# and records the environment the hook handed it.
-write_host_fixture() {
-  local dir=$1 kind=$2
-  {
-    printf '#!/usr/bin/env bash\n'
-    printf 'echo "$$" >> "$FM_HOME/state/host-ran"\n'
-    printf 'printf "gen=%%s owner=%%s primary=%%s mode=%%s\\n" "${FM_SUPERVISION_HOST_AUTOARM_GEN:-}" "${FM_SUPERVISION_HOST_OWNER_PID:-}" "${FM_SUPERVISION_HOST_PRIMARY:-}" "${1:-}" > "$FM_HOME/state/host-env"\n'
-    case "$kind" in
-      boundary)
-        printf "printf 'pending:downtime:fixture-generation\\n' > \"\$FM_HOME/state/.watcher-down\"\n"
-        printf 'touch "$FM_HOME/state/.last-watcher-beat"\n'
-        printf "printf 'supervision-host: cycle boundary - fixture\\n'\n"
-        ;;
-      handed-back)
-        printf "printf 'pending:downtime:fixture-generation\\n' > \"\$FM_HOME/state/.watcher-down\"\n"
-        printf 'touch "$FM_HOME/state/.last-watcher-beat"\n'
-        printf "printf 'signal: fixture.status\\n'\n"
-        printf "printf 'supervision-host: the away session could not take this wake: fixture; this wake is yours\\n'\n"
-        ;;
-      stood-down)
-        printf "printf 'supervision-host stood down: this session no longer owns supervision\\n'\n"
-        ;;
-      lost-handback|lost-announced-handback)
-        local marker=pending
-        [ "$kind" = lost-handback ] || marker=announced
-        printf "printf '%s:handling:fixture-generation\\\\n' > \"\$FM_HOME/state/.watcher-down\"\\n" "$marker"
-        cat <<'SH'
-printf 'signal: fixture.status\n'
-printf 'supervision-host: branch-outcome: fixture\n'
-printf 'supervision-host: watcher downtime could not be restored for the main hand-back\n'
-exit 1
-SH
-        ;;
-      benign-refusal)
-        cat <<'SH'
-printf 'acked:downtime:fixture-generation\n' > "$FM_HOME/state/.watcher-down"
-printf 'signal: fixture.status\n'
-printf 'supervision-host: branch-outcome: fixture\n'
-SH
-        ;;
-      handed-back-many)
-        cat <<'SH'
-printf 'pending:downtime:fixture-generation\n' > "$FM_HOME/state/.watcher-down"
-touch "$FM_HOME/state/.last-watcher-beat"
-for i in 1 2 3 4 5 6 7 8 9 10; do printf 'signal: fixture-%s.status\n' "$i"; done
-printf 'supervision-host: the away session could not take this wake: fixture; relay its outcomes\n'
-for i in 1 2 3 4 5 6 7 8 9 10; do printf 'supervision-host: outcome %s for demo [routine]: fixture %s\n' "$i" "$i"; done
-SH
-        ;;
-      crash)
-        printf 'kill -KILL "$$"\n'
-        ;;
-    esac
-    printf 'exit 0\n'
-  } > "$dir/bin/fm-supervision-host.sh"
-  chmod +x "$dir/bin/fm-supervision-host.sh"
-}
-
-test_host_off_flag_keeps_the_arm() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-flag-off")
-  : > "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_arm_fixture "$dir" actionable
-  write_host_fixture "$dir" boundary
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a home opted out by config/supervision-host-off must still rewake from the arm"
-  assert_present "$dir/state/arm-ran" "a home opted out by config/supervision-host-off did not run the arm"
-  [ ! -e "$dir/state/host-ran" ] || fail "a home opted out by config/supervision-host-off ran the supervision host"
-  assert_contains "$out" "stale: fixture-win actionable" "the arm's reason must still reach the rewake"
-  assert_not_contains "$out" "supervision-host" "an opted-out home's rewake must carry no host line"
-  pass "auto-arm: config/supervision-host-off keeps the hook on the arm exactly as before"
-}
-
-test_host_absent_flag_runs_the_host() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-flag-absent")
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_arm_fixture "$dir" actionable
-  write_host_fixture "$dir" boundary
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a host cycle boundary on a Claude home without the file must rewake main"
-  assert_present "$dir/state/host-ran" "a Claude home without config/supervision-host did not run the supervision host"
-  [ ! -e "$dir/state/arm-ran" ] || fail "a Claude home without config/supervision-host ran the plain arm instead of the host"
-  assert_contains "$out" "supervision-host: cycle boundary - fixture" "the rewake must carry the host's line"
-  [ "$(sed -n 's/^.* primary=\([a-z]*\) .*$/\1/p' "$dir/state/host-env")" = claude ] \
-    || fail "the host was not told its primary harness: $(cat "$dir/state/host-env")"
-  pass "auto-arm: a Claude home without config/supervision-host runs the host by default"
-}
-
-test_host_boundary_rewakes_with_the_host_line() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-boundary")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_arm_fixture "$dir" actionable
-  write_host_fixture "$dir" boundary
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a host cycle boundary must rewake main"
-  assert_contains "$out" "firstmate watcher wake" "the host close must carry the wake banner"
-  assert_contains "$out" "supervision-host: cycle boundary - fixture" "the rewake must carry the host's line"
-  [ ! -e "$dir/state/arm-ran" ] || fail "an opted-in home ran the plain arm instead of the host"
-  [ "$(epoch_outcome "$dir")" = rewake ] || fail "a host boundary must record outcome=rewake, got: $(epoch_outcome "$dir")"
-  [ "$(sed -n 's/^.* mode=//p' "$dir/state/host-env")" = park ] || fail "the host was not run in park mode: $(cat "$dir/state/host-env")"
-  [ "$(sed -n 's/^.* primary=\([a-z]*\) .*$/\1/p' "$dir/state/host-env")" = claude ] \
-    || fail "the host was not told its primary harness: $(cat "$dir/state/host-env")"
-  [ "$(sed -n 's/^gen=\([0-9]*\) .*$/\1/p' "$dir/state/host-env")" = "$(epoch_field "$dir" epoch)" ] \
-    || fail "the host was not bound to the hook's generation: $(cat "$dir/state/host-env") vs $(head -n 1 "$dir/state/.claude-autoarm-epoch")"
-  [ "$(sed -n 's/^.* owner=\([0-9]*\) .*$/\1/p' "$dir/state/host-env")" = "$(epoch_field "$dir" owner_pid)" ] \
-    || fail "the host was not bound to the hook's owner pid: $(cat "$dir/state/host-env")"
-  pass "auto-arm: an opted-in home runs the host bound to its generation, and a host line rewakes like a wake"
-}
-
-test_host_handback_under_away_record_is_not_a_return() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-handback")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  : > "$dir/state/.afk-contract"
-  write_host_fixture "$dir" handed-back
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a wake the host hands back must rewake main"
-  assert_contains "$out" "signal: fixture.status" "the handed-back wake must carry its reason line"
-  assert_contains "$out" "supervision-host: the away session could not take this wake" "the handed-back wake must say why"
-  assert_contains "$out" "not from the captain: it is not a return" "an away-posture handback must say it is not the captain's return"
-  pass "auto-arm: a wake the host hands back under the away record says it is automatic supervision, not a return"
-}
-
-# Quiet mode's record is a present captain (bin/fm-afk-contract.sh AWAY OR
-# QUIET), so a wake the host hands back beside it carries no away note.
-test_host_handback_beside_a_quiet_record_carries_no_away_note() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-handback-quiet")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  FM_HOME="$dir" FM_AFK_MODE=quiet "$ROOT/bin/fm-afk-contract.sh" enter --words 'keep routine wakes off my main' >/dev/null 2>&1 \
-    || fail "fixture: could not record quiet mode"
-  write_host_fixture "$dir" handed-back
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a wake the host hands back must rewake main"
-  assert_contains "$out" "signal: fixture.status" "the handed-back wake must carry its reason line"
-  assert_not_contains "$out" "not a return" "a present captain's rewake must not call itself away-posture supervision"
-  pass "auto-arm: a wake the host hands back beside a quiet record carries no away note"
-}
-
 test_plain_arm_banner_keeps_its_wake_line_cap() {
   local dir out expected
   dir=$(make_primary_dir "$TMP_ROOT/plain-banner")
@@ -1539,125 +1332,18 @@ test_plain_arm_banner_keeps_its_wake_line_cap() {
     printf 'Run bin/fm-wake-drain.sh first, handle the wake, then run its exact WAKE_ACK_REQUIRED --ack-through command. Until that post-handling acknowledgement, interruption leaves the wake durable for idempotent re-handling. This Stop hook owns watcher continuity: when the handling turn ends, the next needed cycle arms automatically - do NOT run bin/fm-watch-arm.sh after an ordinary wake.\n'
   )
   [ "$out" = "$expected" ] || fail "the plain-arm rewake banner changed:"$'\n'"$out"
-  pass "auto-arm: without the host the rewake banner is unchanged, eight wake lines at most"
-}
-
-test_host_handback_carries_every_host_line() {
-  local dir out status expected
-  dir=$(make_primary_dir "$TMP_ROOT/host-many")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_host_fixture "$dir" handed-back-many
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a wake the host hands back must rewake main"
-  expected=$(
-    printf 'supervision-host: the away session could not take this wake: fixture; relay its outcomes\n'
-    for i in 1 2 3 4 5 6 7 8 9 10; do printf 'supervision-host: outcome %s for demo [routine]: fixture %s\n' "$i" "$i"; done
-  )
-  [ "$(printf '%s\n' "$out" | grep '^supervision-host:')" = "$expected" ] \
-    || fail "the rewake must carry every host line in the host's order:"$'\n'"$out"
-  [ "$(printf '%s\n' "$out" | grep -c '^signal: ')" -eq 8 ] || fail "the host's wake lines must keep the eight-line cap:"$'\n'"$out"
-  assert_contains "$out" "signal: fixture-8.status" "the first eight wake lines must reach the rewake"
-  pass "auto-arm: a host handback delivers every host line, while its wake lines keep their cap"
-}
-
-test_host_stand_down_is_silent() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-stand-down")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_host_fixture "$dir" stood-down
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 0 "$status" "a host that stood down must not rewake main"
-  [ -z "$out" ] || fail "a host stand-down printed to main: $out"
-  [ "$(wc -l < "$dir/state/host-ran" | tr -d ' ')" -eq 1 ] || fail "a host stand-down was retried"
-  [ "$(epoch_outcome "$dir")" = clean ] || fail "a host stand-down must record outcome=clean, got: $(epoch_outcome "$dir")"
-  pass "auto-arm: a host that stood down closes silently without a retry"
-}
-
-# Main already drained and acknowledged the wake, so the rewake is refused on a
-# marker that is no longer downtime: that refusal stays silent and opens no
-# failure episode.
-test_host_benign_rewake_refusal_opens_no_failure_episode() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-benign-refusal")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_host_fixture "$dir" benign-refusal
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 0 "$status" "a refused rewake on an acknowledged marker must stay silent"
-  assert_not_contains "$out" "auto-arm FAILED" "a benign refusal must not deliver a failure notice"
-  assert_absent "$dir/state/.claude-autoarm-failure-notified" "a benign refusal opened a failure episode"
-  [ "$(epoch_outcome "$dir")" != failed ] || fail "a benign refusal must not record outcome=failed"
-  pass "auto-arm: a host rewake refused on an acknowledged marker opens no failure episode"
-}
-
-# The host handed a wake back but left the marker in handling (pending or
-# announced) with no live successor, so no rewake can commit: the hook delivers
-# the failure notice once per episode and keeps exiting 2 without repeating it.
-assert_host_lost_handback_notifies_once_per_episode() {
-  local kind=$1 dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-$kind")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_host_fixture "$dir" "$kind"
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a lost hand-back must reach main"
-  assert_contains "$out" "auto-arm FAILED - the supervision host returned an actionable wake" "a lost hand-back must deliver the failure notice"
-  assert_present "$dir/state/.claude-autoarm-failure-notified" "a lost hand-back did not record its failure episode"
-  [ "$(epoch_outcome "$dir")" = failed ] || fail "a lost hand-back must record outcome=failed, got: $(epoch_outcome "$dir")"
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a repeated lost hand-back must still reach main"
-  assert_not_contains "$out" "auto-arm FAILED" "a repeated lost hand-back must not repeat the failure notice"
-  [ "$(epoch_outcome "$dir")" = failed-suppressed ] \
-    || fail "a repeated lost hand-back must record outcome=failed-suppressed, got: $(epoch_outcome "$dir")"
-}
-
-test_host_lost_handback_notifies_once_per_episode() {
-  assert_host_lost_handback_notifies_once_per_episode lost-handback
-  pass "auto-arm: a lost host hand-back notifies once per failure episode"
-}
-
-test_host_lost_announced_handback_notifies_once_per_episode() {
-  assert_host_lost_handback_notifies_once_per_episode lost-announced-handback
-  pass "auto-arm: a lost host hand-back on an announced marker notifies once per failure episode"
-}
-
-test_host_crash_is_retried_then_reported() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/host-crash")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
-  : > "$dir/state/task.meta"
-  write_host_fixture "$dir" crash
-  # A live watcher with a fresh beacon would pass the plain arm's benign-close
-  # check; a host that died has no owner for such a cycle, so it must not.
-  printf 'pending:downtime:fixture-generation\n' > "$dir/state/.watcher-down"
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "an exhausted host crash must notify"
-  [ "$(wc -l < "$dir/state/host-ran" | tr -d ' ')" -eq 2 ] || fail "a crashed host was not retried within the attempt bound"
-  assert_contains "$out" "auto-arm FAILED" "an exhausted host crash must deliver the failure notice"
-  assert_contains "$out" "The supervision host (docs/supervision-host.md) ran these cycles; its last one exited 137 without a wake." \
-    "the failure notice must name the host and its exit"
-  pass "auto-arm: a host that died without a close is retried, then reported as a failure"
+  pass "auto-arm: the rewake banner is unchanged, eight wake lines at most"
 }
 
 # A model running the hook by hand mid-turn (for example to read its help) is a
 # tool process under the lock-owning session with no Stop payload. Any argument
-# must print help or refuse before anything is armed, since the host or arm it
-# starts would be owned by that short-lived process.
+# must print help or refuse before anything is armed, since the arm it starts
+# would be owned by that short-lived process.
 test_arguments_never_arm() {
   local dir arg rc out before after before_contents after_contents status
   dir=$(make_primary_dir "$TMP_ROOT/help-mode")
-  mkdir -p "$dir/config"
-  rm -f "$dir/config/supervision-host-off"
   : > "$dir/state/task.meta"
   write_arm_fixture "$dir" actionable
-  write_host_fixture "$dir" boundary
   # The fake session writes state/.lock itself; everything else must be untouched.
   for arg in --help -h --bogus; do
     before=$(find "$dir/state" -mindepth 1 ! -name .lock | sort)
@@ -1679,14 +1365,13 @@ test_arguments_never_arm() {
         assert_contains "$out" "Usage: fm-claude-stop-autoarm.sh" "$arg must print usage to stdout"
         ;;
     esac
-    [ ! -e "$dir/state/host-ran" ] || fail "$arg started the supervision host"
     [ ! -e "$dir/state/arm-ran" ] || fail "$arg ran the arm"
     [ "$before" = "$after" ] || fail "$arg changed state: before=[$before] after=[$after]"
     [ "$before_contents" = "$after_contents" ] || fail "$arg changed state file contents: before=[$before_contents] after=[$after_contents]"
   done
   out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "the ordinary Stop path must still rewake from the host"
-  assert_present "$dir/state/host-ran" "the ordinary Stop path did not run the host in the same home"
+  expect_code 2 "$status" "the ordinary Stop path must still rewake from the arm"
+  assert_present "$dir/state/arm-ran" "the ordinary Stop path did not run the arm in the same home"
   pass "auto-arm: --help, -h, and an unknown argument arm nothing; the Stop path still arms"
 }
 
@@ -1701,8 +1386,7 @@ test_inert_in_child_worktree
 test_inert_without_session_lock
 test_reclaims_stale_session_lock_before_arming
 test_inert_when_lock_held_by_other_harness
-test_inert_when_afk
-test_stale_lock_recovery_preserves_afk_and_need_gates
+test_stale_lock_recovery_preserves_need_gate
 test_resolves_outermost_claude_pid_in_nested_bgspare_chain
 test_inert_when_fleet_idle
 test_actionable_close_rewakes_with_reason
@@ -1737,21 +1421,9 @@ test_identityless_ledger_never_defers
 test_superseded_owner_never_reinvokes_the_arm
 test_superseded_owner_goes_silent_and_never_double_translates
 test_need_vanished_mid_cycle_closes_quietly
-test_afk_mid_cycle_suppresses_rewake
 test_active_in_marked_secondmate_home
 test_long_poll_grace_reaches_arm_wrapper
-test_host_off_flag_keeps_the_arm
-test_host_absent_flag_runs_the_host
-test_host_boundary_rewakes_with_the_host_line
-test_host_handback_under_away_record_is_not_a_return
-test_host_handback_beside_a_quiet_record_carries_no_away_note
 test_plain_arm_banner_keeps_its_wake_line_cap
-test_host_handback_carries_every_host_line
-test_host_stand_down_is_silent
-test_host_benign_rewake_refusal_opens_no_failure_episode
-test_host_lost_handback_notifies_once_per_episode
-test_host_lost_announced_handback_notifies_once_per_episode
-test_host_crash_is_retried_then_reported
 test_arguments_never_arm
 test_fm_lock_status_still_works_with_shared_lib
 test_stands_down_only_on_pi_code_transcript_path

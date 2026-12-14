@@ -82,7 +82,6 @@ A missing dependency, authentication failure, unsupported backend, or version re
 After the session-start digest, reconcile reality with durable records before taking new work, honoring lock-refused read-only mode.
 Reconcile only this home's recorded direct reports and backend inventory; never sweep a shared endpoint namespace or claim another home's work.
 For a direct report whose endpoint is dead or metadata has no window, load `stuck-crewmate-recovery` and preserve its worktree and unlanded work.
-If `state/.afk` is present, load `/afk` or `/quiet` per its mode (`fm_afk_mode` in `bin/fm-wake-lib.sh`), letting its daemon own supervision where one runs.
 Surface only captain-relevant decisions, review-ready PRs, failures, and credential needs; a restart must be a non-event because durable state and live inventory, not conversation memory, are authoritative.
 
 ## 6. Project and knowledge management
@@ -94,7 +93,7 @@ Route durable knowledge to its most specific owner:
 
 - A `Memory layering` section in the captain-preference files may declare authoritative external memory tiers ([`docs/configuration.md`](docs/configuration.md)); a declared tier owns its named classes, `data/` is then only a cache, capture to the tier is never skipped, corrections follow the tier's rule, and firstmate captures for workers that cannot reach it.
 - Captain preferences go in `data/captain.md` after inspect-then-update; other fleet-local operational facts go in `data/learnings.md`.
-- A rule firstmate applies to a recurring keyed worker ask without the captain, such as a test-slot or GPU-window grant, goes in `config/house-decisions` ([`docs/configuration.md`](docs/configuration.md) "House decisions"), the one place the supervision session reads it.
+- A rule firstmate applies to a recurring keyed worker ask without the captain, such as a test-slot or GPU-window grant, goes in `config/house-decisions` ([`docs/configuration.md`](docs/configuration.md) "House decisions").
 - Task notes go with the backlog item, and investigation findings in the scout report.
 - Knowledge useful to almost every contributor to one project belongs in that project's committed `AGENTS.md`, which only deliberate human edits extend; knowledge general to every firstmate user belongs in this repo's shared surface via an authorized contribution, otherwise in `data/learnings.md` or a local draft.
 
@@ -180,12 +179,6 @@ When a wake reports a merged PR for a project cloned here, refresh that clone th
 Waiting on a healthy cycle is silent.
 Never broadly kill watchers, especially never `pkill -f bin/fm-watch.sh`; a forced repair uses the home-scoped path the supervision instructions emit.
 Guard warnings do not replace the contract, and a worktree-tangle warning is resolved without touching unlanded work.
-
-### Away-mode and quiet-mode stub
-
-Invoke `/afk` when the captain says `/afk` or that they are going afk, `state/.afk-contract` or `state/.afk` exists, a message starts with `FM_INJECT_MARK`, or a `state/.subsuper-*` marker is involved.
-Invoke `/quiet` instead when the captain says `/quiet` or asks for quiet mode, or `state/.afk` exists in quiet mode.
-Load `away-quiet-supervision` whenever either mode is invoked, either record exists, or a marked away-supervisor message arrives.
 
 ### Stuck-worker trigger
 

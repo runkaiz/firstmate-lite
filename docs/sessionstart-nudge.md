@@ -318,9 +318,9 @@ It uses a TERM-resistant digest that exceeds its budget and proves that the dige
 It confirms each installed adapter in that suite invokes the run wrapper and delivers its output into context.
 It verifies context-preserving reopen sources for those adapters, and context-reset delivery wherever their tracked TUI surface is reachable.
 
-### Guard, monitoring, and away-mode tests
+### Guard and monitoring tests
 
-`tests/fm-turnend-guard.test.sh` and `tests/fm-daemon.test.sh` cover marked guard, monitoring, and away-mode delivery.
+`tests/fm-turnend-guard.test.sh` covers marked guard and monitoring delivery.
 
 ### Transport evidence
 

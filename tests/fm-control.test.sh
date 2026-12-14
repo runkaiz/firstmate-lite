@@ -723,13 +723,13 @@ test_exit_drops_meta_busy_gen_with_the_sidecar() {
   gen=$("$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" t1)
   printf 'busy_gen=%s\n' "$gen" >> "$dir/home/state/t1.meta"
   grep -v '^busy_gen=' "$dir/home/state/t1.meta" > "$dir/expected.meta"
-  printf 'afk_worker_stopped=legacy\n' >> "$dir/expected.meta"
+  printf 'worker_stopped=legacy\n' >> "$dir/expected.meta"
   out=$(run_control "$dir" t1 exit); rc=$?
   expect_code 0 "$rc" "exiting a codex agent should succeed"$'\n'"$out"
   [ ! -e "$dir/home/state/t1.busy-gen" ] && [ ! -e "$dir/home/state/t1.busy-state" ] \
     || fail "exit should retire the busy sidecar and record"
   changed=$(diff "$dir/expected.meta" "$dir/home/state/t1.meta") \
-    || fail "exit should retire busy_gen and record confirmed AI-worker stop:"$'\n'"$changed"
+    || fail "exit should retire busy_gen without altering unrelated metadata:"$'\n'"$changed"
   pass "fm-control exit: retiring a codex incarnation drops busy_gen with the sidecar"
 }
 
@@ -856,196 +856,72 @@ EOF
   pass "fm-control-lib: only a runtime's own recorded session has a relaunch resume form"
 }
 
-# shellcheck disable=SC2016 # Variables expand in the child Bash process.
-worker_count() {  # <case-dir>; the return brief's conservative population
-  env PATH="$1/fakebin:$PATH" FM_HOME="$1/home" FM_FAKE_DIR="$1/fake" \
-    bash -c '
-      . "$1/bin/fm-backend.sh"
-      . "$1/bin/fm-wake-lib.sh"
-      . "$1/bin/fm-afk-capacity-lib.sh"
-      fm_afk_capacity_count "$2/state"
-      printf "%s\n" "$FM_AFK_CAPACITY_COUNT"
-    ' _ "$ROOT" "$1/home"
-}
-
-test_return_count_requires_a_verified_stop_and_preserves_evidence() {
-  local dir out state before_meta before_report before_status before_code
-  dir=$(new_case afk-preserved)
-  add_task "$dir" t1 claude scout
-  printf 'proof\n' > "$dir/home/data/t1/report.md"
-  printf 'unfinished code\n' > "$dir/wt-t1/uncommitted.txt"
-  printf 'hold=preserve\npr=https://example.invalid/o/r/pull/1\nspawn_gen=original\n' >> "$dir/home/state/t1.meta"
-  before_meta=$(cat "$dir/home/state/t1.meta")
-  before_report=$(cat "$dir/home/data/t1/report.md")
-  before_code=$(cat "$dir/wt-t1/uncommitted.txt")
-  for state in 'working: running' 'paused: idle' 'done: unmerged' \
-    'done: landed-awaiting-cleanup' 'needs-decision [key=keep]: retained' \
-    'done: reset-held reference'; do
-    printf '%s\n' "$state" > "$dir/home/state/t1.status"
-    out=$(worker_count "$dir")
-    [ "$out" = 1 ] || fail "status alone freed a slot: $state"
-  done
-  before_status=$(cat "$dir/home/state/t1.status")
-  # Exit is idempotent on this provider-proven stopped agent. It releases
-  # occupancy without a cleanup, merge, or change to report/code/hold/status.
-  out=$(run_control "$dir" t1 exit) || fail "confirmed exit failed: $out"
-  out=$(worker_count "$dir")
-  [ "$out" = 0 ] || fail 'confirmed stopped worker still occupies a slot'
-  [ "$(grep -v '^afk_worker_stopped=' "$dir/home/state/t1.meta")" = "$before_meta" ] || fail 'stop changed unrelated metadata'
-  [ "$(cat "$dir/home/data/t1/report.md")" = "$before_report" ] || fail 'report changed'
-  [ "$(cat "$dir/home/state/t1.status")" = "$before_status" ] || fail 'hold/status changed'
-  [ "$(cat "$dir/wt-t1/uncommitted.txt")" = "$before_code" ] || fail 'unlanded code changed'
-  pass 'return count: completion/PR/holds do not imply stopped; confirmed stop updates count and preserves evidence'
-}
-
-test_return_count_excludes_stopped_staged_contexts_and_history() {
-  local dir out id n before before_status
-  dir=$(new_case afk-staged-handoff)
-  # Five independent staged contexts, ten unreconciled deferred records and
-  # one validated repair awaiting delivery: none yet has a stopped receipt.
-  for n in {1..16}; do
-    id="context-$n"
-    add_task "$dir" "$id" claude scout
-    printf 'spawn_gen=incarnation-%s\n' "$n" >> "$dir/home/state/$id.meta"
-    if [ "$n" -le 5 ]; then
-      printf 'paused: staged context\n' > "$dir/home/state/$id.status"
-    else
-      printf 'done: deferred unmerged work\n' > "$dir/home/state/$id.status"
-    fi
-    printf 'independent continuation %s\n' "$n" > "$dir/home/data/$id/report.md"
-    printf 'unmerged change %s\n' "$n" > "$dir/wt-$id/uncommitted.txt"
-  done
-  for n in {1..16}; do printf 'fm-context-%s\n' "$n"; done > "$dir/fake/windows"
-  printf 'done: repair validated; delivery pending\n' > "$dir/home/state/context-16.status"
-  out=$(worker_count "$dir")
-  [ "$out" = 16 ] || fail 'all retained workers must count before stop proof'
-  # First park the ten deferred workers through their owner. They become
-  # historical records with receipts, distinct from the six remaining holders.
-  # Then park three staged contexts and verify the remaining return count.
-  for n in {6..15} {1..3}; do
-    if [ "$n" -eq 1 ]; then
-      out=$(worker_count "$dir")
-      [ "$out" = 6 ] || fail 'parked history still occupied slots'
-    fi
-    id="context-$n"
-    before=$(cat "$dir/home/state/$id.meta")
-    before_status=$(cat "$dir/home/state/$id.status")
-    out=$(run_control "$dir" "$id" exit) || fail "parking $id failed: $out"
-    [ "$(grep -v '^afk_worker_stopped=' "$dir/home/state/$id.meta")" = "$before" ] || fail 'parking changed identity'
-    [ "$(cat "$dir/home/data/$id/report.md")" = "independent continuation $n" ] || fail 'continuation lost'
-    [ "$(cat "$dir/wt-$id/uncommitted.txt")" = "unmerged change $n" ] || fail 'unmerged copy changed'
-    [ "$(cat "$dir/home/state/$id.status")" = "$before_status" ] || fail 'parking reactivated deferred work'
-  done
-  out=$(worker_count "$dir")
-  [ "$out" = 3 ] || fail 'supported parking did not update return count'
-  # One unknown historical owner is still charged, even with no incarnation
-  # or endpoint: this is a genuine reconciliation blocker, not free capacity.
-  printf 'kind=scout\n' > "$dir/home/state/unattributed.meta"
-  out=$(worker_count "$dir")
-  [ "$out" = 4 ] || fail 'unknown owner was omitted from return count'
-  pass 'return count: stopped staged and historical workers preserve evidence; unknown ownership remains counted'
-}
-
-test_afk_late_unknown_and_stale_workers_count_conservatively() {
-  local dir out command
-  dir=$(new_case afk-uncertain)
+test_typed_delivery_requires_a_live_worker() {
+  local dir command out rc
+  dir=$(new_case send-liveness)
   add_task "$dir" t1 claude
-  out=$(run_control "$dir" t1 exit) || fail "fixture stop failed: $out"
-  for command in claude mystery-runtime; do
+  for command in zsh unknown-agent; do
     alive_as "$dir" "$command"
-    out=$(worker_count "$dir")
-    [ "$out" = 1 ] || fail "late/unknown worker was released: $command"
-  done
-  alive_as "$dir" zsh
-  : > "$dir/fake/windows"
-  out=$(worker_count "$dir")
-  [ "$out" = 1 ] || fail 'missing tmux endpoint implied stopped'
-  printf 'fm-t1\n' > "$dir/fake/windows"
-  printf 'spawn_gen=replacement\n' >> "$dir/home/state/t1.meta"
-  out=$(worker_count "$dir")
-  [ "$out" = 1 ] || fail 'stale stop receipt freed replacement incarnation'
-  printf 'backend=bogus\n' >> "$dir/home/state/t1.meta"
-  out=$(worker_count "$dir")
-  [ "$out" = 1 ] || fail 'unsupported liveness changed return count'
-  pass 'AFK: late agents, unknown/missing/unsupported liveness and stale receipts retain occupancy'
-}
-
-test_afk_stopped_steering_cannot_bypass_relaunch() {
-  local dir out rc target
-  dir=$(new_case afk-steer)
-  add_task "$dir" t1 claude
-  out=$(run_control "$dir" t1 exit) || fail "fixture stop failed: $out"
-  for target in t1 fmses:fm-t1; do
     out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-      "$SEND" "$target" /resume 2>&1); rc=$?
-    expect_code 1 "$rc" 'stopped typed steer must refuse'
-    assert_contains "$out" 'use fm-control relaunch' 'typed steer did not name slot reacquisition'
+      FM_ROOT_OVERRIDE="$dir/home" "$SEND" fmses:fm-t1 'pwd > result.txt' 2>&1); rc=$?
+    expect_code 1 "$rc" "unattributed worker accepted text: $out"
+    assert_contains "$out" "no confirmed live worker" "text refusal did not identify liveness"
     out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-      "$SEND" "$target" --key Enter 2>&1); rc=$?
-    expect_code 1 "$rc" 'stopped raw Enter must refuse'
+      FM_ROOT_OVERRIDE="$dir/home" "$SEND" t1 --key Enter 2>&1); rc=$?
+    expect_code 1 "$rc" "unattributed worker accepted a raw key: $out"
+    assert_contains "$out" "no confirmed live worker" "key refusal did not identify liveness"
+    [ ! -s "$dir/fake/literal" ] && [ ! -s "$dir/fake/keys" ] || fail "input reached an unattributed worker"
   done
+  alive_as "$dir" claude
   out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-    "$SEND" t1 'Keep this instruction for recovery' 2>&1) || fail "inbox enqueue failed: $out"
-  [ -f "$dir/home/state/t1.inbox/001.msg" ] || fail 'inbox instruction lost'
-  [ -z "$(literals "$dir")" ] || fail 'a stopped shell received typed text'
-  [ ! -s "$dir/fake/keys" ] || fail 'a stopped shell received keys'
-  pass 'AFK: typed/raw/explicit-endpoint steering cannot reactivate stopped worker; inbox evidence survives'
+    FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" fmses:fm-t1 /status 2>&1); rc=$?
+  expect_code 0 "$rc" "a live worker could not receive text: $out"
+  [ "$(literals "$dir")" = /status ] || fail "live worker did not receive its command"
+  out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+    FM_ROOT_OVERRIDE="$dir/home" "$SEND" t1 --key Enter 2>&1); rc=$?
+  expect_code 0 "$rc" "a live worker could not receive a raw key: $out"
+  pass "typed text and keys require liveness and still reach live workers"
 }
 
-test_afk_background_computation_is_not_worker_occupancy() {
-  local dir out job rc=0
-  dir=$(new_case afk-background)
-  add_task "$dir" t1 claude
-  /bin/sleep 30 &
-  job=$!
-  out=$(run_control "$dir" t1 exit) || rc=1
-  if [ "$rc" = 0 ]; then
-    out=$(worker_count "$dir")
-    [ "$out" = 0 ] || rc=1
-    kill -0 "$job" 2>/dev/null || rc=1
-  fi
-  kill "$job" 2>/dev/null || :
-  wait "$job" 2>/dev/null || :
-  [ "$rc" = 0 ] || fail "background work changed AI occupancy or was terminated: $out"
-  pass 'AFK: confirmed stopped AI worker releases its slot while unrelated background work remains running'
+test_stopped_worker_refuses_typed_delivery_and_preserves_inbox() {
+  local dir harness selector out rc message
+  for harness in $VERIFIED_HARNESSES; do
+    dir=$(new_case "stopped-send-$harness")
+    add_task "$dir" t1 "$harness"
+    alive_as "$dir" "$harness"
+    out=$(run_control "$dir" t1 exit); rc=$?
+    expect_code 0 "$rc" "worker exit failed: $out"
+    : > "$dir/fake/literal"
+    : > "$dir/fake/keys"
+    for selector in t1 fm-t1 fmses:fm-t1; do
+      for message in /status "\$review" 'pwd > result.txt'; do
+        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = 'pwd > result.txt' ]; then continue; fi
+        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = "\$review" ] && [ "$harness" != codex ]; then continue; fi
+        out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+          FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" "$selector" "$message" 2>&1); rc=$?
+        expect_code 1 "$rc" "$harness/$selector accepted typed steer after exit: $out"
+        assert_contains "$out" "confirmed-stop receipt" "stopped steer did not name the refusal"
+      done
+      for message in Enter Escape C-c; do
+        out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+          FM_ROOT_OVERRIDE="$dir/home" "$SEND" "$selector" --key "$message" 2>&1); rc=$?
+        expect_code 1 "$rc" "$harness/$selector accepted a raw key after exit: $out"
+        assert_contains "$out" "confirmed-stop receipt" "stopped key did not name the refusal"
+      done
+    done
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$SEND" t1 'preserve this steer for relaunch' 2>&1); rc=$?
+    expect_code 0 "$rc" "ordinary stopped-worker inbox delivery failed: $out"
+    set -- "$dir/home/state/t1.inbox/"*.msg
+    [ -f "$1" ] || fail "stopped-worker inbox did not preserve the steer"
+    assert_grep 'preserve this steer for relaunch' "$1" "inbox lost the steer body"
+    [ ! -s "$dir/fake/literal" ] && [ ! -s "$dir/fake/keys" ] || fail "input reached the stopped worker"
+  done
+  pass "confirmed exit blocks every typed steer and raw key while preserving ordinary inbox delivery"
 }
 
-test_return_count_excludes_nine_preserved_stopped_records() {
-  local dir out i meta
-  dir=$(new_case afk-nine)
-  add_task "$dir" t1 claude scout
-  for ((i=2; i<=9; i++)); do
-    meta="$dir/home/state/t$i.meta"
-    sed "s/fm-t1/fm-t$i/g; s/endpoint_task_id=t1/endpoint_task_id=t$i/" \
-      "$dir/home/state/t1.meta" > "$meta"
-    printf 'fm-t%s\n' "$i" >> "$dir/fake/windows"
-    mkdir -p "$dir/home/data/t$i"
-    printf 'reference report %s\n' "$i" > "$dir/home/data/t$i/report.md"
-    printf 'done: preserved reference\n' > "$dir/home/state/t$i.status"
-  done
-  # Report/status history without metadata is not a worker record.
-  mkdir -p "$dir/home/data/history-only"
-  printf 'historical proof\n' > "$dir/home/data/history-only/report.md"
-  printf 'done: historical\n' > "$dir/home/state/history-only.status"
-  out=$(worker_count "$dir")
-  [ "$out" = 9 ] || fail 'nine records must be counted before stop proof'
-  for ((i=1; i<=9; i++)); do
-    out=$(run_control "$dir" "t$i" exit) || fail "verified stop failed for t$i: $out"
-  done
-  out=$(worker_count "$dir")
-  [ "$out" = 0 ] || fail 'stopped records remained in return count'
-  for ((i=2; i<=9; i++)); do
-    [ -f "$dir/home/state/t$i.meta" ] && [ -f "$dir/home/data/t$i/report.md" ] \
-      || fail "preserved record or report removed for t$i"
-  done
-  pass 'return count: nine retained worker records are excluded after verified stops without deleting evidence'
-}
-
-test_return_count_requires_a_verified_stop_and_preserves_evidence
-test_afk_late_unknown_and_stale_workers_count_conservatively
-test_afk_stopped_steering_cannot_bypass_relaunch
-test_afk_background_computation_is_not_worker_occupancy
-test_return_count_excludes_nine_preserved_stopped_records
+test_typed_delivery_requires_a_live_worker
+test_stopped_worker_refuses_typed_delivery_and_preserves_inbox
 test_exit_types_each_harness_verified_command
 test_interrupt_sends_each_harness_verified_key
 test_unverified_harness_is_refused
@@ -1081,5 +957,3 @@ test_exit_accepts_agent_stopped_by_busy_interrupt
 test_agent_that_does_not_stop_fails_closed
 test_secondmate_control_command_carries_no_marker
 test_fm_send_still_marks_the_same_secondmate_task
-
-test_return_count_excludes_stopped_staged_contexts_and_history

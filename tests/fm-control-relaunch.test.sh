@@ -461,6 +461,9 @@ test_same_harness_relaunch_keeps_identity_and_reuses_the_endpoint() {
   local dir out rc gen_before gen_after
   dir=$(new_case same rl1)
   add_ship_task "$dir" rl1 claude
+  out=$(run_control "$dir" rl1 exit); rc=$?
+  expect_code 0 "$rc" "exit before relaunch should succeed: $out"
+  [ -n "$(meta_field "$dir" rl1 worker_stopped)" ] || fail "exit did not record its stop"
   gen_before=$("$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" rl1)
   printf 'busy_gen=%s\n' "$gen_before" >> "$dir/home/state/rl1.meta"
   out=$(run_control "$dir" rl1 relaunch --note "stopped mid-refactor"); rc=$?
@@ -472,6 +475,10 @@ test_same_harness_relaunch_keeps_identity_and_reuses_the_endpoint() {
     || fail "the worktree must be reused, not reallocated"
   [ "$(meta_field "$dir" rl1 kind)" = ship ] || fail "kind must survive the relaunch"
   [ "$(meta_field "$dir" rl1 project)" = "$dir/proj" ] || fail "project must survive the relaunch"
+  [ -z "$(meta_field "$dir" rl1 worker_stopped)" ] || fail "replacement kept the old stop receipt"
+  out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+    FM_ROOT_OVERRIDE="$dir/home" "$ROOT/bin/fm-send.sh" rl1 --key Enter 2>&1); rc=$?
+  expect_code 0 "$rc" "replacement worker refused a typed key: $out"
   gen_after=$(meta_field "$dir" rl1 busy_gen)
   [ -n "$gen_after" ] && [ "$gen_after" != "$gen_before" ] \
     || fail "a relaunch must arm a fresh busy generation, got '$gen_after'"
@@ -1960,7 +1967,7 @@ test_herdr_reclaim_adopts_a_pane_that_outlived_its_server() {
 }
 
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server() {
-  local dir out rc=0
+  local dir out rc=0 selector
   herdr_case_or_skip gone-herdr-exit rl72 || {
     echo "skip - herdr exit needs jq (the herdr adapter parses JSON with it)"
     return 0
@@ -1975,6 +1982,23 @@ test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server() {
     "a pane that survived its server's restart was never gone"
   [ "$(meta_field "$dir" rl72 window)" = 'fmlab:%7' ] \
     || fail "exit must leave the recorded endpoint exactly as it found it"
+  for selector in rl72 'fmlab:%7'; do
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$ROOT/bin/fm-send.sh" "$selector" 'pwd > result.txt' 2>&1); rc=$?
+    if [ "$selector" = rl72 ]; then
+      expect_code 0 "$rc" "stopped Herdr worker lost its inbox steer: $out"
+    else
+      expect_code 1 "$rc" "stopped Herdr endpoint accepted typed text: $out"
+      assert_contains "$out" "confirmed-stop receipt" "Herdr text refusal did not name the stop"
+    fi
+    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+      FM_ROOT_OVERRIDE="$dir/home" "$ROOT/bin/fm-send.sh" "$selector" --key Enter 2>&1); rc=$?
+    expect_code 1 "$rc" "stopped Herdr worker accepted a raw key: $out"
+    assert_contains "$out" "confirmed-stop receipt" "Herdr key refusal did not name the stop"
+  done
+  if grep -E 'pane send-(text|key)' "$dir/fake/herdr-log" >/dev/null; then
+    fail "stopped Herdr worker received typed input"
+  fi
   pass "fm-control exit: a herdr pane that outlived its stopped server is already-stopped, not gone"
 }
 
@@ -2195,82 +2219,6 @@ SH
   pass "fm-control exit removes the dialog file before it releases the control lock"
 }
 
-# shellcheck disable=SC2016 # Variables expand in the child Bash process.
-worker_count() {  # <case-dir>; return-brief population through the shared library
-  env PATH="$1/fakebin:$PATH" FM_HOME="$1/home" FM_FAKE_DIR="$1/fake" \
-    bash -c '
-      . "$1/bin/fm-backend.sh"
-      . "$1/bin/fm-wake-lib.sh"
-      . "$1/bin/fm-afk-capacity-lib.sh"
-      fm_afk_capacity_count "$2/state"
-      printf "%s\n" "$FM_AFK_CAPACITY_COUNT"
-    ' _ "$ROOT" "$1/home"
-}
-
-test_verified_gone_herdr_worker_is_excluded_from_return_count() {
-  local dir out rc before receipt scenario
-  herdr_case_or_skip afk-gone afk-gone fmlab '%none' || {
-    echo 'skip - Herdr return-count regression needs jq'
-    return 0
-  }
-  dir=$HERDR_CASE_DIR
-  printf 'spawn_gen=original\n' >> "$dir/home/state/afk-gone.meta"
-  printf 'preserve unmerged bytes\n' > "$dir/wt/unmerged.txt"
-  before=$(cat "$dir/home/state/afk-gone.meta")
-  [ "$(worker_count "$dir")" = 1 ] || fail "absence without stop receipt changed count"
-  out=$(run_control "$dir" afk-gone exit) || fail "verified exit failed: $out"
-  assert_contains "$out" endpoint-gone 'exit did not prove the exact endpoint gone'
-  [ "$(meta_field "$dir" afk-gone afk_worker_stopped)" = original ] || fail 'matching owner receipt absent'
-  receipt=$(cat "$dir/home/state/afk-gone.meta")
-
-  # One-variable counterfactual: the same receipt with a visible, agent-free pane.
-  printf '%%7' > "$dir/fake/herdr-pane"
-  [ "$(worker_count "$dir")" = 0 ] || fail "visible agent-free pane retained its count"
-  printf '%%none' > "$dir/fake/herdr-pane"
-  : > "$dir/fake/herdr-log"
-  [ "$(worker_count "$dir")" = 0 ] || fail "verified gone worker retained its count"
-  assert_not_contains "$(cat "$dir/fake/herdr-log")" 'server ' 'return counting started a server'
-  assert_contains "$(cat "$dir/fake/herdr-log")" 'pane get %7 --session fmlab' 'absence proof did not address the recorded session and pane'
-  [ "$(cat "$dir/home/state/afk-gone.meta")" = "$receipt" ] || fail 'admission changed the receipt'
-  [ "$(grep -v '^afk_worker_stopped=' "$dir/home/state/afk-gone.meta")" = "$before" ] || fail 'exit changed task identity'
-  [ "$(cat "$dir/wt/unmerged.txt")" = 'preserve unmerged bytes' ] || fail 'unmerged work changed'
-
-  for scenario in stopped unreadable malformed wrong-pane live stale foreign session no-receipt; do
-    case "$scenario" in
-      stopped) : > "$dir/fake/herdr-stopped" ;;
-      unreadable) printf '{"error":{"code":"session_not_found"}}\n' > "$dir/fake/herdr-pane-response" ;;
-      malformed) printf 'transport failure\n' > "$dir/fake/herdr-pane-response" ;;
-      wrong-pane) printf '{"result":{"pane":{"pane_id":"%%other"}}}\n' > "$dir/fake/herdr-pane-response" ;;
-      live)
-        printf '%%7' > "$dir/fake/herdr-pane"
-        : > "$dir/fake/herdr-agent-live"
-        ;;
-      stale) awk '/^spawn_gen=/ { $0 = "spawn_gen=replacement" } { print }' <<< "$receipt" > "$dir/home/state/afk-gone.meta" ;;
-      foreign) awk '/^endpoint_task_id=/ { $0 = "endpoint_task_id=other" } { print }' <<< "$receipt" > "$dir/home/state/afk-gone.meta" ;;
-      session) awk '/^herdr_session=/ { $0 = "herdr_session=other" } { print }' <<< "$receipt" > "$dir/home/state/afk-gone.meta" ;;
-      no-receipt) printf '%s\n' "$before" > "$dir/home/state/afk-gone.meta" ;;
-    esac
-    : > "$dir/fake/herdr-log"
-    [ "$(worker_count "$dir")" = 1 ] || fail "unsafe evidence released count: $scenario"
-    assert_not_contains "$(cat "$dir/fake/herdr-log")" 'server ' "counting started a server: $scenario"
-    if [ "$scenario" = stopped ]; then
-      [ -f "$dir/fake/herdr-stopped" ] || fail 'counting restarted the stopped server'
-    fi
-    rm -f "$dir/fake/herdr-stopped" "$dir/fake/herdr-pane-response" "$dir/fake/herdr-agent-live"
-    printf '%%none' > "$dir/fake/herdr-pane"
-    printf '%s\n' "$receipt" > "$dir/home/state/afk-gone.meta"
-  done
-  out=$(run_control "$dir" afk-gone relaunch --note 'Continue preserved delivery'); rc=$?
-  expect_code 0 "$rc" "verified gone worker could not relaunch: $out"
-  [ -z "$(meta_field "$dir" afk-gone afk_worker_stopped)" ] || fail 'relaunch retained stop receipt'
-  [ -f "$dir/fake/herdr-agent-live" ] || fail 'replacement never launched'
-  [ "$(meta_field "$dir" afk-gone worktree)" = "$dir/wt" ] || fail 'relaunch changed preserved worktree'
-  [ "$(cat "$dir/wt/unmerged.txt")" = 'preserve unmerged bytes' ] || fail 'relaunch changed unmerged work'
-  assert_contains "$(cat "$dir/home/data/afk-gone/brief.md")" 'Continue preserved delivery' 'continuation note lost'
-  [ "$(worker_count "$dir")" = 1 ] || fail "replacement absent from count"
-  pass 'AFK: owner-verified exact Herdr absence updates the return count without deleting preserved work'
-}
-
 test_relaunch_recomputes_fast_mode_from_current_quota_and_opt_in() {
   local dir out scenario expected
   local -a model_args
@@ -2330,7 +2278,6 @@ fi
 
 test_relaunch_recomputes_fast_mode_from_current_quota_and_opt_in
 
-test_verified_gone_herdr_worker_is_excluded_from_return_count
 test_exit_and_relaunch_remove_the_dialog_file
 test_exit_removes_the_dialog_file_before_releasing_the_lock
 test_two_project_recovery_preserves_independent_approval_and_work

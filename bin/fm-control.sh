@@ -34,8 +34,11 @@
 #              every uncommitted change. Interrupts first when the task reads
 #              busy, then submits the harness's exit command. Postcondition:
 #              the backend's recovery-grade classifier reports the agent gone.
-#              Already-stopped is success (idempotent). Records the AFK worker
-#              stop receipt owned by bin/fm-afk-capacity-lib.sh. An endpoint that reads
+#              Already-stopped is success (idempotent). A successful exit writes
+#              worker_stopped=<spawn_gen> (or legacy without a generation) into
+#              task metadata under the metadata lock while holding the control
+#              lock. Relaunch republishes metadata without that receipt.
+#              An endpoint that reads
 #              `missing` is put through the control plane's per-backend absence
 #              proof (fm_control_endpoint_absence_verdict) before anything is
 #              claimed about it, because `missing` also covers an endpoint that
@@ -181,8 +184,6 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-worker-account-lib.sh"
 # shellcheck source=bin/fm-exclude-tools-lib.sh
 . "$SCRIPT_DIR/fm-exclude-tools-lib.sh"
-# shellcheck source=bin/fm-afk-capacity-lib.sh
-. "$SCRIPT_DIR/fm-afk-capacity-lib.sh"
 
 POLL=${FM_CONTROL_POLL:-0.5}
 ARM_WAIT=${FM_CONTROL_ARM_WAIT:-1.5}
@@ -214,9 +215,6 @@ control_cleanup() {
   if [ "$CONTROL_LOCK_HELD" = 1 ]; then
     CONTROL_LOCK_HELD=0
     fm_lock_release "$CONTROL_LOCK" || true
-  fi
-  if declare -F fm_lease_guard_release >/dev/null 2>&1; then
-    fm_lease_guard_release || true
   fi
   return "$status"
 }
@@ -313,12 +311,6 @@ if ! fm_task_id_creation_valid "$RAW_ID"; then
   die "'$RAW_ID' is not a valid task id"
 fi
 ID=$RAW_ID
-# Supervision lease guard: lifecycle control is overlap territory between the
-# two supervision actors; refuse while the OTHER actor holds this task's
-# live lease (contract: bin/fm-lease-lib.sh; no-op in homes without leases).
-# shellcheck source=bin/fm-lease-lib.sh
-. "$SCRIPT_DIR/fm-lease-lib.sh"
-fm_lease_guard "$ID" "lifecycle control (fm-control)"
 CONTROL_LOCK="$STATE/.control-$ID.lock"
 trap control_cleanup EXIT
 fm_lock_try_acquire "$CONTROL_LOCK" \
@@ -570,6 +562,26 @@ clear_retired_meta_busy_gen() {  # <gen>
     return 1
   fi
   fm_lock_release "$lock"
+}
+
+record_worker_stop() {
+  local lock tmp generation rc=0
+  lock=$(fm_meta_lock_path "$META") || return 1
+  fm_lock_try_acquire "$lock" || return 1
+  if [ ! -f "$META" ] || [ -L "$META" ]; then
+    fm_lock_release "$lock"
+    return 1
+  fi
+  generation=$(fm_meta_get "$META" spawn_gen)
+  tmp=$(mktemp "$META.stopped.XXXXXX") || { fm_lock_release "$lock"; return 1; }
+  if ! awk '!/^worker_stopped=/' "$META" > "$tmp" \
+    || ! printf 'worker_stopped=%s\n' "${generation:-legacy}" >> "$tmp" \
+    || ! chmod 600 "$tmp" || ! mv -f "$tmp" "$META"; then
+    rm -f "$tmp"
+    rc=1
+  fi
+  fm_lock_release "$lock"
+  return "$rc"
 }
 
 retire_busy_incarnation() {
@@ -1078,7 +1090,7 @@ case "$VERB" in
     ;;
   exit)
     result=$(do_exit)
-    fm_afk_capacity_record_stop "$META" || die "worker stopped, but its AFK occupancy receipt could not be recorded; retry exit (work is preserved)"
+    record_worker_stop || die "worker stopped, but its stop receipt could not be recorded; retry exit (work is preserved)"
     echo "$result $ID harness=$HARNESS backend=$BACKEND endpoint=$T worktree=$WT"
     ;;
   relaunch)

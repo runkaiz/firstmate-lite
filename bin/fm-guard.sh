@@ -29,22 +29,7 @@
 # bounded). Independent alarms (queued wakes, worktree tangle) are never
 # suppressed by that dedup. Normal wake handling (watcher briefly down between a
 # wake and the next supervision resume) stays inside the grace window and stays
-# silent. The queued-wakes warning counts only the rows the calling actor can
-# itself present or retire (fm_wake_actor_pending_count), so it is never an
-# instruction to run a drain with nothing to present. A row reserved by a live
-# supervision-branch grant is never a drain instruction for main; instead of
-# going silent about a visibly non-empty queue, main gets a distinct advisory
-# naming the branch as the holder and saying not to drain those rows.
-# The ordinary warning also stays silent for the supervision branch
-# actor (FM_SUPERVISION_ACTOR=branch), because that actor runs guarded commands
-# while handling exactly the queued rows its grant covers and can drain nothing
-# else. The watcher-down banner and its reminder stay silent for that actor too,
-# and its calls leave the episode state alone: the branch never owns watcher
-# continuity (the supervision host restarts the watcher once the
-# branch's turn ends, and a successor cycle that closed on a newer wake mid-turn
-# is that host's normal gap), while the repair line names the primary's own arm
-# command, which under a supervision host's primary pin is the host itself or
-# the plain arm. Always exits 0: the guard warns, it never blocks.
+# silent. Always exits 0: the guard warns, it never blocks.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -54,7 +39,6 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 WATCH="$SCRIPT_DIR/fm-watch.sh"
 GRACE=${FM_GUARD_GRACE:-300}
 queue_pending=false
-queue_branch_held=false
 READ_ONLY=${FM_GUARD_READ_ONLY:-0}
 case "$READ_ONLY" in 1|true|TRUE|yes|YES) READ_ONLY=1 ;; *) READ_ONLY=0 ;; esac
 CONTINUE_LINE=${FM_GUARD_CONTINUE_LINE:-This is a supervision warning only; the guarded operation WILL still run.}
@@ -69,12 +53,6 @@ STALE_BANNER_MARKER="$STATE/.guard-watcher-stale-banner"
 . "$SCRIPT_DIR/fm-tangle-lib.sh"
 # shellcheck source=bin/fm-supervision-lib.sh
 . "$SCRIPT_DIR/fm-supervision-lib.sh"
-# shellcheck source=bin/fm-lease-lib.sh
-. "$SCRIPT_DIR/fm-lease-lib.sh"
-
-# The current actor (fm_lease_actor is the one owner of that identity); a
-# malformed value is a wiring bug elsewhere, so the guard just warns as main.
-GUARD_ACTOR=$(fm_lease_actor 2>/dev/null) || GUARD_ACTOR=main
 
 # Deterministic episode key from the qualitative down-state (the failing
 # condition), NOT the beacon mtime: under the auto-arm model a healthy
@@ -188,26 +166,14 @@ if [ "$needed" = false ]; then
   exit 0
 fi
 
-# Count only the rows this actor could actually present or retire, so the
-# warning never sends an actor to a drain that provably has nothing for it.
-# fm-wake-lib.sh owns that per-actor classification. A non-empty queue with
-# nothing for main is the branch-held case: keep the raw pending signal visible
-# there as its own advisory rather than dropping it.
 if [ -s "$FM_WAKE_QUEUE" ]; then
-  if [ "$(fm_wake_actor_pending_count "$GUARD_ACTOR")" -gt 0 ]; then
-    queue_pending=true
-  elif [ "$GUARD_ACTOR" != branch ] && [ "$(fm_wake_actor_pending_count branch)" -gt 0 ]; then
-    queue_branch_held=true
-  fi
+  queue_pending=true
 fi
 
 # No fresh watcher with tasks in flight is the dangerous state: emit a prominent,
 # bordered banner FIRST so it reads as an alarm, not a buried stderr line. Later
-# calls in the same episode get a one-line reminder only. The supervision branch
-# actor neither sees nor advances an episode (header).
-if [ "$GUARD_ACTOR" = branch ]; then
-  :
-elif [ "$watcher_healthy" = false ]; then
+# calls in the same episode get a one-line reminder only.
+if [ "$watcher_healthy" = false ]; then
   episode_key=$(fm_guard_stale_episode_key "$watcher_down_reason")
   episode_key=${episode_key%$'\n'}
   print_full_banner=0
@@ -217,15 +183,10 @@ elif [ "$watcher_healthy" = false ]; then
     print_full_banner=1
   fi
   if [ "$print_full_banner" -eq 1 ]; then
-    afk=0
-    [ -e "$STATE/.afk" ] && afk=1
     queue_arg=0
     "$queue_pending" && queue_arg=1
     fix=$("$SCRIPT_DIR/fm-supervision-instructions.sh" \
       --read-only "$READ_ONLY" \
-      --afk "$afk" \
-      --afk-mode "$(fm_afk_mode "$STATE")" \
-      \
       --queue-pending "$queue_arg" \
       --repair-line 2>/dev/null || printf '%s\n' 'Repair missing watcher supervision according to the session-start operating block.')
     rule='━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
@@ -268,19 +229,11 @@ fi
 # Queued wakes are an independent hazard; warn whenever they are pending, even if
 # a watcher is alive. Kept after the banner so the no-watcher alarm reads first.
 # Dedup of the watcher-down banner never suppresses this warning.
-# The supervision branch is the exception: it runs guarded commands (fm-peek,
-# fm-crew-state) in the middle of handling the very rows that are queued, and
-# "drain them before anything else" mid-handling reads as "an earlier wake is
-# still pending", which is what made it re-run a previous acknowledgement in a
-# loop. The branch can act on nothing outside its grant anyway, so for that
-# actor the guard stays silent about queued rows.
 if "$queue_pending"; then
   if [ "$READ_ONLY" -eq 1 ]; then
     echo "WARNING: queued wakes pending - left untouched because this session lacks verified fleet-lock ownership." >&2
-  elif [ "$GUARD_ACTOR" != branch ]; then
+  else
     echo "WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else." >&2
   fi
-elif "$queue_branch_held"; then
-  echo "NOTICE: wake rows held by the live supervision branch - it presents and acknowledges them; do not drain them from here." >&2
 fi
 exit 0

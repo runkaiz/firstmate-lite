@@ -3,7 +3,7 @@
 #
 # ONE tmux source for delivery-busy detection, composer capture primitives,
 # and verified submit.
-# Both the away-mode daemon and bin/fm-send.sh reach these primitives through
+# bin/fm-send.sh reaches these primitives through
 # backend dispatch, while bin/fm-composer-lib.sh owns the shared verdict.
 #
 # Composer shapes and verdicts are owned by bin/fm-composer-lib.sh.
@@ -24,9 +24,9 @@
 # FM_BUSY_REGEX overrides the rendered delivery-busy matching used here.
 #
 # NOT a task-state source: task busy state is owned by bin/fm-busy-lib.sh's
-# semantic contract. The matching below serves only delivery guards: the submit
-# acknowledgement and the away-mode supervisor-pane busy guard. Both ask about
-# the pane receiving input, not the state of a recorded worker task. Matching
+# semantic contract. The matching below serves only submit acknowledgement,
+# which asks about the pane receiving input, not the state of a
+# recorded worker task. Matching
 # stays harness-scoped so one harness's output cannot make another read busy.
 #
 # All functions are `set -u` and `set -e` safe (guarded tmux calls, explicit

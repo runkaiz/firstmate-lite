@@ -4069,8 +4069,7 @@ test_composer_state_pi_dollar_status_footer_is_empty() {
 # does not compose a message - the menu consumes the keys and Enter selects the
 # highlighted default, so the text is discarded and a decision nobody made is
 # recorded (issue #2797). Every "is it safe to type here?" consumer reads this
-# verdict: the away-mode injection guard (bin/fm-supervise-daemon.sh) and
-# fm-send's pre-type refusal both proceed ONLY on an affirmative `empty`.
+# verdict: fm-send's pre-type refusal proceeds ONLY on an affirmative `empty`.
 test_composer_state_pi_parked_prompt_is_not_empty() {
   local dir log resp fb out
   dir="$TMP_ROOT/composer-pi-parked-prompt"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
@@ -4143,10 +4142,8 @@ test_composer_state_pi_separator_requires_safe_native_identity() {
 # `claude`/`codex` (see the dated evidence entry). Before the fix these all
 # read "unknown" (claude/codex fixtures) or produced a false "empty" from a
 # stale decorative box (the banner-priority fixture) - none of them correctly
-# tracked the live composer, which is exactly what caused
-# bin/fm-supervise-daemon.sh's fm_backend_herdr_send_text_submit to never
-# confirm a landed injection, so escalate_flush never cleared
-# state/.subsuper-escalations and the same digest was redelivered every cycle.
+# tracked the live composer, which caused fm_backend_herdr_send_text_submit to
+# never confirm a landed submission.
 
 test_composer_state_claude_unbordered_prompt_is_empty() {
   local dir log resp fb out
@@ -4788,11 +4785,10 @@ test_send_text_submit_confirms_despite_codex_idle_tip_composer() {
   pass "fm_backend_herdr_send_text_submit: confirms submission via native agent-state alone, immune to a codex-style dynamic idle-tip composer that would have misread as 'pending' under the old composer-based confirmation"
 }
 
-# Companion regression for the pre-injection empty-box guard itself
-# (bin/fm-supervise-daemon.sh's pane_input_pending): a real Codex idle
-# composer can show faint ghost suggestions after the bare `›` prompt.
-# The guard must ignore that faint suggestion text, otherwise away-mode
-# escalation delivery defers forever even though the human has typed nothing.
+# Companion regression for the pre-send empty-box guard itself: a real Codex
+# idle composer can show faint ghost suggestions after the bare `›` prompt.
+# The guard must ignore that faint suggestion text, otherwise delivery defers
+# even though the human has typed nothing.
 test_composer_state_codex_dynamic_idle_tip_reads_empty_when_faint() {
   local dir log resp fb out
   dir="$TMP_ROOT/composer-codex-dynamic-tip"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
@@ -4804,8 +4800,7 @@ test_composer_state_codex_dynamic_idle_tip_reads_empty_when_faint() {
   pass "fm_backend_herdr_composer_state: a faint real-codex dynamic idle-tip composer row reads empty"
 }
 
-# Regression guard for the PRE-injection empty-box guard itself
-# (bin/fm-supervise-daemon.sh's pane_input_pending, dispatched via
+# Regression guard for the PRE-send empty-box guard itself (dispatched via
 # fm_backend_composer_state -> fm_backend_herdr_composer_state): this task
 # changes ONLY submit confirmation, so genuine unsubmitted text in the
 # composer must still read 'pending' and the guard must still refuse to
@@ -5079,7 +5074,7 @@ test_send_text_submit_refuses_suffix_when_transcript_still_shows_the_head() {
   pass "fm_backend_herdr_send_text_submit: a matching head in the transcript does not prove the current composer"
 }
 
-# Away-mode digests and marked firstmate steers carry U+2063, which Claude's
+# Operational payloads and marked firstmate steers carry U+2063, which Claude's
 # composer read-back on Herdr drops (verified live). The rest of the payload,
 # byte for byte, is still proof; a missing message head is still refused.
 test_send_text_submit_accepts_marked_payloads_whose_read_back_drops_u2063() {
@@ -5087,7 +5082,7 @@ test_send_text_submit_accepts_marked_payloads_whose_read_back_drops_u2063() {
   for kind in digest steer; do
     dir="$TMP_ROOT/submit-u2063-$kind"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
     if [ "$kind" = digest ]; then
-      text=$(bash -c '. "$0/bin/fm-operational-input.sh"; fm_operational_input_encode away-supervisor "$1" out; printf "%s" "$out"' \
+      text=$(bash -c '. "$0/bin/fm-operational-input.sh"; fm_operational_input_encode watcher "$1" out; printf "%s" "$out"' \
         "$ROOT" "$(herdr_long_payload 1492)")
     else
       text=$(bash -c '. "$0/bin/fm-operational-input.sh"; printf "%s %s" "$FM_FROMFIRST_MARK" "$1"' "$ROOT" "please rebase onto main")
@@ -5107,13 +5102,13 @@ test_send_text_submit_accepts_marked_payloads_whose_read_back_drops_u2063() {
     [ "$enter_count" -eq 1 ] || fail "a marked $kind should be submitted once, sent $enter_count Enter(s)"
     [ "$(herdr_ctrl_u_count "$log")" -eq 0 ] || fail "an accepted marked $kind must not be cleared"
   done
-  pass "fm_backend_herdr_send_text_submit: an away-mode digest and a marked steer are submitted when Claude's read-back only drops U+2063"
+  pass "fm_backend_herdr_send_text_submit: a marked operational payload and a marked steer are submitted when Claude's read-back only drops U+2063"
 }
 
 test_send_text_submit_refuses_marked_digest_missing_its_head() {
   local dir log resp fb out enter_count text shown
   dir="$TMP_ROOT/submit-u2063-suffix"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
-  text=$(bash -c '. "$0/bin/fm-operational-input.sh"; fm_operational_input_encode away-supervisor "$1" out; printf "%s" "$out"' \
+  text=$(bash -c '. "$0/bin/fm-operational-input.sh"; fm_operational_input_encode watcher "$1" out; printf "%s" "$out"' \
     "$ROOT" "$(herdr_long_payload 1492)")
   shown=${text//$'\xe2\x81\xa3'/}
   herdr_submit_claude_prefix "$resp" "$text"
@@ -5317,8 +5312,7 @@ test_dispatch_busy_state_unknown_for_tmux() {
 
 test_dispatch_composer_state_routes_by_backend() {
   # fm_backend_composer_state (the generic per-backend composer/pending-input
-  # classifier the away-mode daemon dispatches through - bin/fm-supervise-daemon.sh's
-  # pane_input_pending) must route to each backend's OWN named classifier with
+  # classifier) must route to each backend's OWN named classifier with
   # the target passed through unchanged - every backend has one now, all thin
   # wrappers over the shared fm_composer_classify_screen - and report unknown
   # for an unrecognized backend name.
@@ -5362,6 +5356,10 @@ SH
   assert_contains "$(cat "$log")" $'\x1f''pane'$'\x1f''read'$'\x1f''w1:p2' \
     "fm-peek did not route the explicit stale target through herdr capture"
 
+  # The typed-key guard now requires a registered worker backed by a process.
+  printf '{"result":{"pane":{"pane_id":"w1:p2"}}}\n' > "$resp/2.out"
+  printf '{"result":{"agent":{"agent_status":"idle"}}}\n' > "$resp/3.out"
+  printf '%s\n' '{"result":{"type":"pane_process_info","process_info":{"pane_id":"w1:p2","shell_pid":4242,"foreground_processes":[{"pid":4243,"name":"node","argv0":"pi"}]}}}' > "$resp/4.out"
   : > "$log"
   PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$neutral" FM_HOME="$neutral" FM_STATE_OVERRIDE="$state" \
     FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \

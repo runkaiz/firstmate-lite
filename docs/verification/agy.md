@@ -248,5 +248,3 @@ The `define_subagent` probe returned `tool call denied by pre-tool hook: Use Fir
 With the same registration symlinked, agy reported `loaded 0 named hooks from 0 hooks.json file(s)`.
 
 Native resume and compaction are unproven, as are remote or headless primaries and non-tmux primary sessions.
-Away/quiet supervision is unsupported on an agy primary, and no supervision-host integration is verified.
-The portable `tests/fm-agy-harness.test.sh` exercises away/quiet refusal through the entry, quiet-check, and daemon executables.

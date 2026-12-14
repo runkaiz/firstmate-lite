@@ -7,7 +7,6 @@ set -u
 
 RECON="$ROOT/bin/fm-inactive-reconcile.sh"
 DRAIN="$ROOT/bin/fm-wake-drain.sh"
-GRANT="$ROOT/bin/fm-wake-grant.sh"
 WATCH="$ROOT/bin/fm-watch.sh"
 TMP_ROOT=$(fm_test_tmproot fm-inactive-reconcile)
 fm_git_identity fmtest fmtest@example.invalid
@@ -171,56 +170,6 @@ test_main_direct_terminal_presentation_receipt() {
   FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$DRAIN" --ack-through "$seq" --recovery-generation "$generation"
   [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "acknowledged presentation did not receive its own receipt"
   pass "main direct terminal presentation has a durable receipt"
-}
-
-# Away-posture regression: a branch-actor drain that consumes an
-# inactive-outcome check row must retire its terminal-outcome receipt exactly
-# like a main ack does. The 2026-09-25 away window on the supervision host
-# consumed the queue row but left the .pending receipt, so every later cadence
-# scan republished the same fingerprint - the 1,734-escalation flood.
-test_branch_ack_retires_inactive_outcome_receipt() {
-  local err seq generation
-  make_world branch-ack
-  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
-  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] || fail "scan did not queue the terminal presentation"
-  [ "$(outcome_count "$MAIN" pending)" = 1 ] || fail "scan did not retain a presentation receipt"
-
-  # The same grant the branch dispatch publishes for this row in the away
-  # posture (check rows become branch-eligible), with this test's own live
-  # process as the recorded grant owner.
-  seq=$(awk -F '\t' '$4 ~ /^inactive-outcome:/ { print $2 }' "$MAIN/state/.wake-queue" | tail -1)
-  case "$seq" in ''|*[!0-9]*) fail "the queued inactive-outcome row had no sequence" ;; esac
-  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$GRANT" activate "$$" branch-ack \
-    || fail "branch owner activation failed"
-  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$GRANT" publish branch-ack "$seq" \
-    || fail "branch grant publication failed"
-
-  err="$WORLD/branch-drain.err"
-  FM_SUPERVISION_ACTOR=branch FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" \
-    FM_CONFIG_OVERRIDE="$MAIN/config" "$DRAIN" >/dev/null 2> "$err"
-  seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
-  [ -n "$seq" ] && [ -n "$generation" ] \
-    || { cat "$err"; fail "branch presentation did not require durable acknowledgement"; }
-  FM_SUPERVISION_ACTOR=branch FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" \
-    FM_CONFIG_OVERRIDE="$MAIN/config" "$DRAIN" --ack-through "$seq" --recovery-generation "$generation" \
-    || fail "branch acknowledgement failed"
-
-  [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] || fail "branch acknowledgement left its check row queued"
-  [ "$(outcome_count "$MAIN" pending)" = 0 ] || fail "branch acknowledgement left the terminal-outcome receipt pending"
-  [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "branch acknowledgement never recorded the presentation receipt"
-
-  # The flood's shape: with the receipt retired, later cadence scans must not
-  # republish the same unchanged fingerprint.
-  local cycle
-  for cycle in 1 2 3; do
-    age "$MAIN/state/.inactive-outcome-reconcile"
-    FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN"
-    [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 0 ] \
-      || fail "unchanged inactive outcome re-queued on cadence scan $cycle after its branch acknowledgement"
-  done
-  pass "a branch-actor acknowledgement retires the inactive-outcome receipt and later scans stay quiet"
 }
 
 # An unpushed CI-ready ship done: is not a parent-facing ready signal. The
@@ -594,71 +543,6 @@ SH
   pass "reconciliation state reads set no-forge mode"
 }
 
-test_processed_branch_outcome_is_not_presented_again() {
-  local seq
-  make_world processed-before-inactive
-  write_child "$MAIN" child 'done: PR https://example.test/owner/repo/pull/1 checks green'
-  seq=$(FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" \
-    append --task child --verdict captain --summary 'Ready for review') || fail "append failed"
-  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" mark-read --through "$seq" || fail "mark-read failed"
-  # Reading alone must preserve the safety net until main acknowledges it.
-  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "read-only outcome lost its safety net"
-  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" mark-processed --through "$seq" || fail "mark-processed failed"
-  age "$MAIN/state/child.meta" "$MAIN/state/child.status"
-  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "processed branch outcome queued another presentation"
-  [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "processed outcome lacks receipt"
-  printf 'failed: a new validation failure\n' >> "$MAIN/state/child.status"
-  age "$MAIN/state/child.status"
-  FM_FAKE_CREW_STATE=failed run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "new failure was hidden by old presentation"
-  pass "processed branch outcomes stay quiet while new terminal states still wake"
-}
-
-test_old_branch_snapshot_does_not_hide_new_terminal_outcome() {
-  local seq mutation
-  for mutation in append replace; do
-    make_world "old-snapshot-$mutation"
-    write_child "$MAIN" child 'done: ready'
-    seq=$(FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" \
-      append --task child --verdict captain --summary 'Old ready outcome') || fail "append failed"
-    FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" mark-read --through "$seq" || fail "mark-read failed"
-    if [ "$mutation" = replace ]; then
-      mv "$MAIN/state/child.status" "$WORLD/old.status"
-      printf 'done: ready\n' > "$MAIN/state/child.status"
-    else
-      printf 'failed: new outcome\n' >> "$MAIN/state/child.status"
-    fi
-    FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" mark-processed --through "$seq" || fail "mark-processed failed"
-    age "$MAIN/state/child.status"
-    FM_FAKE_CREW_STATE=failed run_reconcile "$MAIN" --startup
-    [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "$mutation: stale acknowledgement hid a new outcome"
-  done
-  pass "old branch snapshots cannot acknowledge appended or replaced status logs"
-}
-
-test_processed_before_first_scan_and_new_pr() {
-  local seq
-  make_world processed-first
-  write_child "$MAIN" child 'done: ready'
-  seq=$(FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" \
-    append --task child --verdict captain --summary 'Ready outcome') || fail "append failed"
-  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" mark-read --through "$seq" || fail "mark-read failed"
-  FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" "$ROOT/bin/fm-branch-outcome.sh" mark-processed --through "$seq" || fail "mark-processed failed"
-  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "first scan repeated a processed outcome"
-  printf 'working: later bookkeeping\n' >> "$MAIN/state/child.status"
-  age "$MAIN/state/child.status"
-  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "later prose repeated a presented outcome"
-  printf 'pr=https://example.test/owner/repo/pull/2\n' >> "$MAIN/state/child.meta"
-  age "$MAIN/state/child.meta"
-  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "new PR was hidden by old receipt"
-  pass "presentation before the first scan suppresses repetition but preserves a different PR"
-}
-
 queue_status_wake() {
   FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" bash -c '
     . "$1/bin/fm-wake-lib.sh"
@@ -669,11 +553,10 @@ queue_status_wake() {
 run_status_drain() {
   PATH="$WORLD/fakebin:$PATH" FM_ROOT_OVERRIDE="$WORLD/root" FM_HOME="$MAIN" \
     FM_STATE_OVERRIDE="$MAIN/state" FM_CONFIG_OVERRIDE="$MAIN/config" \
-    FM_SUPERVISION_ACTOR="${STATUS_ACTOR:-main}" bash "$DRAIN" "$@"
+    bash "$DRAIN" "$@"
 }
 
 present_status_wake() {
-  : > "$MAIN/config/supervision-host-off"
   run_status_drain > "$WORLD/drain.out" 2> "$WORLD/drain.err" || fail "status drain failed"
   STATUS_SEQ=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$WORLD/drain.err")
   STATUS_GENERATION=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$WORLD/drain.err")
@@ -686,36 +569,27 @@ ack_status_wake() {
 }
 
 test_handled_status_wake_suppresses_inactive_duplicate() {
-  local actor key state
-  for actor in main branch; do
-    for key in child.status child.turn-ended; do
-      for state in 'done' failed; do
-        make_world "handled-$actor-$key-$state"
-        STATUS_ACTOR=$actor
-        write_child "$MAIN" child "$state: outcome awaiting merge approval"
-        queue_status_wake "$key"
-        if [ "$actor" = branch ]; then
-          FM_HOME="$MAIN" "$GRANT" activate "$$" status-ack || fail "branch activation failed"
-          FM_HOME="$MAIN" "$GRANT" publish status-ack 1 || fail "branch grant failed"
-        fi
-        present_status_wake
-        assert_grep "$state: outcome awaiting merge approval" "$WORLD/drain.out" "terminal event was not presented"
-        [ "$(outcome_count "$MAIN" presented)" = 0 ] || fail "drain acknowledged an unhandled outcome"
-        if [ "$state" = failed ]; then
-          FM_FAKE_CREW_STATE="$state" run_reconcile "$MAIN" --startup
-          [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "unhandled outcome lost its safety net"
-        fi
-        ack_status_wake
-        [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "$actor/$key/$state: no handled-status receipt"
+  local key state
+  for key in child.status child.turn-ended; do
+    for state in 'done' failed; do
+      make_world "handled-$key-$state"
+      write_child "$MAIN" child "$state: outcome awaiting merge approval"
+      queue_status_wake "$key"
+      present_status_wake
+      assert_grep "$state: outcome awaiting merge approval" "$WORLD/drain.out" "terminal event was not presented"
+      [ "$(outcome_count "$MAIN" presented)" = 0 ] || fail "drain acknowledged an unhandled outcome"
+      if [ "$state" = failed ]; then
         FM_FAKE_CREW_STATE="$state" run_reconcile "$MAIN" --startup
-        [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "handled status queued a duplicate"
-        [ ! -e "$MAIN/state/branch-outcomes.jsonl" ] || fail "ordinary status needed a branch outcome"
-        [ -f "$MAIN/state/child.meta" ] || fail "waiting-for-approval task was retired"
-      done
+        [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "unhandled outcome lost its safety net"
+      fi
+      ack_status_wake
+      [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "$key/$state: no handled-status receipt"
+      FM_FAKE_CREW_STATE="$state" run_reconcile "$MAIN" --startup
+      [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "handled status queued a duplicate"
+      [ -f "$MAIN/state/child.meta" ] || fail "waiting-for-approval task was retired"
     done
   done
-  unset STATUS_ACTOR
-  pass "handled terminal status and turn-ended wakes suppress inactive duplicates for both actors"
+  pass "handled terminal status and turn-ended wakes suppress inactive duplicates"
 }
 
 test_status_ack_preserves_unpresented_outcomes() {
@@ -751,26 +625,10 @@ test_status_ack_preserves_unpresented_outcomes() {
   pass "status acknowledgements preserve appended, replaced, sibling, and never-presented outcomes"
 }
 
-test_backstop_status_ack_is_bound_to_its_wake() {
-  make_world backstop-status-ack
-  write_child "$MAIN" child 'done: ready for approval'
-  queue_status_wake heartbeat check
-  queue_status_wake later check
-  present_status_wake
-  assert_grep 'child done: ready for approval' "$WORLD/drain.out" "backstop did not present terminal outcome"
-  run_status_drain --ack-through 1 --recovery-generation "$STATUS_GENERATION" || fail "partial ack failed"
-  [ "$(outcome_count "$MAIN" presented)" = 0 ] || fail "earlier cutoff acknowledged a later presentation"
-  ack_status_wake
-  [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "backstop presentation lacked a handled receipt"
-  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
-  [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "handled backstop repeated its outcome"
-  pass "backstop status snapshots are acknowledged only through their presented wake"
-}
-
 run_home_bounded() {
   PATH="$WORLD/fakebin:$PATH" FM_ROOT_OVERRIDE="$WORLD/root" FM_HOME="$MAIN" \
     FM_STATE_OVERRIDE="$MAIN/state" FM_CONFIG_OVERRIDE="$MAIN/config" \
-    FM_SUPERVISION_ACTOR="${STATUS_ACTOR:-main}" bash -c '
+    bash -c '
       . "$1/bin/fm-timeout-lib.sh"
       shift
       fm_run_timed 15 "$@"
@@ -802,49 +660,23 @@ hold_status_metadata() {
 }
 
 test_status_receipts_do_not_deadlock_cleanup() {
-  local mode cleanup_pid ack_pid drain_pid outcome_seq
-  for mode in main branch branch-outcome; do
-    make_world "receipt-cleanup-$mode"
-    write_child "$MAIN" child 'done: ready for approval'
-    STATUS_ACTOR=main
-    if [ "$mode" = branch-outcome ]; then
-      outcome_seq=$(FM_HOME="$MAIN" "$ROOT/bin/fm-branch-outcome.sh" append \
-        --task child --verdict captain --summary 'Ready for approval') || fail "outcome append failed"
-      FM_HOME="$MAIN" "$ROOT/bin/fm-branch-outcome.sh" mark-read --through "$outcome_seq" || fail "mark-read failed"
-    fi
-    queue_status_wake child.status
-    if [ "$mode" = branch ]; then
-      STATUS_ACTOR=branch
-      FM_HOME="$MAIN" "$GRANT" activate "$$" cleanup-ack || fail "branch activation failed"
-      FM_HOME="$MAIN" "$GRANT" publish cleanup-ack 1 || fail "branch grant failed"
-    fi
-    present_status_wake
-    hold_status_metadata retire > "$WORLD/cleanup.out" 2> "$WORLD/cleanup.err" &
-    cleanup_pid=$!
-    wait_case_path "$WORLD/meta-held"
-    if [ "$mode" = branch-outcome ]; then
-      run_home_bounded "$ROOT/bin/fm-branch-outcome.sh" mark-processed --through "$outcome_seq" \
-        > "$WORLD/ack.out" 2> "$WORLD/ack.err" &
-    else
-      run_home_bounded "$DRAIN" --ack-through "$STATUS_SEQ" --recovery-generation "$STATUS_GENERATION" \
-        > "$WORLD/ack.out" 2> "$WORLD/ack.err" &
-    fi
-    ack_pid=$!
-    wait_case_path "$MAIN/state/.inactive-outcome-reconcile.lock/pid"
-    drain_pid=
-    if [ "$mode" = branch-outcome ]; then
-      FM_WAKE_ENRICH_TEST_DELAY=2 run_home_bounded "$DRAIN" > "$WORLD/concurrent.out" 2> "$WORLD/concurrent.err" &
-      drain_pid=$!
-      wait_case_path "$MAIN/state/.status-presentation-lock/pid"
-    fi
-    : > "$WORLD/release-meta"
-    wait "$cleanup_pid" || fail "$mode: cleanup could not retire status while acknowledgement awaited metadata"
-    wait "$ack_pid" || fail "$mode: receipt acknowledgement did not finish after cleanup"
-    if [ -n "$drain_pid" ]; then wait "$drain_pid" || fail "concurrent presentation failed"; fi
-    [ ! -e "$MAIN/state/child.status" ] || fail "$mode: cleanup left the status log"
-  done
-  unset STATUS_ACTOR
-  pass "main, branch, and branch-outcome receipt acknowledgements cannot deadlock status cleanup"
+  local cleanup_pid ack_pid
+  make_world "receipt-cleanup-main"
+  write_child "$MAIN" child 'done: ready for approval'
+  queue_status_wake child.status
+  present_status_wake
+  hold_status_metadata retire > "$WORLD/cleanup.out" 2> "$WORLD/cleanup.err" &
+  cleanup_pid=$!
+  wait_case_path "$WORLD/meta-held"
+  run_home_bounded "$DRAIN" --ack-through "$STATUS_SEQ" --recovery-generation "$STATUS_GENERATION" \
+    > "$WORLD/ack.out" 2> "$WORLD/ack.err" &
+  ack_pid=$!
+  wait_case_path "$MAIN/state/.inactive-outcome-reconcile.lock/pid"
+  : > "$WORLD/release-meta"
+  wait "$cleanup_pid" || fail "cleanup could not retire status while acknowledgement awaited metadata"
+  wait "$ack_pid" || fail "receipt acknowledgement did not finish after cleanup"
+  [ ! -e "$MAIN/state/child.status" ] || fail "cleanup left the status log"
+  pass "receipt acknowledgements cannot deadlock status cleanup"
 }
 
 test_status_ack_retires_only_its_captured_snapshot() {
@@ -876,6 +708,22 @@ test_status_ack_retires_only_its_captured_snapshot() {
   FM_FAKE_CREW_STATE=failed run_reconcile "$MAIN" --startup
   [ "$(wake_count "$MAIN" inactive-outcome:)" = 1 ] || fail "concurrent new outcome lost its notification"
   pass "receipt recording releases presentation and retires only its captured snapshot entries"
+}
+
+test_backstop_status_ack_is_bound_to_its_wake() {
+  make_world backstop-status-ack
+  write_child "$MAIN" child 'done: ready for approval'
+  queue_status_wake heartbeat check
+  queue_status_wake later check
+  present_status_wake
+  assert_grep 'child done: ready for approval' "$WORLD/drain.out" "backstop did not present terminal outcome"
+  run_status_drain --ack-through 1 --recovery-generation "$STATUS_GENERATION" || fail "partial ack failed"
+  [ "$(outcome_count "$MAIN" presented)" = 0 ] || fail "earlier cutoff acknowledged a later presentation"
+  ack_status_wake
+  [ "$(outcome_count "$MAIN" presented)" = 1 ] || fail "backstop presentation lacked a handled receipt"
+  FM_FAKE_CREW_STATE='done' run_reconcile "$MAIN" --startup
+  [ "$(wake_count "$MAIN" inactive-outcome:)" = 0 ] || fail "handled backstop repeated its outcome"
+  pass "backstop status snapshots are acknowledged only through their presented wake"
 }
 
 publish_empty_recovery() {
@@ -938,18 +786,15 @@ test_empty_recovery_ack_preserves_unpresented_outcomes() {
   pass "empty recovery preserves changed logs, unseen outcomes, and newer recovery generations"
 }
 
+
 test_status_receipts_do_not_deadlock_cleanup
 test_status_ack_retires_only_its_captured_snapshot
-test_empty_recovery_ack_records_terminal_receipts
-test_empty_recovery_ack_preserves_unpresented_outcomes
 test_handled_status_wake_suppresses_inactive_duplicate
 test_status_ack_preserves_unpresented_outcomes
 test_backstop_status_ack_is_bound_to_its_wake
-test_processed_before_first_scan_and_new_pr
-test_old_branch_snapshot_does_not_hide_new_terminal_outcome
-test_processed_branch_outcome_is_not_presented_again
+test_empty_recovery_ack_records_terminal_receipts
+test_empty_recovery_ack_preserves_unpresented_outcomes
 test_main_direct_terminal_presentation_receipt
-test_branch_ack_retires_inactive_outcome_receipt
 test_inactive_receipt_ignores_later_status_prose
 test_pr_field_requires_recorded_pr_or_ready_signal_line
 test_reused_task_id_reports_each_incarnation

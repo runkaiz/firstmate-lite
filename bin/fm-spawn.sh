@@ -1170,45 +1170,11 @@ elif [ "$RELAUNCH" -eq 1 ]; then
   echo "error: spawn refused: state directory does not exist at $STATE" >&2
   exit 1
 fi
-# Role partition: spawning NEW work is MAIN-owned while attended. A relaunch of
-# an existing task is legitimate branch recovery (fm-control drives it through
-# this same entrypoint), so only a fresh spawn refuses the branch actor
-# (contract: bin/fm-lease-lib.sh; no-op in homes without a branch actor). While
-# the away-posture record exists main is parked and a fresh spawn of queued
-# work relocates to the branch. Queued means a dispatchable backlog item:
-# one already queued at entry, or one the branch filed itself because the
-# captain's away words explicitly call for that work (its backlog note cites
-# the words); filing the item the captain asked for is not inventing work.
-# shellcheck source=bin/fm-lease-lib.sh
-. "$SCRIPT_DIR/fm-lease-lib.sh"
-if [ "$RELAUNCH" -ne 1 ]; then
-  fm_lease_forbid_branch "new-task spawn (fm-spawn)" --away-relocated
-fi
-# shellcheck source=bin/fm-afk-capacity-lib.sh
-. "$SCRIPT_DIR/fm-afk-capacity-lib.sh"
-spawn_require_relocated_queued_work() {
-  local actor
-  [ "$RELAUNCH" -ne 1 ] || return 0
-  actor=$(fm_lease_actor) || exit "$FM_LEASE_REFUSE_EXIT"
-  [ "$actor" = branch ] || return 0
-
-  fm_lease_forbid_branch "new-task spawn (fm-spawn)" --away-relocated
-  if ! fm_backlog_row_probe "$DATA" "$ID" || [ "$FM_BACKLOG_ROW_STATE" != "queued no no" ]; then
-    echo "error: spawn refused - the supervision branch under the away-posture record may dispatch only queued unblocked work (already queued, or filed by the branch from the captain's away words); task $ID has no dispatchable backlog item in this home" >&2
-    exit 1
-  fi
-}
 if [ "$RELAUNCH" -eq 1 ]; then
   SPAWN_CONTROL_LOCK="$STATE/.control-$ID.lock"
   control_owner=$(cat "$SPAWN_CONTROL_LOCK/pid" 2>/dev/null || true)
   if [ "$control_owner" = "$PPID" ] && fm_pid_alive "$control_owner"; then
     SPAWN_CONTROL_PARENT=1
-  elif [ "$(fm_lease_actor)" = branch ]; then
-    # Role partition refinement: branch recovery relaunches only through the
-    # fm-control transaction that owns the control lock, never by invoking
-    # this entrypoint directly (contract: bin/fm-lease-lib.sh).
-    echo "error: relaunch (fm-spawn) refused - the supervision branch must relaunch through fm-control" >&2
-    exit "$FM_LEASE_REFUSE_EXIT"
   elif fm_lock_try_acquire "$SPAWN_CONTROL_LOCK"; then
     SPAWN_CONTROL_LOCK_HELD=1
   else
@@ -1265,7 +1231,6 @@ if ! fm_lock_set_role "$SPAWN_TASK_SET_LOCK" task-spawn; then
   exit 1
 fi
 SPAWN_TASK_SET_LOCK_HELD=1
-spawn_require_relocated_queued_work
 
 # Backend selection (data/fm-backend-design-d7): explicit --backend, else
 # fm_backend_name's resolution (herdr by default, tmux as the fallback).
@@ -1327,12 +1292,6 @@ if [ "$RELAUNCH" -eq 1 ]; then
     echo "error: persistent secondmate relaunch is unsupported; its private record and endpoint are preserved" >&2
     exit 1
   fi
-  # Reserve before any replacement can execute, including a launch that later
-  # fails. Only a verified control exit may release that conservative slot.
-  fm_afk_capacity_receipt_write "$RELAUNCH_META" reserved || {
-    echo "error: could not reserve AI worker occupancy for $ID" >&2
-    exit 1
-  }
   fm_backend_validate_task_endpoint "$RELAUNCH_META" "$ID" || exit 1
   BACKEND=$FM_BACKEND_VALIDATED_BACKEND
   RELAUNCH_TARGET=$FM_BACKEND_VALIDATED_TARGET
@@ -2538,13 +2497,7 @@ if fm_backlog_transition_applies "$CONFIG" "$DATA" "$KIND"; then
     echo "error: task $ID's backlog item could not be read before dispatch ($FM_BACKLOG_ROW_ERROR)" >&2
     exit 1
   fi
-  spawn_preflight_actor=$(fm_lease_actor) || exit "$FM_LEASE_REFUSE_EXIT"
-  if [ "$spawn_preflight_actor" = branch ] && fm_lease_away_relocated; then
-    if [ "$BACKLOG_ROW_STATE" != "queued no no" ]; then
-      echo "error: spawn refused - the supervision branch under the away-posture record may dispatch only queued unblocked work (already queued, or filed by the branch from the captain's away words); task $ID has no dispatchable backlog item in this home" >&2
-      exit 1
-    fi
-  elif ! fm_backlog_row_dispatchable "$BACKLOG_ROW_STATE"; then
+  if ! fm_backlog_row_dispatchable "$BACKLOG_ROW_STATE"; then
     echo "error: this home's backlog item $ID is not dispatchable in state $BACKLOG_ROW_STATE; refusing before creating its endpoint or local copy" >&2
     exit 1
   fi
@@ -3648,7 +3601,7 @@ SPAWN_META_PATH=$SPAWN_META_TMP
 preserve_relaunch_meta() {
   awk -F= '
     BEGIN {
-      split("allocator window endpoint_task_id worktree project harness kind mode yolo branch tasktmp base_branch upstream_consent model effort launch_model_control launch_effort_control launch_service_control effective_profile account account_provider busy_gen spawn_gen traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id home projects control_relaunch_tx", keys, " ")
+      split("allocator window endpoint_task_id worktree project harness kind mode yolo branch tasktmp base_branch upstream_consent model effort launch_model_control launch_effort_control launch_service_control effective_profile account account_provider busy_gen spawn_gen traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id home projects control_relaunch_tx worker_stopped", keys, " ")
       for (i in keys) owned[keys[i]] = 1
     }
     !($1 in owned)

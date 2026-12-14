@@ -601,8 +601,7 @@ fm_backend_busy_state() {  # <backend> <target>
 # fm_backend_composer_state: classify the composer/input area of <target> as
 # empty|pending|pending-unproven|unknown for callers that need a pre-submit
 # input guard, a submit acknowledgement, or a launch-readiness check. It is
-# exposed so a caller other than the send path (such as the away-mode daemon's
-# supervisor-pane pending-input guard in bin/fm-supervise-daemon.sh) can ask
+# exposed so callers outside the send path can ask
 # the same question without duplicating per-backend composer reading. Every
 # adapter's named classifier is a THIN wrapper - capture plus a capability
 # descriptor fed to

@@ -807,113 +807,7 @@ test_remote_reserved_pending_reply_key_is_preserved() {
   pass "fm-send: retired remote reserved keys remain durable and cannot be answered"
 }
 
-# The attended routine exception (bin/fm-branch-prompt.sh "Attended routine
-# outcomes"): the branch may accept a pure live-surface test gate with an
-# approve response, while skip, fix, any other finding, or another step stays
-# refused at the partition with nothing sent.
-test_branch_accepts_only_the_routine_live_surface_gate() {
-  local dir fb log home rc out snap q
-  dir="$TMP_ROOT/routine-live"; mkdir -p "$dir"
-  fb=$(make_stubs "$dir"); log="$dir/send.log"
-  home=$(setup_home routine-live)
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
-  snap="$home/data/t1/nm-RUN1-findings.txt"
-  mkdir -p "$home/data/t1"
-  q='this change has no live-validatable surface; proceed without live validation? (0 of 1 scenarios were driven live against the product); docs only'
-  branch_send() {
-    env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-      FM_SUPERVISION_ACTOR=branch "$SEND" t1 "$@" 2>&1
-  }
-  printf 'needs-decision [key=nm-RUN1-test]: ask-user findings=test-1 file=%s\n' "$snap" > "$home/state/t1.status"
-  printf 'id: test-1\nseverity: warning\ndescription: %s\nauthority: ask-user\n' "$q" > "$snap"
-  for answer in "run no-mistakes axi respond --step test --action skip" \
-                "run no-mistakes axi respond --step test --action fix --findings test-1" \
-                "approve it"; do
-    out=$(branch_send --resolve-key nm-RUN1-test "$answer"); rc=$?
-    expect_code 6 "$rc" "the branch must not answer the live-surface gate with: $answer"
-  done
-  printf 'id: test-1\ndescription: %s\nauthority: ask-user\n\nid: test-2\ndescription: live validation verdict: inconclusive\nauthority: ask-user\n' "$q" > "$snap"
-  out=$(branch_send --resolve-key nm-RUN1-test "run no-mistakes axi respond --step test --action approve --reason 'docs only'"); rc=$?
-  expect_code 6 "$rc" "the branch must not accept a gate holding another finding"
-  printf 'id: test-1\ndescription: %s\nauthority: ask-user\n' "$q" > "$snap"
-  printf 'needs-decision [key=nm-RUN1-review]: ask-user findings=test-1 file=%s\n' "$snap" > "$home/state/t1.status"
-  out=$(branch_send --resolve-key nm-RUN1-review "run no-mistakes axi respond --step review --action approve"); rc=$?
-  expect_code 6 "$rc" "the branch must not accept a non-test step"
-  [ ! -e "$home/state/t1.inbox" ] && [ ! -s "$log" ] || fail "a refused routine answer still reached the worker"
-
-  printf 'needs-decision [key=nm-RUN1-test]: ask-user findings=test-1 file=%s\n' "$snap" > "$home/state/t1.status"
-  out=$(branch_send --resolve-key nm-RUN1-test "run no-mistakes axi respond --step test --action approve --reason 'docs only'"); rc=$?
-  expect_code 0 "$rc" "the branch must accept the routine live-surface gate: $out"
-  assert_contains "$out" "routine live-surface test finding" "the routine acceptance did not announce itself"
-  sed -E 's/ \[at=[0-9]+\]//' "$home/state/t1.status" | grep -qF 'resolved [key=nm-RUN1-test]: answered:' \
-    || fail "the routine acceptance did not close the decision:"$'\n'"$(cat "$home/state/t1.status")"
-  grep -qF -- '--action approve' "$home/state/t1.inbox/001.msg" || fail "the routine acceptance did not reach the worker"
-  pass "fm-send --resolve-key: the attended branch accepts only a pure live-surface test gate, and only with approve"
-}
-
-# The decision-answer partition (bin/fm-send.sh header "Answering a decision"):
-# a --resolve-key naming an open needs-decision or a captain-held task is a
-# decision answer, main-owned while attended and refused for the supervision
-# branch before anything is sent; a blocked: key is ordinary steering for
-# either actor; and while the away-posture record exists the same branch
-# answer is sent and closes the key, because main is parked. Main itself never
-# meets the partition.
-test_decision_answer_partition_relocates_under_the_record() {
-  local dir fb log home rc out
-  dir="$TMP_ROOT/partition"; mkdir -p "$dir"
-  fb=$(make_stubs "$dir"); log="$dir/send.log"
-  home=$(setup_home partition)
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
-  printf 'needs-decision [key=api-shape]: pick REST or RPC\n' > "$home/state/t1.status"
-  printf 'blocked [key=token]: firstmate can refresh the token\n' >> "$home/state/t1.status"
-
-  # Attended branch: the decision is refused at the partition, nothing sent.
-  : > "$log"
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key api-shape "go with REST" 2>&1); rc=$?
-  expect_code 6 "$rc" "an attended branch answering a decision must be refused at the partition"
-  assert_contains "$out" "decision answer (fm-send --resolve-key) refused" "the partition refusal lost its action label"
-  [ ! -e "$home/state/t1.inbox" ] || fail "a refused decision answer still reached the worker's inbox"
-  [ ! -s "$log" ] || fail "a refused decision answer still rang the doorbell"
-  out=$(drain_out "$home")
-  printf '%s' "$out" | grep -F '[key=api-shape]' >/dev/null \
-    || fail "the refused answer closed the decision anyway: $out"
-
-  # Attended branch: a blocked: key is steering, sent and closed under the
-  # ordinary lease guard alone.
-  FM_SUPERVISION_ACTOR=branch run_send "$fb" "$home" "$log" t1 --resolve-key token "refreshed the token; resume"; rc=$?
-  expect_code 0 "$rc" "an attended branch resolving a blocker is ordinary steering"
-  sed -E 's/ \[at=[0-9]+\]//' "$home/state/t1.status" | grep -qF 'resolved [key=token]: answered: refreshed the token; resume' \
-    || fail "the branch's blocker answer did not close the key:"$'\n'"$(cat "$home/state/t1.status")"
-  grep -qF "refreshed the token; resume" "$home/state/t1.inbox/001.msg" \
-    || fail "the branch's blocker answer did not reach the worker's inbox"
-
-  # Under the record: the same decision answer is sent and closes the key.
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" enter >/dev/null || fail "away entry failed"
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key api-shape "go with REST" 2>&1); rc=$?
-  expect_code 0 "$rc" "under the away-posture record the branch's decision answer must be sent: $out"
-  assert_contains "$out" "main is parked" "the relocation did not announce itself"
-  sed -E 's/ \[at=[0-9]+\]//' "$home/state/t1.status" | grep -qF 'resolved [key=api-shape]: answered: go with REST' \
-    || fail "the relocated answer did not close the decision:"$'\n'"$(cat "$home/state/t1.status")"
-  grep -qF "go with REST" "$home/state/t1.inbox/002.msg" \
-    || fail "the relocated answer did not reach the worker's inbox"
-  out=$(drain_out "$home")
-  if printf '%s' "$out" | grep -F '[key=api-shape]' >/dev/null; then
-    fail "the relocated answer left the decision open: $out"
-  fi
-
-  # Main never meets the partition, attended or not.
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" archive >/dev/null || fail "away archive failed"
-  printf 'needs-decision [key=db]: postgres or sqlite\n' >> "$home/state/t1.status"
-  run_send "$fb" "$home" "$log" t1 --resolve-key db "postgres"; rc=$?
-  expect_code 0 "$rc" "main answering a decision attended is unaffected by the partition"
-  sed -E 's/ \[at=[0-9]+\]//' "$home/state/t1.status" | grep -qF 'resolved [key=db]: answered: postgres' \
-    || fail "main's attended decision answer did not close the key"
-  pass "fm-send --resolve-key: a decision answer refuses the attended branch before sending, a blocked: key stays steering, and the away-posture record relocates the answer"
-}
-
-test_house_decision_has_one_answerer_per_posture() {
+test_house_decision_rules_in_drain_and_send() {
   local dir fb log home rc out
   dir="$TMP_ROOT/house"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
@@ -923,12 +817,8 @@ test_house_decision_has_one_answerer_per_posture() {
   printf 'needs-decision [key=test-slot]: full suite ready, need a slot\n' > "$home/state/t1.status"
   printf 'needs-decision [key=api-shape]: pick REST or RPC\n' >> "$home/state/t1.status"
 
-  # No record: the slot ask is indistinguishable from a captain decision, so
-  # the attended branch is refused and the drain names no rule.
+  # No record: the drain names no rule.
   : > "$log"
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key test-slot "slot 1 is yours" 2>&1); rc=$?
-  expect_code 6 "$rc" "without a house-decision record the slot ask must stay a guarded decision"
   out=$(FM_HOME="$home" drain_out "$home")
   if printf '%s' "$out" | grep -F 'house decision' >/dev/null; then
     fail "the drain named a house decision although the home registered none: $out"
@@ -938,93 +828,30 @@ test_house_decision_has_one_answerer_per_posture() {
   printf '# rules firstmate applies without asking\ntest-slot: at most two full suites at once, one overnight; grant in request order\n' \
     > "$home/config/house-decisions"
   out=$(FM_HOME="$home" drain_out "$home")
-  assert_contains "$out" "[key=test-slot] is a house decision, MAIN's while attended and the supervision session's while away with MAIN parked, under the home's rule: at most two full suites at once, one overnight; grant in request order" \
+  assert_contains "$out" "[key=test-slot] is a house decision, firstmate's to answer under the home's rule: at most two full suites at once, one overnight; grant in request order" \
     "the drain did not present the registered rule beside the open ask"
   if printf '%s' "$out" | grep -F '[key=api-shape] is a house decision' >/dev/null; then
     fail "the drain presented an unregistered key as a house decision: $out"
   fi
 
-  # A send naming both keys still answers a captain decision, so it is refused whole.
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key test-slot --resolve-key api-shape "slot 1; use REST" 2>&1); rc=$?
-  expect_code 6 "$rc" "a send that also answers a captain decision must be refused at the partition"
-  [ ! -e "$home/state/t1.inbox" ] || fail "a refused mixed answer still reached the worker's inbox"
-
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key test-slot "slot 1 is yours" 2>&1); rc=$?
-  expect_code 6 "$rc" "an attended branch must leave a registered house decision to MAIN: $out"
-  [ ! -e "$home/state/t1.inbox" ] || fail "a refused house answer still reached the worker's inbox"
-  [ ! -s "$log" ] || fail "a refused house answer still rang the doorbell"
-  out=$(FM_HOME="$home" drain_out "$home")
-  assert_contains "$out" '[key=test-slot]' 'the refused house answer closed the decision'
   run_send "$fb" "$home" "$log" t1 --resolve-key test-slot "slot 1 is yours"; rc=$?
-  expect_code 0 "$rc" "MAIN must answer a registered house decision while attended"
+  expect_code 0 "$rc" "firstmate must answer a registered house decision"
   sed -E 's/ \[at=[0-9]+\]//' "$home/state/t1.status" | grep -qF 'resolved [key=test-slot]: answered: slot 1 is yours' \
     || fail "the house answer did not close the key:"$'\n'"$(cat "$home/state/t1.status")"
   grep -qF "slot 1 is yours" "$home/state/t1.inbox/001.msg" \
     || fail "the house answer did not reach the worker's inbox"
 
-  # The genuine captain decision still holds for the attended branch.
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key api-shape "go with REST" 2>&1); rc=$?
-  expect_code 6 "$rc" "an unregistered decision must still be refused for the attended branch"
-  out=$(FM_HOME="$home" drain_out "$home")
-  printf '%s' "$out" | grep -F '[key=api-shape]' >/dev/null \
-    || fail "the captain decision did not stay open: $out"
-
-  printf 'needs-decision [key=test-slot]: quiet run, need a slot\n' >> "$home/state/t1.status"
-  FM_AFK_MODE=quiet FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" enter >/dev/null || fail "quiet entry failed"
-  : > "$log"
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key test-slot "quiet slot is yours" 2>&1); rc=$?
-  expect_code 6 "$rc" "quiet mode must keep house decisions owned by MAIN: $out"
-  [ ! -e "$home/state/t1.inbox/002.msg" ] || fail "a quiet branch answer reached the worker's inbox"
-  [ ! -s "$log" ] || fail "a quiet branch answer rang the doorbell"
-  out=$(FM_HOME="$home" drain_out "$home")
-  assert_contains "$out" '[key=test-slot]' 'the quiet branch answer closed the decision'
-  run_send "$fb" "$home" "$log" t1 --resolve-key test-slot "quiet slot is yours"; rc=$?
-  expect_code 0 "$rc" "MAIN must answer a house decision in quiet mode"
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" archive >/dev/null || fail "quiet archive failed"
-
-  printf 'needs-decision [key=test-slot]: rebased head, need a slot again\n' >> "$home/state/t1.status"
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" enter --words 'strange, I did not touch the desktop this time' >/dev/null \
-    || fail "away entry failed"
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key test-slot "overnight slot is yours" 2>&1); rc=$?
-  expect_code 0 "$rc" "the away branch must answer a registered house decision: $out"
-  grep -qF 'overnight slot is yours' "$home/state/t1.inbox/003.msg" \
-    || fail "the away house answer did not reach the worker's inbox"
-  out=$(FM_HOME="$home" drain_out "$home")
-  if printf '%s' "$out" | grep -F '[key=test-slot]' >/dev/null; then
-    fail "the away house answer left the ask open: $out"
-  fi
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" archive >/dev/null || fail "away archive failed"
-
-  printf 'needs-decision [key=test-slot]: returned run, need a slot\n' >> "$home/state/t1.status"
-  : > "$log"
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key test-slot "returned slot is yours" 2>&1); rc=$?
-  expect_code 6 "$rc" "archiving the away record must return house decisions to MAIN: $out"
-  [ ! -e "$home/state/t1.inbox/004.msg" ] || fail "an archived branch answer reached the worker's inbox"
-  [ ! -s "$log" ] || fail "an archived branch answer rang the doorbell"
-  out=$(FM_HOME="$home" drain_out "$home")
-  assert_contains "$out" '[key=test-slot]' 'an archived branch answer closed the decision'
-
-  # A malformed record registers nothing: the same ask is guarded again and
-  # the drain says why instead of naming a rule.
+  # A malformed record registers nothing and the drain discloses why.
   printf 'test-slot: grant in request order\ntest-slot: grant newest first\n' > "$home/config/house-decisions"
   printf 'needs-decision [key=test-slot]: third run, need a slot\n' >> "$home/state/t1.status"
-  out=$(env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SUPERVISION_ACTOR=branch "$SEND" t1 --resolve-key test-slot "slot 2 is yours" 2>&1); rc=$?
-  expect_code 6 "$rc" "a malformed house-decision record must register nothing"
   out=$(FM_HOME="$home" drain_out "$home")
   assert_contains "$out" "is malformed, so no key is treated as a house decision" \
     "the drain did not disclose the malformed record"
-  pass "fm-send --resolve-key: MAIN answers house decisions attended and quiet, the branch answers away, return restores MAIN ownership, and malformed rules register nothing"
+  pass "fm-send --resolve-key: house decisions present registered rules, answer cleanly, and disclose malformed records"
 }
 
 test_answer_send_closes_open_decision
-test_house_decision_has_one_answerer_per_posture
+test_house_decision_rules_in_drain_and_send
 test_answer_close_is_self_announced
 test_separate_resolve_key_answers_do_not_rewake
 test_colon_first_key_position_is_answerable
@@ -1047,5 +874,3 @@ test_long_decision_key_refuses_before_send
 test_stamped_close_line_stays_within_the_status_line_cap
 test_failed_close_recovery_command_is_shell_safe
 test_remote_reserved_pending_reply_key_is_preserved
-test_decision_answer_partition_relocates_under_the_record
-test_branch_accepts_only_the_routine_live_surface_gate

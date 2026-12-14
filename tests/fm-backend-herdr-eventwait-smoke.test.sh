@@ -99,7 +99,15 @@ SOCK=$(fm_backend_herdr_socket_path "$SESSION")
 # report its own agent state (docs/herdr-backend.md); routed through the lab
 # helper's guarded `run` so it carries the trailing --session.
 lab pane run "$PANE_ID" 'sleep 300' >/dev/null || fail "could not start the test foreground process"
-[ "$(fm_backend_herdr_pane_process_state "$SESSION" "$PANE_ID")" = other ] \
+# pane run queues terminal input; wait for the command to reach the foreground
+# before using it as the process-level basis of the agent registration.
+PROCESS_STATE=
+for ((attempt=0; attempt<50; attempt++)); do
+  PROCESS_STATE=$(fm_backend_herdr_pane_process_state "$SESSION" "$PANE_ID")
+  [ "$PROCESS_STATE" != other ] || break
+  sleep 0.1
+done
+[ "$PROCESS_STATE" = other ] \
   || fail "the registered test agent needs a live foreground process"
 lab pane report-agent "$PANE_ID" --source fm-evwait-test --agent claude --state idle >/dev/null 2>&1 \
   || fail "could not register the pane's agent as idle"

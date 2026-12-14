@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
 # fm-live-lab.sh - stand up, check, drive, and tear down one disposable live
-# supervision lab: a real lab main session on Claude, with the supervision host
-# wired as a real home runs it, optionally a real seeded local second mate and
-# a real gated worker.
+# supervision lab: a real lab main session on Claude, optionally with a real
+# gated worker.
 #
 # Usage:
-#   fm-live-lab.sh up --harness claude [--mate] [--worker]
+#   fm-live-lab.sh up --harness claude [--worker]
 #                     [--model <m>] [--effort <e>]
-#                     [--supervision-host <line>|none|off] [--expect-host yes|no]
 #                     [--source <repo>] [--ref <rev>] [--timeout <seconds>]
 #                     [<lab-root>]
 #   fm-live-lab.sh check <lab-root>
@@ -30,10 +28,7 @@
 #                    committed tree <ref> of <source> (default: HEAD of the
 #                    checkout this script runs from) checked out as a genuine
 #                    primary checkout, with FM_HOME at its root.
-#   config/          backend tmux, Claude crews and second mates, and
-#                    supervision-host <line> (default claude; none leaves the
-#                    file absent; off writes the inherited supervision-host-off
-#                    opt-out instead, so the mate spawn inherits it).
+#   config/          backend tmux and Claude crews.
 #   tmux server      private, through the lab home's bin/fm-lab-home.sh
 #                    tmux-dir, with no user tmux config (its plugins never run
 #                    in a lab), started from an empty environment so no inherited
@@ -70,19 +65,8 @@
 #   probe         the primary answered the probe with its nonce (the model is
 #                 accepted and a whole turn ran).
 #   trust         Claude: the lab home carries registered trust.
-#   mirror        Claude with --expect-host yes: the tree's
-#                 fm-host-mirror.sh verified claude and fm-host-mirror.sh check
-#                 pass, and the mirror holds a captain and a main entry.
-#   host          Claude: with --expect-host yes (the default unless
-#                 --supervision-host off) the supervision host runs; with no,
-#                 none runs. Skipped when the lab has no mate or worker, since
-#                 an empty fleet arms nothing.
 #   watcher       a live watcher with a fresh beacon holds this home's lock
 #                 (skipped on an empty fleet).
-#   mate          --mate: its window is alive and its own session lock names a
-#                 live process, so it got past trust into its charter. With
-#                 --supervision-host off, its inherited flag and disabled host
-#                 gate are also required.
 #   worker        --worker: its current crew state is paused on the gate.
 #   treehouse     ~/.treehouse gained no entry since up began.
 #
@@ -133,8 +117,6 @@ load_lab() {  # <root>: refuse anything up did not build, then load its record
   HARNESS=$(rec_get "$ROOT" harness)
   LAB=$(rec_get "$ROOT" home)
   TMUX_DIR=$(rec_get "$ROOT" tmux_dir)
-  EXPECT_HOST=$(rec_get "$ROOT" expect_host)
-  HOST_OFF=$(rec_get "$ROOT" host_off)
   WANT_MATE=$(rec_get "$ROOT" mate)
   [ "$WANT_MATE" != yes ] || die "historical supervisor lab preserved; lifecycle operations are unsupported"
   WANT_WORKER=$(rec_get "$ROOT" worker)
@@ -239,35 +221,6 @@ check_trust() {
   fi
 }
 
-check_mirror() {
-  local out rc entries
-  out=$(cd "$LAB" && lab_run FM_HOME="$LAB" "$LAB/bin/fm-host-mirror.sh" verified claude 2>&1)
-  rc=$?
-  [ "$rc" -eq 0 ] || { echo "fail mirror: fm-host-mirror.sh verified claude exited $rc ${out:+($out)}"; return 1; }
-  out=$(cd "$LAB" && lab_run FM_HOME="$LAB" "$LAB/bin/fm-host-mirror.sh" check 2>&1)
-  rc=$?
-  [ "$rc" -eq 0 ] || { echo "fail mirror: fm-host-mirror.sh check exited $rc ${out:+($(printf '%s' "$out" | head -n 1))}"; return 1; }
-  entries=$(jq -rs '[.[].tag] | "captain=\(map(select(.=="captain"))|length) main=\(map(select(.=="main"))|length)"' \
-    "$LAB/state/.host-mirror.jsonl" 2>/dev/null)
-  case "$entries" in
-    captain=0*|*main=0|'') echo "fail mirror: the dialog mirror has no captain and main entry yet (${entries:-no mirror file})"; return 1 ;;
-  esac
-  echo "ok mirror: verified writer, check passed, $entries"
-}
-
-check_host() {
-  local pid
-  fleet_nonempty || { echo "ok host: skipped (empty fleet arms no supervision)"; return 0; }
-  pid=$(awk -F '\t' '$1=="host"{print $2; exit}' "$LAB/state/.supervision-host" 2>/dev/null)
-  if [ "$EXPECT_HOST" = yes ]; then
-    pid_alive "$pid" || { echo "fail host: no live supervision host (expected one)"; return 1; }
-    echo "ok host: supervision host pid $pid"
-  else
-    ! pid_alive "$pid" || { echo "fail host: supervision host pid $pid runs (expected none)"; return 1; }
-    echo "ok host: none running, as expected"
-  fi
-}
-
 check_watcher() {
   fleet_nonempty || { echo "ok watcher: skipped (empty fleet)"; return 0; }
   # shellcheck disable=SC2016 # Expanded by the inner shell.
@@ -280,17 +233,10 @@ check_watcher() {
 }
 
 check_mate() {
-  local pid gate_rc
+  local pid
   window_alive mate || { echo "fail mate: the $MATE_ID window is not running"; return 1; }
   pid=$(sed -n 1p "$ROOT/mate/state/.lock" 2>/dev/null)
   pid_alive "$pid" || { echo "fail mate: the mate holds no session lock yet (wedged before its charter?)"; return 1; }
-  if [ "$HOST_OFF" = yes ]; then
-    [ -f "$ROOT/mate/config/supervision-host-off" ] \
-      || { echo "fail mate: the inherited supervision-host-off flag is missing"; return 1; }
-    bash "$ROOT/mate/bin/fm-supervision-engine-lib.sh" enabled "$ROOT/mate/config" claude
-    gate_rc=$?
-    [ "$gate_rc" -eq 1 ] || { echo "fail mate: the supervision-host gate did not read off (exit $gate_rc)"; return 1; }
-  fi
   echo "ok mate: $MATE_ID pid $pid in $ROOT/mate"
 }
 
@@ -317,10 +263,6 @@ run_checks() {
   check_primary || rc=1
   check_probe || rc=1
   check_trust || rc=1
-  if [ "$HARNESS" = claude ]; then
-    if [ "$EXPECT_HOST" = yes ]; then check_mirror || rc=1; fi
-    check_host || rc=1
-  fi
   check_watcher || rc=1
   if [ "$WANT_MATE" = yes ]; then check_mate || rc=1; fi
   if [ "$WANT_WORKER" = yes ]; then check_worker || rc=1; fi
@@ -412,7 +354,7 @@ spawn_mate() {
 }
 
 cmd_up() {
-  local harness="" mate=no worker=no model="" effort=medium host_line=__default__ expect_host="" source="$BUILDER_ROOT" ref=HEAD timeout=600
+  local harness="" mate=no worker=no model="" effort=medium source="$BUILDER_ROOT" ref=HEAD timeout=600
   local root=""
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -421,8 +363,6 @@ cmd_up() {
       --worker) worker=yes; shift ;;
       --model) model=${2:-}; shift 2 ;;
       --effort) effort=${2:-}; shift 2 ;;
-      --supervision-host) host_line=${2:-}; shift 2 ;;
-      --expect-host) expect_host=${2:-}; shift 2 ;;
       --source) source=${2:-}; shift 2 ;;
       --ref) ref=${2:-}; shift 2 ;;
       --timeout) timeout=${2:-}; shift 2 ;;
@@ -433,11 +373,6 @@ cmd_up() {
   done
   case "$harness" in claude) ;; *) die "--harness must be claude" ;; esac
   case "$timeout" in ''|*[!0-9]*) die "--timeout takes seconds" ;; esac
-  [ -n "$expect_host" ] || { [ "$host_line" != off ] && expect_host=yes || expect_host=no; }
-  case "$expect_host" in yes|no) ;; *) die "--expect-host takes yes or no" ;; esac
-  [ "$host_line" != __default__ ] || host_line=claude
-  HOST_OFF=no
-  [ "$host_line" != off ] || HOST_OFF=yes
   [ -n "$model" ] || model=sonnet
   CLAUDE_DIR=${CLAUDE_CONFIG_DIR:-}
   case "$CLAUDE_DIR" in ''|/*) ;; *) die "CLAUDE_CONFIG_DIR must be an absolute path" ;; esac
@@ -454,7 +389,7 @@ cmd_up() {
   fi
   ROOT=$(real_dir "$root")
   LAB="$ROOT/home"
-  HARNESS=$harness EXPECT_HOST=$expect_host WANT_MATE=$mate WANT_WORKER=$worker
+  HARNESS=$harness WANT_MATE=$mate WANT_WORKER=$worker
   NONCE=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
   MATE_ID="lab${NONCE:0:12}-mate" WORKER_ID="lab${NONCE:0:12}-worker"
   GATE="$LAB/data/$WORKER_ID/gate"
@@ -463,8 +398,6 @@ cmd_up() {
     echo "$RECORD_TOKEN"
     echo "harness=$harness"
     echo "home=$LAB"
-    echo "expect_host=$expect_host"
-    if [ "$host_line" = off ]; then echo 'host_off=yes'; else echo 'host_off=no'; fi
     echo "mate=$mate"
     echo "worker=$worker"
     echo "nonce=$NONCE"
@@ -486,11 +419,6 @@ cmd_up() {
   printf 'tmux\n' > "$LAB/config/backend"
   printf 'claude\n' > "$LAB/config/crew-harness"
   printf 'auto\n' > "$LAB/config/claude-permission-mode"
-  case "$host_line" in
-    none) ;;
-    off) : > "$LAB/config/supervision-host-off" ;;
-    *) printf '%s\n' "$host_line" > "$LAB/config/supervision-host" ;;
-  esac
   echo "tree: $(git -C "$LAB" rev-parse HEAD) from $source"
 
   TMUX_DIR=$("$LAB_HOME_HELPER" tmux-dir "$LAB") || die "cannot create the private tmux directory"

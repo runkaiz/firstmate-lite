@@ -19,77 +19,6 @@ test_selected_harness_block_only() {
   pass "renderer prints exactly the selected harness block"
 }
 
-# A Claude home runs the host by default, so its block carries the host
-# protocol with no file, exactly as with an opting-in file; an off file
-# renders the plain block.
-test_supervision_host_protocol_on_a_claude_home_unless_off() {
-  local home config plain hosted other
-  home="$TMP_ROOT/host-home"
-  config="$TMP_ROOT/host-config"
-  mkdir -p "$home/state" "$config"
-  : > "$config/supervision-host-off"
-  plain=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness claude)
-  assert_not_contains "$plain" "Supervision host" "a claude home opted out by config/supervision-host-off rendered the host protocol"
-  rm -f "$config/supervision-host-off"
-  hosted=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness claude)
-  : > "$config/supervision-host"
-  assert_equals "$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness claude)" "$hosted" \
-    "a claude home without config/supervision-host must render exactly what an opted-in claude home renders"
-  assert_contains "$hosted" "- Supervision host: on;" "an opted-in claude home did not render the host state line"
-  assert_contains "$hosted" "Mode: Claude Stop-hook-owned supervision." "the host protocol replaced the claude protocol instead of adding to it"
-  assert_contains "$hosted" "supervision-host: cycle boundary" "the host protocol did not tell main how to handle a park boundary"
-  assert_contains "$hosted" "never run the return from it" "the host protocol did not say a handed-back wake is not the captain's return"
-  [ "$(printf '%s\n' "$hosted" | grep -vF -e '- Supervision host: on;' | head -n "$(printf '%s\n' "$plain" | wc -l)")" = "$plain" ] \
-    || fail "the host protocol changed the claude block it should only append to"
-  other=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness pi)
-  assert_not_contains "$other" "Supervision host" "a pi primary rendered the host protocol"
-  rm -f "$config/supervision-host"
-  other=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness pi)
-  assert_not_contains "$other" "Supervision host" "a pi primary without config/supervision-host rendered the host protocol"
-  pass "renderer adds the supervision-host protocol on a claude home unless config/supervision-host-off opts it out, leaving the claude block intact"
-}
-
-# Each non-Pi arm owner gets the host protocol in its own terms, and only its
-# own terms; Grok's model-owned arm command becomes the host; a home with
-# config/supervision-host-off, or a non-Claude home without the file, renders exactly what
-# it did before, with no tag or placeholder.
-test_supervision_host_protocol_on_every_arm_owner() {
-  local home config harness plain hosted body
-  home="$TMP_ROOT/host-owners-home"
-  config="$TMP_ROOT/host-owners-config"
-  mkdir -p "$home/state" "$config"
-  for harness in claude omp codex; do
-    : > "$config/supervision-host-off"
-    plain=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness "$harness")
-    assert_not_contains "$plain" "Supervision host" "$harness: a home opted out by config/supervision-host-off rendered the host protocol"
-    assert_not_contains "$plain" "__FM_" "$harness: a placeholder leaked into the rendered block"
-    if [ "$harness" != claude ]; then
-      rm -f "$config/supervision-host" "$config/supervision-host-off"
-      assert_equals "$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness "$harness")" "$plain" \
-        "$harness: a home without config/supervision-host must render the plain block"
-    fi
-    rm -f "$config/supervision-host-off"
-    : > "$config/supervision-host"
-    hosted=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness "$harness")
-    assert_contains "$hosted" "- Supervision host: on; it takes away-posture wakes and, where the dialog mirror is verified, eligible attended wakes itself, and hands the rest to you (protocol at the end of this block)." \
-      "$harness: an opted-in home did not render the host state line naming both postures it takes"
-    body=$(printf '%s\n' "$hosted" | sed -n '/^Supervision host: on for this home/,$p')
-    [ -n "$body" ] || fail "$harness: the host protocol is missing"
-    printf '%s\n' "$body" | grep -E '^\{[a-z,]+\} ' >/dev/null && fail "$harness: a harness tag leaked into the rendered protocol: $body"
-    [ "$(printf '%s\n' "$body" | grep -c 'runs the supervision host')" -eq 1 ] \
-      || fail "$harness: the protocol must name exactly one arm owner: $body"
-    [ "$(printf '%s\n' "$body" | grep -c '^ *Only a wake the host hands back reaches you')" -eq 1 ] \
-      || fail "$harness: the protocol must name exactly one wake path: $body"
-    [ "$(printf '%s\n' "$body" | grep -c '^3\. ')" -eq 1 ] || fail "$harness: the protocol must say once how the park boundary arrives: $body"
-    [ "$(printf '%s\n' "$body" | grep -c '^6\. ./afk. writes only the record here')" -eq 1 ] \
-      || fail "$harness: the protocol must say once what /afk does here: $body"
-  done
-  hosted=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness codex)
-  assert_contains "$hosted" 'FM_CODEX_WATCH_CHECKPOINT_AWAY' "codex must learn that an away checkpoint holds longer"
-  assert_contains "$hosted" 'checkpoint: no actionable wake within' "codex must learn how the park boundary arrives"
-  pass "renderer gives each non-Pi arm owner the host protocol in its own terms"
-}
-
 test_unknown_fallback() {
   local out
   out=$("$RENDER" --harness not-real)
@@ -103,37 +32,11 @@ test_conditional_stanzas() {
   home="$TMP_ROOT/conditional-home"
   config="$TMP_ROOT/conditional-config"
   mkdir -p "$home/state" "$home/config" "$config"
-  out=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness codex --read-only 1 --afk 1)
+  out=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness codex --read-only 1)
   assert_contains "$out" "- Lock: read-only" "read-only stanza missing"
-  assert_contains "$out" "- Away mode: active" "afk stanza missing"
   assert_contains "$out" 'Mode: Codex foreground checkpoint.' "codex snippet missing"
   assert_not_contains "$out" "Source \`config/x-mode.env\`" "snippet kept the repo-relative x-mode config path"
-  pass "renderer includes read-only, afk, and effective x-mode current-state stanzas"
-}
-
-test_quiet_mode_stanzas() {
-  local home config out
-  home="$TMP_ROOT/quiet-home"
-  config="$TMP_ROOT/quiet-config"
-  mkdir -p "$home/state" "$config"
-  out=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$config" "$RENDER" --harness codex --afk 1 --afk-mode quiet)
-  assert_contains "$out" "- Quiet mode: active" "quiet stanza missing"
-  assert_contains "$out" "load /quiet" "quiet stanza did not name the /quiet skill"
-  assert_contains "$out" "Ordinary captain chat does NOT exit it" "quiet stanza lost the explicit-only exit rule"
-  assert_not_contains "$out" "- Away mode: active" "quiet mode incorrectly rendered as away mode"
-  out=$(FM_HOME="$home" "$RENDER" --harness codex --afk 1 --afk-mode quiet --repair-line)
-  assert_contains "$out" "Quiet mode owns watcher supervision; load /quiet" "quiet repair line did not name /quiet"
-
-  out=$(FM_HOME="$home" "$RENDER" --harness codex --afk 1)
-  assert_contains "$out" "- Away mode: active" "omitting --afk-mode did not default to away (regression)"
-  assert_not_contains "$out" "Quiet mode" "omitting --afk-mode leaked quiet-mode text"
-
-  out=$(FM_HOME="$home" "$RENDER" --harness codex --afk 1 --afk-mode not-a-real-mode)
-  assert_contains "$out" "- Away mode: active" "unrecognized --afk-mode value did not fall back to away"
-
-  out=$(FM_HOME="$home" "$RENDER" --harness codex --afk 0)
-  assert_contains "$out" "- Away/quiet mode: inactive" "inactive stanza missing"
-  pass "renderer's away/quiet stanzas are mode-aware, default to away, and fall back safely on garbage input"
+  pass "renderer includes read-only current-state stanza"
 }
 
 test_repair_lines() {
@@ -237,24 +140,22 @@ test_proactive_preference_and_instruction_delivery() {
     assert_contains "$out" 'Honor explicit stops, holds' "$harness lost explicit stop policy"
     assert_contains "$out" 'It authorizes no unrelated project' "$harness lost scope limits"
     assert_contains "$out" 'GPU/resource spending grants' "$harness lost resource boundary"
-    assert_contains "$out" 'The supervision branch applies this policy only inside its existing role and posture authority.' "$harness lost branch authority limits"
-    assert_contains "$out" '"Attended routine outcomes" owns the attended exceptions.' "$harness lost the attended exception owner"
   done
   # Empty drains stay silent; actual queued wakes refresh policy on stderr
   # without changing the structured stdout records. No watcher is armed.
-  out=$(FM_SUPERVISION_ACTOR=main bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
+  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
   assert_equals "$out" '' 'empty wake presentation was not silent'
   assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'empty drain emitted mode context'
   bash -c 'source "$1"; fm_wake_append heartbeat proactive-test "heartbeat: proactive-test"' _ \
     "$ROOT/bin/fm-wake-lib.sh" || fail 'could not queue wake'
-  out=$(FM_SUPERVISION_ACTOR=main bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
+  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
   assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'mode context altered structured wake records'
   out=$(cat "$home/drain.err")
   assert_contains "$out" 'PROACTIVE MODE: on' 'wake presentation lost mode'
   assert_contains "$out" '/.agents/skills/proactive/policy.md' 'wake presentation lost policy reference'
   assert_not_contains "$out" 'automatic merge authority' 'wake needlessly repeated the full policy'
   assert_equals "$(bash "$command" off)" 'PROACTIVE MODE: off' 'explicit off failed'
-  out=$(FM_SUPERVISION_ACTOR=main bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
+  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
   assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'off context altered structured wake records'
   assert_contains "$(cat "$home/drain.err")" 'any earlier proactive instruction is inactive' 'queued wake failed to revoke old context'
   assert_equals "$(bash "$RENDER" --harness codex)" "$baseline" 'off did not restore baseline instructions'
@@ -285,12 +186,9 @@ test_proactive_preference_and_instruction_delivery() {
   pass 'proactive preference persists, restores baseline, rejects malformed state, and reaches every supervision renderer'
 }
 
-test_supervision_host_protocol_on_a_claude_home_unless_off
-test_supervision_host_protocol_on_every_arm_owner
 test_selected_harness_block_only
 test_unknown_fallback
 test_conditional_stanzas
-test_quiet_mode_stanzas
 test_repair_lines
 test_cross_harness_ordinary_continuation_and_repair_matrix
 test_proactive_preference_and_instruction_delivery

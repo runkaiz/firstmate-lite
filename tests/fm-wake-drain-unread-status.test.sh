@@ -16,12 +16,7 @@ DRAIN="$ROOT/bin/fm-wake-drain.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-wake-drain-unread-status-tests)
 
-# These regressions exercise status presentation on a home that does not run
-# the supervision host, so its BRANCH OUTCOMES section stays out of the drain;
-# the explicit off file pins that posture on every primary instead of reading
-# the code root's config (bin/fm-supervision-engine-lib.sh owns the gate).
 mkdir -p "$TMP_ROOT/config"
-: > "$TMP_ROOT/config/supervision-host-off"
 export FM_CONFIG_OVERRIDE="$TMP_ROOT/config"
 
 # Establish the durable last-presentation cursor by draining once over a
@@ -241,7 +236,6 @@ test_retired_task_id_starts_new_status_unread() {
     _fm_open_decisions_file_ident "$STATE/reused.status" > "$2"
     printf "40@$(cat "$2")" > "$(status_signal_seen_marker_path "$STATE" reused)"
     printf "40@$(cat "$2")" > "$(status_heartbeat_seen_marker_path "$STATE" reused)"
-    printf "40@$(cat "$2")" > "$(status_daemon_seen_marker_path "$STATE" reused)"
     ledger=$(status_home_appends_path "$STATE/reused.status")
     status_home_appends_record "$STATE/reused.status" 0 12 || exit 1
     [ -f "$ledger" ] || exit 1
@@ -251,7 +245,6 @@ test_retired_task_id_starts_new_status_unread() {
     for marker in \
       "$(status_signal_seen_marker_path "$STATE" reused)" \
       "$(status_heartbeat_seen_marker_path "$STATE" reused)" \
-      "$(status_daemon_seen_marker_path "$STATE" reused)" \
       "$ledger" "$ledger.lock"; do
       [ ! -e "$marker" ] && [ ! -L "$marker" ] || exit 1
     done
@@ -354,7 +347,7 @@ test_empty_queue_does_not_swallow_later_signal_annotation() {
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" \
     || fail "empty-queue drain failed before delayed signal publication"
   grep -F 'task-delayed done: shipped before watcher published signal' "$out" >/dev/null \
-    || fail "the main-drain loss backstop did not surface the terminal event before its delayed signal: $(cat "$out")"
+    || fail "empty-queue backstop did not recover the event: $(cat "$out")"
 
   append_wake "$state" signal task-delayed.status "signal: task-delayed.status" \
     || fail "publishing the delayed status signal failed"
@@ -362,36 +355,56 @@ test_empty_queue_does_not_swallow_later_signal_annotation() {
     || fail "drain failed after delayed signal publication"
   grep -F 'latest wake-EVENT observed at drain, not current state: task-delayed.status: done: shipped before watcher published signal' "$out" >/dev/null \
     || fail "the empty-queue drain acknowledged an event before its signal annotation: $(cat "$out")"
-  pass "an empty-queue backstop presentation still preserves the status for its later signal annotation"
+  pass "an empty-queue drain still preserves the status for its later signal annotation"
 }
 
-test_routine_working_and_covered_done_stay_silent_on_the_empty_queue() {
-  local dir state out old
-  dir=$(make_case silent-working)
+test_empty_queue_recovers_terminal_events_once() {
+  local dir state out verb
+  dir=$(make_case terminal-backstop)
   state="$dir/state"
   out="$dir/drain.out"
-  printf 'working: on it\n' > "$state/task7.status"
-  printf 'done: shipped clean\n' > "$state/task8.status"
-  old=$(( $(date +%s) - 20 ))
-  perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$old" "$state/task8.status" \
-    || fail "could not age the covered done fixture"
-  FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-branch-outcome.sh" append \
-    --task task8 --verdict captain --summary 'shipped clean was handled' >/dev/null \
-    || fail "could not record the newer branch outcome fixture"
+  printf 'working: on it\n' > "$state/routine.status"
+  for verb in 'done' failed; do
+    printf '%s: outcome %s\n' "$verb" "$verb" > "$state/$verb.status"
+  done
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "terminal backstop drain failed"
+  grep -F 'STATUS OUTCOME BACKSTOP' "$out" >/dev/null || fail "terminal backstop was omitted"
+  for verb in 'done' failed; do
+    grep -Fx "$verb $verb: outcome $verb" "$out" >/dev/null || fail "$verb was not recovered"
+  done
+  if grep -F 'routine working:' "$out" >/dev/null; then fail "routine work surfaced as an outcome"; fi
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "second terminal drain failed"
+  [ ! -s "$out" ] || fail "presented outcomes replayed: $(cat "$out")"
+  printf 'failed: new validation failure\n' >> "$state/done.status"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "new outcome drain failed"
+  grep -Fx 'done failed: new validation failure' "$out" >/dev/null || fail "new failure was lost"
+  mv "$state/failed.status" "$dir/old.status"
+  printf 'done: replacement incarnation\n' > "$state/failed.status"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "replacement outcome drain failed"
+  grep -Fx 'failed done: replacement incarnation' "$out" >/dev/null || fail "replacement outcome was lost"
+  pass "standalone terminal backstop presents once and preserves new and replaced events"
+}
 
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed with routine working and covered done lines"
-
-  if grep -F 'UNREAD STATUS' "$out" >/dev/null; then
-    fail "routine working/covered done lines printed an UNREAD STATUS section: $(cat "$out")"
-  fi
-  if grep -F 'STATUS OUTCOME BACKSTOP' "$out" >/dev/null; then
-    fail "a covered done line printed the outcome backstop: $(cat "$out")"
-  fi
-  if grep -F 'OPEN DECISIONS' "$out" >/dev/null; then
-    fail "routine working/covered done lines printed OPEN DECISIONS: $(cat "$out")"
-  fi
-  [ ! -s "$out" ] || fail "the empty-queue covered routine case was not silent: $(cat "$out")"
-  pass "routine working and branch-covered done lines print nothing on an empty-queue drain"
+test_backstop_byte_cap_leaves_unpresented_events_recoverable() {
+  local dir state out task i=0 first second
+  dir=$(make_case backstop-cap)
+  state="$dir/state"
+  out="$dir/drain.out"
+  while [ "$i" -lt 30 ]; do
+    task=$(printf 'task%02d' "$i")
+    printf 'done: %0200d\n' "$i" > "$state/$task.status"
+    i=$((i + 1))
+  done
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "capped backstop drain failed"
+  grep -F 'more omitted (byte cap)' "$out" >/dev/null || fail "fixture did not reach the backstop cap"
+  first=$(grep -c '^task[0-9][0-9] done:' "$out")
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "remaining backstop drain failed"
+  second=$(grep -c '^task[0-9][0-9] done:' "$out")
+  [ "$first" -gt 0 ] && [ "$second" -gt 0 ] && [ "$((first + second))" -eq 30 ] \
+    || fail "backstop cap lost or repeated events ($first + $second)"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "final capped drain failed"
+  [ ! -s "$out" ] || fail "capped outcomes replayed after presentation"
+  pass "backstop byte cap preserves omitted events for the next drain"
 }
 
 test_incident_note_answer_buried_under_routine_note_surfaces_both
@@ -406,4 +419,5 @@ test_weak_identity_still_presents_and_advances
 test_snapshot_failure_is_visible
 test_open_decisions_fold_is_unchanged
 test_empty_queue_does_not_swallow_later_signal_annotation
-test_routine_working_and_covered_done_stay_silent_on_the_empty_queue
+test_empty_queue_recovers_terminal_events_once
+test_backstop_byte_cap_leaves_unpresented_events_recoverable
