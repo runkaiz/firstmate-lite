@@ -131,12 +131,11 @@ test_real_text_is_pending() {
 # correctness matrix (audit data/fm-composer-consolidation-audit-s1, task
 # fm-composer-thin-adapter-refactor-r1).
 #
-# Fixtures are the audit's byte-level captures of six REAL idle harnesses:
+# Retained audit fixtures include byte-level captures of REAL idle harnesses:
 # claude 2.1.226 (bare `❯` + U+00A0 NO-BREAK SPACE), codex 0.146.0 (bold `›`
 # + SGR-2 dim hint), codex 0.154.0 (the same `›` amid a braille starfield over
-# a status footer, captured through Herdr on 2026-09-15), muse (truecolor `⟩`, 38;2;90;160;255), pi (blank row
-# between solid `─` rules), opencode 1.14.46 (left-bar `┃` rows), and grok
-# 1.0.0 (bordered box with a TITLED bottom border), plus a claude prompt row
+# a status footer, captured through Herdr on 2026-09-15), pi (blank row
+# between solid `─` rules), plus a claude prompt row
 # whose glyph follows a bare SGR reset (`ESC[m` `❯` U+00A0).
 #
 # Capability profiles: tmux (styled+cursor+identity), herdr (styled+identity),

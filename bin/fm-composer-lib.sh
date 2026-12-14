@@ -22,7 +22,8 @@
 # judged; they never change what the shapes ARE:
 #   styled=1    the capture preserves ANSI styling, so ghost/placeholder text
 #               is detectable and can be stripped (tmux -e, herdr --format
-#               ansi). With styled=0 (an unstyled herdr read) ghost text is unreadable, so a bare glyph row or left-bar row
+#               ansi). With styled=0 (an unstyled herdr read) ghost text is
+#               unreadable, so a bare glyph row
 #               carrying trailing non-idle text degrades to `unknown` rather
 #               than `pending`: the text may be the harness's own idle
 #               suggestion, and a false `pending` blocks every safe caller.
@@ -79,9 +80,11 @@
 # THE COMPOSER FOOTER ZONE (task firstmate-doorbell-vals-pending-p1): a
 # harness draws its own furniture BELOW the composer - a user statusLine, a
 # permission-mode hint - and the cursorless "bottom-most shape wins" rule
-# looks exactly there. A statusLine opening with another harness's prompt glyph
-# could otherwise be selected as a bare composer, swallow the hint row under it
-# as wrapped input, and answer `pending` on a visibly empty pane. The rule is
+# looks exactly there. A statusLine opening with an agent prompt glyph could
+# otherwise be selected as a bare composer, swallow the hint row under it as
+# wrapped input, and answer `pending` on a visibly empty pane. An arrow `→`
+# statusLine is also furniture beneath a `❯`-proven envelope, but never proves
+# a bare composer. The rule is
 # owned once, by the cursorless selection boundary: an ENVELOPE that CLOSED
 # over an agent prompt glyph is a proven composer container, so a BARE
 # candidate among the contiguous non-blank rows below its closing row is that
@@ -231,8 +234,8 @@ fm_composer_normalize_trim_var() {  # <varname>
 #     A reset (SGR 0) or normal-intensity (SGR 22) ends a dim run.
 #   - dark TRUECOLOR foreground runs (SGR 38;2;r;g;b or the colon form
 #     38:2::r:g:b) whose perceived luminance (0.299R + 0.587G + 0.114B) is below
-#     FM_COMPOSER_GHOST_LUMA_MAX (default 128): how grok renders its placeholder
-#     and hint text. A reset (SGR 0), a default-foreground (SGR 39), any other
+#     FM_COMPOSER_GHOST_LUMA_MAX (default 128). A reset (SGR 0), a
+#     default-foreground (SGR 39), any other
 #     base foreground colour (30-37 / 91-97), or a lighter 38;2 foreground ends
 #     the dark-foreground run. This assumes a DARK terminal theme, the firstmate
 #     fleet reality, where real typed input is bright and only de-emphasised UI
@@ -246,8 +249,8 @@ fm_composer_normalize_trim_var() {  # <varname>
 #     foreground without SGR 2 (`38;2;141;148;163`, luma ~147.6, chroma 22 in
 #     `titanium`; `38;2;143;151;165`, luma ~150.2, chroma 22 in `dark`, while
 #     typed text is `38;2;229;229;231`, luma ~229.2). Requiring low chroma keeps
-#     saturated mid-luminance glyphs and syntax colours - notably muse's `⟩`
-#     (`38;2;90;160;255`, luma ~149.9, chroma 165) - intact, and the 160
+#     saturated mid-luminance glyphs and syntax colours (for example
+#     `38;2;90;160;255`, luma ~149.9, chroma 165) intact, and the 160
 #     ceiling stays far below every fleet harness's real typed text (~207..255).
 #   - palette index 8, BRIGHT BLACK,
 #     in either spelling: SGR 90 or the 256-colour form 38;5;8 / 38:5:8. agy
@@ -259,12 +262,10 @@ fm_composer_normalize_trim_var() {  # <varname>
 #     for ghost text, so it is kept (real text wins: under-stripping merely
 #     defers, which the max-defer alarm surfaces, while over-stripping would
 #     inject over real input).
-# Raising FM_COMPOSER_GHOST_LUMA_MAX globally is not free: muse draws its `⟩`
-# prompt glyph in truecolor 38;2;90;160;255, luminance ~149.9 (verified, muse
-# 0.1.0-R708.1), the tightest margin over the 128 default in the fleet. Above
-# ~150 that glyph is stripped as ghost text, which is why the bare-glyph
-# fallback below must also recognise every agent glyph from the UNSTRIPPED plain
-# row.
+# Raising FM_COMPOSER_GHOST_LUMA_MAX globally can strip saturated prompt
+# glyphs too: 38;2;90;160;255 has luminance ~149.9, so a ceiling above ~150
+# strips that colour. The bare-glyph fallback below must therefore recognise
+# every agent glyph from the UNSTRIPPED plain row.
 # The dim/faint and dark-foreground states are tracked together as "de-emphasis";
 # codes are processed left to right within a sequence, so "ESC[0;2m" reads as dim.
 # LC_ALL=C makes awk walk bytes, so multibyte glyphs (e.g. ❯) and de-emphasised
@@ -290,7 +291,7 @@ fm_composer_strip_ghost() {
     # rgb_is_ghost: 1 when truecolor (r,g,b) is dark (luma < lumamax) or, at
     # the default-or-higher ceiling (lumamax >= 128), a muted neutral/slate
     # grey (luma < 160 and max-min <= 32, covering omp idle suggestions without
-    # touching saturated mid-luminance glyphs like muse 38;2;90;160;255).
+    # touching saturated mid-luminance glyphs like 38;2;90;160;255).
     function rgb_is_ghost(r, g, b, lumamax,   luma, cmax, cmin) {
       if (lumamax <= 0) return 0
       luma = (299*r + 587*g + 114*b) / 1000
@@ -370,12 +371,11 @@ fm_composer_strip_ghost() {
 # These live here, in the ONE shared composer/delivery owner, rather than in any
 # single backend adapter, because every backend needs them for the SAME job:
 # proving a submitted Enter actually landed. Keeping them in bin/fm-tmux-lib.sh
-# made cursor's signature reachable only from tmux, even though herdr runs the
-# same harnesses and faces the same acknowledgement problem.
+# would leave herdr without the same acknowledgement signals.
 #
 # This is a DELIVERY guard, deliberately NOT a worker-state source. The semantic
 # busy contract - what firstmate records and supervises on - is owned by
-# bin/fm-busy-lib.sh, which forbids classifying a harness from rendered text.
+# bin/fm-busy-lib.sh, which owns the isolated agy rendered-tail fallback too.
 # Matching a footer to confirm a keystroke landed is a different question from
 # asking what a worker is doing, and the two must not be conflated.
 # Delivery-only rendered busy footers per harness. claude/codex: "esc to
@@ -620,8 +620,8 @@ fm_composer_idle_matches() {
 
 # fm_composer_classify_content: the single shared composer-content verdict.
 #   <bordered> 1 when <content> came from a genuine agent-composer container (a
-#              bordered composer box, an identity-proven separated composer, or
-#              a structurally-identified left-bar row); 0 for a bare
+#              bordered composer box or an identity-proven separated composer);
+#              0 for a bare
 #              agent-glyph row, where only the agent glyph itself is proof.
 #   <content>  the candidate composer content, border-stripped by the caller.
 #   [idle_re]  optional idle-placeholder regex; empty means no idle matching.
@@ -630,9 +630,8 @@ fm_composer_idle_matches() {
 #              cannot shift underneath it.
 #   [idle_case] `sensitive` (default) or `insensitive`.
 #   [plain_content] the UNSTRIPPED plain row, consulted when ghost stripping
-#              emptied an unbordered row: muse's `⟩` sits at luminance ~150,
-#              close enough to the ghost threshold that a raised threshold
-#              strips it, and the plain row is what keeps that pane readable.
+#              emptied an unbordered row: a raised ghost threshold can strip
+#              a coloured prompt glyph too, and the plain row keeps it readable.
 #              A leading agent glyph also proves the container when a styled
 #              read strips both the glyph and its trailing ghost suggestion;
 #              a shell glyph or unstyled trailing text never supplies that proof.
@@ -673,11 +672,9 @@ fm_composer_classify_content() {  # <bordered> <content> [idle_re] [idle_case] [
   # Ghost stripping can leave a REMNANT of an idle placeholder rather than
   # emptying it, because a terminal draws the cell under its cursor in reverse
   # video (SGR 7) - neither dim/faint nor a dark foreground, so that one
-  # character survives a stripper built for the other two. cursor-agent renders
-  # exactly this shape: a dim `Plan, search, build anything` whose first
-  # character is reverse-video, leaving a lone `P` (verified live on
-  # cursor-agent 2026.08.11-e8db854). Judging that remnant on its own reads
-  # `pending` on a genuinely idle pane.
+  # character survives a stripper built for the other two. Judging that remnant
+  # on its own reads `pending` on a genuinely idle pane when the caller supplies
+  # an idle-placeholder regex.
   # The plain row is the styling-independent signal, so consult it here. This
   # stays safe in the false-EMPTY direction because it demands the remnant be a
   # PROPER, strictly shorter substring of a plain row that matches a full
@@ -937,7 +934,7 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
             ascii) bottom_inner=${bottom_inner#+}; bottom_inner=${bottom_inner%+}; bottom_spaces=${bottom_inner//-/ } ;;
           esac
           if [ "$bottom_spaces" != "$top_spaces" ]; then
-            # A TITLED bottom border (grok writes its model name there) is
+            # A TITLED bottom border is
             # tolerated when the inner still starts and ends with the family's
             # own rule glyph: the corners, family, indent, and every content
             # row's geometry were already proven. Anything else is ambiguity.
@@ -1052,8 +1049,7 @@ _fm_composer_titled_bottom_ok() {  # <family> <bottom-inner> <top-spaces>
 # rules with ▄ and ▀ instead of the box-drawing family, so without them a bare
 # composer's WRAP region walks straight through its own closing rule and
 # swallows the footer below it - which reads as real typed text and turns an
-# idle pane into a false `pending`. Measured live on a herdr cursor pane, where
-# the wrap region ran from the composer row through the model and path rows.
+# idle pane into a false `pending` by including the model and path rows.
 fm_composer_row_has_edge() {  # <trimmed-row>
   local row=$1
   fm_composer_normalize_trim_var row
@@ -1281,11 +1277,12 @@ _fm_composer_classify_bare_wrap() {  # <screen> <styled> <glyph-row> <cursor-row
 
 # _fm_composer_row_is_composer_furniture: 0 when <trimmed-row> is DEMONSTRABLY
 # a harness's own furniture drawn below its composer, given <proof-glyph> - the
-# agent glyph that proved the envelope above it. Exactly four things qualify,
-# every one of them already owned elsewhere in this file:
+# agent glyph that proved the envelope above it. Qualifying rows are:
 #   - omp's status row and braille-only animation rows, the two furniture rows
 #     that already bound a bare composer's wrap region;
 #   - claude's permission-mode hint row (FM_COMPOSER_MODE_HINT_RE_DEFAULT);
+#   - an arrow statusLine beneath a `❯`-proven envelope; the arrow itself is
+#     not an agent prompt glyph and cannot prove a composer;
 #   - a row leading with an agent glyph OTHER than the one that proved the
 #     envelope. One pane runs one harness, so a foreign prompt glyph is never
 #     that harness's second composer.
@@ -1391,7 +1388,7 @@ _fm_composer_select_cursorless() {
   # harness's own furniture, never a composer. The envelope it sits under is
   # what the screen actually shows, so when that envelope's proving glyph row
   # is itself borderless, the bare candidate moves UP to it; otherwise the
-  # envelope (box, left bar) stays selected on its own.
+  # envelope (box) stays selected on its own.
   bare=$FM_COMPOSER_SCAN_BARE_ROW
   if [ "$footer" = 1 ]; then
     trimmed=$(_fm_composer_screen_row "$FM_COMPOSER_FOOTER_GLYPH" "$plain")

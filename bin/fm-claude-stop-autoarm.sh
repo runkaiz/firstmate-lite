@@ -48,8 +48,8 @@
 #     records the failure durably without waking an idle primary; nothing here
 #     shortens a quiet park, because no-change heartbeats are absorbed without
 #     closing the arm.
-#   - Handling successor: omp and OpenCode start the next arm before they
-#     deliver an actionable wake, so the fleet stays covered while the model
+#   - Handling successor: omp starts the next arm before it delivers an
+#     actionable wake, so the fleet stays covered while the model
 #     handles it. After an actionable close, including an attached peer cycle
 #     that ended, this hook starts one successor bin/fm-watch-arm.sh with the
 #     closed arm's pid as FM_WATCH_PREDECESSOR_ARM_PID, the same handoff the
@@ -338,8 +338,8 @@ run_arm() {  # <output file, or empty for none>
 }
 
 # --- handling successor --------------------------------------------------------
-# Start the next arm before the rewake delivers the wake, as the omp and
-# OpenCode adapters do from their child-close handlers, so a watcher covers the
+# Start the next arm before the rewake delivers the wake, as the omp adapter
+# does from its child-close handler, so a watcher covers the
 # handling turn instead of the home waiting uncovered for the next Stop. The
 # successor receives the closed arm's pid as FM_WATCH_PREDECESSOR_ARM_PID; it
 # must outlive this hook's exit, so it is detached three ways: nohup, stdio
