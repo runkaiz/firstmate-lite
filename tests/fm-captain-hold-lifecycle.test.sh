@@ -4171,18 +4171,7 @@ SH
     fi
   done
   rm "$home/fakebin/tasks-axi"
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" enter --words 'Review pending decisions' >/dev/null \
-    || fail "could not create the away window for the return projection"
-  out=$(PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
-    FM_DATA_OVERRIDE="$home/data" FM_CONFIG_OVERRIDE="$home/config" \
-    "$ROOT/bin/fm-afk-return.sh" begin 2>&1 || true)
-  assert_contains "$out" "$quoted_reason" "return brief changed the encoded reason"
-  assert_contains "$out" "$quoted_title" "return brief changed the title"
-  assert_contains "$out" "$quoted_legacy" "return brief changed the legacy reason"
-  for malformed in "${malformed_reasons[@]}"; do
-    assert_contains "$out" "$malformed" "return brief changed historical literal $malformed"
-  done
-  pass "marked hold reasons round-trip through public reads, fleet, startup, and return without changing other fields"
+  pass "marked hold reasons round-trip through public reads, fleet, and startup without changing other fields"
 }
 
 test_native_hold_refuses_unsupported_adapter_without_forking() {

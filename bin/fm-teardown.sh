@@ -421,8 +421,7 @@ for _teardown_source in \
   fm-composer-lib.sh \
   fm-nm-run-lib.sh \
   fm-wake-lib.sh \
-  fm-path-lib.sh \
-  fm-lease-lib.sh
+  fm-path-lib.sh
 do
   teardown_require_source "$SCRIPT_DIR/$_teardown_source"
 done
@@ -503,21 +502,8 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 }
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
-# Supervision lease guard: post-landing cleanup is overlap territory between
-# the two supervision actors; refuse while the OTHER actor holds this
-# task's live lease (contract: bin/fm-lease-lib.sh; no-op in homes without
-# leases).
-# shellcheck source=bin/fm-lease-lib.sh
-. "$SCRIPT_DIR/fm-lease-lib.sh"
-# Role partition: forced teardown discards work, and the supervision branch
-# never discards anything - only an ordinary landed-work teardown is branch
-# territory (contract: bin/fm-lease-lib.sh).
-if [ "$FORCE" = --force ] && [ "$(fm_lease_actor)" = branch ]; then
-  echo "error: forced teardown refused - the supervision branch cannot discard work" >&2
-  exit "$FM_LEASE_REFUSE_EXIT"
-fi
-# One-pass stop (see the header). It runs before the lease guard and the
-# control and metadata locks below, which bin/fm-control.sh takes itself.
+# One-pass stop (see the header). It runs before the control and metadata locks
+# below, which bin/fm-control.sh takes itself.
 TEARDOWN_STOP_NOTE=
 teardown_stop_finished_native_worker() {
   local meta="$STATE/$ID.meta" allocator kind current out
@@ -540,7 +526,6 @@ teardown_stop_finished_native_worker() {
   fi
 }
 teardown_stop_finished_native_worker
-fm_lease_guard "$ID" "teardown (fm-teardown)"
 
 META="$STATE/$ID.meta"
 if [ -f "$META" ] && [ ! -L "$META" ] && [ "$(fm_meta_get "$META" kind)" = secondmate ]; then
@@ -615,7 +600,6 @@ teardown_release_locks() {
     fm_lock_release "$TREEHOUSE_PROJECT_LOCK" || true
     TREEHOUSE_PROJECT_LOCK_HELD=0
   fi
-  fm_lease_guard_release || true
   return "$status"
 }
 trap teardown_release_locks EXIT
@@ -642,9 +626,6 @@ fm_backlog_record_present "$META" "task record" "$STATE" || {
 }
 TEARDOWN_META_KIND=$(fm_meta_get "$META" kind)
 [ -n "$TEARDOWN_META_KIND" ] || TEARDOWN_META_KIND=ship
-# Retiring a persistent secondmate is main's alone in both postures; the kind
-# is read under the metadata lock (role partition: bin/fm-lease-lib.sh).
-[ "$TEARDOWN_META_KIND" != secondmate ] || fm_lease_forbid_branch "secondmate retirement (fm-teardown)"
 # A secondmate's endpoint-liveness episodes (bin/fm-secondmate-liveness-lib.sh)
 # serialize on this lock; retirement holds it to the end so no probe or relaunch
 # can act on the route mid-teardown, and its relaunch ledger and park marker are
@@ -2994,7 +2975,6 @@ rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
   "$STATE/$ID.control-relaunch.brief-prior" "$STATE/$ID.control-relaunch.note" \
   "$STATE/$ID.reconcile-nudged" \
   "$STATE/$ID.claude-settings.json" \
-  "$STATE/.$ID.branch-outcome-index" \
   "$STATE/.secondmate-relaunch-$ID" "$STATE/.secondmate-relaunch-bound-$ID"
 # The steering inbox (bin/fm-task-inbox-lib.sh) is runtime state for the
 # retired endpoint; its removal follows the retirement proofs above and does

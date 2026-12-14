@@ -78,7 +78,7 @@ Example:
 
 These are possible follow-ups, deliberately left out of this version:
 
-- session start, away-mode, and quiet-mode events;
+- session start events;
 - relaunch events;
 - whether a worker is currently working or idle, and when a turn ends; subscribe to the Herdr runtime's own `pane.agent_status_changed` events for that ([Push events and polling fallback](herdr-backend.md#push-events-and-polling-fallback));
 - sequence numbers and gap detection;

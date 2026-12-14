@@ -56,18 +56,9 @@ It is not deterministic across the verified adapters: codex resumes only from a 
 `relaunch` uses the brief on disk - not a harness-private session - as the durable instruction when the backend can prove the old agent stopped and the composer is empty.
 A relaunch does take one session reference when the endpoint's own runtime recorded it - see [the relaunch transaction](#transactional-relaunch) - but that is a relaunch input, not a caller-facing verb.
 
-## Worker stop receipts and return reporting
-
-A confirmed `exit` preserves the task and records evidence that excludes it from the return brief's AI-worker count while a fresh supported liveness read still proves the agent stopped.
-Completion status alone does not prove a worker stopped; generic missing or unverified endpoints retain occupancy (exact Herdr absence follows the receipt contract below).
-Typed steering to that preserved worker refuses until `relaunch` clears its stop receipt; ordinary inbox messages remain queued for recovery.
-Unknown worker liveness remains counted, and arbitrary background jobs keep their existing controls rather than counting as AI workers.
-`bin/fm-afk-capacity-lib.sh` owns the receipt, fresh liveness validation, reservation, and locking contract.
-`bin/fm-branch-prompt.sh` "Handoff recovery while away" owns safe progress or one concrete escalation after a dispatch refusal.
-
 ## Transactional relaunch
 
-`exit` records confirmed-stop evidence; `relaunch` replaces the runtime identity and runs as a transaction with a journal at `state/<id>.control-relaunch`, the prior record preserved beside it, and a ship or scout's prior instructions preserved when a progress note is appended.
+`relaunch` replaces the runtime identity and runs as a transaction with a journal at `state/<id>.control-relaunch`, the prior record preserved beside it, and a ship or scout's prior instructions preserved when a progress note is appended.
 
 1. **Resolve the profile.**
    An explicit `--harness`, `--model`, or `--effort` wins.

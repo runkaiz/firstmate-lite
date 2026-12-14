@@ -1487,33 +1487,6 @@ EOF
   pass "fm-session-start.sh composes the real fm-lock.sh, fm-bootstrap.sh, and fm-wake-drain.sh output verbatim"
 }
 
-test_session_start_seeds_the_outcome_display_tail_while_away() {
-  local rec root home fakebin out store tail
-  rec=$(new_world outcome-tail-seed)
-  IFS='|' read -r root home fakebin <<EOF
-$rec
-EOF
-  make_fake_toolchain "$fakebin"
-  make_fake_ps_claude "$fakebin"
-  store="$home/state/branch-outcomes.jsonl"
-  tail="$home/state/.branch-outcomes-tail.jsonl"
-  FM_HOME="$home" "$ROOT/bin/fm-branch-outcome.sh" append \
-    --task task-a --verdict captain --summary 'decision still waiting' >/dev/null \
-    || fail "could not store the captain outcome"
-  FM_HOME="$home" "$ROOT/bin/fm-branch-outcome.sh" mark-read --through 1 || fail "could not mark the outcome read"
-  rm -f "$tail"
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" enter --words 'away for the afternoon' >/dev/null \
-    || fail "could not record the away posture"
-
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_contains "$out" "away posture recorded" "the digest did not report the away posture"
-  [ -f "$tail" ] || fail "session start did not seed the display tail copy of an existing outcome store while away"
-  [ "$(cat "$tail")" = "$(cat "$store")" ] || fail "the seeded display tail is not the store's rows verbatim"
-  [ "$(cat "$home/state/.branch-outcomes-cursor")" = 1 ] || fail "seeding the display tail moved the read cursor"
-  [ ! -e "$home/state/.branch-outcomes-processed" ] || fail "seeding the display tail acknowledged the captain outcome"
-  pass "session start seeds an existing outcome store's absent display tail copy while away, moving no marker"
-}
-
 # --- deferred network stage -------------------------------------------------
 
 # install_slow_gh <fakebin> <seconds>: one external-network call the digest used
@@ -2432,9 +2405,8 @@ EOF
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
   assert_contains "$out" "(none)" "empty fleet did not report (none) for in-flight tasks"
-  assert_contains "$out" "absent" "empty fleet's AFK section did not report absent"
 
-  pass "an empty fleet reports (none) for in-flight tasks and an absent AFK flag"
+  pass "an empty fleet reports (none) for in-flight tasks"
 }
 
 test_next_step_sources_x_mode_cadence() {
@@ -2458,98 +2430,6 @@ EOF
   assert_contains "$out" "Follow the supervision operating instructions block above" "next step did not point back to the emitted supervision block"
 
   pass "session start ignores legacy Relay credentials and preserves them"
-}
-
-test_next_step_afk_delegates_to_daemon() {
-  local rec root home fakebin out
-  rec=$(new_world next-step-afk)
-  IFS='|' read -r root home fakebin <<EOF
-$rec
-EOF
-  make_fake_toolchain "$fakebin"
-  make_fake_ps_claude "$fakebin"
-  : > "$home/state/.afk"
-
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-
-  assert_contains "$out" "away-mode supervision is active" "AFK digest did not report away mode"
-  assert_contains "$out" "Away mode is active" "next step did not switch to AFK guidance"
-  assert_contains "$out" "daemon owns the watcher" "next step did not delegate watcher ownership to the daemon"
-  assert_contains "$out" "- Away mode: active" "supervision block did not include active AFK state"
-  assert_not_contains "$out" "  bin/fm-watch-arm.sh" "AFK next step still told the agent to arm the watcher directly"
-
-  pass "next step delegates watcher ownership to the AFK daemon"
-}
-
-test_next_step_quiet_mode_delegates_to_daemon() {
-  local rec root home fakebin out
-  rec=$(new_world next-step-quiet)
-  IFS='|' read -r root home fakebin <<EOF
-$rec
-EOF
-  make_fake_toolchain "$fakebin"
-  make_fake_ps_claude "$fakebin"
-  printf 'quiet\n%s\n' "$(date '+%s')" > "$home/state/.afk"
-
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-
-  assert_contains "$out" "quiet-mode supervision is active" "AFK digest did not report quiet mode for a quiet-content flag"
-  assert_contains "$out" "only an explicit /quiet off exits it" "AFK digest lost the explicit-only exit rule"
-  assert_contains "$out" "Quiet mode is active" "next step did not switch to quiet-mode guidance"
-  assert_contains "$out" "load /quiet" "next step did not name the /quiet skill"
-  assert_contains "$out" "- Quiet mode: active" "supervision block did not include active quiet state"
-  assert_not_contains "$out" "Away mode is active" "quiet-mode flag was misreported as away mode"
-  assert_not_contains "$out" "  bin/fm-watch-arm.sh" "quiet next step still told the agent to arm the watcher directly"
-
-  pass "next step delegates watcher ownership to the daemon in quiet mode, distinctly from away mode"
-}
-
-# A restart under daemon-backed quiet mode must not read the quiet record as
-# hold-for-return: the captain is present and requested actions proceed, while
-# an away record keeps its hold-for-return line.
-test_quiet_record_digest_holds_nothing_for_a_return() {
-  local rec root home fakebin out
-  rec=$(new_world quiet-record-digest)
-  IFS='|' read -r root home fakebin <<EOF
-$rec
-EOF
-  make_fake_toolchain "$fakebin"
-  make_fake_ps_claude "$fakebin"
-  FM_AFK_MODE=quiet FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" enter >/dev/null 2>&1 || fail "quiet entry failed"
-  printf 'quiet\n%s\n' "$(date '+%s')" > "$home/state/.afk"
-
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-
-  assert_contains "$out" "present - quiet mode recorded at" "AFK digest did not name the quiet record"
-  assert_contains "$out" "nothing is held for a return" "AFK digest did not say the quiet record holds nothing"
-  assert_contains "$out" "the quiet daemon owns the watcher" "AFK digest lost the quiet daemon line"
-  assert_not_contains "$out" "hold-for-return" "AFK digest read the quiet record as hold-for-return"
-
-  FM_HOME="$home" "$ROOT/bin/fm-afk-contract.sh" enter >/dev/null 2>&1 || fail "away entry over quiet failed"
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_contains "$out" "present - away posture recorded at" "AFK digest did not name the away record"
-  assert_contains "$out" "away posture" "AFK digest lost hold-for-return for an away record"
-
-  pass "the AFK digest reads a quiet record as a present captain holding nothing, and an away record as hold-for-return"
-}
-
-test_next_step_afk_legacy_empty_flag_defaults_away() {
-  local rec root home fakebin out
-  rec=$(new_world next-step-afk-legacy)
-  IFS='|' read -r root home fakebin <<EOF
-$rec
-EOF
-  make_fake_toolchain "$fakebin"
-  make_fake_ps_claude "$fakebin"
-  : > "$home/state/.afk"
-
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-
-  assert_contains "$out" "away-mode supervision is active" "a legacy empty .afk flag was not read as away mode"
-  assert_contains "$out" "Away mode is active" "a legacy empty .afk flag did not drive away-mode next-step guidance"
-  assert_not_contains "$out" "Quiet mode" "a legacy empty .afk flag leaked quiet-mode text"
-
-  pass "a legacy empty .afk flag (written before mode existed) still reads as away mode"
 }
 
 test_omp_supervision_block_and_diagnostic() {
@@ -2626,17 +2506,12 @@ test_endpoint_bound_rejects_padded_zero
 test_perl_timeout_fallback_reports_signal_death_nonzero
 test_abnormal_digest_death_banners_and_exits_zero
 test_composition_invokes_real_scripts
-test_session_start_seeds_the_outcome_display_tail_while_away
 test_backlog_compact_tasks_axi_omits_bodies_and_keeps_metadata
 test_backlog_queued_bound_discloses_its_remainder
 test_backlog_compact_manual_backend_skips_indented_bodies
 test_backlog_compact_tasks_axi_unavailable_uses_manual_fallback
 test_fleet_digest_empty_fleet
 test_next_step_sources_x_mode_cadence
-test_next_step_afk_delegates_to_daemon
-test_next_step_quiet_mode_delegates_to_daemon
-test_quiet_record_digest_holds_nothing_for_a_return
-test_next_step_afk_legacy_empty_flag_defaults_away
 test_omp_supervision_block_and_diagnostic
 test_omp_diagnostic_accepts_prelock_loaded_marker
 test_runtime_bound_truncates_loudly_and_exits_zero

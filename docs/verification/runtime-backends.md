@@ -162,7 +162,7 @@ ok - a pre-completion busy record cannot re-alarm delivered work; a new busy eve
 ```
 
 The native fixture combines sibling landing with ignored-artifact preservation and interrupted-retirement replay, and refuses mismatched PR identity, head, base, merge ancestry and private divergence.
-The watcher fixture exercises a trusted Claude hook record in attended and away modes, pending steering input, fresh busy events and an untrusted record that must retain activity detection.
+The watcher fixture exercises a trusted Claude hook record, pending steering input, fresh busy events and an untrusted record that must retain activity detection.
 It tests ordering of existing semantic records rather than introducing a vendor-output signal; no live harness prompts or Herdr lifecycle operations are needed for these checks.
 The shared watcher path applies across primary harnesses and runtime backends, while record-source eligibility stays owned by `fm_busy_sources_for_harness` and the native copy allocator remains limited to tmux and Herdr.
 
@@ -219,7 +219,7 @@ The [Herdr guide](../herdr-backend.md#spawn-preflight-and-ci) owns the operator-
 ## Finished-delivery redraw bound
 
 Verified on 2026-10-29 UTC with GNU Bash 5.3.9 and the mocked tmux capture and crew-state fixtures in `tests/fm-watch-triage.test.sh`.
-These deterministic tests exercise the shared polling watcher in attended and away modes without launching a vendor harness or driving any real backend lifecycle.
+These deterministic tests exercise the shared polling watcher without launching a vendor harness or driving any real backend lifecycle.
 The bound consumes status presentation identity and the shared busy incarnation; backend capture, semantic busy detection, native push transitions and vendor classifiers retain their existing owners and verification below.
 Refresh the focused evidence with:
 
@@ -233,7 +233,7 @@ FM_TEST_ONLY=test_terminal_delivery_failed_append_keeps_first_delivery bash bin/
 Behavioral output:
 
 ```text
-ok - a delivery surfaces once across settled hashes, stays quiet after twelve hours, and resets on a new generation in attended and away modes
+ok - a delivery surfaces once across settled hashes, stays quiet after twelve hours, and resets on a new generation
 ok - a new delivery, decision, blocker or failure after done still surfaces
 ok - authoritative resumed activity clears the delivery bound and preserves the next first sight
 ok - a failed durable append cannot suppress the first delivery on retry
@@ -1661,81 +1661,6 @@ poll 8: {"agent_status":"working","session":".../2026-09-21T14-10-08-776Z_01a0c4
 
 The read that supplies the reference is `bin/backends/herdr.sh`'s `fm_backend_herdr_pane_agent_session_ref`, the per-harness rule is `bin/fm-control-lib.sh`'s `fm_control_relaunch_resume_flag`, and the launch argument is composed by `relaunch_resume_args` in `bin/fm-spawn.sh`; `docs/herdr-backend.md` "Agent status authority and relaunch" owns the contract. Nothing here changes `resume` as a control verb, and only a relaunch asks for it.
 
-### Away-mode transport
-
-The daemon injection transport into a live composer keeps its coverage in `tests/fm-afk-inject-herdr-e2e.test.sh` for the harnesses that run the daemon, and the dedicated Herdr daemon workspace topology is covered by `tests/fm-afk-launch.test.sh` and preserves the captain tab's pane count.
-The current catch-up reporting boundary is pinned by `tests/fm-afk-return.test.sh`.
-
-## Away-posture supervision
-
-### 2026-10-14 guarded away local landing
-
-`bash tests/fm-branch-supervision.test.sh` exercises the shared actor gate on Linux with real local Git repositories and tasks-axi, using the existing fake tmux spawn transport.
-Its focused continuation case reports:
-
-```text
-ok - away A lands and records completion, eligible B starts, independent hold persists; missing authority, failed validation, dirty copy and decisions refuse
-```
-
-This is portable fixture evidence for the supervision-host branch actor, not live harness or Herdr lifecycle evidence.
-[`ship-landing`](../../.agents/skills/ship-landing/SKILL.md) owns landing authority, and the local merge script header owns the ready-head contract; the branch prompt requires the supervisor to verify passing validation evidence at that head.
-No vendor classifier, runtime adapter, watcher transport, or live primary is changed by this repair.
-The earlier dated observation that local landing was never relocated describes the former behavior.
-
-### 2026-10-14 immediate away-entry review
-
-`bin/fm-afk-launch.sh` owns the entry-review publication contract; `bin/fm-branch-prompt.sh` "Postures" owns the review's judgment and authority.
-Refresh the executable publication, delivery, restart, refresh, quiet-mode exclusion, and failure-path evidence with:
-
-```sh
-FM_AFK_LAUNCH_HERDR_E2E=0 bash bin/fm-test-run.sh tests/fm-afk-launch.test.sh
-```
-
-Observed on Linux on 2026-10-14:
-
-```text
-ok - entry review: all primary paths publish; successor surfaces the latest refresh within five seconds without consuming it
-ok - entry review: restart does not redeliver an already surfaced sequence
-ok - entry review: refresh prompts another review and preserves the standing mandate
-ok - entry review: queue failure preserves the mandate and refuses silent successful entry
-ok - entry review: quiet entry never queues an away work review
-```
-
-The primary-path fixture covers Claude, Codex, Pi, and omp at the shared entry boundary; it does not claim live dispatch on each harness or backend.
-The existing host regression `test_away_entry_and_refresh_reach_the_engine_without_a_fleet_event` in `tests/fm-supervision-host.test.sh` exercises entry through the real host, watcher, grant, drain, outcome store, and acknowledgement with a fixture engine and no productive worker.
-Live first-worker execution remains outside that fixture's proof.
-
-### 2026-09-20 the away words execute
-
-The channel, expected-return, and spend settings from the older record have since been retired; [supervision verification](supervision.md#away-records-and-worker-return-counts) owns the current record and return-count checks.
-
-The away-record owner, launch, return, merge, branch-supervision, contributions, and merge-poll security suites were run on macOS 26.6.2 arm64 (Darwin 25.6.0), Node v24.14.1, after the away record became the captain's words alone (version 2, with version 1 still readable) and the per-task merge-grant list retired.
-No model was selected or prompted, no provider call was made, and the captain's own Pi session was not changed.
-The 2026-09-18 entry above records the retired grant model's merge matrix; the lines below supersede it for the merge gate.
-
-```sh
-bin/fm-test-run.sh tests/fm-afk-contract.test.sh tests/fm-afk-launch.test.sh tests/fm-afk-return.test.sh tests/fm-pr-merge.test.sh tests/fm-branch-supervision.test.sh tests/fm-contributions.test.sh tests/fm-pr-check-security.test.sh
-```
-
-```text
-ok - the retired propose, confirm, and --proposal inputs are refused by name and write nothing
-ok - retired clause fields, --grant, and the clause and grant subcommands are refused by name
-ok - a version 1 record validates, reads its words and scalars with the clause and grant sections ignored, refreshes untouched, and archives
-ok - new words over a live version 1 record archive it and write version 2 with the same session start
-ok - enter: the retired --grant flag is refused by name and leaves the standing record alone
-ok - the return brief renders health, the words with the session account, waiting, could-not-fix, handled, and cost from durable records, and the gate shrinks to what the away session could not fix
-ok - while the away-posture record exists any green merge lands under away authority, yolo or not, and attended merges stay untagged
-ok - under the away-posture record the branch merges a green task, is refused on a red check with or without --allow-red, and is refused at the partition while attended
-ok - the away record does not bypass red checks, and a recorded pr= must match the URL
-ok - no away-record archive or replacement lands between the authority read and the merge
-ok - a record made unreadable before the merge's own authority read refuses the merge
-ok - queued merges retain their away authority after captain return
-ok - branch prompt is byte-stable across homes, cwd, timezone, and time, above the cache floor
-ok - under the away-posture record the wake carries the verbatim read-back tail, claims every row, opens no processing turn, cancels a pending request, and presents the accumulated rows after archive
-```
-
-The merge suite and the security suite dominate the wall time.
-
 ## Oh My Pi (omp)
 
 omp runs crewmate, scout, and primary work; [`supervision.md`](supervision.md#omp-oh-my-pi-native-delivery-2026-09-05) owns the primary evidence.
@@ -1817,6 +1742,5 @@ Lab teardown completed with exit `0`, including the default-session tripwire.
 The zero grace accelerates only the experiment; the normal grace remains unchanged.
 Without Firstmate's hooks, Herdr reported the question panel as `blocked`, which did not classify as busy; that is a different path and does not establish this regression.
 
-This live proof covers the watcher and queue boundary; it does not establish live daemon-consumer delivery.
-`bin/fm-test-run.sh tests/fm-daemon.test.sh` exercises that consumer routing separately with portable regressions for busy escalation and busy-bookkeeping failures in away and quiet mode.
+This live proof covers the watcher and queue boundary.
 Repeat the hooked-worker check above before publication if watcher or task-inbox busy code changes; `bin/fm-test-run.sh tests/fm-task-inbox.test.sh` refreshes the portable ladder regressions.

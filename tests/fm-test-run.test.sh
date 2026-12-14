@@ -25,8 +25,8 @@ test_list_all_exact_suite_coverage() {
     done | LC_ALL=C sort
   )
   [ -n "$listed" ] || fail "--list --all printed nothing"
-  missing=$(comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$listed") || true)
-  extra=$(comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$listed") || true)
+  missing=$(LC_ALL=C comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$listed") || true)
+  extra=$(LC_ALL=C comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$listed") || true)
   [ -z "$missing" ] || fail "--list --all missing scripts: $missing"
   [ -z "$extra" ] || fail "--list --all unexpected scripts: $extra"
   # No duplicates.
@@ -102,7 +102,6 @@ init_changed_fixture_repo() {
     fm-test-run.test.sh \
     fm-test-fixtures.test.sh \
     fm-cd-pretool-check.test.sh \
-    fm-daemon.test.sh \
     fm-harness-adapter-instructions-live-e2e.test.sh \
     fm-harness-adapter-references.test.sh \
     fm-backend-herdr-smoke.test.sh \
@@ -114,18 +113,15 @@ init_changed_fixture_repo() {
     fm-quota-choose.test.sh \
     fm-omp-harness.test.sh \
     fm-operational-input.test.sh \
-    fm-afk-return.test.sh \
-    fm-supervision-host.test.sh \
-    fm-supervision-host-recovery.test.sh \
     fm-bearings-snapshot.test.sh \
     fm-control-herdr-smoke.test.sh \
+    fm-watch-arm.test.sh \
     fm-guard-stale-banner.test.sh; do
     printf '#!/usr/bin/env bash\n# tests/lib.sh\n' >"$repo/tests/$script"
     chmod +x "$repo/tests/$script"
   done
   : >"$repo/tests/lib.sh"
   : >"$repo/tests/fm-backend-herdr-eventwait.test.py"
-  : >"$repo/bin/fm-supervisor-target-lib.sh"
   : >"$repo/bin/fm-control-lib.sh"
   : >"$repo/bin/fm-timeout-lib.sh"
   : >"$repo/bin/fm-procevent-quota.sh"
@@ -136,11 +132,8 @@ init_changed_fixture_repo() {
   # beside a tests/ file nothing reads at all.
   : >"$repo/tests/shared-probe-fixture.sh"
   : >"$repo/tests/unread-thing.sh"
-  : >"$repo/tests/supervision-host-fixture.sh"
   printf '# shared-probe-fixture.sh\n' >>"$repo/tests/fm-pr-merge.test.sh"
   printf '# shared-probe-fixture.sh\n' >>"$repo/tests/fm-startup-memory-budget.test.sh"
-  printf '# supervision-host-fixture.sh\n' >>"$repo/tests/fm-supervision-host.test.sh"
-  printf '# supervision-host-fixture.sh\n' >>"$repo/tests/fm-supervision-host-recovery.test.sh"
   # A nested fixture whose consuming suite names only the fixture directory,
   # the shape the tests/fixtures/<dir>/ arm is keyed for.
   mkdir -p "$repo/tests/fixtures/demo"
@@ -335,13 +328,6 @@ test_changed_dependency_selection_and_unmapped_failure() {
   git -C "$repo" add tests/fm-backend-herdr-eventwait.test.py
   git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm eventwait-change
 
-  printf '\n' >>"$repo/bin/fm-supervisor-target-lib.sh"
-  listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
-  assert_contains "$listed" "tests/fm-daemon.test.sh" "supervisor target selects daemon coverage"
-  assert_contains "$listed" "tests/fm-afk-return.test.sh" "supervisor target selects afk coverage"
-  git -C "$repo" add bin/fm-supervisor-target-lib.sh
-  git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm supervisor-change
-
   printf '\n' >>"$repo/.agents/skills/example/SKILL.md"
   printf '\n' >>"$repo/.claude/settings.json"
   printf '\n' >>"$repo/.omp/extensions/fm-primary-omp-watch.ts"
@@ -503,7 +489,7 @@ test_changed_bin_reference_selects_per_script_not_per_family() {
       ;;
   esac
   # The curated consumer keeps its family-level coupling.
-  assert_contains "$listed" "tests/fm-daemon.test.sh" \
+  assert_contains "$listed" "tests/fm-watch-arm.test.sh" \
     "a curated consumer of the helper must still select its whole family"
   assert_contains "$listed" "tests/fm-guard-stale-banner.test.sh" \
     "a curated consumer of the helper must still select its whole family"
@@ -520,7 +506,7 @@ test_changed_uses_bounded_automatic_concurrency() {
   repo="$tmp/repo"
   init_changed_fixture_repo "$repo"
   cp "$ROOT/bin/fm-timeout-lib.sh" "$repo/bin/fm-timeout-lib.sh"
-  for script in fm-backend-herdr-smoke.test.sh fm-daemon.test.sh fm-guard-stale-banner.test.sh; do
+  for script in fm-backend-herdr-smoke.test.sh fm-watch-arm.test.sh fm-guard-stale-banner.test.sh; do
     cat >"$repo/tests/$script" <<'SH'
 #!/usr/bin/env bash
 sleep 1
@@ -1111,7 +1097,7 @@ test_portable_shard_union_and_coverage_guard() {
   herdr=$("$RUNNER" --list --family real-herdr-gated)
   [ -n "$s1" ] && [ -n "$s2" ] || fail "portable parallel shards must be non-empty"
   # Shards disjoint.
-  overlap=$(comm -12 <(printf '%s\n' "$s1" | LC_ALL=C sort) <(printf '%s\n' "$s2" | LC_ALL=C sort) || true)
+  overlap=$(LC_ALL=C comm -12 <(printf '%s\n' "$s1" | LC_ALL=C sort) <(printf '%s\n' "$s2" | LC_ALL=C sort) || true)
   [ -z "$overlap" ] || fail "portable parallel shards overlap: $overlap"
   # Union of shards equals proven-isolated.
   [ "$(printf '%s\n' "$s1" "$s2" | LC_ALL=C sort -u)" = \
@@ -1187,12 +1173,6 @@ test_portable_serial_shards_partition_the_serial_lane() {
   [ -z "$dups" ] || fail "portable serial shards run the same script twice: $dups"
   [ "$(printf '%s\n' "$union" | LC_ALL=C sort)" = "$serial" ] \
     || fail "portable serial shards must exactly cover the portable serial lane"
-  for listed in tests/fm-supervision-host.test.sh tests/fm-supervision-host-recovery.test.sh; do
-    [ "$(printf '%s\n' "$union" | grep -Fxc "$listed")" -eq 1 ] \
-      || fail "the serial shards must run supervision-host wrapper $listed exactly once"
-    "$RUNNER" --list --family afk | grep -Fxq "$listed" \
-      || fail "supervision-host wrapper $listed must retain the afk family"
-  done
 
   # Every shard carries a real share of the lane, so no degenerate partition
   # leaves one runner doing nearly all of the work the split exists to spread.
@@ -1334,7 +1314,7 @@ test_jobs_requires_proven_isolated() {
   grep -Fq 'portable serial lanes stay serial' "$tmp/err" \
     || fail "--jobs refusal message missing: $(cat "$tmp/err")"
   set +e
-  "$RUNNER" --jobs 2 tests/fm-afk-inject-e2e.test.sh >"$tmp/out2" 2>"$tmp/err2"
+  "$RUNNER" --jobs 2 tests/fm-backend.test.sh >"$tmp/out2" 2>"$tmp/err2"
   rc=$?
   set -e
   [ "$rc" -eq 2 ] || fail "--jobs on a family with no recorded proof must refuse, got $rc"
@@ -1443,25 +1423,6 @@ test_unmapped_new_test_never_inherits_family_concurrency() {
     || fail "the unmapped fixture did not land in the catch-all family: $(cat "$tmp/serial.out")"
   rm -rf "$tmp"
   pass "an unclassified new test stays serial while the proven residual family runs concurrently"
-}
-
-test_changed_supervision_host_fixture_selects_both_wrappers() {
-  local tmp repo listed
-  tmp=$(mktemp -d "${TMPDIR:-/tmp}/fm-test-run-host-fixture.XXXXXX")
-  repo="$tmp/repo"
-  init_changed_fixture_repo "$repo"
-  printf '\n' >>"$repo/tests/supervision-host-fixture.sh"
-  listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD | LC_ALL=C sort)
-  [ "$listed" = "$(printf '%s\n' tests/fm-supervision-host-recovery.test.sh tests/fm-supervision-host.test.sh | LC_ALL=C sort)" ] \
-    || fail "the shared supervision-host fixture must select both wrappers only: $listed"
-  git -C "$repo" add tests/supervision-host-fixture.sh
-  git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm fixture-change
-  : >"$repo/bin/fm-branch-dispatch-lib.mjs"
-  listed=$(cd "$repo" && bin/fm-test-run.sh --list --changed --base HEAD)
-  assert_contains "$listed" tests/fm-supervision-host.test.sh "branch dispatch must select the first host wrapper"
-  assert_contains "$listed" tests/fm-supervision-host-recovery.test.sh "branch dispatch must select the recovery wrapper"
-  rm -rf "$tmp"
-  pass "shared host fixtures and branch dispatch retain both supervision-host wrappers"
 }
 
 test_changed_shared_fixture_selects_its_readers() {
@@ -1939,7 +1900,6 @@ test_jobs_requires_proven_isolated
 test_jobs_admits_a_concurrent_safe_family
 test_unmapped_new_test_never_inherits_family_concurrency
 test_changed_shared_fixture_selects_its_readers
-test_changed_supervision_host_fixture_selects_both_wrappers
 test_concurrent_runs_are_ordered_longest_first
 test_per_script_timeout_bounds_a_hang
 test_changed_bound_gives_slow_watcher_suites_headroom

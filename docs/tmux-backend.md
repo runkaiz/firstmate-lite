@@ -74,13 +74,12 @@ Real text in an identified shape is pending, while only positively proven emptin
 A blank or otherwise unidentified cursor row is `unknown` and every consumer defers.
 That strict container-proof rule ensures a modal dialog, a dead shell between stale rules, or a mid-redraw pane is never an injection target.
 The [shared classifier's shell-glyph safety rule](../bin/fm-composer-lib.sh) owns admission, including agy's identity-gated separator pair; the [agy verification record](verification/agy.md#composer-a-separated--composer-proven-by-live-identity) owns its live evidence.
-A bare shell prompt is `unknown`, so away-mode escalation is never injected into a dead shell.
+A bare shell prompt is `unknown`, so supervision messages are never injected into a dead shell.
 
 Busy state is not read from rendered text on this backend.
 A task's busy, idle, unknown, or dead verdict comes from the semantic busy-state contract owned by `bin/fm-busy-lib.sh`; [architecture](architecture.md#busy-state-is-semantic-per-adapter) owns its boundaries.
 The isolated rendered-tail busy fallbacks that remain are harness-scoped, so one adapter's output can never classify another's task.
-The submit acknowledgement and away-mode supervisor-pane busy guard below still consult rendered output, but only to decide whether input can be delivered, never to decide recorded task state.
-The supervisor guard selects only the detected primary harness's signature rather than a global union of vendor patterns.
+The submit acknowledgement below still consults rendered output, but only to decide whether input can be delivered, never to decide recorded task state.
 
 `bin/fm-tmux-lib.sh` owns exact type-and-submit mechanics.
 It types a message once and retries Enter only until the composer clears.

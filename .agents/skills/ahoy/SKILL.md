@@ -14,7 +14,7 @@ Show what shipped, what is moving, what is next, and what needs the captain now.
 Queue storage and commands remain separate; Ahoy is their user-facing view, so never require the captain to run a queue command.
 Use current structured state for status and visible relevant conversation only for intent and continuity, deduplicating by task.
 Never reconstruct hidden history after compaction or infer current decisions from report prose.
-An away return first follows `/afk`; startup, locks, recovery, and supervision stay with their existing owners.
+Startup, locks, recovery, and supervision stay with their existing owners.
 
 ## Gather
 

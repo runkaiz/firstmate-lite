@@ -13,7 +13,7 @@
 # Conditional holds always remain gates; --all-decisions reveals other deferred
 # holds with deferred=true, which never makes them actionable. Queued rows sort newest filed first, undated rows last.
 # Landings balance a per-home cap and an overall cap; --all-landed expands both.
-# Inventory and away-return warnings remain action-free gates, never workers.
+# Inventory warnings remain action-free gates, never workers.
 # Relevant report pointers are included. Extra reports, paths, actions, endpoints,
 # and live PRs are opt-in. omitted discloses unreadable inputs and bounds.
 # No report files, locks, or queue mutations.
@@ -139,30 +139,6 @@ while [ $# -gt 0 ]; do
 done
 
 command -v jq >/dev/null 2>&1 || { echo "fm-bearings-snapshot: jq not found" >&2; exit 1; }
-
-# The shared read-only away-return owner is consulted, not obeyed. An active
-# away window still refuses here: the correct answer to a bearings request then
-# is to run the return first. Return CATCH-UP is different - the captain is
-# back and asking for the picture, so the catch-up posture is reported as
-# content (a Charted Next gate row) and collection continues. bin/fm-afk-return.sh
-# owns both the gate format and the branch distinction; bearings reproduces
-# neither. Acting on the fleet still waits for its `check`.
-RETURN_CATCHUP=null
-GUARD_RC=0
-GUARD_ERR=$("$SCRIPT_DIR/fm-afk-return.sh" guard 2>&1 >/dev/null) || GUARD_RC=$?
-if [ "$GUARD_RC" -ne 0 ] && [ "$GUARD_RC" -ne 4 ]; then
-  [ -z "$GUARD_ERR" ] || printf '%s\n' "$GUARD_ERR" >&2
-  exit "$GUARD_RC"
-fi
-if [ "$GUARD_RC" -eq 4 ]; then
-  CATCHUP_LINE=$("$SCRIPT_DIR/fm-afk-return.sh" catchup-summary) || CATCHUP_LINE=""
-  CATCHUP_BLOCKERS=${CATCHUP_LINE%%$'\t'*}
-  case "$CATCHUP_BLOCKERS" in ''|*[!0-9]*) CATCHUP_BLOCKERS=0 ;; esac
-  CATCHUP_REASON=""
-  case "$CATCHUP_LINE" in *"$(printf '\t')"*) CATCHUP_REASON=${CATCHUP_LINE#*$'\t'} ;; esac
-  RETURN_CATCHUP=$(jq -n --argjson blockers "$CATCHUP_BLOCKERS" --arg reason "$CATCHUP_REASON" \
-    '{pending:true,blockers:$blockers,reason:$reason}')
-fi
 
 NOW=${FM_BEARINGS_NOW:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}
 if [ "$ALL_LANDED" = 1 ] || [ "$ALL_SECONDMATES" = 1 ]; then
@@ -313,7 +289,6 @@ MODEL=$(printf '%s' "$SNAP" | jq \
   --argjson pr_repos_shown "$PR_REPOS_SHOWN" \
   --argjson pr_rows_capped "$PR_ROWS_CAPPED" \
   --argjson pr_rows_min_total "$PR_ROWS_MIN_TOTAL" \
-  --argjson return_catchup "$RETURN_CATCHUP" \
   --argjson candidate_prs "$CANDIDATE_PRS" "$FM_LANDED_JQ_DEFS"'
   def trunc($n): if . == null then null else
     (tostring | gsub("\\s+"; " ") | if (length > $n) then (.[:$n] + "…") else . end) end;
@@ -488,19 +463,6 @@ MODEL=$(printf '%s' "$SNAP" | jq \
      + [ (.secondmate_current.records // [])[] | .queued[]?
          | select(.hold_kind == "captain" and projected_deferred_hold) ]
      | length) as $decisions_marked_deferred
-  | (if ($return_catchup.pending // false) then
-       [{id:"(return-catchup)",
-         title:((if ($return_catchup.blockers // 0) > 0 then
-                   "\($return_catchup.blockers) blocker(s) to clear before ordinary work"
-                 elif (($return_catchup.reason // "") != "") then
-                   ("catch-up retained: " +
-                    ($return_catchup.reason | sub("[,;] *catch-up stays gated$"; "")))
-                 else "away-return catch-up is still open" end) | trunc(60)),
-         blocked_by:"-",
-         reason:"away-return catch-up",
-         owner:"(main)",
-         filed:null}]
-     else [] end) as $return_catchup_gate
   | ((if (.main_inventory.valid == false) then
         [{id:"(main-inventory)",
           title:((.main_inventory.reason // "main inventory invalid") | trunc(60)),
@@ -580,9 +542,8 @@ MODEL=$(printf '%s' "$SNAP" | jq \
       decisions_open: (if $all_decisions == 1 then $decisions_all else $decisions_all[:$decisions_n] end),
       landed: ($done | map({id, what:.title,
                             artifact:(landed_artifact // "-"),owner:.home_id})),
-      gates: ($return_catchup_gate
-              + ($gates_all | newest_filed_first
-                 | if $all_queued == 1 then . else .[:$gates_n] end)),
+      gates: ($gates_all | newest_filed_first
+                 | if $all_queued == 1 then . else .[:$gates_n] end),
       reports: (if $all_reports == 1 then $reports_all else $reports_all[:$reports_n] end),
       recorded_prs: (if $all_recorded_prs == 1 then $recorded_prs_all else $recorded_prs_all[:$recorded_prs_n] end)
     }

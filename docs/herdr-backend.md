@@ -24,7 +24,6 @@ Herdr provides the terminal session; [task allocator configuration](configuratio
 | How text and keys reach a worker and how delivery is confirmed | [Current transport behavior](#current-transport-behavior) and [Composer and injection safety](#composer-and-injection-safety) |
 | What happens after a Herdr server restart and how liveness is judged | [Restart and liveness behavior](#restart-and-liveness-behavior) |
 | How blocked transitions arrive and what happens without protocol 16 | [Push events and polling fallback](#push-events-and-polling-fallback) |
-| Where the away daemon runs and how it stops | [Away-mode supervisor support](#away-mode-supervisor-support) |
 | Stopping or deleting Herdr sessions during verification | [Destructive lab safety](#destructive-lab-safety) |
 | Known limits and the test suite | [Active limits](#active-limits) and [Regression entry points](#regression-entry-points) |
 
@@ -581,7 +580,7 @@ A pane already mid-turn cannot borrow a rendered-footer transition as proof of t
 After retries, only proven pending text plus native `working` can establish that its Enter was accepted and queued.
 
 The composer verdict itself is deliberately unchanged.
-A right-aligned status token on the composer row stays content for every other caller, including the away-mode pre-injection guard.
+A right-aligned status token on the composer row stays content for every other caller.
 
 The poll density bounds the residual possibility of an extremely fast complete turn.
 A missed native transition falls through to the composer verdict rather than reporting a false swallow.
@@ -624,21 +623,14 @@ The [shared ghost-text contract](../bin/fm-composer-lib.sh) owns style handling,
 
 If the ANSI capture ever fails, the plain fallback declares itself unstyled.
 The classifier then degrades a glyph row carrying trailing text to `unknown` instead of misreading ghost suggestions as typed input.
-That safely defers injection and eventually raises the wedge alarm.
-
-### Away-mode injection
-
-A bare shell prompt is never an empty agent composer.
-Away-mode injection proceeds only on an affirmative `empty` result, never on unknown.
-This prevents a dead agent pane from receiving and possibly executing an escalation as shell input.
+A bare shell prompt is never an empty agent composer, so typed delivery proceeds only on an affirmative `empty` result rather than injecting into a dead shell.
 
 ### Operational input markers
 
 The current operational envelope starts with U+2063 and `FIRSTMATE_OP: `.
 The separate routed-request carrier uses `[fm-from-firstmate]` plus U+2063.
 U+2063 survives Herdr terminal input as text, unlike the legacy ASCII control separator that could erase the visible routing label.
-Claude Code itself then removes it from the submitted prompt, so a Claude Code primary receives away-mode escalations as the owner's record-backed doorbell instead.
-`bin/fm-operational-input.sh` owns current operational construction and parsing, and the AFK skill owns legacy away-input compatibility.
+`bin/fm-operational-input.sh` owns current operational construction and parsing.
 No Herdr-specific copy of that protocol exists.
 
 ## Restart and liveness behavior
@@ -736,7 +728,6 @@ The watcher maps the pane back to the task and skips these:
 - Declared `paused:` waits, because the worker's declared wait already accounts for its quiet.
   It is left to the watcher's own bounded pause cadence.
 - Verified `captain-held` transfers.
-  A captain-held transfer remains silent without rechecks while the away-posture record exists.
 
 ### Polling fallback
 
@@ -756,38 +747,6 @@ These checks also run when any of these is unavailable:
 There is still one watcher process; the event reader is a bounded child of that watcher.
 
 `tests/fm-backend-herdr-eventwait-smoke.test.sh`, `tests/fm-transition-lib.test.sh`, and `tests/fm-supervision-events.test.sh` cover capability, subscribe-then-reconcile ordering, dedupe, exemptions, and polling fallback.
-
-## Away-mode supervisor support
-
-The away daemon supports tmux and Herdr supervisor panes only, and refuses any other supervisor backend rather than applying the wrong transport.
-For Herdr, target existence, native state, capture, composer state, and verified submit all route through the shared backend dispatcher and the explicit named-session CLI owner.
-The pane-independent max-defer alert is configured in [`wedge-alarm.md`](wedge-alarm.md).
-
-### Where the daemon runs
-
-- Harnesses with native tracked background execution can run the daemon in their terminal.
-- A home that runs the supervision host skips the daemon for `/afk`; see [supervision-host.md](supervision-host.md).
-- For another harness without native tracked background execution, `bin/fm-afk-launch.sh` runs the daemon in a Herdr workspace, as described next.
-
-In that last case, `bin/fm-afk-launch.sh`:
-
-1. Creates a dedicated unfocused Herdr workspace.
-2. Runs the daemon there with an explicit supervisor target and backend.
-3. Records the exact daemon pane.
-4. Closes only that pane on stop.
-
-It never splits the captain's active tab and never uses shell `&`.
-Recovery reconciles only the recorded exact id.
-
-### Stopping the daemon
-
-On stop:
-
-1. The daemon receives termination while `state/.afk` still exists, so its final flush can run.
-2. The recorded terminal is closed.
-3. The AFK flag is removed last.
-
-A fresh entry clears stale transient escalation caches, while durable queue and task records remain authoritative.
 
 ## Destructive lab safety
 
@@ -816,7 +775,6 @@ Tests use thin compatibility wrappers in `tests/herdr-test-safety.sh` and never 
 - Mutable labels can collide; they are never placement or destructive authority.
 - A Firstmate outside Herdr cannot resolve a launcher workspace, so a colliding home label refuses new spawns until the collision is cleared.
 - Ghost and placeholder recognition uses ANSI de-emphasis when available; an unstyled glyph row carrying trailing non-idle text fails safely to `unknown`.
-- Only tmux and Herdr can host the away-mode supervisor terminal.
 
 ## Regression entry points
 
@@ -837,7 +795,6 @@ tests/fm-control-herdr-smoke.test.sh
 tests/fm-herdr-session-cleanup.test.sh
 tests/fm-herdr-session-cleanup-e2e.test.sh
 tests/fm-herdr-attached-viewer-live-e2e.test.sh
-tests/fm-afk-inject-herdr-e2e.test.sh
 ```
 
 Real Herdr tests use the named lab helper and default-session tripwire.

@@ -286,14 +286,12 @@ EOF
 # The routine live-surface gate: no-mistakes' test step asks "this change has
 # no live-validatable surface; proceed without live validation?" when nothing
 # executable changed, and accepting it (approve, never skip) is the one obvious
-# answer for a text-only change, so an attended supervision session may give it
-# (bin/fm-branch-prompt.sh "Attended routine outcomes", gated in bin/fm-send.sh).
+# answer for a text-only change.
 # Succeed only when <key> is an open needs-decision in <status-file> shaped
 # nm-<run>-test, whose newest opening line names a regular snapshot file= (the
 # format fm_ask_user_escalation_block above mandates) in which every finding is
 # authority ask-user with that exact question opening its description.
-# Callers source bin/fm-classify-lib.sh. bin/fm-branch-dispatch-lib.mjs
-# mirrors this predicate to route such a row to the supervision session.
+# Callers source bin/fm-classify-lib.sh.
 FM_ASK_USER_LIVE_SURFACE_QUESTION='this change has no live-validatable surface; proceed without live validation?'
 fm_ask_user_live_surface_only() {  # <status-file> <key>
   local status=$1 key=$2 open line verb file=''

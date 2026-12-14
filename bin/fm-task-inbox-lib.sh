@@ -348,13 +348,7 @@ fm_task_inbox_doorbell_line() {  # <record-path>
 # rather than skipped; skipping it would block every later ring. On both paths
 # a lost first Enter gets one confirmed retry.
 fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
-  local backend=$1 target=$2 rec=$3 label=${4:-} line cstate verdict dir task meta
-  # Preserve queued instructions without waking a lifecycle-stopped worker.
-  # Relaunch consumes the receipt under the lifecycle and task-set locks.
-  dir=${rec%/*}; dir=${dir%/handled}
-  task=${dir##*/}; task=${task%.inbox}
-  meta=${dir%/*}/$task.meta
-  [ -z "$(fm_meta_get "$meta" afk_worker_stopped)" ] || return 3
+  local backend=$1 target=$2 rec=$3 label=${4:-} line cstate verdict
   case "$(fm_backend_agent_state "$backend" "$target" 2>/dev/null || true)" in
     dead|missing) return 3 ;;
   esac

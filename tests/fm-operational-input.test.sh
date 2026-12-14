@@ -34,7 +34,7 @@ test_current_generic_matrix() {
   [ "$prefix_hex" = e281a346495253544d4154455f4f503a20 ] \
     || fail "current operational prefix lost the landed U+2063 FIRSTMATE_OP bytes: $prefix_hex"
 
-  for kind in session-start watcher turn-end-guard away-supervisor launch-brief branch-outcome; do
+  for kind in session-start watcher turn-end-guard launch-brief; do
     body="CURRENT_BODY_FOR_${kind}"
     fm_operational_input_encode "$kind" "$body" encoded \
       || fail "could not encode current $kind fixture"
@@ -84,16 +84,14 @@ test_landed_untyped_prefix_is_explicitly_legacy() {
 }
 
 test_isolated_legacy_matrix() {
-  local watcher turnend away parsed
+  local watcher turnend parsed
   watcher="${FM_LEGACY_WATCHER_PREFIX}signal: legacy${FM_LEGACY_WATCHER_SUFFIX}"
   turnend="${FM_LEGACY_TURNEND_PREFIX}watcher: FAILED - legacy"
-  away="${FM_LEGACY_AWAY_PREFIX}1 event(s)): done: legacy"
 
   for fixture in \
     "session-start|$FM_LEGACY_SESSIONSTART" \
     "watcher|$watcher" \
-    "turn-end-guard|$turnend" \
-    "away-supervisor|$away"
+    "turn-end-guard|$turnend"
   do
     expected=${fixture%%|*}
     message=${fixture#*|}
@@ -154,17 +152,17 @@ test_record_backed_doorbell_carrier() {
       && fail "marker-preserving harness '$kind' was switched to the record-backed carrier"
   done
 
-  doorbell=$(printf 'digest body\nsecond line' | FM_STATE_OVERRIDE="$state" "$OWNER" record away-supervisor) \
-    || fail "the CLI could not publish an away-supervisor record"
+  doorbell=$(printf 'digest body\nsecond line' | FM_STATE_OVERRIDE="$state" "$OWNER" record watcher) \
+    || fail "the CLI could not publish a watcher record"
   case "$doorbell" in
     *"$FM_OPERATIONAL_MARK"*) fail "the doorbell carries the invisible marker it exists to avoid" ;;
   esac
   printf '%s' "$doorbell" | LC_ALL=C grep -q '[^[:print:]]' \
     && fail "the doorbell is not one printable-ASCII line: $doorbell"
   fm_operational_doorbell_path "$doorbell" record || fail "the owner cannot parse its own doorbell"
-  [ "$(cat "$record")" = "${FM_OPERATIONAL_PREFIX}v1 away-supervisor: digest body"$'\n''second line' ] \
+  [ "$(cat "$record")" = "${FM_OPERATIONAL_PREFIX}v1 watcher: digest body"$'\n''second line' ] \
     || fail "the record does not hold exactly the encoded envelope"
-  [ "$(printf '%s' "$doorbell" | "$OWNER" doorbell-kind)" = away-supervisor ] \
+  [ "$(printf '%s' "$doorbell" | "$OWNER" doorbell-kind)" = watcher ] \
     || fail "doorbell-kind lost the record's kind"
   body=$(FM_STATE_OVERRIDE="$state" "$OWNER" open "$record") || fail "open refused this home's own record"
   [ "$body" = "digest body"$'\n''second line' ] || fail "open did not print the record body: $body"
@@ -174,7 +172,7 @@ test_record_backed_doorbell_carrier() {
     || fail "open refused this home's record when the home is reached through a symlink"
   FM_STATE_OVERRIDE="$other" "$OWNER" open "$record" >/dev/null \
     && fail "open accepted another home's record"
-  fm_operational_doorbell_kind "$doorbell" "$state" kind && [ "$kind" = away-supervisor ] \
+  fm_operational_doorbell_kind "$doorbell" "$state" kind && [ "$kind" = watcher ] \
     || fail "the home-bound check rejected this home's own doorbell"
   fm_operational_doorbell_kind "$doorbell" "$other" kind \
     && fail "the home-bound check accepted another home's doorbell"
@@ -192,11 +190,11 @@ test_record_backed_doorbell_carrier() {
     "$doorbell trailing" \
     " $doorbell" \
     "${doorbell:0:$prefix_len}" \
-    'FIRSTMATE_OP: v1 away-supervisor: typed by a human'; do
+    'FIRSTMATE_OP: v1 watcher: typed by a human'; do
     [ -z "$(printf '%s' "$stray" | "$OWNER" doorbell-kind)" ] \
       || fail "a malformed or unbacked doorbell was recognized: $stray"
   done
-  printf 'FIRSTMATE_OP: v1 away-supervisor: ascii only' >"$state/operational-inbox/2-ascii.msg"
+  printf 'FIRSTMATE_OP: v1 watcher: ascii only' >"$state/operational-inbox/2-ascii.msg"
   [ -z "$(printf '%s' "${FM_OPERATIONAL_DOORBELL_PREFIX}$state/operational-inbox/2-ascii.msg${FM_OPERATIONAL_DOORBELL_SUFFIX}" | "$OWNER" doorbell-kind)" ] \
     || fail "a record without the U+2063 envelope was recognized"
 

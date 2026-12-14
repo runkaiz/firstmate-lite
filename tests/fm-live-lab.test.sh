@@ -67,8 +67,6 @@ make_lab() {
     echo 'fm-live-lab v1'
     echo "harness=$harness"
     echo "home=$home"
-    echo "expect_host=yes"
-    echo "host_off=no"
     echo "mate=no"
     echo "worker=yes"
     echo "nonce=$NONCE"
@@ -98,10 +96,6 @@ make_lab() {
   printf '%s\n' "$lock_pid" > "$home/state/.lock"
   printf '%s\n' "$(lab_tmux "$root" display-message -p -t "firstmate:=fm-$MATE_ID" '#{pane_pid}')" > "$root/mate/state/.lock"
   start_watcher "$home"
-  printf 'host\t%s\tx\n' "$(start_sleeper)" > "$home/state/.supervision-host"
-  printf '%s\n' \
-    '{"seq":1,"epoch":1,"key":"k","id":"a","tag":"captain","text":"probe"}' \
-    '{"seq":2,"epoch":2,"key":"k","id":"b","tag":"main","text":"LABREADY"}' > "$home/state/.host-mirror.jsonl"
   [ "$harness" = claude ] && node -e 'const fs=require("node:fs");const [s,h,r]=process.argv.slice(1);fs.writeFileSync(s,JSON.stringify({keep:1,projects:{[h]:{hasTrustDialogAccepted:true},[r+"/mate"]:{hasTrustDialogAccepted:true},"/elsewhere/project":{hasTrustDialogAccepted:true}}},null,2)+"\n")' \
     "${claude_dir:-$HOME}/.claude.json" "$home" "$root"
   printf '%s\n' "$root"
@@ -153,7 +147,7 @@ C=$(make_lab c claude)
 CH="$C/home"
 run_check "$C"
 expect_code 0 "$CHECK_RC" "a Claude lab in up's shape is ready: $CHECK_OUT"
-for name in primary probe trust mirror host watcher worker treehouse; do
+for name in primary probe trust watcher worker treehouse; do
   assert_contains "$CHECK_OUT" "ok $name:" "the $name check passes on a ready Claude lab"
 done
 assert_not_contains "$CHECK_OUT" "ok mate:" "ordinary primary lab revived a retired supervisor readiness check"
@@ -168,7 +162,7 @@ lab_tmux "$C" display-message -p -t firstmate:=main '#{pane_pid}' > "$CH/state/.
 pass "primary fails when session start never took the lab lock"
 
 # primary: a lab home that is a linked worktree is not the genuine primary
-# checkout a mirrored Claude primary needs.
+# checkout a Claude primary needs.
 WT_CASE="$TMP_ROOT/wtcase"
 fm_git_worktree "$WT_CASE/project" "$WT_CASE/wt" lab-wt
 cp "$C/.fm-live-lab" "$WT_CASE/.fm-live-lab"
@@ -197,34 +191,6 @@ run_check "$C"
 assert_contains "$CHECK_OUT" "fail trust: $CH has no registered Claude workspace trust" "trust names the untrusted home"
 cp "$TMP_ROOT/claude.json.keep" "$HOME/.claude.json"
 pass "trust fails when the lab home has no registered Claude trust"
-
-# mirror: the dialog mirror feed must be wired and hold both sides.
-cp "$CH/state/.host-mirror.jsonl" "$TMP_ROOT/mirror.keep"
-head -n 1 "$TMP_ROOT/mirror.keep" > "$CH/state/.host-mirror.jsonl"
-run_check "$C"
-assert_contains "$CHECK_OUT" "fail mirror: the dialog mirror has no captain and main entry yet (captain=1 main=0)" "mirror needs a main entry"
-rm -f "$CH/state/.host-mirror.jsonl"
-run_check "$C"
-assert_contains "$CHECK_OUT" "fail mirror: fm-host-mirror.sh check exited 1" "mirror fails without a mirror file"
-cp "$TMP_ROOT/mirror.keep" "$CH/state/.host-mirror.jsonl"
-pass "mirror fails when the feed is unwired or has not recorded a whole turn"
-
-# host: expected on Claude, refused when it should be absent.
-host_pid=$(awk -F '\t' '{print $2}' "$CH/state/.supervision-host")
-kill "$host_pid" 2>/dev/null
-wait "$host_pid" 2>/dev/null
-run_check "$C"
-assert_contains "$CHECK_OUT" "fail host: no live supervision host (expected one)" "host names the missing host"
-set_record "$C" expect_host no
-run_check "$C"
-assert_contains "$CHECK_OUT" "ok host: none running, as expected" "an opted-out lab expects no host"
-assert_not_contains "$CHECK_OUT" "mirror" "an opted-out lab skips the mirror"
-host_pid=$(start_sleeper)
-printf 'host\t%s\tx\n' "$host_pid" > "$CH/state/.supervision-host"
-run_check "$C"
-assert_contains "$CHECK_OUT" "fail host: supervision host pid $host_pid runs (expected none)" "an opted-out lab refuses a host"
-set_record "$C" expect_host yes
-pass "host passes and fails according to --expect-host"
 
 # watcher: a stale beacon is not supervision.
 touch -t 202001010000 "$CH/state/.last-watcher-beat"

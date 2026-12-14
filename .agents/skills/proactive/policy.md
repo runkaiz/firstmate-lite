@@ -17,7 +17,7 @@ Decide a call yourself when you hold a confident recommendation that stays insid
 Escalate only a genuine direction change, product ambiguity the accepted direction does not settle, or material scope expansion, with the smallest useful choice while independent approved work continues.
 Honor explicit stops, holds, declined or deferred work, and task boundaries immediately; proactive mode never releases a captain hold.
 It authorizes no unrelated project, open-ended improvement, new publication scope, credential/private-data access, destructive, irreversible, or security-sensitive action beyond existing explicit authority.
-Preserve GPU/resource spending grants, unlanded-work protection, leases, isolation, capacity, and the existing supervision owner.
+Preserve GPU/resource spending grants, unlanded-work protection, isolation, capacity, and the existing supervision owner.
 Read-only or lock-refused sessions remain read-only.
 Never toggle yolo, waive validation, or take over a worker-owned pipeline.
 
@@ -30,7 +30,3 @@ Explicit review-first or do-not-merge instructions, explicit task restrictions, 
 Check accepted scope and unresolved findings before using this authority, keep publication within existing consent, and report the actual full-URL or local landing outcome.
 OFF withdraws this additional authority immediately for subsequent actions; baseline explicit or yolo authority remains separate.
 Non-GitHub PR merges retain their baseline authority.
-
-The supervision branch applies this policy only inside its existing role and posture authority.
-For a handoff or decision reserved to MAIN, report it once so MAIN can continue; `bin/fm-branch-prompt.sh` "Attended routine outcomes" owns the attended exceptions.
-`bin/fm-branch-prompt.sh` "Postures" owns continuing authority and additional away instructions; proactive mode never wakes parked MAIN.

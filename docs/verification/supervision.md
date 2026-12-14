@@ -2,7 +2,7 @@
 
 Audience: maintainer verification.
 
-This record supports current session-start, turn-end, watcher-continuity, supervision-host, and wedge-alarm guarantees.
+This record supports current session-start, turn-end, and watcher-continuity guarantees.
 Operator behavior and active limits remain in the linked current guides.
 Task-specific chronology, temporary paths, run identifiers, and delivery transcripts remain in private reports or PR evidence.
 
@@ -18,49 +18,17 @@ bash bin/fm-test-run.sh tests/fm-task-delivery.test.sh
 
 Both commands passed with `failed=0 skipped_gate=0`.
 The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, omp, agy, and unknown fallback.
-The shared wake presentation carries the current mode and compact policy reference for MAIN and the supervision host, without changing the branch's byte-stable system prompt or its lease/role partition.
+The shared wake presentation carries the current mode and compact policy reference.
 The delivery fixture reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` and verifies that new proactive no-mistakes briefs omit the intermediate done/invocation exchange, retain the current-mode recheck and explicit holds, and restore the baseline when off.
 Merge fixtures prove ordinary green reviewed PRs can use the proactive path with yolo off, while off/malformed/revoked mode, unresolved/unreadable reviews, red/missing checks, holds, queues, and waivers refuse before the forge merge.
 The mode is re-read under the toggle's lock before that synchronous action.
 No endpoint or backend lifecycle mechanism changed, so tmux and Herdr use the same instruction path without backend-specific changes.
 These are executable-interface and package-contract fixtures, not proof of model obedience, live forge merging, or measured turn/token/latency improvement.
-On 2026-11-15, GNU Bash 5.3.15 on Linux passed the local-only extension through:
-
-```sh
-bash bin/fm-test-run.sh tests/fm-task-delivery.test.sh tests/fm-branch-supervision.test.sh tests/fm-supervision-instructions.test.sh
-```
-
-The result was `FM_TEST_SUMMARY total=3 failed=0 skipped_gate=0`.
-The local landing fixture exercises MAIN attended and away, plus the away branch, with project and dispatch yolo off; proactive on fast-forwards to the declared ship head, while off/malformed mode, a review-first restriction persisted as a captain hold, failed/missing readiness, and a dirty worker copy refuse without moving the default branch.
-That dated run predates the [attended routine exceptions](../../bin/fm-branch-prompt.sh); `tests/fm-branch-supervision.test.sh` now covers the guarded attended landing path without rewriting the task's recorded yolo.
+On 2026-11-15, GNU Bash 5.3.15 on Linux passed the local-only extension through `tests/fm-task-delivery.test.sh` and `tests/fm-supervision-instructions.test.sh`.
+The local landing fixture exercises proactive local landing with project and dispatch yolo off; proactive on fast-forwards to the declared ship head, while off/malformed mode, a review-first restriction persisted as a captain hold, failed/missing readiness, and a dirty worker copy refuse without moving the default branch.
 The supervisor remains responsible for interpreting natural-language restrictions, scope, and validation evidence; these fixtures prove the executable guards, not that model judgment.
 The shared merge entrypoint and instruction delivery have no harness-specific or tmux/Herdr lifecycle change.
 The policy owner remains the [conditional proactive policy](../../.agents/skills/proactive/policy.md).
-
-## Away records and worker return counts
-
-The version 2 away-record interface retains version 1 compatibility while ignoring retired channel, expected-return, and spend fields.
-The record owner and current operator references remain `bin/fm-afk-contract.sh` and [configuration](../configuration.md#supervision-host-configsupervision-host).
-On 2026-11-14, GNU Bash 5.3.15 on Linux passed these deterministic checks:
-
-```sh
-bash bin/fm-test-run.sh tests/fm-afk-contract.test.sh
-bash bin/fm-test-run.sh tests/fm-branch-supervision.test.sh
-bash bin/fm-test-run.sh tests/fm-control.test.sh tests/fm-afk-return.test.sh
-```
-
-The first two commands each reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0`; the third reported `FM_TEST_SUMMARY total=2 failed=0 skipped_gate=0`.
-`tests/fm-control-relaunch.test.sh`, `tests/fm-afk-launch.test.sh`, and `tests/fm-session-start.test.sh` also passed in the canonical runner; the relaunch guard exercises canned providers rather than live agents.
-
-Record tests verify verbatim words, same-turn entry, byte-preserving refresh/archive of older records, and rejection of removed options without writing a record.
-The return-count checks distinguish stopped workers from retained reports and history, while preserving continuation evidence, unmerged bytes, identity, and deferred status.
-The Herdr fixture checks exact endpoint absence, stop receipts, and replacement launch without starting a server to count workers; stopped-server, unreadable, malformed, mismatched-pane, live-agent, stale-receipt, foreign-owner, inconsistent-session, and missing-receipt evidence remains counted.
-Typed steering still refuses a stopped worker until lifecycle relaunch clears its receipt.
-These counts serve return reporting, not away-mode admission.
-The distinct producer/delivery regression in `tests/fm-branch-supervision.test.sh` checks caller-selected backlog lookup and a durable hold on existing delivery while reporting under the producer's wake scope, without creating a surrogate task.
-Its generated-prompt check verifies the emitted decision interface, not autonomous target selection.
-`bin/fm-branch-prompt.sh` "Handoff recovery while away" owns handoff escalation.
-These deterministic checks do not prove model compliance or live vendor lifecycle behavior; no harness mechanics or runtime-backend classification changed.
 
 ## Native session-start delivery
 
@@ -436,191 +404,3 @@ tests/fm-subagent-pretool-check.test.sh
 tests/fm-claude-stop-autoarm.test.sh
 tests/fm-turnend-guard.test.sh
 ```
-
-## Supervision host
-
-This pre-flip evidence supports [supervision-host.md](../supervision-host.md)'s Claude engine, away-wake path, and failure direction; its no-file baseline describes the earlier opt-in release, not the current Claude default.
-It was measured on 2026-09-23 on macOS 26.6.2 arm64 with Claude Code 2.1.281 as both primary and engine (model `sonnet`), Pi 0.87.0 workers on `openai-codex/gpt-5.6-sol`, and Herdr 0.9.0, in disposable lab homes on private tmux sockets and named Herdr lab sessions.
-
-The opt-in live guard refreshes the engine evidence:
-
-```text
-$ FM_SUPERVISION_HOST_LIVE_E2E=1 tests/fm-supervision-host-live-e2e.test.sh
-# first turn: handled	turn=host-66707-1790213279.1	rc=0	reports=1
-# second turn: handled	turn=host-66707-1790213279.2	rc=0	reports=1
-ok - supervision host live (2.1.281 (Claude Code)): a real engine handles and resumes away wakes under the branch contract without waking main
-```
-
-A real Claude primary with the host on supervised real Pi workers on a disposable repository through attended work and three away windows:
-
-| Case | Observed |
-| --- | --- |
-| Attended close | reached main unchanged; main landed and cleaned up the work |
-| Away decision the words pre-answered | the engine answered it with the captain's answer and reported it as `per your away instructions:`; main stayed parked |
-| Away steer the words named | the engine steered the worker, which acknowledged it |
-| Worker stopped mid-task, words asking to recover it | the engine told it to continue and confirmed it busy again before reporting |
-| Host `SIGKILL` while parked | the auto-arm restarted the host at once; the new host stopped the killed host's arm and watcher by recorded identity, one watcher remained, and the next wake resumed the same engine conversation |
-| Main steer while the engine held that task's lease | `fm-send.sh` exited 6 with `task ... is leased to the branch supervision actor ... retry after that actor releases it`; the lease released when the turn ended 22 seconds later |
-| Captain return during an engine turn | the host handed the finished turn's outcome to main as `supervision-host: outcome 10 for fmhc-notes-stats [captain]: ...` |
-
-Claude's `--output-format json` reports `total_cost_usd` as the resumed conversation's running total, including across a host restart, while its usage fields are per turn.
-Five consecutive turns of one conversation, a host restart between the second and third, reported totals of 0.2093, 0.3441, 0.4234, 0.4870, and 0.5408 with per-turn `cache_read_input_tokens` of 423687, 359255, 245302, 174613, and 185598.
-Each handled away wake cost between $0.05 and $0.21 on `sonnet`.
-
-Before the Claude default-on flip, without `config/supervision-host`, the same live sessions and guards ran on the tree before the host (`ac2ed3b2`) and with it, with identical results:
-
-| Check | Before | After |
-| --- | --- | --- |
-| Claude primary: dispatch, worker done, Stop-hook rewake, landing, cleanup | ok | ok |
-| `FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-stop-autoarm-live-e2e.test.sh` | ok | ok |
-
-Deterministic entry points:
-
-```sh
-tests/fm-supervision-host.test.sh
-tests/fm-claude-stop-autoarm.test.sh
-tests/fm-afk-launch.test.sh
-tests/fm-supervision-instructions.test.sh
-tests/fm-watch-arm.test.sh
-```
-
-
-### Non-Pi primaries
-
-This supports the per-primary routing in [supervision-host.md](../supervision-host.md): with `config/supervision-host`, the Codex and omp arm owners run the host with the Claude engine, and without it nothing changes.
-It was measured on 2026-09-24 on macOS 26.6.2 arm64 with Claude Code 2.1.281 as the engine (`sonnet`), codex-cli 0.155.1 and Claude Code 2.1.281 as primaries, and Pi 0.87.0 workers on `openai-codex/gpt-5.6-sol`, in disposable lab homes on private tmux sockets.
-omp is not installed on the measuring machine, so its routing rests on `tests/fm-omp-harness.test.sh` alone.
-
-Each primary supervised the same session: an attended worker it landed itself, three gated workers, and an away window whose words pre-answered a keyed decision, named a steer, asked for a stopped worker to be told to continue, and ordered a queued item dispatched once another finished.
-The lab opened the gates, interrupted a worker mid-turn, tried a main-actor steer on a task the engine held, let the park reach its boundary under shortened bounds, and returned while an engine turn was in flight.
-
-| Case | Observed |
-| --- | --- |
-| Away entry | every primary wrote the away record and started no daemon; Codex's checkpoint reported its raised bound under `FM_CODEX_WATCH_CHECKPOINT_AWAY=900` (bound 900, limit 2130) |
-| Decision the words pre-answered | the engine answered it and reported `per your away instructions:`; main stayed parked |
-| Steer the words named | the engine delivered it, and the finished work carries it |
-| Worker stopped mid-task | on Codex, the engine told it to continue and confirmed it working again |
-| Main steer during an engine turn | `fm-send.sh` exited 6 with `task ... is leased to the branch supervision actor ... retry after that actor releases it` |
-| Dispatch the words ordered with no override | the worker launched on the primary's own runtime (`codex`, `claude`) |
-| Boundary | main drained, acknowledged, and re-parked on every primary |
-| Return during an engine turn | the finished turn's outcome reached main: Codex through the host's hand-back line, Claude through both the hand-back line and queued check wake |
-| Malformed engine result (Claude) | handed back as Stop-hook feedback that kept the `supervision-host:` line and named itself not a return |
-| A wake that lands between main's drain and its acknowledgement | main's acknowledgement claims only rows at or below its cutoff, so the away session can still take a later row; `tests/fm-wake-queue.test.sh` pins this, and no live run reached that window after the change |
-
-Engine turns cost $0.06 to $0.79 each; whole away windows cost $0.66 (Claude) and $3.76 (Codex, two windows).
-
-Without `config/supervision-host`, attended and away sessions on Codex primaries ran identically on the tree before this change (`9284978f`) and with it: the attended worker landed and was cleaned up, `/afk` started the daemon, the away finish was delivered, the return brief rendered, and nothing landed.
-The live guards gave the same results in both trees:
-
-| Guard | Before | After |
-| --- | --- | --- |
-| `FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-stop-autoarm-live-e2e.test.sh` | ok | ok |
-| `FM_SUPERVISION_HOST_LIVE_E2E=1 tests/fm-supervision-host-live-e2e.test.sh` | ok | ok |
-| `FM_CODEX_LIVE_E2E=1 tests/fm-codex-continuity-live-e2e.test.sh` | ok | ok |
-
-Deterministic entry points:
-
-```sh
-tests/fm-supervision-host.test.sh
-tests/fm-wake-queue.test.sh
-tests/fm-omp-harness.test.sh
-tests/fm-watch-checkpoint.test.sh
-tests/fm-supervision-instructions.test.sh
-tests/fm-afk-launch.test.sh
-```
-
-### Dialog mirror writers
-
-This supports [The dialog mirror](../supervision-host.md#the-dialog-mirror): the tracked Claude registrations record the captain's prompt and main's reply, and Claude's Stop-hook rewake is not recorded as the captain's words.
-It was measured on 2026-09-25 on macOS 26.5.2 arm64 with Claude Code 2.1.282 (`haiku`) in a disposable lab primary on a private tmux socket.
-
-```text
-$ FM_HOST_MIRROR_LIVE_E2E=1 tests/fm-host-mirror-live-e2e.test.sh
-ok - claude 2.1.282 (Claude Code): a turn the harness started itself was not mirrored as the captain's words
-ok - claude 2.1.282 (Claude Code): the tracked registrations mirrored the captain prompt and main reply
-```
-
-On 2026-10-07, the Claude path passed again on Linux 7.0.0-34-generic x86_64 with Claude Code 2.1.293 (`haiku`) and a managed policy that displayed `auto mode on` at its idle composer.
-The guard ran in its private tmux socket and required both an idle verdict from the Claude-scoped rendered busy-state check and an empty composer before submitting its prompt.
-
-```text
-$ FM_HOST_MIRROR_LIVE_E2E=1 FM_HOST_MIRROR_LIVE_HARNESSES=claude bash tests/fm-host-mirror-live-e2e.test.sh
-ok - claude 2.1.293 (Claude Code): a turn the harness started itself was not mirrored as the captain's words
-ok - claude 2.1.293 (Claude Code): the tracked registrations mirrored the captain prompt and main reply
-ok - host mirror live: 1 harness(es) proved their writers
-```
-
-The runs above exercised these payload fields:
-
-| Primary | Captain text | Main text |
-| --- | --- | --- |
-| Claude | `UserPromptSubmit` `.prompt` | `Stop` `.last_assistant_message` |
-
-Deterministic entry point:
-
-```sh
-tests/fm-host-mirror.test.sh
-```
-
-### Attended posture
-
-This supports [Postures](../supervision-host.md#postures) and [Captain outcomes](../supervision-host.md#captain-outcomes): on a Claude primary the attended engine keeps routine outcomes off main, a captain outcome reaches main once and waits in the drain until acknowledged, a fresh captain outcome is never hidden behind a routine backlog, and the first drain after a return does not replay the away window.
-It was measured on 2026-09-25 on macOS arm64 with Claude Code 2.1.283 as primary and engine (`sonnet`) and Pi 0.82.0 workers on `openai-codex/gpt-5.6-sol`, in a disposable lab home on a private tmux socket.
-The routine backlog and most of the away window's rows were appended to the store through `bin/fm-branch-outcome.sh append` to reach the shape of a real long window; the engine recorded the rest, including every captain outcome that woke main.
-
-| Case | Observed |
-| --- | --- |
-| Routine outcome | `handled ... posture=attended`, no host exit, the host kept its pid, and main's pane was byte-identical before and after |
-| Captain outcome (a finished local-only worker) | `to-main branch-outcome: ... (store rows 3)`; main drained `BRANCH OUTCOMES`, landed the branch, and ran `mark-processed --through 3` |
-| Twelve waiting routine rows, then a fresh captain outcome | main's one drain printed `[seq 16]` first, then the four newest routine rows and `(8 earlier routine outcome(s) not shown; bin/fm-branch-outcome.sh list keeps them)` |
-| Return after an away window of 130 outcomes (123 routine, 7 captain over two tasks) | the first drain printed one line per task (`[seq 146, newest of 4 for this task]`, `[seq 147, newest of 3 for this task]`) and no routine rows; main processed through 147 in its return turn |
-
-Counted on a copy of that window's store, draining as main until the section is empty and running each printed acknowledgement, the drain before this change took 21 drains and 46,439 bytes of section text, and this one takes 1 drain (742 bytes after the return's drain advanced the read cursor).
-
-```text
-$ FM_SUPERVISION_HOST_LIVE_E2E=1 tests/fm-supervision-host-live-e2e.test.sh
-# first turn: handled	turn=host-85573-1790386456.1	posture=away	rc=0
-# second turn: handled	turn=host-85573-1790386456.2	posture=away	rc=0
-ok - supervision host live (2.1.283 (Claude Code)): a real engine handles and resumes away wakes under the branch contract without waking main
-```
-
-Deterministic entry points:
-
-```sh
-tests/fm-supervision-host.test.sh
-tests/fm-afk-return.test.sh
-tests/fm-branch-supervision.test.sh
-```
-
-## Wedge-alarm channels
-
-The two real notification channels were bounded manually on 2026-07-10 on macOS 26.5.2 with Herdr 0.7.3.
-Automated suites never execute these real notification commands.
-
-Argv-safe Notification Center command:
-
-```sh
-/usr/bin/osascript \
-  -e 'on run argv' \
-  -e 'display notification (item 1 of argv) with title "FIRSTMATE TEST - IGNORE" sound name "Basso"' \
-  -e 'end run' \
-  'FIRSTMATE TEST - IGNORE (wedge-alarm channel verification)'
-```
-
-Observed output: no stdout, exit 0, and one banner with the supplied body.
-
-Herdr command:
-
-```sh
-herdr notification show 'FIRSTMATE TEST - IGNORE' \
-  --body 'FIRSTMATE TEST - IGNORE (wedge-alarm channel verification)' \
-  --sound request
-```
-
-Observed output:
-
-```json
-{"id":"cli:notification:show","result":{"reason":"shown","shown":true,"type":"notification_show"}}
-```
-
-The safe command-channel contract is covered without a notification by `tests/fm-daemon.test.sh`: the summary reaches both `$1` and stdin, every channel is process-group bounded, and a failed channel falls through.

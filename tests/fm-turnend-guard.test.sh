@@ -312,7 +312,6 @@ install_guard_scripts() {
   cp "$ROOT/bin/fm-harness.sh" "$dir/bin/fm-harness.sh"
   cp "$ROOT/bin/fm-primary-scope-lib.sh" "$dir/bin/fm-primary-scope-lib.sh"
   cp "$ROOT/bin/fm-supervision-lib.sh" "$dir/bin/fm-supervision-lib.sh"
-  cp "$ROOT/bin/fm-supervision-engine-lib.sh" "$dir/bin/fm-supervision-engine-lib.sh"
   cp "$ROOT/bin/fm-wake-lib.sh" "$dir/bin/fm-wake-lib.sh"
   cp "$ROOT/bin/fm-path-lib.sh" "$dir/bin/fm-path-lib.sh"
   cp "$ROOT/bin/fm-session-lock-lib.sh" "$dir/bin/fm-session-lock-lib.sh"
@@ -927,13 +926,9 @@ install_integrated_autoarm() {
   cp "$ROOT/bin/fm-path-lib.sh" "$dir/bin/fm-path-lib.sh"
   cp "$ROOT/bin/fm-session-lock-lib.sh" "$dir/bin/fm-session-lock-lib.sh"
   cp "$ROOT/bin/fm-lock.sh" "$dir/bin/fm-lock.sh"
-  cp "$ROOT/bin/fm-supervision-engine-lib.sh" "$dir/bin/fm-supervision-engine-lib.sh"
   chmod +x "$dir/bin/fm-claude-stop-autoarm.sh" "$dir/bin/fm-lock.sh"
   ln -s /bin/bash "$dir/fake-claude"
-  # These cases drive the watcher arm, so the home opts out of the supervision
-  # host a Claude home otherwise runs by default.
   mkdir -p "$dir/config"
-  : > "$dir/config/supervision-host-off"
 }
 
 run_integrated_autoarm() {
@@ -1571,20 +1566,6 @@ test_hook_claude_mode_fail_open_requires_notice_and_failure_epoch() {
   pass "fm-turnend-guard --claude: fail-open requires both exhausted retries and consumed notice"
 }
 
-test_hook_claude_mode_away_mode_never_uses_stop_autoarm_fail_open() {
-  local dir out status
-  dir=$(make_primary_dir "$TMP_ROOT/hook-claude-alarm-afk")
-  : > "$dir/state/task1.meta"
-  : > "$dir/state/.afk"
-  seed_claude_failure "$dir"
-  seed_claude_budget "$dir" 3
-  out=$(FM_CLAUDE_AUTOARM_SYNC_WAIT_MS=100 run_hook_claude "$dir" true); status=$?
-  expect_code 2 "$status" "away mode must not use a stale Stop-autoarm failure to fail open"
-  assert_contains "$out" 'Away mode owns watcher supervision' "away-mode block lost its daemon ownership guidance"
-  assert_absent "$dir/state/.claude-autoarm-failure-alarmed" "away mode consumed the Stop-autoarm attended alarm"
-  pass "fm-turnend-guard --claude: away ownership excludes the Stop-autoarm fail-open"
-}
-
 test_hook_claude_mode_allow_resets_budget() {
   local dir pid identity out status
   dir=$(make_primary_dir "$TMP_ROOT/hook-claude-reset")
@@ -1655,245 +1636,6 @@ test_hook_claude_mode_secondmate_reblocks_like_primary() {
   pass "fm-turnend-guard --claude: secondmate home re-blocks unclaimed and allows auto-arm-claimed stops"
 }
 
-# --- AWAY MODE: the daemon owns supervision ----------------------------------
-#
-# While state/.afk exists, bin/fm-supervise-daemon.sh owns supervision and runs
-# bin/fm-watch.sh ONE-SHOT: the watcher exits on every wake and the daemon
-# starts its replacement, so a turn boundary regularly lands in a hand-off with
-# no watcher process holding the lock and nothing wrong. The guard must accept a
-# live identity-matched daemon there, and must keep blocking on every genuine
-# lapse - no daemon, a dead or pid-reused daemon, a stale beacon - and must not
-# accept a daemon at all when away mode is off.
-
-# Record a live away-mode daemon holding this home, the way the daemon does at
-# startup: its singleton lock names the daemon pid plus the process identity it
-# computed for itself (watcher_identity is that same fm_pid_identity read).
-record_daemon_lock() {  # <dir> <pid> [identity]
-  local dir=$1 pid=$2 identity=${3:-} lockdir
-  if [ -z "$identity" ]; then
-    identity=$(watcher_identity "$dir" "$pid") || return 1
-  fi
-  lockdir="$dir/state/.supervise-daemon.lock"
-  mkdir -p "$lockdir"
-  printf '%s\n' "$pid" > "$lockdir/pid"
-  printf '%s\n' "$identity" > "$lockdir/pid-identity"
-}
-
-# An away-mode home mid-watcher-cycle: away flag, work in flight, a fresh beacon
-# from the watcher that just exited, and NO watcher lock at all.
-make_away_home_between_cycles() {  # <dir-path>
-  local dir=$1
-  dir=$(make_primary_dir "$dir")
-  : > "$dir/state/task1.meta"
-  : > "$dir/state/.afk"
-  touch "$dir/state/.last-watcher-beat"
-  printf '%s\n' "$dir"
-}
-
-test_hook_away_daemon_allows_between_watcher_cycles() {
-  local dir pid out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-daemon-live")
-  sleep 60 &
-  pid=$!
-  record_daemon_lock "$dir" "$pid" || {
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    fail "could not identify live away-mode daemon holder"
-  }
-  out=$(run_hook "$dir" false); status=$?
-  expect_code 0 "$status" "away mode with a live daemon must not block between watcher cycles"
-  [ -z "$out" ] || fail "away-mode daemon ownership still produced a block banner: $out"
-  out=$(FM_CLAUDE_AUTOARM_SYNC_WAIT_MS=100 run_hook_claude "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 0 "$status" "--claude away mode with a live daemon must not block between watcher cycles"
-  [ -z "$out" ] || fail "--claude away-mode daemon ownership still produced a block banner: $out"
-  pass "fm-turnend-guard: a live away-mode daemon satisfies supervision with no watcher holding the lock"
-}
-
-test_hook_away_daemon_allows_over_dead_watcher_lock() {
-  local dir pid dead out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-daemon-dead-watcher")
-  dead=$(nonexistent_pid)
-  record_watcher_lock "$dir" "$dead" "dead watcher identity"
-  sleep 60 &
-  pid=$!
-  record_daemon_lock "$dir" "$pid" || {
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    fail "could not identify live away-mode daemon holder"
-  }
-  out=$(run_hook "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 0 "$status" "a live away-mode daemon must outweigh a watcher lock its exited child left behind"
-  [ -z "$out" ] || fail "away-mode daemon ownership still produced a block banner: $out"
-  pass "fm-turnend-guard: away-mode daemon ownership survives a leftover dead watcher lock"
-}
-
-test_hook_away_mode_blocks_without_any_supervisor() {
-  local dir out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-no-supervisor")
-  out=$(run_hook "$dir" false); status=$?
-  expect_code 2 "$status" "away mode with no daemon and no watcher must still block"
-  assert_contains "$out" "$AWAY_REQUIRED_REASON" "away-mode block must point at the daemon, not normal supervision"
-  pass "fm-turnend-guard: away mode with no daemon and no watcher still blocks"
-}
-
-test_hook_away_mode_blocks_on_dead_daemon() {
-  local dir dead out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-dead-daemon")
-  dead=$(nonexistent_pid)
-  record_daemon_lock "$dir" "$dead" "dead daemon identity"
-  out=$(run_hook "$dir" false); status=$?
-  expect_code 2 "$status" "a daemon lock left by a dead daemon must not satisfy supervision"
-  assert_contains "$out" "$AWAY_REQUIRED_REASON" "away-mode block must point at the daemon, not normal supervision"
-  pass "fm-turnend-guard: away mode blocks on a dead away-mode daemon"
-}
-
-test_hook_away_mode_blocks_on_pid_reused_daemon() {
-  local dir pid out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-reused-daemon")
-  sleep 60 &
-  pid=$!
-  # Same pid, an identity from some earlier process: exactly what a recycled pid
-  # looks like, and the reason a bare kill -0 is not ownership evidence.
-  record_daemon_lock "$dir" "$pid" "some other process identity"
-  out=$(run_hook "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 2 "$status" "a live pid whose recorded identity does not match must not satisfy supervision"
-  assert_contains "$out" "$AWAY_REQUIRED_REASON" "away-mode block must point at the daemon, not normal supervision"
-  pass "fm-turnend-guard: away mode blocks on a pid-reused away-mode daemon lock"
-}
-
-test_hook_away_mode_blocks_on_stale_beacon() {
-  local dir pid out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-stale-beacon")
-  touch -t 202001010000 "$dir/state/.last-watcher-beat"
-  sleep 60 &
-  pid=$!
-  record_daemon_lock "$dir" "$pid" || {
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    fail "could not identify live away-mode daemon holder"
-  }
-  out=$(run_hook "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 2 "$status" "a live daemon that stopped restarting its watcher must block once the beacon goes stale"
-  assert_contains "$out" "$AWAY_REQUIRED_REASON" "away-mode block must point at the daemon, not normal supervision"
-  pass "fm-turnend-guard: away-mode daemon ownership never substitutes for a fresh beacon"
-}
-
-test_hook_daemon_lock_is_ignored_without_away_mode() {
-  local dir pid out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-no-afk-daemon-lock")
-  rm -f "$dir/state/.afk"
-  sleep 60 &
-  pid=$!
-  record_daemon_lock "$dir" "$pid" || {
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    fail "could not identify live daemon holder"
-  }
-  out=$(run_hook "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 2 "$status" "with away mode off the strict watcher predicate must be unchanged"
-  assert_contains "$out" "$REQUIRED_REASON" "block reason must contain the exact required instruction"
-  pass "fm-turnend-guard: a daemon lock proves nothing while away mode is off"
-}
-
-# --- AWAY MODE: beacon grace derives from the poll cadence -------------------
-#
-# The daemon starts a fresh one-shot watcher only after it finishes handling
-# the previous wake, and that handling can legitimately outrun a flat 300s
-# window under load (a slow registered check, a busy supervisor pane) with the
-# daemon perfectly healthy throughout (fm-turnend-guard-afk-race). The guard
-# must accept a live daemon there once FM_POLL justifies the wider window, but
-# must still block a dead daemon or a beacon older than that wider grace.
-
-test_hook_away_daemon_allows_beacon_within_poll_derived_grace() {
-  local dir pid out status beat
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-poll-grace-healthy")
-  sleep 60 &
-  pid=$!
-  record_daemon_lock "$dir" "$pid" || {
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    fail "could not identify live away-mode daemon holder"
-  }
-  # 400s is stale under the flat 300s default, but not under the poll-derived
-  # grace (max(300, FM_POLL + 60) = 660 at FM_POLL=600) - a live daemon that
-  # simply has not finished restarting its watcher yet.
-  beat=$(( $(date +%s) - 400 ))
-  fm_touch_epoch "$beat" "$dir/state/.last-watcher-beat"
-  out=$(FM_GUARD_GRACE='' FM_POLL=600 run_hook "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 0 "$status" "a live daemon with a beacon within the poll-derived grace must not block"
-  [ -z "$out" ] || fail "away-mode daemon within poll-derived grace still produced a block banner: $out"
-  pass "fm-turnend-guard: away-mode beacon freshness uses the poll-derived grace, not the flat default"
-}
-
-test_hook_away_daemon_blocks_dead_daemon_despite_poll_derived_grace() {
-  local dir dead out status
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-poll-grace-dead-daemon")
-  dead=$(nonexistent_pid)
-  record_daemon_lock "$dir" "$dead" "dead daemon identity"
-  out=$(FM_GUARD_GRACE='' FM_POLL=600 run_hook "$dir" false); status=$?
-  expect_code 2 "$status" "a wider poll-derived grace must not paper over a dead daemon"
-  assert_contains "$out" "$AWAY_REQUIRED_REASON" "away-mode block must point at the daemon, not normal supervision"
-  pass "fm-turnend-guard: a dead away-mode daemon still blocks under the poll-derived grace"
-}
-
-test_hook_away_daemon_blocks_beacon_older_than_poll_derived_grace() {
-  local dir pid out status beat
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-afk-poll-grace-stale")
-  sleep 60 &
-  pid=$!
-  record_daemon_lock "$dir" "$pid" || {
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    fail "could not identify live away-mode daemon holder"
-  }
-  # 700s exceeds even the wider poll-derived grace (660 at FM_POLL=600), so a
-  # live daemon that has genuinely stopped restarting its watcher still blocks.
-  beat=$(( $(date +%s) - 700 ))
-  fm_touch_epoch "$beat" "$dir/state/.last-watcher-beat"
-  out=$(FM_GUARD_GRACE='' FM_POLL=600 run_hook "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 2 "$status" "a beacon older than the poll-derived grace must still block"
-  assert_contains "$out" "$AWAY_REQUIRED_REASON" "away-mode block must point at the daemon, not normal supervision"
-  pass "fm-turnend-guard: the poll-derived grace is bounded, not unlimited"
-}
-
-test_hook_no_afk_ignores_poll_derived_grace() {
-  local dir pid out status beat
-  dir=$(make_away_home_between_cycles "$TMP_ROOT/hook-no-afk-poll-grace")
-  rm -f "$dir/state/.afk"
-  sleep 60 &
-  pid=$!
-  record_daemon_lock "$dir" "$pid" || {
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    fail "could not identify live daemon holder"
-  }
-  # 400s would be within the poll-derived grace the away-mode branch would
-  # accept, but away mode is off here, so the strict watcher predicate and its
-  # flat default govern instead - old behavior, unaffected by FM_POLL.
-  beat=$(( $(date +%s) - 400 ))
-  fm_touch_epoch "$beat" "$dir/state/.last-watcher-beat"
-  out=$(FM_GUARD_GRACE='' FM_POLL=600 run_hook "$dir" false); status=$?
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  expect_code 2 "$status" "without .afk, FM_POLL must not widen the strict watcher predicate's grace"
-  assert_contains "$out" "$REQUIRED_REASON" "block reason must contain the exact required instruction"
-  pass "fm-turnend-guard: with away mode off, the poll-derived grace never applies"
-}
-
 test_predicate_healthy_no_inflight
 test_predicate_unhealthy_no_beacon
 test_predicate_unhealthy_stale_beacon
@@ -1954,18 +1696,6 @@ test_hook_claude_mode_stale_rewake_epoch_blocks
 test_hook_claude_mode_budget_without_verified_failure_keeps_blocking
 test_hook_claude_mode_verified_failure_alarm_is_loud_and_once
 test_hook_claude_mode_fail_open_requires_notice_and_failure_epoch
-test_hook_claude_mode_away_mode_never_uses_stop_autoarm_fail_open
 test_hook_claude_mode_allow_resets_budget
 test_hook_claude_mode_waits_for_late_claim
 test_hook_claude_mode_secondmate_reblocks_like_primary
-test_hook_away_daemon_allows_between_watcher_cycles
-test_hook_away_daemon_allows_over_dead_watcher_lock
-test_hook_away_mode_blocks_without_any_supervisor
-test_hook_away_mode_blocks_on_dead_daemon
-test_hook_away_mode_blocks_on_pid_reused_daemon
-test_hook_away_mode_blocks_on_stale_beacon
-test_hook_daemon_lock_is_ignored_without_away_mode
-test_hook_away_daemon_allows_beacon_within_poll_derived_grace
-test_hook_away_daemon_blocks_dead_daemon_despite_poll_derived_grace
-test_hook_away_daemon_blocks_beacon_older_than_poll_derived_grace
-test_hook_no_afk_ignores_poll_derived_grace

@@ -33,7 +33,7 @@
 #             leading ": " is the shell no-op, as for the steering doorbell.
 # Verification has two strengths: fm_operational_doorbell_record_kind checks
 # only the named record; fm_operational_doorbell_kind also requires it to sit
-# in the given home's own operational inbox, which the away-mode return check uses.
+# in the given home's own operational inbox.
 #
 # CLI:
 #   fm-operational-input.sh encode <kind>  # body on stdin, encoded input stdout
@@ -55,11 +55,7 @@ FM_OPERATIONAL_MARK=$'\xE2\x81\xA3'
 FM_OPERATIONAL_PREFIX="${FM_OPERATIONAL_MARK}FIRSTMATE_OP: "
 FM_OPERATIONAL_VERSION=v1
 FM_OPERATIONAL_HEADER_PREFIX="${FM_OPERATIONAL_PREFIX}${FM_OPERATIONAL_VERSION} "
-FM_OPERATIONAL_KINDS='session-start watcher turn-end-guard away-supervisor launch-brief branch-outcome stow'
-
-# Compatibility name retained for the away-mode owner and its tests.
-# shellcheck disable=SC2034 # Public source-library variable used by callers.
-FM_INJECT_MARK=$FM_OPERATIONAL_MARK
+FM_OPERATIONAL_KINDS='session-start watcher turn-end-guard launch-brief stow'
 
 # The from-firstmate carrier stays byte-compatible with live secondmate charter
 # context while this owner supplies its construction and structural kind.
@@ -149,7 +145,6 @@ FM_LEGACY_SESSIONSTART='Run `bin/fm-session-start.sh` now, exactly once, before 
 FM_LEGACY_WATCHER_PREFIX='FIRSTMATE WATCHER WAKE: '
 FM_LEGACY_WATCHER_SUFFIX=$'\n\nRun bin/fm-wake-drain.sh first and handle the queued wake. Watcher continuity is extension-owned.'
 FM_LEGACY_TURNEND_PREFIX=$'TURN WOULD END BLIND - supervision is off. The watcher cycle is missing, failed, or unhealthy. Follow the harness recovery instruction below before ending the turn.\n\n'
-FM_LEGACY_AWAY_PREFIX="${FM_OPERATIONAL_MARK}Supervisor escalate ("
 
 fm_legacy_operational_input_kind() {  # <message> <result-var>
   local message=${1-} result_var=${2-}
@@ -169,10 +164,6 @@ fm_legacy_operational_input_kind() {  # <message> <result-var>
     return 0
   fi
   case "$message" in
-    "$FM_LEGACY_AWAY_PREFIX"*)
-      printf -v "$result_var" '%s' away-supervisor
-      return 0
-      ;;
     "$FM_LEGACY_WATCHER_PREFIX"*"$FM_LEGACY_WATCHER_SUFFIX")
       [ "${#message}" -gt "$(( ${#FM_LEGACY_WATCHER_PREFIX} + ${#FM_LEGACY_WATCHER_SUFFIX} ))" ] || return 1
       printf -v "$result_var" '%s' watcher
@@ -359,8 +350,7 @@ Usage:
   bin/fm-operational-input.sh open <path>    # this home's record; prints its body
 
 Current construction kinds:
-  session-start watcher turn-end-guard away-supervisor from-firstmate launch-brief
-  branch-outcome
+  session-start watcher turn-end-guard from-firstmate launch-brief stow
 
 The from-firstmate kind uses its established live-charter-compatible carrier.
 A record-backed doorbell counts as operational input only when the record it

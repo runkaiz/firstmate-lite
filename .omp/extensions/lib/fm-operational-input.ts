@@ -10,10 +10,8 @@ export const FIRSTMATE_CURRENT_OPERATIONAL_KINDS = [
   "session-start",
   "watcher",
   "turn-end-guard",
-  "away-supervisor",
   "from-firstmate",
   "launch-brief",
-  "branch-outcome",
   "stow",
 ] as const;
 

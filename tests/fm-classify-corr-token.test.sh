@@ -327,14 +327,11 @@ test_consumer_verdicts_read_through_the_token() {
 }
 
 test_daemon_and_crew_state_case_arms_read_through_the_token() {
-  # Two consumers switch on the verb STRING rather than on a helper, so they
-  # cannot be proven through status_is_*: bin/fm-supervise-daemon.sh matches
-  # working|resolved|captain-held to take the transient-stale path instead of
-  # the terminal one, and bin/fm-crew-state.sh's map_log_state maps each verb to
-  # a run state, falling through to "unknown" on anything else.
+  # Consumers switch on the verb STRING rather than on a helper, so they
+  # cannot be proven through status_is_*: bin/fm-crew-state.sh's map_log_state
+  # maps each verb to a run state, falling through to "unknown" on anything else.
   #
-  # Before this fix a correlated line matched no arm of either: a correlated
-  # working line was escalated as terminally stale, and every correlated line
+  # Before this fix a correlated line matched no arm: every correlated line
   # read as run state "unknown". Pin the exact strings those arms compare
   # against, for both the tokened and untokened spellings.
   local verb

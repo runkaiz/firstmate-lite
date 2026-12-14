@@ -4,8 +4,7 @@
 # waits, interruption safety, signal catch-up while no watcher runs, stale/check enqueue-before-suppressor
 # ordering, atomic double-drain, duplicate collapse, and liveness assertion.
 # Nothing is lost and nothing is double-consumed. General watcher/lock liveness
-# lives in fm-watcher-lock.test.sh; daemon classification/injection in
-# fm-daemon.test.sh.
+# lives in fm-watcher-lock.test.sh.
 set -u
 
 # shellcheck source=tests/wake-helpers.sh
@@ -13,7 +12,6 @@ set -u
 
 WATCH="$ROOT/bin/fm-watch.sh"
 DRAIN="$ROOT/bin/fm-wake-drain.sh"
-GRANT="$ROOT/bin/fm-wake-grant.sh"
 GUARD="$ROOT/bin/fm-guard.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-wake-tests)
@@ -255,7 +253,6 @@ test_retired_foreign_queues_are_preserved_without_supervision() {
         ln -s "$dir/target" "$state/.secondmate-wake-$marker-mate"
         ;;
     esac
-    : > "$state/.afk"
     [ ! -f "$state/mate.status" ] || prime_status_seen "$state" "$state/mate.status"
     before=$(find "$sub" -type f -exec shasum -a 256 {} + | sort)
     # Any endpoint control is forbidden; ordinary read probes remain available.
@@ -268,11 +265,21 @@ esac
 exec "$(dirname "$0")/tmux-read" "$@"
 SH
     chmod +x "$fakebin/tmux"
-    out=$(PATH="$fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_ROOT_OVERRIDE="$ROOT" \
+    : > "$dir/watch.out"
+    PATH="$fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_ROOT_OVERRIDE="$ROOT" \
       FM_RETIRED_CONTROL_LOG="$dir/control.log" FM_FAKE_TMUX_WINDOW='firstmate:fm-mate' \
       FM_SECONDMATE_WAKE_STALL_SECS=1 FM_SECONDMATE_LIVENESS_SECS=0 \
-      FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 "$WATCH") || fail "retired $scenario watcher failed"
-    assert_contains "$out" heartbeat "retired $scenario fixture never completed a watcher poll"
+      FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
+      "$WATCH" > "$dir/watch.out" 2>&1 &
+    local watch_pid=$! i=0
+    while [ "$i" -lt 100 ] && [ ! -f "$state/.last-watcher-beat" ] && kill -0 "$watch_pid" 2>/dev/null; do
+      sleep 0.05
+      i=$((i + 1))
+    done
+    kill "$watch_pid" 2>/dev/null || true
+    wait "$watch_pid" 2>/dev/null || true
+    out=$(cat "$dir/watch.out")
+    [ -f "$state/.last-watcher-beat" ] || fail "retired $scenario fixture never completed a watcher poll: $out"
     after=$(find "$sub" -type f -exec shasum -a 256 {} + | sort)
     assert_equals "$before" "$after" "retired $scenario watcher changed foreign records"
     [ ! -s "$dir/control.log" ] || fail "retired $scenario watcher controlled an endpoint"
@@ -457,205 +464,9 @@ test_slow_annotation_does_not_block_append_and_deleted_file_fails_open() {
 # the real bin/fm-wake-drain.sh, independent of the Pi SDK. This is the core
 # safety property: a scoped actor's ack must never remove a row outside its
 # own eligible snapshot, no matter that row's sequence number relative to
-# what the actor presents or acks itself. Do not regress it.
-test_branch_actor_scoped_ack_never_swallows_a_main_owned_row() {
-  local dir state out err sequence generation count
-  dir=$(make_case actor-scope)
-  state="$dir/state"
-
-  append_wake "$state" check "some-poll.check.sh" "check: some-poll.check.sh: merged" \
-    || fail "main-only append failed"
-  append_wake "$state" signal "task-a.status" "signal: task-a" || fail "signal append failed"
-  append_wake "$state" stale "fm-window" "stale: fm-window" || fail "stale append failed"
-
-  # The supervision host's own job (bin/fm-branch-dispatch-lib.mjs) is granting
-  # exactly the two task-local rows; this test drives the bash consume contract
-  # those sequence numbers gate.
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" actor-scope || fail "branch owner activation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish actor-scope 2 3 || fail "branch grant publication failed"
-
-  out="$dir/branch-drain.out"
-  err="$dir/branch-drain.err"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" > "$out" 2> "$err" \
-    || fail "branch-scoped drain failed: $(cat "$err")"
-  grep -Fq "$(printf '\tsignal\ttask-a.status\t')" "$out" || fail "branch drain omitted its eligible signal row"
-  grep -Fq "$(printf '\tstale\tfm-window\t')" "$out" || fail "branch drain omitted its eligible stale row"
-  grep -Fq "$(printf '\tcheck\tsome-poll.check.sh\t')" "$out" && fail "branch drain presented the main-owned row"
-
-  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
-  [ -n "$sequence" ] && [ -n "$generation" ] || fail "branch drain omitted its acknowledgement boundary"
-  [ "$sequence" -eq 3 ] || fail "branch ack cutoff must be the max ELIGIBLE seq (3), got $sequence"
-
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --ack-through "$sequence" --recovery-generation "$generation" \
-    || fail "branch-scoped ack failed"
-
-  # The core no-swallow property: the main-only row - seq 1, BELOW the
-  # branch's own ack cutoff of 3 - must still be there.
-  grep -Fq "$(printf '\tcheck\tsome-poll.check.sh\t')" "$state/.wake-queue" \
-    || fail "branch's scoped ack swallowed a main-owned row below its own cutoff"
-  grep -Fq "$(printf '\tsignal\ttask-a.status\t')" "$state/.wake-queue" \
-    && fail "branch's own eligible signal row was not consumed"
-  grep -Fq "$(printf '\tstale\tfm-window\t')" "$state/.wake-queue" \
-    && fail "branch's own eligible stale row was not consumed"
-
-  # Main's own later, ordinary (unscoped) drain sees exactly what remains.
-  out="$dir/main-drain.out"
-  err="$dir/main-drain.err"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || fail "main drain failed: $(cat "$err")"
-  count=$(awk -F '\t' 'NF == 5 { count++ } END { print count + 0 }' "$out")
-  [ "$count" -eq 1 ] || fail "main's later drain should see exactly the one remaining main-owned row: $(cat "$out")"
-  grep -Fq "$(printf '\tcheck\tsome-poll.check.sh\t')" "$out" || fail "main's later drain lost the main-owned row"
-  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
-  [ -n "$sequence" ] && [ -n "$generation" ] || fail "main's drain omitted its acknowledgement boundary"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" --recovery-generation "$generation" \
-    || fail "main's ack failed"
-  [ ! -s "$state/.wake-queue" ] || fail "the main-owned row survived main's own ack"
-
-  pass "a branch-actor scoped ack never swallows an unacked main-owned row, and main's later drain sees exactly what remains"
-}
-
-test_main_drain_excludes_rows_already_granted_to_branch() {
-  local dir state out err sequence generation
-  dir=$(make_case main-excludes-branch-grant)
-  state="$dir/state"
-
-  append_wake "$state" check "some-poll.check.sh" "check: some-poll.check.sh: merged" \
-    || fail "main-only append failed"
-  append_wake "$state" signal "task-a.status" "signal: task-a" || fail "signal append failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" main-excludes || fail "branch owner activation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish main-excludes 2 || fail "branch grant publication failed"
-
-  out="$dir/main-drain.out"
-  err="$dir/main-drain.err"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || fail "main drain failed: $(cat "$err")"
-  grep -Fq "$(printf '\tcheck\tsome-poll.check.sh\t')" "$out" || fail "main drain omitted its main-owned row"
-  ! grep -Fq "$(printf '\tsignal\ttask-a.status\t')" "$out" || fail "main drain presented a branch-granted row"
-  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
-  [ "$sequence" = 1 ] && [ -n "$generation" ] || fail "main acknowledgement did not bind only its presented row"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" --recovery-generation "$generation" \
-    || fail "main acknowledgement failed"
-  grep -Fq "$(printf '\tsignal\ttask-a.status\t')" "$state/.wake-queue" \
-    || fail "main acknowledgement consumed the branch-granted row"
-
-  out="$dir/branch-drain.out"
-  err="$dir/branch-drain.err"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" > "$out" 2> "$err" \
-    || fail "branch drain failed: $(cat "$err")"
-  grep -Fq "$(printf '\tsignal\ttask-a.status\t')" "$out" || fail "branch lost its granted row"
-  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --ack-through "$sequence" --recovery-generation "$generation" \
-    || fail "branch acknowledgement failed"
-  [ ! -s "$state/.wake-queue" ] || fail "branch acknowledgement left its handled row queued"
-  [ ! -e "$state/.branch-eligible-rows" ] || fail "branch acknowledgement retained its completed grant"
-
-  pass "main drain and acknowledgement exclude an active branch grant"
-}
-
-# The away posture lets a branch grant name a check-kind row, so the branch
-# ack must close the same publish-before-receipt crash window the main ack
-# does: consuming a secondmate-wake-loop row commits its stall receipt under
-# exactly the granted sequences, keeping a later stall tick from re-alerting a
-# consumed notification.
-test_branch_ack_commits_secondmate_stall_receipts() {
-  local dir state epoch sequence generation receipt
-  dir=$(make_case secondmate-branch-stall)
-  state="$dir/state"
-  epoch=$(( $(date +%s) - 10 ))
-  append_wake "$state" check "secondmate-wake-loop-mate-$epoch-7" \
-    "check: secondmate wake-loop stalled: mate=mate row=7 idle=2s" \
-    || fail "could not seed the stall publication"
-  append_wake "$state" check "secondmate-wake-loop-mate-$epoch-9" \
-    "check: secondmate wake-loop stalled: mate=mate row=9 idle=3s" \
-    || fail "could not seed the ungranted stall publication"
-
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" branch-stall \
-    || fail "branch owner activation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish branch-stall 1 \
-    || fail "branch grant publication failed"
-
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" > "$dir/branch.out" 2> "$dir/branch.err" \
-    || fail "branch drain failed: $(cat "$dir/branch.err")"
-  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$dir/branch.err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$dir/branch.err")
-  [ -n "$sequence" ] && [ -n "$generation" ] || fail "branch drain omitted its acknowledgement boundary"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" \
-    --ack-through "$sequence" --recovery-generation "$generation" \
-    || fail "branch acknowledgement failed"
-
-  receipt="$state/.secondmate-wake-stall-receipts/mate/$epoch-7"
-  [ "$(cat "$receipt" 2>/dev/null || true)" = "$epoch-7" ] \
-    || fail "branch acknowledgement did not commit the consumed stall row's receipt"
-  receipt="$state/.secondmate-wake-stall-receipts/mate/$epoch-9"
-  [ ! -e "$receipt" ] \
-    || fail "branch acknowledgement committed a stall receipt for a row outside its grant"
-  pass "a branch-actor acknowledgement commits secondmate stall receipts for exactly its granted rows"
-}
-
-# The pending-warning condition and what a drain can actually present must name
-# the same rows. A row reserved by a live branch grant is invisible to a main
-# drain by design, so counting it as "queued for main" told main to run a drain
-# that could only print nothing - no row, no acknowledgement command - on every
-# guarded command, for as long as the branch held the grant.
-test_main_is_never_told_to_drain_rows_only_the_branch_owns() {
-  local dir state out err sequence generation
-  dir=$(make_case main-not-told-to-drain-branch-rows)
-  state="$dir/state"
-  printf 'window=test:fm-x\nkind=ship\n' > "$state/x.meta"
-
-  append_wake "$state" stale "fleet:w2:p3" "stale: fleet:w2:p3 (paused, awaiting external)" \
-    || fail "stale append failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" held-by-branch || fail "branch owner activation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish held-by-branch 1 || fail "branch grant publication failed"
-
-  out="$dir/main-drain.out"
-  err="$dir/main-drain.err"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || fail "main drain failed: $(cat "$err")"
-  ! grep -Fq "$(printf '\tstale\tfleet:w2:p3\t')" "$out" || fail "main drain presented a branch-granted row"
-  grep -Fq 'WAKE ROWS HELD BY SUPERVISION BRANCH' "$out" \
-    || fail "main drain went silent instead of naming who holds the queued rows"
-  ! grep -Fq 'WAKE_ACK_REQUIRED' "$err" || fail "main drain offered an acknowledgement for a row it never presented"
-  ! grep -Fq 'queued wakes pending' "$err" \
-    || fail "main was told to drain rows only the branch can present"
-  FM_STATE_OVERRIDE="$state" "$GUARD" 2> "$dir/guard-held.err" || fail "guard failed while the branch held the rows"
-  ! grep -Fq 'queued wakes pending' "$dir/guard-held.err" \
-    || fail "guard counted branch-held rows as pending for main"
-  grep -Fq 'wake rows held by the live supervision branch' "$dir/guard-held.err" \
-    || fail "guard went silent about a non-empty queue instead of naming the branch as its holder"
-  grep -Fq 'do not drain them from here' "$dir/guard-held.err" \
-    || fail "the held advisory did not say the rows must not be drained from here"
-  grep -Fq "$(printf '\tstale\tfleet:w2:p3\t')" "$state/.wake-queue" \
-    || fail "the branch-held row must stay durable for its own owner"
-
-  # Disconfirming half: the same row, same kind, same stopped endpoint, with the
-  # grant released. Nothing about the row makes it unpresentable - only the
-  # live grant did - so main now presents it with an executable acknowledgement.
-  FM_STATE_OVERRIDE="$state" "$GRANT" release held-by-branch || fail "branch grant release failed"
-  out="$dir/main-drain-after.out"
-  err="$dir/main-drain-after.err"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || fail "main drain failed after release: $(cat "$err")"
-  grep -Fq "$(printf '\tstale\tfleet:w2:p3\t')" "$out" || fail "main drain omitted the released row"
-  ! grep -Fq 'WAKE ROWS HELD BY SUPERVISION BRANCH' "$out" \
-    || fail "main drain reported a hold that no longer exists"
-  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$err")
-  [ -n "$sequence" ] && [ -n "$generation" ] || fail "the released row was presented without an acknowledgement command"
-  grep -Fq 'queued wakes pending' "$err" || fail "guard stopped warning about a row main can actually drain"
-  ! grep -Fq 'wake rows held by the live supervision branch' "$err" \
-    || fail "guard kept advising about a hold that was already released"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" --recovery-generation "$generation" \
-    || fail "acknowledgement of the released row failed"
-  [ ! -s "$state/.wake-queue" ] || fail "the acknowledged row stayed queued"
-
-  pass "a branch-held row raises no queued-wake warning for main, and the same row is presented and acknowledged once the grant clears"
-}
-
 # The pending-warning condition must also survive a queue nobody could read: a
 # queue that exists but cannot be counted is not evidence that it was drained.
-# The per-actor count runs awk over the queue, and awk implementations differ on
+# The pending count runs awk over the queue, and awk implementations differ on
 # whether a failed input open aborts before the END rule; one that reaches END
 # reports a 0 count for a queue that was never proved empty.
 test_uncountable_queue_still_raises_the_pending_alarm() {
@@ -715,21 +526,9 @@ test_unconsumable_rows_are_retired_instead_of_wedging_the_queue() {
   printf '1788792074\t574\tstale\tfleet:w2:p3\n' >> "$state/.wake-queue"
   printf '1788792075\tnot-a-sequence\tstale\tfleet:w2:p4\tstale: fleet:w2:p4\n' >> "$state/.wake-queue"
 
-  # A branch actor never repairs the queue: it may only touch its own grant.
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" retire-scope || fail "branch owner activation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish retire-scope 1 || fail "branch grant publication failed"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" > "$dir/branch.out" 2> "$dir/branch.err" \
-    || fail "branch drain failed: $(cat "$dir/branch.err")"
-  ! grep -Fq 'retired' "$dir/branch.err" || fail "a branch drain retired rows outside its grant"
-  [ "$(awk 'END { print NR }' "$state/.wake-queue")" -eq 3 ] \
-    || fail "a branch drain changed rows it was never granted"
-  FM_STATE_OVERRIDE="$state" "$GRANT" release retire-scope || fail "branch grant release failed"
-
   FM_STATE_OVERRIDE="$state" "$GUARD" 2> "$dir/guard-before.err" || fail "guard failed with unusable rows queued"
   grep -Fq 'queued wakes pending' "$dir/guard-before.err" \
     || fail "guard stayed silent about rows main still has to clear"
-  ! grep -Fq 'wake rows held by the live supervision branch' "$dir/guard-before.err" \
-    || fail "guard advised a branch hold for rows no grant covers"
 
   out="$dir/main.out"
   err="$dir/main.err"
@@ -750,35 +549,14 @@ test_unconsumable_rows_are_retired_instead_of_wedging_the_queue() {
   FM_STATE_OVERRIDE="$state" "$GUARD" 2> "$dir/guard-after.err" || fail "guard failed after the queue drained"
   ! grep -Fq 'queued wakes pending' "$dir/guard-after.err" || fail "guard kept warning about an empty queue"
 
-  pass "structurally unusable rows are retired by main alone, leaving every remaining row presentable and acknowledgeable"
+  pass "structurally unusable rows are retired, leaving every remaining row presentable and acknowledgeable"
 }
 
-test_branch_grant_refuses_rows_already_claimed_by_main() {
-  local dir state rc
-  dir=$(make_case branch-refuses-main-claim)
-  state="$dir/state"
-
-  append_wake "$state" signal "task-a.status" "signal: task-a" || fail "signal append failed"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/main.out" 2> "$dir/main.err" \
-    || fail "main presentation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" branch-refuses || fail "branch owner activation failed"
-  rc=0
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish branch-refuses 1 || rc=$?
-  [ "$rc" -eq 3 ] || fail "branch grant did not report the existing main ownership: rc=$rc"
-  [ ! -e "$state/.branch-eligible-rows" ] || fail "refused branch grant published an ownership snapshot"
-  grep -Fq "$(printf '\tsignal\ttask-a.status\t')" "$dir/main.out" \
-    || fail "the main owner did not present its claimed row"
-
-  pass "branch grant cannot take a row already claimed by main"
-}
-
-# A wake that lands between main's drain and its acknowledgement was never
-# presented to main and sits above the printed cutoff, so the acknowledgement
-# must leave it unowned: an away-session grant can still take it, and main's
-# next drain still presents it. Claiming it for main instead handed every later
-# away wake back to main until main drained again.
+# A wake that lands between a drain and its acknowledgement was never presented
+# and sits above the printed cutoff, so the acknowledgement must leave it queued
+# for the next drain to present.
 test_main_ack_leaves_a_row_that_arrived_after_its_drain_unclaimed() {
-  local dir state sequence generation rc
+  local dir state sequence generation
   dir=$(make_case main-ack-leaves-late-row)
   state="$dir/state"
 
@@ -795,99 +573,12 @@ test_main_ack_leaves_a_row_that_arrived_after_its_drain_unclaimed() {
   grep -Fq "$(printf '\tsignal\ttask-b.status\t')" "$state/.wake-queue" \
     || fail "main's acknowledgement consumed a row it was never shown"
 
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" late-row || fail "branch owner activation failed"
-  rc=0
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish late-row 2 || rc=$?
-  [ "$rc" -eq 0 ] || fail "an away-session grant could not take a row main never saw: rc=$rc"
-  FM_STATE_OVERRIDE="$state" "$GRANT" release late-row || fail "branch grant release failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" deactivate "$$" late-row || fail "branch owner deactivation failed"
-
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/main2.out" 2> "$dir/main2.err" \
     || fail "main's next drain failed"
   grep -Fq "$(printf '\tsignal\ttask-b.status\t')" "$dir/main2.out" \
     || fail "main's next drain did not present the late row: $(cat "$dir/main2.out" "$dir/main2.err")"
 
-  pass "main's acknowledgement leaves a row that arrived after its drain for whichever actor takes it next"
-}
-
-test_actor_filter_precedes_same_key_deduplication() {
-  local dir state main_sequence main_generation branch_sequence branch_generation
-  dir=$(make_case actor-dedup-order)
-  state="$dir/state"
-
-  append_wake "$state" signal "task-a.status" "signal: branch version" || fail "branch row append failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" actor-dedup || fail "branch owner activation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish actor-dedup 1 || fail "branch grant publication failed"
-  append_wake "$state" signal "task-a.status" "signal: main version" || fail "main row append failed"
-
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/main.out" 2> "$dir/main.err" || fail "main drain failed"
-  [ "$(awk -F '\t' '$3 == "signal" { print $2 }' "$dir/main.out")" = 2 ] \
-    || fail "main did not present its same-key claimed row"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" > "$dir/branch.out" 2> "$dir/branch.err" \
-    || fail "branch drain failed"
-  [ "$(awk -F '\t' '$3 == "signal" { print $2 }' "$dir/branch.out")" = 1 ] \
-    || fail "global deduplication hid the branch's older same-key row"
-
-  main_sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$dir/main.err")
-  main_generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$dir/main.err")
-  branch_sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$dir/branch.err")
-  branch_generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$dir/branch.err")
-  FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$main_sequence" --recovery-generation "$main_generation" \
-    || fail "main same-key acknowledgement failed"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --ack-through "$branch_sequence" --recovery-generation "$branch_generation" \
-    || fail "branch same-key acknowledgement failed"
-  [ ! -s "$state/.wake-queue" ] || fail "same-key actor rows remained stranded"
-
-  pass "actor ownership filtering precedes same-key deduplication"
-}
-
-test_main_reclaims_a_grant_whose_branch_owner_exited() {
-  local dir state owner sequence generation
-  dir=$(make_case stale-branch-owner)
-  state="$dir/state"
-
-  append_wake "$state" signal "task-a.status" "signal: task-a" || fail "signal append failed"
-  sleep 30 &
-  owner=$!
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$owner" stale-owner || {
-    kill "$owner" 2>/dev/null || true
-    fail "branch owner activation failed"
-  }
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish stale-owner 1 || {
-    kill "$owner" 2>/dev/null || true
-    fail "branch grant publication failed"
-  }
-  kill "$owner" 2>/dev/null || true
-  wait "$owner" 2>/dev/null || true
-
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/main.out" 2> "$dir/main.err" || fail "main reclaim drain failed"
-  grep -Fq "$(printf '\tsignal\ttask-a.status\t')" "$dir/main.out" \
-    || fail "main did not reclaim the dead branch owner's row"
-  [ ! -e "$state/.branch-eligible-rows" ] && [ ! -e "$state/.branch-eligible-owner" ] \
-    || fail "dead branch ownership evidence survived reclaim"
-  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$dir/main.err")
-  generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$dir/main.err")
-  FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" --recovery-generation "$generation" \
-    || fail "reclaimed row acknowledgement failed"
-  [ ! -s "$state/.wake-queue" ] || fail "reclaimed branch row remained queued"
-
-  pass "main reclaims rows granted to an exited branch owner"
-}
-
-# A branch-actor drain or ack without a snapshot is a wiring bug, never
-# "nothing eligible": it must refuse loudly rather than silently draining or
-# acking nothing.
-test_branch_actor_without_eligible_snapshot_refuses() {
-  local dir state
-  dir=$(make_case actor-no-snapshot)
-  state="$dir/state"
-  append_wake "$state" signal "task-a.status" "signal: task-a" || fail "append failed"
-  if FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" >/dev/null 2>"$dir/err"; then
-    fail "a branch-actor drain with no eligible-row snapshot must refuse, not silently drain"
-  fi
-  grep -q "no branch-eligible row snapshot" "$dir/err" || fail "the refusal did not name the missing snapshot: $(cat "$dir/err")"
-  [ -s "$state/.wake-queue" ] || fail "the refused drain must leave the queue untouched"
-  pass "a branch-actor drain with no eligible-row snapshot refuses loudly instead of draining nothing"
+  pass "acknowledgement leaves a row that arrived after drain queued for the next drain"
 }
 
 test_wake_publish_requires_atomic_recovery_evidence() {
@@ -1231,48 +922,6 @@ test_stale_ack_that_consumes_nothing_names_the_current_wake() {
     *) fail "the printed remedy did not retire the recovery episode" ;;
   esac
   pass "wake drain: an acknowledgement that consumes nothing says so and names the exact command for the current wake"
-}
-
-test_branch_stale_ack_that_consumes_nothing_names_its_granted_wake() {
-  local dir state first_seq first_gen second_seq second_gen remedy
-  dir=$(make_case branch-stale-ack-current-wake)
-  state="$dir/state"
-  append_wake "$state" signal "task-a.status" "signal: task-a first" || fail "first signal append failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" activate "$$" branch-stale || fail "branch owner activation failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish branch-stale 1 || fail "first grant publication failed"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" > "$dir/first.out" 2> "$dir/first.err" \
-    || fail "first branch drain failed: $(cat "$dir/first.err")"
-  first_seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$dir/first.err")
-  first_gen=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$dir/first.err")
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --ack-through "$first_seq" --recovery-generation "$first_gen" \
-    || fail "first branch acknowledgement failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" release branch-stale || fail "first grant release failed"
-
-  # The next prompt: a stale escalation for another pane, granted on its own.
-  append_wake "$state" stale "fm-window-b" "stale: fm-window-b (idle 378s, possible wedge)" || fail "stale append failed"
-  FM_STATE_OVERRIDE="$state" "$GRANT" publish branch-stale 2 || fail "second grant publication failed"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" > "$dir/second.out" 2> "$dir/second.err" \
-    || fail "second branch drain failed: $(cat "$dir/second.err")"
-  second_seq=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation .*/\1/p' "$dir/second.err")
-  second_gen=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$dir/second.err")
-  [ "$second_seq" -eq 2 ] || fail "second branch drain did not present the granted stale row: $(cat "$dir/second.out")"
-
-  # The refused-ack loop's first step: the PREVIOUS wake's command.
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --ack-through "$first_seq" --recovery-generation "$first_gen" \
-    > "$dir/stale.out" 2> "$dir/stale.err" || fail "a stale branch acknowledgement failed instead of degrading safely: $(cat "$dir/stale.err")"
-  grep -F "nothing was acknowledged through $first_seq" "$dir/stale.err" >/dev/null \
-    || fail "the branch's no-op acknowledgement was not reported as acknowledging nothing: $(cat "$dir/stale.err")"
-  remedy=$(stale_ack_remedy "$dir/stale.err") \
-    || fail "the branch's no-op acknowledgement did not print the exact current command: $(cat "$dir/stale.err")"
-  [ "${remedy%%$'\t'*}" = "$second_seq" ] && [ "${remedy##*$'\t'}" = "$second_gen" ] \
-    || fail "the branch remedy differs from its drain's WAKE_ACK_REQUIRED command: $remedy vs $second_seq/$second_gen"
-  grep "$(printf '\tstale\tfm-window-b\t')" "$state/.wake-queue" >/dev/null \
-    || fail "a stale branch acknowledgement consumed the granted wake"
-  FM_STATE_OVERRIDE="$state" FM_SUPERVISION_ACTOR=branch "$DRAIN" --ack-through "${remedy%%$'\t'*}" --recovery-generation "${remedy##*$'\t'}" \
-    || fail "the branch's printed remedy failed"
-  [ ! -s "$state/.wake-queue" ] || fail "the branch's printed remedy left its wake queued"
-  FM_STATE_OVERRIDE="$state" "$GRANT" deactivate "$$" branch-stale || fail "branch owner deactivation failed"
-  pass "wake drain: a branch acknowledgement that consumes nothing names the exact command for its granted wake"
 }
 
 test_recovery_ack_failure_is_reported() {
@@ -2068,17 +1717,18 @@ test_drain_rotates_orphaned_scratch() {
   local dir state name
   dir=$(make_case scratch-rotation)
   state="$dir/state"
-  for name in .main-eligible-rows.tmp.dead01 .wake-rows.consume.dead02 .wake-queue.retire.dead03 \
-    .wake-queue.ack.dead04 .wake-queue.actor-view.dead05; do
+  for name in .wake-presented-rows.tmp.dead01 .wake-rows.consume.dead02 .wake-queue.retire.dead03 \
+    .wake-queue.ack.dead04; do
     : > "$state/$name"
   done
-  : > "$state/.main-eligible-rows"
+  append_wake "$state" check live 'check: keep presented rows live' || fail "append_wake failed"
+  : > "$state/.wake-presented-rows"
   FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 || fail "drain failed with orphaned scratch present"
-  for name in .main-eligible-rows.tmp.dead01 .wake-rows.consume.dead02 .wake-queue.retire.dead03 \
-    .wake-queue.ack.dead04 .wake-queue.actor-view.dead05; do
+  for name in .wake-presented-rows.tmp.dead01 .wake-rows.consume.dead02 .wake-queue.retire.dead03 \
+    .wake-queue.ack.dead04; do
     [ ! -e "$state/$name" ] || fail "drain left orphaned scratch $name behind"
   done
-  [ -e "$state/.main-eligible-rows" ] || fail "scratch rotation removed the live main rows claim"
+  [ -e "$state/.wake-presented-rows" ] || fail "scratch rotation removed the live presented rows record"
   pass "drain rotates scratch files an interrupted drain left under the queue lock"
 }
 
@@ -2134,12 +1784,20 @@ printf called >> "${FM_RETIRED_CONTROL_LOG:?}"
 exit 99
 SH
     chmod +x "$dir/fakebin/tmux" "$dir/fakebin/ssh"
-    : > "$state/.afk"
-    out=$(PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_ROOT_OVERRIDE="$ROOT" FM_STATE_OVERRIDE="$state" \
+    : > "$dir/watch.out"
+    PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_ROOT_OVERRIDE="$ROOT" FM_STATE_OVERRIDE="$state" \
       FM_RETIRED_CONTROL_LOG="$dir/control.log" FM_FAKE_TMUX_WINDOW=firstmate:fm-mate FM_FAKE_TMUX_CURRENT_COMMAND="$current" \
-      FM_SECONDMATE_LIVENESS_SECS=1 FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 "$WATCH") \
-      || fail "retired liveness $scenario watcher failed"
-    assert_contains "$out" heartbeat "retired liveness $scenario did not complete a poll"
+      FM_SECONDMATE_LIVENESS_SECS=1 FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
+      "$WATCH" > "$dir/watch.out" 2>&1 &
+    local watch_pid=$! i=0
+    while [ "$i" -lt 100 ] && [ ! -f "$state/.last-watcher-beat" ] && kill -0 "$watch_pid" 2>/dev/null; do
+      sleep 0.05
+      i=$((i + 1))
+    done
+    kill "$watch_pid" 2>/dev/null || true
+    wait "$watch_pid" 2>/dev/null || true
+    out=$(cat "$dir/watch.out")
+    [ -f "$state/.last-watcher-beat" ] || fail "retired liveness $scenario did not complete a poll: $out"
     after=$(cat "$state/mate.meta" "$state/.secondmate-liveness-tick" "$state/.secondmate-relaunch-mate" "$sub/data/charter.md")
     assert_equals "$before" "$after" "retired liveness $scenario changed private custody records"
     [ ! -s "$dir/control.log" ] || fail "retired liveness $scenario controlled an endpoint"
@@ -2172,24 +1830,15 @@ test_drain_asserts_watcher_liveness
 test_structural_signal_enrichment_preserves_raw_rows
 test_enrichment_preserves_all_unread_lines_and_status_file_failures
 test_slow_annotation_does_not_block_append_and_deleted_file_fails_open
-test_branch_actor_scoped_ack_never_swallows_a_main_owned_row
-test_main_drain_excludes_rows_already_granted_to_branch
-test_branch_ack_commits_secondmate_stall_receipts
-test_main_is_never_told_to_drain_rows_only_the_branch_owns
 test_uncountable_queue_still_raises_the_pending_alarm
 test_unconsumable_rows_are_retired_instead_of_wedging_the_queue
-test_branch_grant_refuses_rows_already_claimed_by_main
 test_main_ack_leaves_a_row_that_arrived_after_its_drain_unclaimed
-test_actor_filter_precedes_same_key_deduplication
-test_main_reclaims_a_grant_whose_branch_owner_exited
-test_branch_actor_without_eligible_snapshot_refuses
 test_wake_publish_requires_atomic_recovery_evidence
 test_recovery_mint_and_delivery_log_avoid_sibling_subst
 test_legacy_generationless_wake_is_adopted
 test_handover_restore_undoes_only_its_own_stop
 test_stale_recovery_generation_cannot_touch_a_newer_episode
 test_stale_ack_that_consumes_nothing_names_the_current_wake
-test_branch_stale_ack_that_consumes_nothing_names_its_granted_wake
 test_recovery_ack_failure_is_reported
 test_interruption_before_and_after_raw_commit
 test_wake_queue_prune_task

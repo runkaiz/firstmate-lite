@@ -1,28 +1,12 @@
 #!/usr/bin/env bash
 # Run one bounded foreground watcher checkpoint for harnesses that should not
 # rely on background-task completion to wake the model.
-#
-# SUPERVISION HOST (Codex path). A home opted in with config/supervision-host
-# (docs/configuration.md "Supervision host" owns the gate;
-# config/supervision-host-off opts out, and a Codex home without the file does not run the host) runs
-# bin/fm-supervision-host.sh in the watcher's place for the checkpoint's bound,
-# as the host's park boundary; the host takes away-posture wakes itself and
-# returns only when main is needed (its header owns the output read here).
-# While an away record state/.afk-contract exists (never quiet mode's, whose
-# captain is present: bin/fm-afk-contract.sh mode), the bound is
-# raised to FM_CODEX_WATCH_CHECKPOINT_AWAY (default 3600) when that is longer,
-# so a parked main is not woken every few minutes; an engine turn that starts
-# before the bound may finish after it. A close that carries a wake or a
-# "supervision-host:" line other than the park boundary passes through as a
-# wake; the boundary alone is the ordinary quiet checkpoint. On a home that
-# does not run the host nothing below changes.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
-CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 SECONDS_ARG=${FM_CODEX_WATCH_CHECKPOINT:-180}
 
 usage() {
@@ -141,59 +125,15 @@ run_bounded() {  # <seconds> <signal> <kill-after-seconds> <command...>
   fi
 }
 
-positive_or() {  # <value> <default>
-  case "$1" in ''|0*|*[!0-9]*) printf '%s\n' "$2" ;; *) printf '%s\n' "$1" ;; esac
-}
-
-# shellcheck source=bin/fm-supervision-engine-lib.sh
-. "$SCRIPT_DIR/fm-supervision-engine-lib.sh"
 # An older agy session may still call the checkpoint. Retain its lock boundary
 # and direct watcher path. Current agy primaries use fm-watch-arm.sh.
-PRIMARY=codex
 if [ "$("$SCRIPT_DIR/fm-harness.sh" 2>/dev/null)" = agy ]; then
-  PRIMARY=agy
   # shellcheck source=bin/fm-session-lock-lib.sh
   . "$SCRIPT_DIR/fm-session-lock-lib.sh"
   if [ -n "${FM_TASK_ID:-}" ] || ! fm_session_lock_owned_by_self "$STATE"; then
     echo "checkpoint: agy does not own this home's session lock" >&2
     exit 1
   fi
-fi
-if [ "$PRIMARY" = codex ] && fm_supervision_host_enabled "$CONFIG" codex; then
-  BOUND=$SECONDS_ARG
-  if [ -f "$STATE/.afk-contract" ] \
-    && [ "$(FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-afk-contract.sh" mode 2>/dev/null)" != quiet ]; then
-    AWAY_BOUND=$(positive_or "${FM_CODEX_WATCH_CHECKPOINT_AWAY:-}" 3600)
-    [ "$AWAY_BOUND" -le "$BOUND" ] 2>/dev/null || BOUND=$AWAY_BOUND
-  fi
-  # The host's park boundary stays below the 28800-second registration.
-  [ "$BOUND" -lt 27000 ] 2>/dev/null || BOUND=27000
-  LIMIT=$(( BOUND + $(positive_or "${FM_SUPERVISION_HOST_TURN_TIMEOUT:-}" 1200) + $(positive_or "${FM_SUPERVISION_ENGINE_GRACE:-}" 30) ))
-  set +e
-  # The host ends its own park; the outer bound only catches a host that
-  # outlived every one of its own bounds.
-  FM_SUPERVISION_HOST_PRIMARY=codex FM_SUPERVISION_HOST_PARK_SECONDS=$BOUND FM_SUPERVISION_HOST_PARK_LIMIT=$LIMIT \
-    run_bounded $((LIMIT + 120)) TERM 0 "$SCRIPT_DIR/fm-supervision-host.sh" park >"$OUT" 2>"$ERR"
-  RC=$?
-  set -e
-  if grep -E '^(signal:|stale:|check:|heartbeat($|:)|supervision-host:)' "$OUT" 2>/dev/null \
-    | grep -Ev '^supervision-host: cycle boundary' >/dev/null; then
-    grep -Ev '^watcher: (started|attached) ' "$OUT"
-    [ ! -s "$ERR" ] || cat "$ERR" >&2
-    exit 0
-  fi
-  if grep -E '^supervision-host: cycle boundary' "$OUT" >/dev/null 2>&1; then
-    printf 'checkpoint: no actionable wake within %ss\n' "$BOUND"
-    exit 124
-  fi
-  [ ! -s "$OUT" ] || cat "$OUT"
-  [ ! -s "$ERR" ] || cat "$ERR" >&2
-  if [ "$RC" -eq 124 ]; then
-    echo "checkpoint: the supervision host outlived its own bound of ${BOUND}s" >&2
-    exit 1
-  fi
-  [ "$RC" -ne 0 ] || RC=1
-  exit "$RC"
 fi
 
 set +e

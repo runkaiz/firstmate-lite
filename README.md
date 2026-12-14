@@ -66,7 +66,7 @@ From a combined checkout, launch the agent directly:
 | --- | --- | --- |
 | Claude Code | `claude` | - |
 | Oh My Pi | `omp` | Use `FM_OMP_HARNESS=omp omp` when starting inside a Claude Code pane. |
-| Antigravity CLI | `agy` | Verified on 1.5.21 with tmux. Trust the Firstmate workspace and enable its hooks; away/quiet is [unsupported](docs/supervision-protocols/agy.md). |
+| Antigravity CLI | `agy` | Verified on 1.5.21 with tmux. Trust the Firstmate workspace and enable its hooks; see [agy supervision](docs/supervision-protocols/agy.md). |
 | Codex | `codex` | See its [supervision limits](docs/turnend-guard.md). |
 
 ### 4. Say hello
@@ -87,10 +87,9 @@ A while later:
 
 A few handy commands once you are under way:
 
-Use the slash form below in Claude Code; in Codex use `$ahoy`, `$afk`, `$sparespeed on|off|status`, `$ludicrous on|off|status`, `$stow`, and `$updatefirstmate`.
+Use the slash form below in Claude Code; in Codex use `$ahoy`, `$sparespeed on|off|status`, `$ludicrous on|off|status`, `$stow`, and `$updatefirstmate`.
 
 - `/ahoy` - a ten-second catch-up: what shipped, what is moving, what is next, and what needs me.
-- `/afk` - I'm stepping away; keep the crew going and brief me when I'm back.
 - `/sparespeed on|off|status` - set or inspect [quota-gated Codex worker fast mode](docs/configuration.md#worker-fast-mode).
 - `/ludicrous on|off|status` - request [Codex worker fast mode without the quota forecast](docs/configuration.md#worker-fast-mode).
 - `/stow` - save what we learned before I close the session.
@@ -133,7 +132,6 @@ If something breaks, tell the first mate what you saw - diagnosing its own setup
 - [docs/architecture.md](docs/architecture.md) - how the crew, supervision, and isolated copies fit together.
 - [docs/herdr-backend.md](docs/herdr-backend.md) - watching and steering workers in Herdr, the default backend.
 - [docs/tmux-backend.md](docs/tmux-backend.md) - the tmux fallback.
-- [docs/wedge-alarm.md](docs/wedge-alarm.md) - an alert for when an away-mode notification gets stuck.
 - [docs/scripts.md](docs/scripts.md) - the `bin/` toolbelt.
 - [AGENTS.md](AGENTS.md) - the first mate's full job description.
 - [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/documentation-audiences.md](docs/documentation-audiences.md) - how to contribute and where docs belong.

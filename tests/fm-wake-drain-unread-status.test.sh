@@ -16,12 +16,7 @@ DRAIN="$ROOT/bin/fm-wake-drain.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-wake-drain-unread-status-tests)
 
-# These regressions exercise status presentation on a home that does not run
-# the supervision host, so its BRANCH OUTCOMES section stays out of the drain;
-# the explicit off file pins that posture on every primary instead of reading
-# the code root's config (bin/fm-supervision-engine-lib.sh owns the gate).
 mkdir -p "$TMP_ROOT/config"
-: > "$TMP_ROOT/config/supervision-host-off"
 export FM_CONFIG_OVERRIDE="$TMP_ROOT/config"
 
 # Establish the durable last-presentation cursor by draining once over a
@@ -353,8 +348,7 @@ test_empty_queue_does_not_swallow_later_signal_annotation() {
 
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" \
     || fail "empty-queue drain failed before delayed signal publication"
-  grep -F 'task-delayed done: shipped before watcher published signal' "$out" >/dev/null \
-    || fail "the main-drain loss backstop did not surface the terminal event before its delayed signal: $(cat "$out")"
+  [ ! -s "$out" ] || fail "empty-queue drain should stay silent before delayed signal publication: $(cat "$out")"
 
   append_wake "$state" signal task-delayed.status "signal: task-delayed.status" \
     || fail "publishing the delayed status signal failed"
@@ -362,36 +356,27 @@ test_empty_queue_does_not_swallow_later_signal_annotation() {
     || fail "drain failed after delayed signal publication"
   grep -F 'latest wake-EVENT observed at drain, not current state: task-delayed.status: done: shipped before watcher published signal' "$out" >/dev/null \
     || fail "the empty-queue drain acknowledged an event before its signal annotation: $(cat "$out")"
-  pass "an empty-queue backstop presentation still preserves the status for its later signal annotation"
+  pass "an empty-queue drain still preserves the status for its later signal annotation"
 }
 
-test_routine_working_and_covered_done_stay_silent_on_the_empty_queue() {
-  local dir state out old
+test_routine_working_and_done_stay_silent_on_the_empty_queue() {
+  local dir state out
   dir=$(make_case silent-working)
   state="$dir/state"
   out="$dir/drain.out"
   printf 'working: on it\n' > "$state/task7.status"
   printf 'done: shipped clean\n' > "$state/task8.status"
-  old=$(( $(date +%s) - 20 ))
-  perl -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' "$old" "$state/task8.status" \
-    || fail "could not age the covered done fixture"
-  FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-branch-outcome.sh" append \
-    --task task8 --verdict captain --summary 'shipped clean was handled' >/dev/null \
-    || fail "could not record the newer branch outcome fixture"
 
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed with routine working and covered done lines"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain failed with routine working and done lines"
 
   if grep -F 'UNREAD STATUS' "$out" >/dev/null; then
-    fail "routine working/covered done lines printed an UNREAD STATUS section: $(cat "$out")"
-  fi
-  if grep -F 'STATUS OUTCOME BACKSTOP' "$out" >/dev/null; then
-    fail "a covered done line printed the outcome backstop: $(cat "$out")"
+    fail "routine working/done lines printed an UNREAD STATUS section: $(cat "$out")"
   fi
   if grep -F 'OPEN DECISIONS' "$out" >/dev/null; then
-    fail "routine working/covered done lines printed OPEN DECISIONS: $(cat "$out")"
+    fail "routine working/done lines printed OPEN DECISIONS: $(cat "$out")"
   fi
-  [ ! -s "$out" ] || fail "the empty-queue covered routine case was not silent: $(cat "$out")"
-  pass "routine working and branch-covered done lines print nothing on an empty-queue drain"
+  [ ! -s "$out" ] || fail "the empty-queue routine case was not silent: $(cat "$out")"
+  pass "routine working and done lines print nothing on an empty-queue drain"
 }
 
 test_incident_note_answer_buried_under_routine_note_surfaces_both
@@ -406,4 +391,4 @@ test_weak_identity_still_presents_and_advances
 test_snapshot_failure_is_visible
 test_open_decisions_fold_is_unchanged
 test_empty_queue_does_not_swallow_later_signal_annotation
-test_routine_working_and_covered_done_stay_silent_on_the_empty_queue
+test_routine_working_and_done_stay_silent_on_the_empty_queue

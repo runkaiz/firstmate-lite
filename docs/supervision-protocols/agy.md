@@ -1,8 +1,5 @@
 Mode: Antigravity CLI continuous background supervision.
 
-Away/quiet supervision is unsupported on an agy primary: delivery into an agy primary is unverified, so the daemon cannot safely deliver escalations.
-Refuse `/afk` and `/quiet` with that reason and keep attended supervision running.
-
 When this session owns supervision:
 1. Drain first with `bin/fm-wake-drain.sh`.
    After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.

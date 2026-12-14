@@ -36,7 +36,7 @@
 # is acknowledged through the inactive-outcome wake or a matching presentation.
 # A receipt is intentionally independent of .hb-surfaced-* bookkeeping.
 # presented-status <id> <byte-endpoint> <file-identity> records the terminal
-# outcome acknowledged by wake-drain or branch-outcome mark-processed, only
+# outcome acknowledged by wake-drain, only
 # while that exact status snapshot remains current; presented-current <id> records the ready
 # outcome observed by a synchronous landing. Both retire only their
 # matching inactive-outcome queue row, preserving genuinely new events.

@@ -236,10 +236,10 @@ test_house_rules_are_presented_completely() {
     fi
     FM_HOME="$dir" FM_CONFIG_OVERRIDE="$dir/config" FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" \
       || fail "$mode drain failed with complete house rules"
-    expected="OPEN DECISIONS: [key=test-slot] is a house decision, MAIN's while attended and the supervision session's while away with MAIN parked, under the home's rule: $rule"
+    expected="OPEN DECISIONS: [key=test-slot] is a house decision, firstmate's to answer under the home's rule: $rule"
     actual=$(sed -n '/^OPEN DECISIONS: \[key=test-slot\] is a house decision,/p' "$out")
     [ "$actual" = "$expected" ] || fail "$mode drain shortened or duplicated the scheduling rule, including its overnight limit"
-    expected="OPEN DECISIONS: [key=gpu-window] is a house decision, MAIN's while attended and the supervision session's while away with MAIN parked, under the home's rule: $short_rule"
+    expected="OPEN DECISIONS: [key=gpu-window] is a house decision, firstmate's to answer under the home's rule: $short_rule"
     actual=$(sed -n '/^OPEN DECISIONS: \[key=gpu-window\] is a house decision,/p' "$out")
     [ "$actual" = "$expected" ] || fail "$mode drain changed or omitted the sibling house rule"
   done

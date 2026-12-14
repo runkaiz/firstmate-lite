@@ -1,6 +1,6 @@
 Mode: Claude Stop-hook-owned supervision.
 
-When this session owns supervision and away mode is not active:
+When this session owns supervision:
 1. Drain first with `bin/fm-wake-drain.sh`; after handling everything, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.
 2. The Stop `asyncRewake` hook (`bin/fm-claude-stop-autoarm.sh`) owns every watcher arm and re-arm, never you; an actionable close wakes you as a `Stop hook feedback` message.
 3. On a `Stop hook feedback` wake (`signal:`, `stale:`, `check:`, or `heartbeat`), drain first and handle the wake; do not run `bin/fm-watch-arm.sh`, and act only on real wake records, the drain's `OPEN DECISIONS` and `UNREAD STATUS` entries, or a real watcher reason line, never an attach-status line alone.
