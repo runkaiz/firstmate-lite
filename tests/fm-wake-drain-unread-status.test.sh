@@ -364,12 +364,12 @@ test_empty_queue_recovers_terminal_events_once() {
   state="$dir/state"
   out="$dir/drain.out"
   printf 'working: on it\n' > "$state/routine.status"
-  for verb in done failed; do
+  for verb in 'done' failed; do
     printf '%s: outcome %s\n' "$verb" "$verb" > "$state/$verb.status"
   done
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "terminal backstop drain failed"
   grep -F 'STATUS OUTCOME BACKSTOP' "$out" >/dev/null || fail "terminal backstop was omitted"
-  for verb in done failed; do
+  for verb in 'done' failed; do
     grep -Fx "$verb $verb: outcome $verb" "$out" >/dev/null || fail "$verb was not recovered"
   done
   if grep -F 'routine working:' "$out" >/dev/null; then fail "routine work surfaced as an outcome"; fi

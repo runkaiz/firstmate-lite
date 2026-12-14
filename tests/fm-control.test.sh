@@ -894,9 +894,9 @@ test_stopped_worker_refuses_typed_delivery_and_preserves_inbox() {
     : > "$dir/fake/literal"
     : > "$dir/fake/keys"
     for selector in t1 fm-t1 fmses:fm-t1; do
-      for message in /status '$review' 'pwd > result.txt'; do
+      for message in /status "\$review" 'pwd > result.txt'; do
         if [ "$selector" != fmses:fm-t1 ] && [ "$message" = 'pwd > result.txt' ]; then continue; fi
-        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = '$review' ] && [ "$harness" != codex ]; then continue; fi
+        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = "\$review" ] && [ "$harness" != codex ]; then continue; fi
         out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
           FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" "$selector" "$message" 2>&1); rc=$?
         expect_code 1 "$rc" "$harness/$selector accepted typed steer after exit: $out"
