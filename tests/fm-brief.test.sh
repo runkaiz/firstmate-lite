@@ -1292,6 +1292,7 @@ test_branch_prefix_command_is_shell_safe() {
   # Keep the ref independent of TMPDIR: a temporary ancestor may start with a
   # dot, which Git forbids in a ref component. Any accidental substitution runs
   # from the fixture repository below, so a relative marker still detects it.
+  # shellcheck disable=SC2016 # Deliberate literal command substitution for the shell-injection probe.
   prefix='$(touch${IFS}branch-prefix-shell-safe-marker)'
   mkdir -p "$home/data"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" some-proj --mode local-only --branch-prefix "$prefix" >/dev/null 2>&1 \
