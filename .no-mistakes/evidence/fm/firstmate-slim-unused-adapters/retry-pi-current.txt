@@ -1,0 +1,45 @@
+
+ ▀▀█  v1.7.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+
+[Context]
+  /var/home/runkai/AGENTS.md, AGENTS.md
+
+[Skills]
+  afk, agent-skill-trigger-index, ahoy, ahoy-board, ask-user-authority, away-quiet-supervision, bootstrap-diagnostics, captain-hold-lifecycle, contribution-follow-up, decision-hold-lifecycle,
+diagnostic-reasoning, firstmate-codexapp, firstmate-coding-guidelines, firstmate-self-repo, harness-adapters, ludicrous, operational-home-layout, proactive, process-event-sources, project-management,
+quiet, quota-array-dispatch, scout-completion, session-start-recovery, ship-landing, sparespeed, stow, stuck-crewmate-recovery, updatefirstmate, validation-supervision, work-queue
+
+
+ fd not found. Downloading...
+ fd installed to /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab/pi/.pi/agent/bin/fd
+
+ Warning: No models available. Use /login to log into a provider via OAuth or API key. See:
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/providers.md
+   /var/home/runkai/.pi/agent/install/releases/1.7.0/node_modules/@earendil-works/pi-coding-agent/docs/models.md
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Update Available
+ New version 1.10.0 is available. Run pi update
+ Changelog: https://pi.dev/changelog
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E (detached)
+0.0%/0 (auto)                                                                                                                                                                                    unknown

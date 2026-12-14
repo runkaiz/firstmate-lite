@@ -1,0 +1,18 @@
+{
+  "empty": "empty",
+  "pending": "pending",
+  "pending_exit": {
+    "rc": 1,
+    "output": "fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab\nerror: task pi's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'\n"
+  },
+  "cleared": "empty",
+  "interrupt": {
+    "rc": 0,
+    "output": "fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab\ninterrupt-delivered pi harness=pi backend=tmux verified=agent-alive cancel=unconfirmed\n"
+  },
+  "exit": {
+    "rc": 0,
+    "output": "fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab\nstopped pi harness=pi backend=tmux endpoint=primary:fm-pi worktree=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E\n"
+  },
+  "endpoint_preserved": true
+}

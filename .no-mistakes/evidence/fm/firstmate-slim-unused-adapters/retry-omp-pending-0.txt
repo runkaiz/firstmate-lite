@@ -1,0 +1,45 @@
+
+                                                                                    ████████████
+                                                                                       ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                                                       ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                                                       ▒▒  ██                  █
+                                                                                           ██       v19.6.0
+
+                                                                 Tip: Pair up live: `/collab` shares your session through an end-to-end
+                                                                  encrypted relay link — a teammate runs `/join <link>` to watch tool
+                                                                          calls stream and prompt the agent from their own omp
+
+
+❯ Unsubmitted local composer check
+ π · ◒ GPT-5.2 · 🌳 6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E · ⑂ detached ?1 · ◫ 4.7%/400K ⟲
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

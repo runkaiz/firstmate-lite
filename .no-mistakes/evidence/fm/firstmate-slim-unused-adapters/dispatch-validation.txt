@@ -1,0 +1,51 @@
+$ fm-dispatch-resolve.sh <brief> # harness=cursor
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=opencode
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=grok
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=kimi
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=gemini
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=muse
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=rovo
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=devin
+exit=2
+error: malformed rules file: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/crew-dispatch.json - each use profile must name a verified harness
+
+$ fm-dispatch-resolve.sh <brief> # harness=agy model=gemini-3.8-flash-high
+exit=0
+dispatch-resolve: off (brief text matches /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/dispatch-never-send line 1; nothing sent)
+
+$ fm-dispatch-resolve.sh <brief> # harness=claude
+exit=0
+dispatch-resolve: off (brief text matches /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/dispatch-never-send line 1; nothing sent)
+
+$ fm-dispatch-resolve.sh <brief> # harness=codex
+exit=0
+dispatch-resolve: off (brief text matches /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/dispatch-never-send line 1; nothing sent)
+
+$ fm-dispatch-resolve.sh <brief> # harness=omp
+exit=0
+dispatch-resolve: off (brief text matches /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/dispatch-never-send line 1; nothing sent)
+
+$ fm-dispatch-resolve.sh <brief> # harness=pi
+exit=0
+dispatch-resolve: off (brief text matches /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/config/dispatch-never-send line 1; nothing sent)

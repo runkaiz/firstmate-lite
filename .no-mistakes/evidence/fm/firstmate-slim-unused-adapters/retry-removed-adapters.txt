@@ -1,0 +1,41 @@
+$ bin/fm-spawn.sh retired-cursor <project> --scout --harness cursor --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'cursor'; pass a raw launch command to use an unverified adapter
+
+$ bin/fm-spawn.sh retired-opencode <project> --scout --harness opencode --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'opencode'; pass a raw launch command to use an unverified adapter
+
+$ bin/fm-spawn.sh retired-grok <project> --scout --harness grok --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'grok'; pass a raw launch command to use an unverified adapter
+
+$ bin/fm-spawn.sh retired-kimi <project> --scout --harness kimi --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'kimi'; pass a raw launch command to use an unverified adapter
+
+$ bin/fm-spawn.sh retired-gemini <project> --scout --harness gemini --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'gemini'; pass a raw launch command to use an unverified adapter
+
+$ bin/fm-spawn.sh retired-muse <project> --scout --harness muse --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'muse'; pass a raw launch command to use an unverified adapter
+
+$ bin/fm-spawn.sh retired-rovo <project> --scout --harness rovo --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'rovo'; pass a raw launch command to use an unverified adapter
+
+$ bin/fm-spawn.sh retired-devin <project> --scout --harness devin --backend tmux
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab-config
+error: unknown harness 'devin'; pass a raw launch command to use an unverified adapter
+
+No task metadata was created by any refused spawn.

@@ -1,0 +1,25 @@
+{
+  "startup": "\n                                                                                    \u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\n                                                                                       \u2588\u2588  \u2588\u2588       \u2584\u2580\u2580\u2584 \u2588\u2580\u2584\u2580\u2584 \u2588\u2580\u2580\u2584\n                                                                                       \u2588\u2588  \u2588\u2588       \u2580\u2584\u2584\u2580 \u2588 \u2588 \u2588 \u2588\u2584\u2584\u2580\n                                                                                       \u2592\u2592  \u2588\u2588                  \u2588\n                                                                                           \u2588\u2588       v19.6.0\n\n                                                                 Tip: Pair up live: `/collab` shares your session through an end-to-end\n                                                                  encrypted relay link \u2014 a teammate runs `/join <link>` to watch tool\n                                                                          calls stream and prompt the agent from their own omp\n\n\n\u276f                                                                                                                                                                           \u21e7\u21e5 to change thinking effort\n \u03c0 \u00b7 \u25d2 GPT-5.2 \u00b7 \ud83d\udcc1 \u20266b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E \u00b7 \u25eb 400K \u27f2\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+  "previous_commit_verdict": "pending",
+  "empty": "empty",
+  "pending-0": {
+    "typed": "Unsubmitted local composer check",
+    "verdict": "pending",
+    "rc": 1,
+    "output": "fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab\nerror: task omp's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'\n",
+    "input_preserved": true
+  },
+  "pending-1": {
+    "typed": "\u21e7\u21e5 to change thinking effort",
+    "verdict": "pending",
+    "rc": 1,
+    "output": "fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab\nerror: task omp's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'\n",
+    "input_preserved": true
+  },
+  "exit": {
+    "rc": 0,
+    "output": "fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab\nstopped omp harness=omp backend=tmux endpoint=primary:fm-omp worktree=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E\n"
+  },
+  "endpoint_preserved": true,
+  "agent_after_exit": "dead"
+}

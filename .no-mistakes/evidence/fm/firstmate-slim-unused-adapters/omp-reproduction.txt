@@ -1,0 +1,17 @@
+Live OMP 19.6.0 on a private 200x45 tmux pane in a marked fm-lab home.
+Launch: env HOME=<disposable> XDG_RUNTIME_DIR=<private-runtime> OMP_SKIP_SETUP=1 omp --config .omp/fm-worker-overlay.yml --auto-approve --cwd <run-worktree> --model openai/gpt-5.2 --thinking high
+
+No prompt submitted. Bright Shift+Tab hint remains on the empty input row.
+target classification=pending
+base a60610b classification=pending
+
+Typed unsubmitted text: pending
+After Ctrl+U: pending
+
+$ FM_HOME=<marked-lab> bin/fm-control.sh omp exit
+exit=1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.lab
+error: task omp's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'
+
+The base classifier was executed against the same real ANSI capture; this failure predates adapter pruning.
+All lab endpoints, owned daemons, and temporary homes were removed.

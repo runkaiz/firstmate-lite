@@ -1,0 +1,4 @@
+chrome-devtools-axi open file:///home/runkai/.no-mistakes/evidence/01M9S1M0YSMNTC8ND00QF1GB4E/omp-terminal-capture.html
+exit=1
+BRIDGE_NOT_READY: Bridge is running but the attached CDP target appears to have gone away.
+An isolated named bridge/profile was used and stopped afterward. The portable HTML preserves the live terminal ANSI text/colors; no browser screenshot could be captured.

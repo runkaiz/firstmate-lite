@@ -1,0 +1,11 @@
+$ fm-agy-trust.sh <linked-worker> <project>
+trusted: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/worker (/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/worker)
+Persisted ~/.gemini/antigravity-cli/settings.json (disposable HOME):
+{
+  "trustedWorkspaces": [
+    "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/worker",
+    "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/worker"
+  ]
+}
+$ fm-agy-trust.sh <primary> <primary>
+error: refusing to pre-register agy trust: '/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E/.gate-test-tmp/configuration/project' is a primary checkout, not an isolated worktree

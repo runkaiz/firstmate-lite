@@ -1,0 +1,45 @@
+
+                                                                                    ████████████
+                                                                                       ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                                                       ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                                                       ▒▒  ██                  █
+                                                                                           ██       v19.6.0
+
+                                                                   Tip: Run `omp auth-broker serve` once and every machine pulls live
+                                                                     tokens over the wire — refresh keys never leave the host; `omp
+                                                                auth-gateway` fronts it as a drop-in proxy any OpenAI-compatible client
+                                                                                                can hit
+
+
+❯                                                                                                                                                                           ⇧⇥ to change thinking effort
+ π · ◒ GPT-5.2 · 🌳 6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E · ⑂ detached ?2 · ◫ 4.7%/400K ⟲
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

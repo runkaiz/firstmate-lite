@@ -1,0 +1,45 @@
+
+                                                                                    ████████████
+                                                                                       ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                                                                       ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                                                                       ▒▒  ██                  █
+                                                                                           ██       v19.6.0
+
+                                                                  Tip: Say `workflowz` in your message to drive the task with parallel
+                                                                             subagents in eval — watch it glow as you type
+
+ Warning: No default model selected. Use /login, set an API key environment variable, or select a local model with /model or --model.
+
+ π > ⬢ no-model > 🌳 6b05071b95c8/01M9S1M0YSMNTC8ND00QF1GB4E > ⑂ detached ?2 > ◫ 20K/? ⟲ ▶──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+╰─                                                                                                                                                                          ⇧⇥ to change thinking effort
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
