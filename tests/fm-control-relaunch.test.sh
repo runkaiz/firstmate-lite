@@ -2151,21 +2151,12 @@ SH
   cat > "$dir/fake/quota.json" <<'JSON'
 {"schemaVersion":5,"providers":[{"provider":"codex","state":{"status":"fresh","stale":false},"windows":[{"id":"weekly","percentRemaining":50,"resetsAt":"2099-01-01T00:00:00Z","pace":{"burnMultiple":0.5,"timeRemainingPercent":20,"projectionConfidence":"established"}}],"quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"boundedBy":["weekly"],"runway":{"status":"through_reset","projectionConfidence":"established"}}]}}]}
 JSON
-  for scenario in off healthy forced forced-off default-model tight; do
+  for scenario in off healthy default-model tight; do
     expected=codex-default
     model_args=(--model gpt-6)
     rm -f "$dir/fake/quota-calls"
     case "$scenario" in
       healthy) touch "$dir/home/config/worker-fast-mode"; expected=codex-fast ;;
-      forced)
-        touch "$dir/home/config/worker-ludicrous-mode"
-        model_args=()
-        expected=codex-fast-forced
-        ;;
-      forced-off)
-        rm -f "$dir/home/config/worker-ludicrous-mode"
-        expected=codex-fast
-        ;;
       default-model) model_args=(--model default) ;;
       tight) printf '{}\n' > "$dir/fake/quota.json" ;;
     esac
@@ -2173,10 +2164,7 @@ JSON
     expect_code 0 "$?" "fast $scenario relaunch failed: $out"
     [ "$(meta_field "$dir" rl-fast launch_service_control)" = "$expected" ] || fail "relaunch retained stale service for $scenario"
     assert_contains "$out" "service_control=$expected " "relaunch profile must report $expected"
-    case "$scenario" in
-      forced) [ ! -e "$dir/fake/quota-calls" ] || fail "ludicrous relaunch queried quota" ;;
-      forced-off) [ -s "$dir/fake/quota-calls" ] || fail "relaunch did not return to quota checks" ;;
-    esac
+    [ "$scenario" != healthy ] || [ -s "$dir/fake/quota-calls" ] || fail "relaunch did not run quota checks"
   done
   pass 'relaunch recomputes service when opt-in or quota changes, preserving task identity'
 }

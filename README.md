@@ -85,11 +85,10 @@ A while later:
 
 A few handy commands once you are under way:
 
-Use the slash form below in Claude Code; in Codex use `$ahoy`, `$sparespeed on|off|status`, `$ludicrous on|off|status`, `$stow`, and `$updatefirstmate`.
+Use the slash form below in Claude Code; in Codex use `$ahoy`, `$sparespeed on|off|status`, `$stow`, and `$updatefirstmate`.
 
 - `/ahoy` - a ten-second catch-up: what shipped, what is moving, what is next, and what needs me.
 - `/sparespeed on|off|status` - set or inspect [quota-gated Codex worker fast mode](docs/configuration.md#worker-fast-mode).
-- `/ludicrous on|off|status` - request [Codex worker fast mode without the quota forecast](docs/configuration.md#worker-fast-mode).
 - `/stow` - save what we learned before I close the session.
 - `/updatefirstmate` - pull the latest Firstmate-lite safely.
 
