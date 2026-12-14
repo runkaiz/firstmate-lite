@@ -793,7 +793,7 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
   FM_COMPOSER_SCAN_UNSAFE=0
   FM_COMPOSER_SCAN_CURSOR_EDGE=0
   FM_COMPOSER_SCAN_BARE_ROW=-1
-  FM_COMPOSER_SCAN_SHELL_ROW=-1
+  FM_COMPOSER_SCAN_UNCLAIMED_ROW=-1
   FM_COMPOSER_SCAN_PI_PAIR_FOUND=0
   FM_COMPOSER_SCAN_PI_PAIR_VALID=0
   FM_COMPOSER_SCAN_PI_OPEN=-1
@@ -885,9 +885,10 @@ _fm_composer_scan_screen() {  # <plain-screen> <cursor-or-empty> [extract-wrap]
     # shell glyphs are deliberately not candidates (dead-shell rule). Keep
     # lower shell prompts as staleness evidence for cursorless selection.
     # Pi's cost footer can open with `$0.000`; that is furniture, not a prompt.
-    if [ "$top" -lt 0 ] && fm_composer_leading_shell_glyph_var glyph "$trimmed" \
+    if [ "$top" -lt 0 ] \
+       && { fm_composer_leading_shell_glyph_var glyph "$trimmed" || [[ "$trimmed" = '→'* ]]; } \
        && ! _fm_composer_row_is_pi_status "$trimmed"; then
-      FM_COMPOSER_SCAN_SHELL_ROW=$row
+      FM_COMPOSER_SCAN_UNCLAIMED_ROW=$row
     elif fm_composer_leading_agent_glyph_var glyph "$trimmed"; then
       FM_COMPOSER_SCAN_BARE_ROW=$row
     fi
@@ -1276,6 +1277,7 @@ _fm_composer_row_is_composer_furniture() {  # <trimmed-row> <proof-glyph>
   _fm_composer_row_is_braille_furniture "$row" && return 0
   fm_composer_idle_matches "$row" \
     "${FM_COMPOSER_MODE_HINT_RE:-$FM_COMPOSER_MODE_HINT_RE_DEFAULT}" sensitive && return 0
+  case "$proof:$row" in '❯:→'*) return 0 ;; esac
   fm_composer_leading_agent_glyph_var glyph "$row" || return 1
   [ -n "$proof" ] && [ "$glyph" != "$proof" ]
 }
@@ -1292,8 +1294,7 @@ _fm_composer_row_is_composer_furniture() {  # <trimmed-row> <proof-glyph>
 # function return 1. That is the asymmetry this rule is held to - it may only
 # ever move a verdict toward refusing, never toward `empty`, because `empty` is
 # the one verdict that authorizes fm-send to type into the pane. Returns 1 too
-# when no envelope is glyph-proven, when a blank row sits directly beneath it,
-# or when the run holds no bare candidate at all (nothing to demote).
+# when no envelope is glyph-proven or a blank row sits directly beneath it.
 _fm_composer_locate_footer_zone() {  # <plain>
   local plain=$1 next trimmed proof=''
   FM_COMPOSER_FOOTER_AFTER=-1
@@ -1313,9 +1314,6 @@ _fm_composer_locate_footer_zone() {  # <plain>
     proof=$FM_COMPOSER_SCAN_PI_GLYPH
   fi
   [ "$FM_COMPOSER_FOOTER_AFTER" -ge 0 ] || return 1
-  # Nothing below the envelope can be demoted unless a bare candidate sits
-  # there, so settle that from the scan's own record before walking any rows.
-  [ "$FM_COMPOSER_SCAN_BARE_ROW" -gt "$FM_COMPOSER_FOOTER_AFTER" ] || return 1
   FM_COMPOSER_FOOTER_LAST=$FM_COMPOSER_FOOTER_AFTER
   next=$((FM_COMPOSER_FOOTER_AFTER + 1))
   while :; do
@@ -1326,7 +1324,7 @@ _fm_composer_locate_footer_zone() {  # <plain>
     FM_COMPOSER_FOOTER_LAST=$next
     next=$((next + 1))
   done
-  [ "$FM_COMPOSER_SCAN_BARE_ROW" -gt "$FM_COMPOSER_FOOTER_AFTER" ] \
+  [ "$FM_COMPOSER_FOOTER_LAST" -gt "$FM_COMPOSER_FOOTER_AFTER" ] \
     && [ "$FM_COMPOSER_SCAN_BARE_ROW" -le "$FM_COMPOSER_FOOTER_LAST" ]
 }
 
@@ -1410,7 +1408,9 @@ _fm_composer_select_cursorless() {
       return 1
     fi
   fi
-  if [ "$FM_COMPOSER_SCAN_SHELL_ROW" -gt "$generic" ]; then
+  if [ "$FM_COMPOSER_SCAN_UNCLAIMED_ROW" -gt "$generic" ] \
+     && ! { [ "$footer" = 1 ] \
+            && [ "$FM_COMPOSER_SCAN_UNCLAIMED_ROW" -le "$FM_COMPOSER_FOOTER_LAST" ]; }; then
     FM_COMPOSER_SELECTED_KIND=
     return 1
   fi

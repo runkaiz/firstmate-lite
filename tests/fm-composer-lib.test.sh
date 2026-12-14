@@ -232,6 +232,8 @@ test_composer_footer_demotion_needs_a_proven_pair() {
   out=$(fm_composer_classify_screen "$CAPS_STYLED_NOID" $'transcript\n  → repo git:(main) | Opus 5')
   [ "$out" != empty ] \
     || fail "an unanchored statusline row must never prove an empty composer, got '$out'"
+  out=$(fm_composer_classify_screen "$CAPS_STYLED_NOID" '→')
+  [ "$out" = unknown ] || fail "a retired adapter glyph must not prove a composer, got '$out'"
   pass "fm_composer_classify_screen: footer demotion needs a contiguous, glyph-proven pair"
 }
 
@@ -243,23 +245,31 @@ test_composer_footer_zone_is_shape_independent() {
   # closing border. The footer-zone invariant is a property of an envelope
   # proven by a glyph row inside it, not of the pi separator pair, so it must
   # hold here too.
-  local box footer screen out claude_idle
+  local box footer screen out claude_idle footer_glyph
   claude_idle=$(printf 'claude\tidle')
   box=$'transcript line\n╭───────────────────────────╮\n│ ❯'"$NBSP"$'                        │\n╰───────────────────────────╯'
-  footer=$'\n › repo git:(fm/branch)× | Opus 5 | ctx 15%\n ⏵⏵ bypass permissions on'
-  screen="$box$footer"
-  assert_screen "boxed claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" '' "$claude_idle"
-  assert_screen "boxed claude idle under an arrow statusline styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
-  assert_screen "boxed claude idle under an arrow statusline unstyled" empty "$CAPS_PLAIN" "$screen"
-  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
-  case "$out" in
-    *'repo git:'*|*'bypass permissions'*)
-      fail "the statusline footer must never be extracted as composer content, got '$out'" ;;
-  esac
-  # The protection this must NOT remove: real unsubmitted text inside that same
-  # bordered composer, under that same footer, still refuses.
-  screen=$'transcript line\n╭───────────────────────────╮\n│ ❯ half-typed draft        │\n╰───────────────────────────╯'"$footer"
-  assert_screen "boxed claude typed under an arrow statusline" pending "$CAPS_STYLED" "$screen" '' "$claude_idle"
+  for footer_glyph in '→' '›'; do
+    footer=$'\n '"$footer_glyph"$' repo git:(fm/branch)× | Opus 5 | ctx 15%\n ⏵⏵ bypass permissions on'
+    screen="$box$footer"
+    assert_screen "boxed claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" '' "$claude_idle"
+    assert_screen "boxed claude idle under an arrow statusline styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
+    assert_screen "boxed claude idle under an arrow statusline unstyled" empty "$CAPS_PLAIN" "$screen"
+    assert_screen "boxed claude idle under an arrow statusline on tmux" empty "$CAPS_TMUX" "$screen" 2 probe-absent
+    out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
+    case "$out" in
+      *'repo git:'*|*'bypass permissions'*)
+        fail "the statusline footer must never be extracted as composer content, got '$out'" ;;
+    esac
+    # The protection this must NOT remove: real unsubmitted text inside that same
+    # bordered composer, under that same footer, still refuses.
+    screen=$'transcript line\n╭───────────────────────────╮\n│ ❯ half-typed draft        │\n╰───────────────────────────╯'"$footer"
+    assert_screen "boxed claude typed under an arrow statusline" pending "$CAPS_STYLED" "$screen" '' "$claude_idle"
+    assert_screen "boxed claude typed under an arrow statusline without identity" pending "$CAPS_STYLED_NOID" "$screen"
+    assert_screen "boxed claude typed under an arrow statusline unstyled" pending "$CAPS_PLAIN" "$screen"
+    assert_screen "boxed claude typed under an arrow statusline on tmux" pending "$CAPS_TMUX" "$screen" 2 probe-absent
+    out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
+    [ "$out" = 'half-typed draft' ] || fail "boxed draft extraction included footer furniture: '$out'"
+  done
   # The deliberate counterexample, pinned as such: codex's startup banner has
   # no glyph row inside it, so it proves no composer, opens no footer zone, and
   # the live bare row contiguously below it keeps winning.
@@ -291,7 +301,11 @@ test_composer_footer_zone_refuses_rather_than_allows() {
     $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\nWorking on request...\n› ran npm test (3 failures)' \
     $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\n› ran npm test (3 failures)\nWorking on request...' \
     $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\nWorking on request...\n› ran npm test (3 failures)' \
-    $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\n› ran npm test (3 failures)\nWorking on request...'
+    $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\n› ran npm test (3 failures)\nWorking on request...' \
+    $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\nWorking on request...\n→ ran npm test (3 failures)' \
+    $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\n→ ran npm test (3 failures)\nWorking on request...' \
+    $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\nWorking on request...\n→ ran npm test (3 failures)' \
+    $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\n→ ran npm test (3 failures)\nWorking on request...'
   do
     out=$(fm_composer_classify_screen "$CAPS_STYLED_NOID" "$screen")
     [ "$out" != empty ] \

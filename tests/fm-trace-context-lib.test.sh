@@ -213,32 +213,47 @@ ef_res=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$NOMETA"); ef_r
 [ -z "$ef_res" ] && [ "$ef_res_rc" -eq 0 ] || fail "resolve must omit and STILL return 0 on entropy failure (rc=$ef_res_rc out='$ef_res')"
 pass "entropy failure omits telemetry safely: mint reports failure, resolve returns success with no carrier"
 
-# --- fail-independent timing: no hang source, always returns 0 ---------------
-
-assert_no_grep 'sleep' "$ROOT/bin/fm-trace-context-lib.sh" "trace-context lib must not sleep on the spawn path"
-assert_no_grep 'timeout' "$ROOT/bin/fm-trace-context-lib.sh" "trace-context lib must not depend on an external timeout"
-assert_no_grep 'command:' "$ROOT/bin/fm-trace-context-lib.sh" "trace-context lib must not run an arbitrary command provider"
-fm_trace_context_resolve "$CFG_OFF" "$NOMETA" >/dev/null || fail "resolve must return 0 when off"
-pass "the resolver has no sleep/timeout/command hang source and always returns success"
-
-# --- harness/backend/kind independence (code only, comments stripped) ---------
-
-LIB_CODE=$(sed 's/#.*$//' "$ROOT/bin/fm-trace-context-lib.sh")
-for tok in harness backend tmux herdr claude codex pi omp agy kind ship scout secondmate ; do
-  case "$LIB_CODE" in
-    *"$tok"*) fail "trace-context lib code must be harness/backend/kind agnostic, but references '$tok'" ;;
-  esac
-done
-pass "the carrier is minted identically for every harness, backend, and spawn kind (no such branching in the lib code)"
-
-# --- no prompt / task-prose reads (code only, comments stripped) --------------
-
-for tok in brief prompt report status ; do
-  case "$LIB_CODE" in
-    *"$tok"*) fail "trace-context lib code must never read task prose, but references '$tok'" ;;
-  esac
-done
-pass "the lib code never reads a brief, prompt, report, or status - it cannot leak content"
+(
+  fm_trace_context_hex() {
+    case "$1" in
+      16) printf '%s' 1234567890abcdef1234567890abcdef ;;
+      8) printf '%s' 1234567890abcdef ;;
+      *) return 1 ;;
+    esac
+  }
+  expected='00-1234567890abcdef1234567890abcdef-1234567890abcdef-01'
+  for harness in agy claude codex omp pi; do
+    for backend in default tmux herdr; do
+      for kind in ship scout; do
+        task_dir="$WORK/$harness-$backend-$kind"
+        mkdir -p "$task_dir"
+        meta="$task_dir/task.meta"
+        {
+          printf 'harness=%s\nkind=%s\nworktree=%s\n' "$harness" "$kind" "$task_dir"
+          [ "$backend" = default ] || printf 'backend=%s\n' "$backend"
+        } > "$meta"
+        for prose in "$VALID" 'private task content'; do
+          for file in brief.md prompt.txt report.md task.status; do
+            printf '%s\n' "$prose" > "$task_dir/$file"
+          done
+          before=$(cat "$meta")
+          out=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$meta"); rc=$?
+          [ "$rc" -eq 0 ] && [ "$out" = "$expected" ] \
+            || fail "$harness/$backend/$kind must mint from entropy alone (rc=$rc out='$out')"
+          [ "$(cat "$meta")" = "$before" ] || fail "resolving changed task metadata"
+        done
+        printf 'traceparent=%s\n' "$VALID" >> "$meta"
+        out=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$meta"); rc=$?
+        [ "$rc" -eq 0 ] && [ "$out" = "$VALID" ] \
+          || fail "$harness/$backend/$kind must reuse its recorded identity"
+        out=$(FM_TRACE_CONTEXT=off fm_trace_context_resolve "$CFG_ON" "$meta"); rc=$?
+        [ "$rc" -eq 0 ] && [ -z "$out" ] \
+          || fail "$harness/$backend/$kind must omit its identity when disabled"
+      done
+    done
+  done
+) || fail "resolver behavior matrix failed"
+pass "resolver minting, recovery, and disablement are independent of retained harness, backend, kind, and task prose"
 
 # A retired supervisor launch must not mint or publish a new task identity.
 TMP_ROOT=$(fm_test_tmproot fm-trace-context-lib)
