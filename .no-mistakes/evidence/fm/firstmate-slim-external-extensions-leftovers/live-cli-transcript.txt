@@ -1,0 +1,450 @@
+$ fm-lab-home.sh create /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3
+[exit=0]
+SCENARIO: real when watcher fires exactly once and acknowledgement deduplicates
+$ fm-procevent-when.sh arm acceptance --interval 0.1 --stable 2 --condition /usr/bin/test -e /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/ready --action /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/action.sh /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/action.log spaces ; $(touch NEVER)
+armed: when-acceptance
+starts on the watcher's next cycle; or run: bin/fm-procevent.sh reconcile
+reminder: deterministic, safe, reversible actions only; judgment and destructive actions stay on the wake-and-decide path
+[exit=0]
+$ fm-procevent.sh reconcile
+reconciled: published=0 started=1 stopped=0 uncertain=0 failed=0
+[exit=0]
+$ fm-procevent.sh list
+SOURCE                       ADAPTER      OWNER      PENDING
+when-acceptance              when         live       0
+[exit=0]
+Captured outcome:
+when: when-acceptance
+status: fired
+detail: the condition held and the action exited 0
+condition_polls: 2
+action_exit: 0
+output:
+literal argument: spaces ; $(touch NEVER)
+
+Durable notifications:
+1797219860	1	check	procevent:when-acceptance:1	check: procevent when when-acceptance 1
+
+$ fm-procevent.sh classify /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/state/procevent-inbox/when-acceptance.1.result
+fired
+[exit=0]
+$ fm-procevent.sh reconcile
+reconciled: published=1 started=0 stopped=0 uncertain=0 failed=0
+[exit=0]
+$ fm-procevent.sh handled when-acceptance 1
+handled: when-acceptance 1
+[exit=0]
+$ fm-procevent.sh handled when-acceptance 1
+already-handled: when-acceptance 1
+[exit=0]
+Observed action count: 1; result mode: 0600; literal argument preserved
+$ fm-procevent-when.sh retire acceptance
+retired: when-acceptance
+retired: when-acceptance
+[exit=0]
+SCENARIO: changed action is refused without running it
+$ fm-procevent-when.sh arm tamper --interval 0.1 --stable 1 --condition /usr/bin/test -e /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/ready --action /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/action.sh /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/tampered.log tamper
+armed: when-tamper
+starts on the watcher's next cycle; or run: bin/fm-procevent.sh reconcile
+reminder: deterministic, safe, reversible actions only; judgment and destructive actions stay on the wake-and-decide path
+[exit=0]
+$ fm-procevent.sh reconcile
+reconciled: published=0 started=1 stopped=0 uncertain=0 failed=0
+[exit=0]
+Captured outcome:
+when: when-tamper
+status: rejected
+detail: refused without executing the action: its bytes do not match the registered trust binding
+condition_polls: 1
+output:
+
+Durable notifications:
+1797219860	1	check	procevent:when-acceptance:1	check: procevent when when-acceptance 1
+1797219860	2	check	procevent:when-acceptance:1	check: procevent when when-acceptance 1
+1797219861	3	check	procevent:when-tamper:1	check: procevent when when-tamper 1
+
+$ fm-procevent.sh classify /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/state/procevent-inbox/when-tamper.1.result
+rejected
+[exit=0]
+$ fm-procevent.sh handled when-tamper 1
+handled: when-tamper 1
+[exit=0]
+$ fm-procevent-when.sh retire tamper
+retired: when-tamper
+retired: when-tamper
+[exit=0]
+SCENARIO: missing quota tool produces a terminal captured error
+$ fm-procevent-quota.sh arm --interval 1
+error: quota-axi is missing or below the compatibility floor
+[exit=1]
+$ fm-procevent.sh register quota quota -- /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/bin/fm-procevent-quota.sh poll --interval 1
+registered: quota (quota)
+[exit=0]
+$ fm-procevent.sh reconcile
+reconciled: published=0 started=1 stopped=0 uncertain=0 failed=0
+[exit=0]
+Captured outcome:
+quota: quota
+status: error
+detail: quota-axi is missing
+condition_polls: 1
+
+Durable notifications:
+1797219860	1	check	procevent:when-acceptance:1	check: procevent when when-acceptance 1
+1797219860	2	check	procevent:when-acceptance:1	check: procevent when when-acceptance 1
+1797219861	3	check	procevent:when-tamper:1	check: procevent when when-tamper 1
+1797219861	4	check	procevent:quota:1	check: procevent quota quota 1
+
+$ fm-procevent.sh classify /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/state/procevent-inbox/quota.1.result
+error
+[exit=0]
+$ fm-procevent.sh handled quota 1
+handled: quota 1
+[exit=0]
+$ fm-procevent-quota.sh retire
+retired: quota
+[exit=0]
+SCENARIO: unsupported extension and retired supervisor entrypoints refuse
+$ fm-procevent.sh register-extension removed source --config-ref unused
+error: unknown command: register-extension
+[exit=1]
+$ fm-procevent.sh extension-bind bind
+error: unknown command: extension-bind
+[exit=1]
+$ fm-procevent.sh register lavish removed-board -- /usr/bin/touch /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/forbidden
+error: no installed adapter for: lavish
+[exit=1]
+$ fm-harness.sh secondmate
+error: persistent secondmate harness selection is no longer supported
+[exit=2]
+$ fm-brief.sh old fixture --secondmate
+error: unknown option: --secondmate
+[exit=1]
+$ fm-brief.sh old fixture --no-projects
+error: unknown option: --no-projects
+[exit=1]
+$ fm-procevent-ci.sh arm nonexistent
+error: task metadata unavailable
+[exit=1]
+SCENARIO: native captain hold and exact answer remain usable; fleet summary is plain text
+$ fm-captain-hold.sh hold review-choice --title Choose review path --reason Choose whether to proceed --repo fixture
+review-choice
+[exit=0]
+$ fm-captain-hold.sh open review-choice
+
+[exit=0]
+$ fm-fleet-snapshot.sh --json
+{
+  "schema": "fm-fleet-snapshot.v1",
+  "generated": "2026-12-14T03:44:23Z",
+  "fm_home": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3",
+  "roots": {
+    "fm_root": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85",
+    "state": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/state",
+    "data": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/data",
+    "config": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/config",
+    "projects": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/projects"
+  },
+  "backlog": {
+    "records": [
+      {
+        "report_path": null,
+        "hold_bucket": "live",
+        "raw": "- [ ] review-choice - Choose review path (repo: fixture) (kind: captain) (since 2026-12-14) (hold: fm-hold-v1:Q2hvb3NlIHdoZXRoZXIgdG8gcHJvY2VlZA==) (hold-kind: captain)",
+        "pr_url": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "body_excerpt": "Captain hold set: 2026-12-14T03:44:22Z",
+        "checked": false,
+        "requires_child_metadata": false,
+        "id": "review-choice",
+        "hold_reason": "Choose whether to proceed",
+        "blocked_by_ids": [],
+        "captain_actionable": true,
+        "since": "2026-12-14",
+        "state": "queued",
+        "blocked_reason": null,
+        "hold_until": null,
+        "unresolved_blocker_ids": [],
+        "local_note": null,
+        "hold_set": "2026-12-14T03:44:22Z",
+        "hold_age_days": 0,
+        "reported": null,
+        "links": [],
+        "current_role": "queued",
+        "structured": true,
+        "hold_kind": "captain",
+        "body_lines": [
+          "Captain hold set: 2026-12-14T03:44:22Z"
+        ],
+        "repo": "fixture",
+        "done": null,
+        "kind": "captain",
+        "title": "Choose review path",
+        "order": 1,
+        "merged": null,
+        "priority": null,
+        "blocked_by": null,
+        "hold_when": null
+      }
+    ],
+    "present": true,
+    "path": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/data/backlog.md"
+  },
+  "tasks": [],
+  "main_inventory": {
+    "valid": true,
+    "reason": null,
+    "orphan_in_flight": [],
+    "unstructured_current_count": 0
+  },
+  "contributions": {
+    "known": 0,
+    "checked": 0,
+    "counts": {
+      "captain": 0,
+      "fleet": 0,
+      "maintainer": 0,
+      "nobody": 0
+    },
+    "unmeasured": 0,
+    "complete": true,
+    "proven_clear": true,
+    "stale_verdicts": 0,
+    "missing_verdicts": 0,
+    "unreadable_records": 0,
+    "valid_until": 900,
+    "captain": [],
+    "captain_omitted": 0
+  },
+  "scout_reports": [],
+  "secondmate_current": {
+    "registry": {
+      "records": [],
+      "available": true
+    },
+    "records": [],
+    "total_registered": 0,
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "secondmate_landed": {
+    "records": [],
+    "truncated": [],
+    "unreadable": [],
+    "partial": []
+  },
+  "secondmate_guidance": {
+    "note": "Persistent supervisor aggregation is no longer supported."
+  }
+}
+[exit=0]
+$ fm-fleet-view.sh
+# Fleet View
+
+Schema: fm-fleet-snapshot.v1
+Home: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3
+
+## Under Way
+No live task metadata found.
+
+## Queued
+| ID | Title | Repo | Kind | Blocked By | Artifact |
+| --- | --- | --- | --- | --- | --- |
+| review-choice | Choose review path | fixture | captain | - | - |
+
+## Done
+No done backlog records found.
+
+## Secondmates
+Persistent supervisor aggregation is no longer supported.
+[exit=0]
+$ fm-captain-hold.sh answer review-choice --decision-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/answer.txt
+answered: review-choice
+[exit=0]
+$ fm-captain-hold.sh answer review-choice --decision-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/answer.txt
+answered: review-choice
+[exit=0]
+$ fm-fleet-snapshot.sh --json
+{
+  "schema": "fm-fleet-snapshot.v1",
+  "generated": "2026-12-14T03:44:24Z",
+  "fm_home": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3",
+  "roots": {
+    "fm_root": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85",
+    "state": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/state",
+    "data": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/data",
+    "config": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/config",
+    "projects": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/projects"
+  },
+  "backlog": {
+    "present": true,
+    "records": [
+      {
+        "current_role": "done",
+        "checked": true,
+        "repo": "fixture",
+        "unresolved_blocker_ids": [],
+        "title": "Choose review path",
+        "done": "2026-12-14",
+        "blocked_reason": null,
+        "structured": true,
+        "body_excerpt": "Resolution recorded by fm-captain-hold. Decision digest: c84ea7939a278a62af36a4e8dc855e96da38f3f6b64d9b94645b8624cc7b9791 Resolution mode: answered Captain decision: Proceed with the plain-text review.",
+        "links": [],
+        "hold_kind": "captain",
+        "hold_bucket": null,
+        "blocked_by_ids": [],
+        "hold_age_days": 0,
+        "hold_until": null,
+        "merged": null,
+        "kind": "captain",
+        "raw": "- [x] review-choice - Choose review path (repo: fixture) (kind: captain) (since 2026-12-14) (done 2026-12-14) (hold: fm-hold-v1:Q2hvb3NlIHdoZXRoZXIgdG8gcHJvY2VlZA==) (hold-kind: captain)",
+        "order": 1,
+        "reported": null,
+        "local_note": null,
+        "hold_reason": "Choose whether to proceed",
+        "requires_child_metadata": false,
+        "hold_when": null,
+        "body_lines": [
+          "Resolution recorded by fm-captain-hold.",
+          "Decision digest: c84ea7939a278a62af36a4e8dc855e96da38f3f6b64d9b94645b8624cc7b9791",
+          "Resolution mode: answered",
+          "Captain decision:",
+          "Proceed with the plain-text review."
+        ],
+        "pr_url": null,
+        "captain_actionable": false,
+        "id": "review-choice",
+        "state": "done",
+        "report_path": null,
+        "since": "2026-12-14",
+        "priority": null,
+        "hold_set": null,
+        "completion": {
+          "date": "2026-12-14",
+          "verb": "done"
+        },
+        "blocked_by": null
+      }
+    ],
+    "path": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/data/backlog.md"
+  },
+  "tasks": [],
+  "main_inventory": {
+    "valid": true,
+    "reason": null,
+    "orphan_in_flight": [],
+    "unstructured_current_count": 0
+  },
+  "contributions": {
+    "known": 0,
+    "checked": 0,
+    "counts": {
+      "captain": 0,
+      "fleet": 0,
+      "maintainer": 0,
+      "nobody": 0
+    },
+    "unmeasured": 0,
+    "complete": true,
+    "proven_clear": true,
+    "stale_verdicts": 0,
+    "missing_verdicts": 0,
+    "unreadable_records": 0,
+    "valid_until": 900,
+    "captain": [],
+    "captain_omitted": 0
+  },
+  "scout_reports": [],
+  "secondmate_current": {
+    "registry": {
+      "records": [],
+      "available": true
+    },
+    "records": [],
+    "total_registered": 0,
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "secondmate_landed": {
+    "records": [],
+    "truncated": [],
+    "unreadable": [],
+    "partial": []
+  },
+  "secondmate_guidance": {
+    "note": "Persistent supervisor aggregation is no longer supported."
+  }
+}
+[exit=0]
+Persisted task row:
+{
+  "current_role": "done",
+  "checked": true,
+  "repo": "fixture",
+  "unresolved_blocker_ids": [],
+  "title": "Choose review path",
+  "done": "2026-12-14",
+  "blocked_reason": null,
+  "structured": true,
+  "body_excerpt": "Resolution recorded by fm-captain-hold. Decision digest: c84ea7939a278a62af36a4e8dc855e96da38f3f6b64d9b94645b8624cc7b9791 Resolution mode: answered Captain decision: Proceed with the plain-text review.",
+  "links": [],
+  "hold_kind": "captain",
+  "hold_bucket": null,
+  "blocked_by_ids": [],
+  "hold_age_days": 0,
+  "hold_until": null,
+  "merged": null,
+  "kind": "captain",
+  "raw": "- [x] review-choice - Choose review path (repo: fixture) (kind: captain) (since 2026-12-14) (done 2026-12-14) (hold: fm-hold-v1:Q2hvb3NlIHdoZXRoZXIgdG8gcHJvY2VlZA==) (hold-kind: captain)",
+  "order": 1,
+  "reported": null,
+  "local_note": null,
+  "hold_reason": "Choose whether to proceed",
+  "requires_child_metadata": false,
+  "hold_when": null,
+  "body_lines": [
+    "Resolution recorded by fm-captain-hold.",
+    "Decision digest: c84ea7939a278a62af36a4e8dc855e96da38f3f6b64d9b94645b8624cc7b9791",
+    "Resolution mode: answered",
+    "Captain decision:",
+    "Proceed with the plain-text review."
+  ],
+  "pr_url": null,
+  "captain_actionable": false,
+  "id": "review-choice",
+  "state": "done",
+  "report_path": null,
+  "since": "2026-12-14",
+  "priority": null,
+  "hold_set": null,
+  "completion": {
+    "date": "2026-12-14",
+    "verb": "done"
+  },
+  "blocked_by": null
+}
+SCENARIO: ordinary scout scaffold delivers a plain-text report contract
+$ fm-brief.sh text-scout fixture --scout --intent-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/intent.txt --spec-file /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/spec.txt
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9SA1XGZT05DNDVN80QREV85/.test-phase/fm-lab.b2k45qv3/data/text-scout/brief.md (scout)
+[exit=0]
+$ fm-harness.sh crew
+codex
+[exit=0]
+SCENARIO: preserved retired supervisor home refuses startup without modifying its data
+$ fm-bootstrap.sh detect
+error: persistent supervisor homes are no longer supported; private home state is preserved
+[exit=1]
+$ fm-session-start.sh
+error: persistent supervisor homes are no longer supported; private home state is preserved
+[exit=1]
+ALL DIRECT CLI SCENARIOS PASSED
+$ fm-procevent.sh sweep-home
+swept: attempted=0
+[exit=0]
+Disposable home removed

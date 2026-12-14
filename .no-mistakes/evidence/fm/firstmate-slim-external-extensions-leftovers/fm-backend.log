@@ -1,0 +1,25 @@
+ok - fm_backend_name: FM_BACKEND env > config/backend
+ok - fm_backend_name: Herdr is the default when installed, tmux the fallback, and the innermost multiplexer still wins
+ok - fm_backend_detect: no markers -> undetected, HERDR_ENV=1 -> herdr, $TMUX -> tmux, nesting resolves innermost-first
+ok - fm_backend_name: an explicit FM_BACKEND or config/backend setting always wins over runtime auto-detection
+ok - fm_backend_validate: implemented adapters accepted, unknown and retired codex-app backends refused loudly
+ok - a removed backend selection gets a plain switch-to-herdr-or-tmux message
+ok - zsh: fm_backend_source recognizes known backends and rejects unknown ones
+ok - zsh: fm_backend_source keeps PATH intact while loading a backend adapter
+ok - bash: fm_backend_source recognizes known backends and rejects unknown ones
+ok - fm_backend_source: missing adapter fails before lifecycle continuation
+ok - fm_backend_source: unreadable adapter fails before lifecycle continuation
+ok - fm_backend_validate_spawn: tmux and herdr are spawn-supported
+ok - fm_meta_get / fm_backend_of_meta: read last key=value and default backend to tmux
+ok - fm_backend_resolve_selector: session:window literal, exact task id first, legacy fm-<id> label fallback, ad hoc bare name via tmux list-windows
+ok - fm_backend_of_selector: exact task ids, legacy fm-<id> labels, and matching explicit targets inherit metadata backend
+ok - fm-send.sh: explicit tmux targets are verified; text types once and submits with Enter
+ok - fm-peek.sh: capture-pane invocation and output are byte-identical old vs new
+ok - fm-spawn.sh: a project reached through a symlinked prefix (e.g. macOS /tmp -> /private/tmp) does not trip the isolation guard's false refusal
+ok - fm-teardown.sh: treehouse return remains compatible while tmux cleanup uses exact selectors
+ok - fm-spawn.sh --backend bogus is refused loudly
+ok - fm-spawn.sh --backend codex-app is refused
+ok - fm-spawn.sh honors FM_BACKEND and refuses an unimplemented value loudly
+ok - fm-spawn.sh: an explicit --backend tmux resolves silently and writes no backend= (missing means tmux)
+ok - fm-spawn.sh: explicit --backend tmux wins over an ambient HERDR_ENV=1 auto-detect marker
+ok - fm-spawn.sh: auto-detect resolves nested tmux-in-herdr to tmux and stays silent end to end
