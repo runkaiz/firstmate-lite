@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/fm-omp-harness.test.sh - the portable regression for the omp (Oh My Pi)
-# adapter: detection, session-lock identity, tmux liveness classification, the
+# adapter: detection, session-lock identity, pane liveness classification, the
 # spawn launch line and worker posture overlay, pre-launch model validation, the
 # per-task busy-state extension, the extension supervision model and ownership
 # proof, and the two tracked primary extensions driven over a fake omp API.
@@ -98,18 +98,18 @@ test_lock_identity_and_liveness_classification() {
   ! fm_harness_process_matches comp '' || fail "session-lock identity must not accept comp"
   # shellcheck source=bin/fm-backend.sh
   . "$ROOT/bin/fm-backend.sh"
-  fm_backend_source tmux || fail "fm_backend_source tmux failed"
-  [ "$(fm_agent_process_classify_name omp)" = agent ] || fail "tmux liveness must classify omp as an agent"
-  [ "$(fm_agent_process_classify_name /opt/omp/bin/omp)" = agent ] || fail "tmux liveness must classify an omp path as an agent"
-  [ "$(fm_agent_process_classify_name ompd)" != agent ] || fail "tmux liveness must not classify ompd as an agent"
-  [ "$(fm_agent_process_classify_name comp)" != agent ] || fail "tmux liveness must not classify comp as an agent"
-  pass "session lock and tmux liveness: omp is anchored, decoys stay out"
+  fm_backend_source herdr || fail "fm_backend_source herdr failed"
+  [ "$(fm_agent_process_classify_name omp)" = agent ] || fail "pane liveness must classify omp as an agent"
+  [ "$(fm_agent_process_classify_name /opt/omp/bin/omp)" = agent ] || fail "pane liveness must classify an omp path as an agent"
+  [ "$(fm_agent_process_classify_name ompd)" != agent ] || fail "pane liveness must not classify ompd as an agent"
+  [ "$(fm_agent_process_classify_name comp)" != agent ] || fail "pane liveness must not classify comp as an agent"
+  pass "session lock and pane liveness: omp is anchored, decoys stay out"
 }
 
 # --- 2. Launch ---------------------------------------------------------------
 
 # A fake omp that answers `models --json` with a two-provider catalog and exits
-# 0 for everything else (the launch itself is only recorded by the fake tmux).
+# 0 for everything else (the launch itself is only recorded by the fake herdr).
 make_fake_omp() {  # <fakebin>
   cat > "$1/omp" <<'SH'
 #!/usr/bin/env bash
@@ -128,11 +128,11 @@ make_spawn_case() {  # <name> <harness> <id>
   case_dir="$TMP_ROOT/$name"
   home="$case_dir/home"
   proj="$case_dir/project"
-  wt="$case_dir/wt"
+  wt=$(fm_test_native_wt "$home" "$id")
   fakebin=$(make_spawn_fakebin "$case_dir/fake" claude)
   make_fake_omp "$fakebin"
   fm_test_spawn_home "$home" "$harness"
-  fm_git_worktree "$proj" "$wt" "wt-$name"
+  fm_test_spawn_project "$proj"
   fm_test_spawn_brief "$home" "$id"
   : > "$case_dir/launch.log"
   printf '%s\n' "$case_dir|$home|$proj|$wt|$fakebin|$case_dir/launch.log"
@@ -176,7 +176,7 @@ test_spawn_launch_line_and_worker_wiring() {
     *"-e '$state/$id.omp-ext.ts' \"\$("*) ;;
     *) fail "omp launch must keep exactly one positional brief after the extension flag: $launch" ;;
   esac
-  [ "$(fm_busy_classify tmux fake:w omp "$id" "$state")" = "busy fm-spawn" ] \
+  [ "$(fm_busy_classify herdr fm-test:w1:p1 omp "$id" "$state")" = "busy fm-spawn" ] \
     || fail "omp spawn must seed the busy-state contract"
   pass "fm-spawn: the omp launch line clears markers, pins posture, and wires the state-resident extension"
 }
@@ -243,9 +243,9 @@ test_secondmate_launch_relies_on_discovery() {
   make_fake_omp "$fakebin"
   launchlog="$world/launch.log"
   : > "$launchlog"
-  # FM_BACKEND=tmux pins the fake tmux even where the developer shell carries a
-  # live Herdr environment; without it auto-detection would spawn a real pane.
-  out=$(PATH="$fakebin:$PATH" TMUX='fake,1,0' FM_BACKEND=tmux CLAUDECODE=1 \
+  # fm_test_in_herdr pins the fake herdr even where the developer shell carries
+  # a live Herdr environment; without it a spawn could reach a real pane.
+  out=$(fm_test_in_herdr PATH="$fakebin:$PATH" CLAUDECODE=1 \
     FM_ROOT_OVERRIDE='' FM_HOME="$world/home" \
     FM_STATE_OVERRIDE="$world/home/state" FM_DATA_OVERRIDE="$world/home/data" \
     FM_PROJECTS_OVERRIDE="$world/home/projects" FM_CONFIG_OVERRIDE="$world/home/config" \
@@ -280,7 +280,7 @@ test_secondmate_config_pinned_model_is_validated() {
   make_fake_omp "$fakebin"
   launchlog="$world/launch.log"
   : > "$launchlog"
-  out=$(PATH="$fakebin:$PATH" TMUX='fake,1,0' FM_BACKEND=tmux CLAUDECODE=1 \
+  out=$(fm_test_in_herdr PATH="$fakebin:$PATH" CLAUDECODE=1 \
     FM_ROOT_OVERRIDE='' FM_HOME="$world/home" \
     FM_STATE_OVERRIDE="$world/home/state" FM_DATA_OVERRIDE="$world/home/data" \
     FM_PROJECTS_OVERRIDE="$world/home/projects" FM_CONFIG_OVERRIDE="$world/home/config" \
@@ -342,16 +342,16 @@ test_busy_extension_lifecycle() {
   rm -f "$state/$id.turn-ended"
   out=$(drive_omp_ext "$ext" turn-end) || fail "turn_end drive failed: $out"
   [ -f "$state/$id.turn-ended" ] || fail "turn_end no longer touches the notification marker"
-  [ "$(fm_busy_classify tmux fake:w omp "$id" "$state")" = "busy fm-spawn" ] || fail "turn_end must stay a notification, not a state edge"
+  [ "$(fm_busy_classify herdr fm-test:w1:p1 omp "$id" "$state")" = "busy fm-spawn" ] || fail "turn_end must stay a notification, not a state edge"
 
   out=$(drive_omp_ext "$ext" agent-start) || fail "agent_start drive failed: $out"
-  [ "$(fm_busy_classify tmux fake:w omp "$id" "$state")" = "busy omp-ext" ] || fail "agent_start must classify 'busy omp-ext'"
+  [ "$(fm_busy_classify herdr fm-test:w1:p1 omp "$id" "$state")" = "busy omp-ext" ] || fail "agent_start must classify 'busy omp-ext'"
 
   out=$(drive_omp_ext "$ext" end-continuing) || fail "continuing agent_end drive failed: $out"
-  [ "$(fm_busy_classify tmux fake:w omp "$id" "$state")" = "busy omp-ext" ] || fail "agent_end with willContinue must stay busy (a session_stop continuation is coming)"
+  [ "$(fm_busy_classify herdr fm-test:w1:p1 omp "$id" "$state")" = "busy omp-ext" ] || fail "agent_end with willContinue must stay busy (a session_stop continuation is coming)"
 
   out=$(drive_omp_ext "$ext" end-final) || fail "final agent_end drive failed: $out"
-  [ "$(fm_busy_classify tmux fake:w omp "$id" "$state")" = "idle omp-ext" ] || fail "a plain agent_end must classify 'idle omp-ext'"
+  [ "$(fm_busy_classify herdr fm-test:w1:p1 omp "$id" "$state")" = "idle omp-ext" ] || fail "a plain agent_end must classify 'idle omp-ext'"
 
   # A record from another harness's writer is never trusted for omp.
   fm_busy_source_trusted omp pi-ext && fail "omp must not trust the Pi extension's records"

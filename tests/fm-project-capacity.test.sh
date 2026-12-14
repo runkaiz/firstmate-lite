@@ -5,13 +5,13 @@
 # instead), and bin/fm-spawn.sh only says the file is no longer read.
 #
 # Every case drives the real bin/fm-spawn.sh against a real project clone with
-# an origin, fake tmux and treehouse binaries, and a real markdown backlog when
+# an origin, a fake herdr, and a real markdown backlog when
 # tasks-axi is installed. A spawn is judged by the record it published and by
 # the declaration bytes it left alone, never by wording alone.
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 unset TASKS_AXI_BACKEND || :
 
@@ -61,36 +61,20 @@ EOF
   done
 }
 
-# A case: one home, a project clone with an origin, and fake tmux/treehouse.
+# A case: one home, a project clone with an origin, and a fake herdr.
 make_case() {  # <name> [task-id...]
   local name=$1 case_dir fakebin
   shift
   case_dir="$TMP_ROOT/$name"
   mkdir -p "$case_dir"
   fakebin=$(fm_fakebin "$case_dir")
-  : > "$case_dir/calls.log"
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$FM_FAKE_CALL_LOG"
-case "$*" in
-  *"#{pane_current_path}"*)
-    printf '%s\n' "${FM_FAKE_PANE_PATH:-}"
-    exit 0
-    ;;
-esac
-case "${1:-}" in display-message) printf 'firstmate\n' ;; esac
-exit 0
-SH
-  cat > "$fakebin/treehouse" <<'SH'
-#!/usr/bin/env bash
-printf 'treehouse %s\n' "$*" >> "$FM_FAKE_CALL_LOG"
-exit 0
-SH
-  chmod +x "$fakebin/tmux" "$fakebin/treehouse"
+  fm_test_fake_herdr "$fakebin"
   fm_fake_exit0 "$fakebin" gh gh-axi no-mistakes
   fm_git_init_commit "$case_dir/project"
   fm_git_add_origin "$case_dir/project" "$case_dir/project.origin.git"
   make_home "$case_dir/home" "$@"
+  printf '%s\n' "$case_dir/home.task-copies" > "$case_dir/home/config/git-worktree-root"
+  printf 'off\n' > "$case_dir/home/config/herdr-presentation-spaces"
   printf '%s\n' "$case_dir"
 }
 
@@ -116,7 +100,7 @@ write_live() {  # <home> <id> <project-dir> [extra-line...]
   local home=$1 id=$2 project=$3
   shift 3
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" \
+    "window=fm-test:w-$id:p1" "backend=herdr" "allocator=git" \
     "endpoint_task_id=$id" \
     "worktree=$home/absent-worktree-$id" \
     "project=$project" \
@@ -132,27 +116,18 @@ write_live() {  # <home> <id> <project-dir> [extra-line...]
   fi
 }
 
-# One isolated worktree per spawn, so every admitted launch has its own copy.
-new_worktree() {  # <case-dir> <name>
-  git -C "$1/project" worktree add --quiet -b "wt-$2" "$1/wt-$2"
-  printf '%s\n' "$1/wt-$2"
-}
-
-run_spawn() {  # <case-dir> <home> <pane-path> <args...>
-  local case_dir=$1 home=$2 pane=$3
-  shift 3
-  FM_ROOT_OVERRIDE='' FM_HOME="$home" \
+run_spawn() {  # <case-dir> <home> <args...>
+  local case_dir=$1 home=$2
+  shift 2
+  fm_test_in_herdr FM_ROOT_OVERRIDE='' FM_HOME="$home" \
     FM_STATE_OVERRIDE='' FM_DATA_OVERRIDE='' FM_PROJECTS_OVERRIDE='' FM_CONFIG_OVERRIDE='' \
-    FM_SPAWN_NO_GUARD=1 TMUX="fake,1,0" FM_BACKEND=tmux \
-    FM_FAKE_PANE_PATH="$pane" FM_FAKE_CALL_LOG="$case_dir/calls.log" \
+    FM_SPAWN_NO_GUARD=1 FM_FAKE_HERDR_LOG="$case_dir/calls.log" \
     PATH="$case_dir/fakebin:$PATH" \
     "$SPAWN" "$@" 2>&1
 }
 
-spawn_ship() {  # <case-dir> <id> [pane-path]
-  local case_dir=$1 id=$2 pane=${3:-}
-  [ -n "$pane" ] || pane=$(new_worktree "$case_dir" "$id")
-  run_spawn "$case_dir" "$case_dir/home" "$pane" "$id" "$case_dir/project" --mode no-mistakes --yolo off
+spawn_ship() {  # <case-dir> <id>
+  run_spawn "$1" "$1/home" "$2" "$1/project" --mode no-mistakes --yolo off
 }
 
 # --- cases ------------------------------------------------------------------

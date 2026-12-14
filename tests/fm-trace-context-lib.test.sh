@@ -224,7 +224,7 @@ pass "entropy failure omits telemetry safely: mint reports failure, resolve retu
   }
   expected='00-1234567890abcdef1234567890abcdef-1234567890abcdef-01'
   for harness in agy claude codex omp pi; do
-    for backend in default tmux herdr; do
+    for backend in default herdr; do
       for kind in ship scout; do
         task_dir="$WORK/$harness-$backend-$kind"
         mkdir -p "$task_dir"

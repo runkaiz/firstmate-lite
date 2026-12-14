@@ -3,11 +3,10 @@
 #
 # Bootstrap prints one block or line per actionable problem, optional verbose
 # BOOTSTRAP_INFO fact, or completed bootstrap no-action fact and is silent when
-# all is well. firstmate consumes the exact 'MISSING: treehouse (install: ...)',
-# 'MISSING: tasks-axi (install: ...)', 'MISSING: quota-axi (install: ...)', and
-# 'BOOTSTRAP_INFO: ...' lines, so those contracts are pinned verbatim. The cases
-# are table-driven over the inputs that vary: whether `treehouse get --help`
-# advertises --lease, which (if any) tasks-axi version is on PATH, whether
+# all is well. firstmate consumes the exact 'MISSING: tasks-axi (install: ...)',
+# 'MISSING: quota-axi (install: ...)', and 'BOOTSTRAP_INFO: ...' lines, so those
+# contracts are pinned verbatim. The cases are table-driven over the inputs that
+# vary: which (if any) tasks-axi version is on PATH, whether
 # tasks-axi update advertises --archive-body, whether its mv help advertises
 # multi-ID moves, whether quota-axi is on PATH,
 # whether the local backend config opts out of tasks-axi backlog mutations,
@@ -27,19 +26,16 @@ BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 TMP_ROOT=$(fm_test_tmproot fm-bootstrap-tests)
 
 # Hermetic runtime-backend detection. These cases pin the backend per-home via
-# config/backend; the dev shell's ambient runtime markers ($TMUX inside tmux,
-# HERDR_ENV inside herdr) must not leak into fm_backend_name and flip a
-# default-backend case onto a non-tmux backend. Unset
-# them once so the suite resolves the tmux reference backend unless a case says
-# otherwise - the same hermeticity discipline as pinning PATH via BASE_PATH.
-unset TMUX TMUX_PANE HERDR_ENV HERDR_PANE_ID HERDR_SESSION HERDR_SOCKET_PATH 2>/dev/null || true
+# config/backend; the dev shell's ambient Herdr markers must not leak into a
+# case - the same hermeticity discipline as pinning PATH via BASE_PATH.
+unset HERDR_ENV HERDR_PANE_ID HERDR_SESSION HERDR_SOCKET_PATH FM_BACKEND 2>/dev/null || true
 
 # A fake toolchain where every required tool is present and gh is authenticated.
-# treehouse's `get --help` advertises --lease only when FM_FAKE_TREEHOUSE_LEASE_HELP=1.
 make_fake_toolchain() {
   local dir=$1 fakebin
   fakebin=$(fm_fakebin "$dir")
-  fm_fake_exit0 "$fakebin" tmux node
+  fm_fake_exit0 "$fakebin" herdr node
+  add_real_jq "$fakebin"
   cat > "$fakebin/gh" <<'SH'
 #!/usr/bin/env bash
 if [ "${1:-}" = auth ] && [ "${2:-}" = status ]; then
@@ -48,19 +44,6 @@ fi
 exit 0
 SH
   chmod +x "$fakebin/gh"
-  cat > "$fakebin/treehouse" <<'SH'
-#!/usr/bin/env bash
-if [ "${1:-}" = get ] && [ "${2:-}" = --help ]; then
-  if [ "${FM_FAKE_TREEHOUSE_LEASE_HELP:-}" = 1 ]; then
-    printf '%s\n' 'Usage: treehouse get [--lease] [--lease-holder <holder>]'
-  else
-    printf '%s\n' 'Usage: treehouse get'
-  fi
-  exit 0
-fi
-exit 0
-SH
-  chmod +x "$fakebin/treehouse"
   cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
 if [ "${1:-}" = --version ]; then
@@ -202,14 +185,14 @@ run_bootstrap_timeout_case() {
         FM_FAKE_FLEET_SYNC_STARTED_MARKER="$started_marker" \
         FM_FAKE_GIT_SYNC_STARTED_RECORD="$git_record" \
         FM_FAKE_GIT_WAIT_FOR_FLEET_START="$wait_for_marker" \
-        FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh" 2>/dev/null
+        "$ROOT/bin/fm-bootstrap.sh" 2>/dev/null
     else
       PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$fake_root" \
         FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT="$override" \
         FM_FAKE_FLEET_SYNC_STARTED_MARKER="$started_marker" \
         FM_FAKE_GIT_SYNC_STARTED_RECORD="$git_record" \
         FM_FAKE_GIT_WAIT_FOR_FLEET_START="$wait_for_marker" \
-        FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh" 2>/dev/null
+        "$ROOT/bin/fm-bootstrap.sh" 2>/dev/null
     fi
   )
 }
@@ -225,14 +208,14 @@ assert_timeout_report() {
 }
 
 # Each row (fields are '^'-separated; the install URL contains a literal '|'):
-#   <label>^<lease 1/0>^<tasks-axi version or ->^<quota 1/0>^<backend or ->^<mode>^<expect>^<notcontains>
+#   <label>^<tasks-axi version or ->^<quota 1/0>^<backend or ->^<mode>^<expect>^<notcontains>
 #   mode=empty -> output must be empty (expect/notcontains ignored)
 #   mode=exact -> output must equal <expect>
 #   mode=grep  -> output must contain <expect> (fixed string); <notcontains> must not appear
 test_bootstrap_reporting() {
-  local label lease tasks quota backend mode expect notcontains case_dir fakebin out n archive_body multi_id
+  local label tasks quota backend mode expect notcontains case_dir fakebin out n archive_body multi_id
   n=0
-  while IFS='^' read -r label lease tasks quota backend mode expect notcontains; do
+  while IFS='^' read -r label tasks quota backend mode expect notcontains; do
     [ -n "$label" ] || continue
     n=$((n + 1))
     case_dir="$TMP_ROOT/case-$n"
@@ -268,7 +251,7 @@ test_bootstrap_reporting() {
     # it stays inert: this suite pins tool detection, not the tangle guard, and the
     # ambient checkout (CI runs on a feature branch) must not leak a TANGLE line in.
     out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP="$lease" "$ROOT/bin/fm-bootstrap.sh")
+      "$ROOT/bin/fm-bootstrap.sh")
     case "$mode" in
       empty)
         [ -z "$out" ] || fail "$label: expected silence, got: $out" ;;
@@ -282,18 +265,17 @@ test_bootstrap_reporting() {
         ;;
     esac
   done <<'ROWS'
-treehouse --lease support is accepted silently^1^0.2.6^1^manual^empty^^
-treehouse without --lease reports an upgrade, gh auth is fine^0^0.2.6^1^-^grep^MISSING: treehouse (install: curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh)^NEEDS_GH_AUTH
-compatible tasks-axi is silent by default^1^0.2.6^1^-^empty^^
-missing external tasks-axi does not gate native queue^1^-^1^-^empty^^
-old external tasks-axi does not gate native queue^1^0.1.0^1^-^empty^^
-external archive-body feature does not gate native queue^1^0.2.6:noarchive^1^-^empty^^
-external mv feature does not gate native queue^1^0.2.6:nomulti^1^-^empty^^
-inactive routing does not require quota-axi^1^0.2.6^0^manual^empty^^
-manual backlog needs no tasks-axi^1^-^1^manual^empty^^
-manual backlog backend suppresses tasks-axi availability^1^0.2.6^1^manual^empty^^
+a complete toolchain is silent^0.2.6^1^manual^empty^^
+compatible tasks-axi is silent by default^0.2.6^1^-^empty^^
+missing external tasks-axi does not gate native queue^-^1^-^empty^^
+old external tasks-axi does not gate native queue^0.1.0^1^-^empty^^
+external archive-body feature does not gate native queue^0.2.6:noarchive^1^-^empty^^
+external mv feature does not gate native queue^0.2.6:nomulti^1^-^empty^^
+inactive routing does not require quota-axi^0.2.6^0^manual^empty^^
+manual backlog needs no tasks-axi^-^1^manual^empty^^
+manual backlog backend suppresses tasks-axi availability^0.2.6^1^manual^empty^^
 ROWS
-  pass "bootstrap reports treehouse lease + tasks-axi/quota-axi bootstrap contracts"
+  pass "bootstrap reports tasks-axi/quota-axi bootstrap contracts"
 }
 
 test_bootstrap_requires_only_selected_workflow_tools() {
@@ -312,19 +294,19 @@ SH
     chmod +x "$fakebin/$tool"
   done
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   [ -z "$out" ] || fail "local/manual home required unused workflow dependencies: $out"
   [ ! -s "$dir/calls" ] || fail "local/manual startup probed unused tools: $(cat "$dir/calls")"
   fm_write_meta "$home/state/legacy.meta" 'kind=secondmate' 'mode=secondmate'
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   [ -z "$out" ] || fail "retired supervisor records revived setup requirements: $out"
   [ ! -s "$dir/calls" ] || fail "retired supervisor records probed unused tools"
 
 
   printf '%s\n' '- remote [direct-PR] - fixture' >> "$home/data/projects.md"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$out" 'NEEDS_GH_AUTH' "direct-PR must require GitHub tooling"
   assert_contains "$out" 'NEEDS_GH_AUTH' "direct-PR must retain authentication checks"
   assert_not_contains "$out" 'MISSING: no-mistakes' "direct-PR must not require validation daemon"
@@ -332,12 +314,12 @@ SH
   printf '%s\n' '- local [local-only] - fixture' > "$home/data/projects.md"
   fm_write_meta "$home/state/in-flight.meta" 'kind=ship' 'mode=no-mistakes'
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$out" 'MISSING: no-mistakes' "in-flight validation must keep its dependencies after registry changes"
   rm "$home/state/in-flight.meta"
   printf '%s\n' '{"rules":[],"default":{"harness":"codex"}}' > "$home/config/crew-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   assert_not_contains "$out" 'MISSING: quota-axi' "single-profile routing must not require quota-axi"
   bash_env="$dir/no-jq.bash"
   cat > "$bash_env" <<'SH'
@@ -352,17 +334,17 @@ jq() {
 }
 SH
   out=$(PATH="$fakebin:$BASE_PATH" BASH_ENV="$bash_env" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$out" 'MISSING: jq' "configured routing must report missing jq"
   assert_not_contains "$out" 'MISSING: quota-axi' "missing jq must not imply a quota-axi requirement"
   assert_no_grep 'quota-axi' "$dir/calls" "single-profile startup must not probe quota-axi without jq"
   printf '%s\n' '{"rules":[{"when":"x","use":[{"harness":"codex"},{"harness":"claude"}],"why":"y"}],"default":{"harness":"codex"}}' > "$home/config/crew-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$out" 'MISSING: quota-axi' "profile-array routing must retain quota compatibility checks"
   rm "$home/config/backlog-backend"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_DETECT_ONLY=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   assert_not_contains "$out" 'MISSING: tasks-axi' "native queue incorrectly required external installation"
   assert_no_grep 'tasks-axi' "$dir/calls" "native startup probed an unused external executable"
   pass "bootstrap follows local, remote, in-flight, routing and backlog workflow requirements"
@@ -381,7 +363,7 @@ test_no_mistakes_min_version() {
     printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
     fakebin=$(make_fake_toolchain "$case_dir")
     out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_FAKE_NO_MISTAKES_VERSION="$version" "$ROOT/bin/fm-bootstrap.sh")
+      FM_FAKE_NO_MISTAKES_VERSION="$version" "$ROOT/bin/fm-bootstrap.sh")
     case "$mode" in
       empty)
         [ -z "$out" ] || fail "$label: expected silence, got: $out" ;;
@@ -425,7 +407,7 @@ test_tasks_axi_min_version() {
     esac
     add_tasks_axi "$fakebin" "$version" "$archive_body" "$multi_id"
     out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+      "$ROOT/bin/fm-bootstrap.sh")
     case "$mode" in
       empty)
         [ -z "$out" ] || fail "$label: expected silence, got: $out" ;;
@@ -461,7 +443,7 @@ test_quota_axi_min_version() {
     printf '%s\n' '{"rules":[],"default":[{"harness":"codex"},{"harness":"claude"}]}' > "$case_dir/home/config/crew-dispatch.json"
     fakebin=$(make_fake_toolchain "$case_dir")
     out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_FAKE_QUOTA_AXI_VERSION="$version" "$ROOT/bin/fm-bootstrap.sh")
+      FM_FAKE_QUOTA_AXI_VERSION="$version" "$ROOT/bin/fm-bootstrap.sh")
     case "$mode" in
       empty)
         [ -z "$out" ] || fail "$label: expected silence, got: $out" ;;
@@ -500,75 +482,41 @@ git() {
 SH
 
   out=$(PATH="$fakebin:$BASE_PATH" BASH_ENV="$bash_env" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+    "$ROOT/bin/fm-bootstrap.sh")
   expected="MISSING: git (install: brew install git  # or the platform's package manager)"
   [ "$out" = "$expected" ] || fail "missing git should report the supported install instruction, got: $out"
   pass "bootstrap requires git with an install instruction"
 }
 
-# Build a fake toolchain with tmux REMOVED and the named backend session CLI(s)
-# plus jq added, so a backend that must NOT require tmux can be proven silent
-# with tmux absent. Echoes the fakebin dir. The removed tmux is what makes these
-# cases catch a herdr home wrongly reporting MISSING: tmux.
-make_fake_toolchain_no_tmux() {  # <case-dir> <extra-cli...>
-  local dir=$1 fakebin
-  shift
-  fakebin=$(make_fake_toolchain "$dir")
-  rm -f "$fakebin/tmux"
-  fm_fake_exit0 "$fakebin" jq "$@"
-  printf '%s\n' "$fakebin"
+# With Herdr and jq present, bootstrap is silent: no other terminal backend is
+# ever required.
+test_herdr_home_requires_only_its_own_tools() {
+  local case_dir fakebin out
+  case_dir="$TMP_ROOT/herdr-complete"
+  mkdir -p "$case_dir/home/config"
+  printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
+  printf '%s\n' herdr > "$case_dir/home/config/backend"
+  fakebin=$(make_fake_toolchain "$case_dir")
+  out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+    "$ROOT/bin/fm-bootstrap.sh")
+  [ -z "$out" ] || fail "a herdr home with its own deps present should be silent, got: $out"
+  pass "bootstrap: a herdr home requires only herdr, jq, and the common toolchain"
 }
 
-test_session_provider_backends_do_not_require_tmux() {
-  local backend cli case_dir fakebin out
-  # herdr is a session provider only: it requires its own CLI, jq,
-  # and treehouse, never tmux. With all genuine deps present and tmux absent,
-  # bootstrap must be silent.
-  while IFS='^' read -r backend cli; do
-    [ -n "$backend" ] || continue
-    case_dir="$TMP_ROOT/$backend-no-tmux"
-    mkdir -p "$case_dir/home/config"
-    printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
-    printf '%s\n' "$backend" > "$case_dir/home/config/backend"
-    fakebin=$(make_fake_toolchain_no_tmux "$case_dir" "$cli")
-    out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-    [ -z "$out" ] || fail "backend=$backend with tmux absent but its own deps present should be silent, got: $out"
-  done <<'ROWS'
-herdr^herdr
-ROWS
-  pass "bootstrap: session-provider backends require their own CLI + jq + treehouse, never tmux"
-}
-
-test_session_provider_backends_gate_own_cli_not_tmux() {
-  local backend cli case_dir fakebin out missing
-  # With the backend's OWN session CLI absent (and tmux also absent), bootstrap
-  # must fail closed on the genuine dep and never substitute a false tmux demand.
-  while IFS='^' read -r backend cli; do
-    [ -n "$backend" ] || continue
-    case_dir="$TMP_ROOT/$backend-missing-cli"
-    mkdir -p "$case_dir/home/config"
-    printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
-    printf '%s\n' "$backend" > "$case_dir/home/config/backend"
-    # Toolchain has jq + treehouse but NOT the session CLI and NOT tmux.
-    fakebin=$(make_fake_toolchain_no_tmux "$case_dir")
-    out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-    if [ "$backend" = herdr ]; then
-      missing="MISSING_MANUAL: herdr (instructions: https://herdr.dev)"
-    else
-      missing="MISSING: $cli"
-    fi
-    assert_contains "$out" "$missing" "backend=$backend must fail closed on its own missing session CLI"
-    if [ "$backend" = herdr ]; then
-      assert_not_contains "$out" "MISSING: herdr (install:" \
-        "backend=herdr must not advertise manual guidance as an executable install command"
-    fi
-    assert_not_contains "$out" "MISSING: tmux" "backend=$backend must not demand tmux when its own CLI is missing"
-  done <<'ROWS'
-herdr^herdr
-ROWS
-  pass "bootstrap: a session-provider backend gates its own CLI, never a false tmux requirement"
+test_herdr_home_gates_its_own_cli() {
+  local case_dir fakebin out
+  case_dir="$TMP_ROOT/herdr-missing-cli"
+  mkdir -p "$case_dir/home/config"
+  printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
+  fakebin=$(make_fake_toolchain "$case_dir")
+  rm -f "$fakebin/herdr"
+  out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+    "$ROOT/bin/fm-bootstrap.sh")
+  assert_contains "$out" "MISSING_MANUAL: herdr (instructions: https://herdr.dev)" \
+    "a home without the herdr CLI must fail closed on it"
+  assert_not_contains "$out" "MISSING: herdr (install:" \
+    "herdr must not advertise manual guidance as an executable install command"
+  pass "bootstrap: a missing herdr CLI is reported with manual install guidance"
 }
 
 test_herdr_install_requires_manual_action() {
@@ -589,47 +537,42 @@ test_unknown_backend_reports_invalid_configuration() {
   printf '%s\n' bogus > "$case_dir/home/config/backend"
   fakebin=$(make_fake_toolchain "$case_dir")
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-  assert_contains "$out" "BACKEND_INVALID: bogus (known: tmux herdr)" \
+    "$ROOT/bin/fm-bootstrap.sh")
+  assert_contains "$out" "BACKEND_INVALID: bogus (known: herdr)" \
     "bootstrap should report an unknown resolved backend"
-  assert_not_contains "$out" "MISSING: tmux" "an unknown backend should not silently fall back to tmux dependencies"
   pass "bootstrap: unknown resolved backends fail closed with an actionable diagnostic"
 }
 
 test_removed_backend_reports_switch_instruction() {
   local backend case_dir fakebin out
-  for backend in zellij cmux orca; do
+  for backend in tmux zellij cmux orca; do
     case_dir="$TMP_ROOT/removed-backend-$backend"
     mkdir -p "$case_dir/home/config"
     printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
     printf '%s\n' "$backend" > "$case_dir/home/config/backend"
     fakebin=$(make_fake_toolchain "$case_dir")
     out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-    assert_contains "$out" "BACKEND_INVALID: $backend (removed; switch config/backend or FM_BACKEND to herdr or tmux)" \
-      "bootstrap should tell a $backend home to switch to herdr or tmux"
+      "$ROOT/bin/fm-bootstrap.sh")
+    assert_contains "$out" "BACKEND_INVALID: $backend (removed; switch config/backend or FM_BACKEND to herdr)" \
+      "bootstrap should tell a $backend home to switch to herdr"
   done
-  pass "bootstrap: a home configured for a removed backend is told to switch to herdr or tmux"
+  pass "bootstrap: a home configured for a removed backend is told to switch to herdr"
 }
 
-test_json_backends_require_jq_not_tmux() {
-  local backend case_dir fakebin bash_env out
+test_herdr_home_requires_jq() {
+  local case_dir fakebin bash_env out
   # herdr parses its backend's JSON output, so jq is a genuine dep.
   # jq lives in a system BASE_PATH dir on many hosts, so force it missing with a
   # command()/jq() override (the same technique the git-required case uses) to keep
   # the assertion host-independent.
-  while IFS='^' read -r backend; do
-    [ -n "$backend" ] || continue
-    case_dir="$TMP_ROOT/$backend-missing-jq"
-    mkdir -p "$case_dir/home/config"
-    printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
-    printf '%s\n' "$backend" > "$case_dir/home/config/backend"
-    # Session CLI present, tmux absent, jq deliberately NOT stubbed and masked below.
-    fakebin=$(make_fake_toolchain "$case_dir")
-    rm -f "$fakebin/tmux"
-    fm_fake_exit0 "$fakebin" "$backend"
-    bash_env="$case_dir/no-jq.bash"
-    cat > "$bash_env" <<'SH'
+  case_dir="$TMP_ROOT/herdr-missing-jq"
+  mkdir -p "$case_dir/home/config"
+  printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
+  printf '%s\n' herdr > "$case_dir/home/config/backend"
+  fakebin=$(make_fake_toolchain "$case_dir")
+  rm -f "$fakebin/jq"
+  bash_env="$case_dir/no-jq.bash"
+  cat > "$bash_env" <<'SH'
 command() {
   if [ "${1:-}" = -v ] && [ "${2:-}" = jq ]; then
     return 1
@@ -640,30 +583,10 @@ jq() {
   return 127
 }
 SH
-    out=$(PATH="$fakebin:$BASE_PATH" BASH_ENV="$bash_env" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
-    assert_contains "$out" "MISSING: jq" "backend=$backend must fail closed on missing jq"
-    assert_not_contains "$out" "MISSING: tmux" "backend=$backend must not demand tmux when jq is missing"
-  done <<'ROWS'
-herdr
-ROWS
-  pass "bootstrap: JSON-emitting backends require jq (their genuine dep), never tmux"
-}
-
-test_treehouse_lease_check_follows_resolved_backend() {
-  local case_dir fakebin out
-  # A treehouse that lacks durable --lease support is a problem for a backend
-  # that relies on treehouse for worktrees.
-  case_dir="$TMP_ROOT/herdr-old-treehouse"
-  mkdir -p "$case_dir/home/config"
-  printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
-  printf '%s\n' herdr > "$case_dir/home/config/backend"
-  fakebin=$(make_fake_toolchain_no_tmux "$case_dir" herdr)
-  out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  out=$(PATH="$fakebin:$BASE_PATH" BASH_ENV="$bash_env" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     "$ROOT/bin/fm-bootstrap.sh")
-  assert_contains "$out" "MISSING: treehouse" "backend=herdr must still require treehouse with durable lease support"
-  assert_not_contains "$out" "MISSING: tmux" "backend=herdr must not demand tmux even when treehouse is too old"
-  pass "bootstrap: the treehouse lease check follows the resolved backend's worktree provider"
+  assert_contains "$out" "MISSING: jq" "a herdr home must fail closed on missing jq"
+  pass "bootstrap: a herdr home requires jq, its genuine JSON dependency"
 }
 
 test_fleet_sync_timeout_scales_with_origin_backed_project_count() {
@@ -781,28 +704,13 @@ make_routine_bootstrap_fixture() {
   git -C "$root" worktree add -q --detach "$sm" "$c1"
   printf '%s\n' sm > "$sm/.fm-secondmate-home"
   {
-    printf 'window=firstmate:fm-sm\n'
+    printf 'window=fm-test:w1:p1\n'
     printf 'kind=secondmate\n'
     printf 'harness=codex\n'
     printf 'home=%s\n' "$sm"
   } > "$home/state/sm.meta"
   fakebin=$(make_fake_toolchain "$case_dir")
   add_real_jq "$fakebin"
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "${1:-}" in
-  display-message)
-    case "$*" in
-      *'#{cursor_y}'*) printf '%s\n' 0 ;;
-      *) printf '%s\n' codex ;;
-    esac
-    ;;
-  capture-pane) printf '❯\n' ;;
-  list-windows) printf '%s\n' fm-sm ;;
-esac
-exit 0
-SH
-  chmod +x "$fakebin/tmux"
   printf '%s|%s|%s\n' "$root" "$home" "$fakebin"
 }
 
@@ -813,8 +721,7 @@ run_routine_bootstrap_fixture() {
   fixture=${fixture#*|}
   home=${fixture%%|*}
   fakebin=${fixture#*|}
-  PATH="$fakebin:$BASE_PATH" FM_BACKEND=tmux FM_HOME="$home" FM_ROOT_OVERRIDE="$root" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 \
+  PATH="$fakebin:$BASE_PATH" FM_BACKEND=herdr FM_HOME="$home" FM_ROOT_OVERRIDE="$root" \
     "$shell" "$ROOT/bin/fm-bootstrap.sh"
 }
 
@@ -854,17 +761,17 @@ SH
   chmod +x "$fakebin/gh"
 
   all_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+    "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$all_out" "MISSING: node (install:" "the unsplit run lost its local diagnostic"
   assert_contains "$all_out" "NEEDS_GH_AUTH" "the unsplit run lost its network diagnostic"
 
   skip_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_BOOTSTRAP_NETWORK=skip "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_NETWORK=skip "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$skip_out" "MISSING: node (install:" "the local half lost its own diagnostic"
   assert_not_contains "$skip_out" "NEEDS_GH_AUTH" "the local half still made a network call"
 
   only_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_BOOTSTRAP_NETWORK=only "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_NETWORK=only "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$only_out" "NEEDS_GH_AUTH" "the network half lost its own diagnostic"
   assert_not_contains "$only_out" "MISSING: node" "the network half repeated the local half's work"
 
@@ -875,7 +782,7 @@ SH
   # A typo must never silently drop a safety sweep, so anything unrecognized
   # resolves to the complete run.
   [ "$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_BOOTSTRAP_NETWORK=sikp "$ROOT/bin/fm-bootstrap.sh")" = "$all_out" ] \
+    FM_BOOTSTRAP_NETWORK=sikp "$ROOT/bin/fm-bootstrap.sh")" = "$all_out" ] \
     || fail "an unrecognized FM_BOOTSTRAP_NETWORK value did not fall back to the complete run"
   pass "bootstrap: FM_BOOTSTRAP_NETWORK partitions one run into local and network halves"
 }
@@ -897,7 +804,7 @@ SH
   chmod +x "$fake_root/bin/fm-fleet-sync.sh"
 
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$fake_root" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_BOOTSTRAP_NETWORK=only \
+    FM_BOOTSTRAP_NETWORK=only \
     FM_BOOTSTRAP_NETWORK_LOCK_PID=111111 FM_FAKE_FLEET_SYNC_STARTED_MARKER="$marker" \
     "$ROOT/bin/fm-bootstrap.sh")
   assert_absent "$marker" "a stale worker refreshed project clones after lock handoff"
@@ -942,7 +849,7 @@ test_network_phases_record_per_step_elapsed_times() {
 
   log="$case_dir/timings.tsv"
   PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$ROOT" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_BOOTSTRAP_NETWORK=only \
+    FM_BOOTSTRAP_NETWORK=only \
     FM_BOOTSTRAP_NETWORK_LOCK_PID=$$ FM_TIMING_LOG="$log" FM_TIMING_EPOCH_MS=0 \
     "$ROOT/bin/fm-bootstrap.sh" >/dev/null 2>&1
 
@@ -962,7 +869,7 @@ test_network_phases_record_per_step_elapsed_times() {
   # timings - writes nothing anywhere.
   rm -f "$log"
   PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$ROOT" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 FM_BOOTSTRAP_NETWORK=only \
+    FM_BOOTSTRAP_NETWORK=only \
     FM_BOOTSTRAP_NETWORK_LOCK_PID=$$ \
     "$ROOT/bin/fm-bootstrap.sh" >/dev/null 2>&1
   assert_absent "$log" "a run that never asked for timings recorded them anyway"
@@ -984,7 +891,7 @@ SH
   for verdict in '' 0 1 yes; do
     : > "$log"
     out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TASKS_AXI_LOG="$log" FM_FAKE_TREEHOUSE_LEASE_HELP=1 \
+      FM_FAKE_TASKS_AXI_LOG="$log" \
       FM_TASKS_AXI_COMPATIBLE="$verdict" "$ROOT/bin/fm-bootstrap.sh") || fail "native bootstrap failed"
     assert_not_contains "$out" 'MISSING: tasks-axi' 'external compatibility verdict affected native availability'
     assert_not_contains "$out" 'MISSING: native queue' 'legacy verdict hid the available native queue'
@@ -998,7 +905,7 @@ test_failed_launch_recovery_does_not_start_backlog_items() {
   case_dir="$TMP_ROOT/failed-launch-recovery"
   home="$case_dir/home"
   mkdir -p "$home/config" "$home/data" "$home/state"
-  printf '%s\n' tmux > "$home/config/backend"
+  printf '%s\n' herdr > "$home/config/backend"
   fm_test_tasks_toml "$home/.tasks.toml"
   fakebin=$(make_fake_toolchain "$case_dir")
   for kind in ship scout; do
@@ -1006,7 +913,7 @@ test_failed_launch_recovery_does_not_start_backlog_items() {
   done
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
     FM_DATA_OVERRIDE="$home/missing-data" FM_BOOTSTRAP_NETWORK=skip \
-    FM_QUEUE_TEST_CLI='' FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
+    FM_QUEUE_TEST_CLI='' "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
     || fail "failed-launch recovery incorrectly required backlog access: $out"
 
   printf '%s\n' '# Backlog' '' '## In flight' '' '## Queued' '' '## Done' > "$home/data/backlog.md"
@@ -1018,7 +925,7 @@ test_failed_launch_recovery_does_not_start_backlog_items() {
     --kind ship --file "$home/data/backlog.md" >/dev/null || fail "could not seed ordinary item"
   fm_write_meta "$home/state/ordinary-ship.meta" 'kind=ship'
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
-    FM_BOOTSTRAP_NETWORK=skip FM_QUEUE_TEST_CLI='' FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
+    FM_BOOTSTRAP_NETWORK=skip FM_QUEUE_TEST_CLI='' "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
     || fail "mixed worker recovery failed: $out"
   for kind in ship scout; do
     row=$("$ROOT/bin/fm-queue.py" show "recovery-$kind" --file "$home/data/backlog.md")
@@ -1040,11 +947,11 @@ test_crew_dispatch_active_rules_are_verbose_bootstrap_info() {
   add_real_jq "$fakebin"
 
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+    "$ROOT/bin/fm-bootstrap.sh")
   [ -z "$out" ] || fail "active dispatch profile should be silent by default, got: $out"
 
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_BOOTSTRAP_VERBOSE_FACTS=1 FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+    FM_BOOTSTRAP_VERBOSE_FACTS=1 "$ROOT/bin/fm-bootstrap.sh")
 
   expect=$'BOOTSTRAP_INFO: crew dispatch active config/crew-dispatch.json\nBOOTSTRAP_INFO: crew dispatch rule: fresh news -> agy\nBOOTSTRAP_INFO: crew dispatch rule: big feature -> quota-balanced[claude/claude-sonnet-5/high, codex/gpt-5.5/high]\nBOOTSTRAP_INFO: crew dispatch rule: legacy feature -> quota-balanced[claude, codex]\nBOOTSTRAP_INFO: crew dispatch default: quota-balanced[pi/anthropic/claude-sonnet-5/high, agy/gemini-3.8-flash-high/high]'
   [ "$out" = "$expect" ] || fail "active dispatch verbose info block mismatch"$'\n'"expected: $expect"$'\n'"actual:   $out"
@@ -1064,7 +971,7 @@ test_crew_dispatch_validation() {
     fakebin=$(make_fake_toolchain "$case_dir")
     add_real_jq "$fakebin"
     out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+      "$ROOT/bin/fm-bootstrap.sh")
     case "$mode" in
       empty)
         [ -z "$out" ] || fail "$label: expected silence, got: $out" ;;
@@ -1125,12 +1032,12 @@ ROWS
   printf '%s\n' '{"rules":[{"when":"legacy metadata","approval":"firstmate","floor":{"scope":"all_models","min_percent":200,"provider":"CLAUDE"},"use":{"harness":"claude","provider":"Anthropic","floor":{"scope":"all_models"}}}]}' > "$case_dir/home/config/crew-dispatch.json"
   printf '%s\n' 'TYPESAFE_API_KEY=test-key' > "$case_dir/home/.env"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    TYPESAFE_API_KEY=test-key FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+    TYPESAFE_API_KEY=test-key "$ROOT/bin/fm-bootstrap.sh")
   [ -z "$out" ] || fail "retired resolver-only fields must stay inert even with a leftover key, got: $out"
 
   printf '%s\n' '{"default":{"harness":"agy","model":"gemini-3.8-flash-high"}}' > "$case_dir/home/config/crew-dispatch.json"
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-    FM_FAKE_TREEHOUSE_LEASE_HELP=1 "$ROOT/bin/fm-bootstrap.sh")
+    "$ROOT/bin/fm-bootstrap.sh")
   [ -z "$out" ] || fail "bootstrap must accept the verified agy worker adapter, got: $out"
   pass "bootstrap validates dispatch profiles and ignores retired resolver fields"
 }
@@ -1141,13 +1048,12 @@ test_no_mistakes_min_version
 test_tasks_axi_min_version
 test_quota_axi_min_version
 test_git_is_required_with_supported_install_instruction
-test_session_provider_backends_do_not_require_tmux
-test_session_provider_backends_gate_own_cli_not_tmux
+test_herdr_home_requires_only_its_own_tools
+test_herdr_home_gates_its_own_cli
 test_herdr_install_requires_manual_action
 test_unknown_backend_reports_invalid_configuration
 test_removed_backend_reports_switch_instruction
-test_json_backends_require_jq_not_tmux
-test_treehouse_lease_check_follows_resolved_backend
+test_herdr_home_requires_jq
 test_fleet_sync_timeout_scales_with_origin_backed_project_count
 test_fleet_sync_timeout_floor_preserves_small_fleets
 test_fleet_sync_timeout_explicit_override_wins

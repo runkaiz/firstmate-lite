@@ -2,8 +2,8 @@
 # Behavior tests for the per-adapter semantic busy-state wiring that
 # bin/fm-spawn.sh installs under the contract owned by bin/fm-busy-lib.sh.
 #
-# These tests run the REAL fm-spawn against a fake tmux pane and an isolated
-# git worktree, then drive the generated adapter artifact (the Pi extension,
+# These tests run the REAL fm-spawn against a fake herdr pane and a native
+# task copy, then drive the generated adapter artifact (the Pi extension,
 # the OpenCode plugin) in a plain Node host, so the artifact, the real
 # bin/fm-busy-event.sh writer, and the real classifier are exercised together
 # with no live harness session.
@@ -22,10 +22,10 @@ make_spawn_case() {  # <name> <harness> <id>
   case_dir="$TMP_ROOT/$name"
   home="$case_dir/home"
   proj="$case_dir/project"
-  wt="$case_dir/wt"
+  wt=$(fm_test_native_wt "$home" "$id")
   fakebin=$(make_spawn_fakebin "$case_dir/fake" pi opencode claude codex gemini)
   fm_test_spawn_home "$home" "$harness"
-  fm_git_worktree "$proj" "$wt" "wt-$name"
+  fm_test_spawn_project "$proj"
   fm_test_spawn_brief "$home" "$id"
   printf '%s\n' "$case_dir|$home|$proj|$wt|$fakebin"
 }
@@ -48,7 +48,7 @@ EOF
 }
 
 classify() {  # <harness> <id> <state-dir>
-  fm_busy_classify tmux fake:w "$1" "$2" "$3"
+  fm_busy_classify herdr fake:w1:p1 "$1" "$2" "$3"
 }
 
 # drive_pi_ext <ext-path> <mode>: load the generated Pi extension in a plain
@@ -166,13 +166,13 @@ test_claude_preserves_tracked_project_settings() {
   local rec id=tracked-cl-1 out before
   rec=$(make_spawn_case claude-tracked claude "$id")
   read_case_record "$rec"
-  mkdir -p "$WT_DIR/.claude"
-  printf '%s\n' '{"permissions":{"deny":["Read(private)"]},"env":{"PROJECT_SETTING":"retained"}}' > "$WT_DIR/.claude/settings.local.json"
-  git -C "$WT_DIR" add .claude/settings.local.json
-  git -C "$WT_DIR" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' commit -qm project-settings
-  git -C "$WT_DIR" push --quiet origin HEAD:main
+  mkdir -p "$PROJ_DIR/.claude"
+  printf '%s\n' '{"permissions":{"deny":["Read(private)"]},"env":{"PROJECT_SETTING":"retained"}}' > "$PROJ_DIR/.claude/settings.local.json"
+  git -C "$PROJ_DIR" add -f .claude/settings.local.json
+  git -C "$PROJ_DIR" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' commit -qm project-settings
+  git -C "$PROJ_DIR" push --quiet origin HEAD:main
   before="$CASE_DIR/project-settings.before.json"
-  cp "$WT_DIR/.claude/settings.local.json" "$before"
+  cp "$PROJ_DIR/.claude/settings.local.json" "$before"
   out=$(FM_FAKE_LAUNCH_LOG="$CASE_DIR/launch.log" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR")
   expect_code 0 $? "claude spawn with project settings failed: $out"
   cmp -s "$before" "$WT_DIR/.claude/settings.local.json" || fail "spawn overwrote tracked project settings"
@@ -189,13 +189,13 @@ test_raw_claude_preserves_existing_project_settings() {
   local rec id=tracked-raw-cl-1 out rc before
   rec=$(make_spawn_case claude-raw-tracked claude "$id")
   read_case_record "$rec"
-  mkdir -p "$WT_DIR/.claude"
-  printf '%s\n' '{"project":"keep"}' > "$WT_DIR/.claude/settings.local.json"
-  git -C "$WT_DIR" add .claude/settings.local.json
-  git -C "$WT_DIR" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' commit -qm project-settings
-  git -C "$WT_DIR" push --quiet origin HEAD:main
+  mkdir -p "$PROJ_DIR/.claude"
+  printf '%s\n' '{"project":"keep"}' > "$PROJ_DIR/.claude/settings.local.json"
+  git -C "$PROJ_DIR" add -f .claude/settings.local.json
+  git -C "$PROJ_DIR" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' commit -qm project-settings
+  git -C "$PROJ_DIR" push --quiet origin HEAD:main
   before="$CASE_DIR/project-settings.before.json"
-  cp "$WT_DIR/.claude/settings.local.json" "$before"
+  cp "$PROJ_DIR/.claude/settings.local.json" "$before"
   rc=0
   out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR" 'claude --model sonnet') || rc=$?
   [ "$rc" -ne 0 ] || fail "raw Claude launch replaced an existing project settings file"
@@ -270,153 +270,16 @@ test_codex_unverified_until_a_semantic_source_exists() {
   assert_contains "$out" 'spawned '"$id"' harness=codex' "codex spawn did not complete normally"
   out=$(classify codex "$id" "$state")
   [ "$out" = "unknown codex-unverified" ] || fail "codex must classify 'unknown codex-unverified', got '$out'"
-  out=$(fm_busy_classify tmux fake:w codex "$id" "$state" '• Working (6s • esc to interrupt)')
+  out=$(fm_busy_classify herdr fake:w1:p1 codex "$id" "$state" '• Working (6s • esc to interrupt)')
   [ "$out" = "unknown codex-unverified" ] || fail "codex must not fall back to footer text, got '$out'"
   pass "codex classifies unknown until a semantic source is verified, never idle or footer-matched"
 }
-
-# A --secondmate launch used to skip the busy arm entirely, so a tmux-backed
-# mate's active-turn gate could never see busy. These cases run the real
-# spawn, drive the generated wiring, and check the stall gate against that
-# record. Parent turn-ended markers stay off this path.
-seed_secondmate_home() { # <home> <id> [home Stop guard]
-  local home=$1 id=$2 guard=${3:-$ROOT/bin/fm-turnend-guard.sh}
-  mkdir -p "$home/bin" "$home/data" "$home/state" "$home/config" "$home/projects"
-  cp "$guard" "$home/bin/fm-turnend-guard.sh"
-  printf '# Firstmate\n' > "$home/AGENTS.md"
-  printf '%s\n' "$id" > "$home/.fm-secondmate-home"
-  printf 'charter\n' > "$home/data/charter.md"
-  fm_git_init_commit "$home"
-}
-
-spawn_secondmate_harness() { # <case-dir> <id> <harness> [extra fake tools...]
-  local case_dir=$1 id=$2 harness=$3 primary sm fakebin
-  shift 3
-  primary="$case_dir/primary"
-  sm="$case_dir/sm"
-  mkdir -p "$case_dir"
-  fakebin=$(make_spawn_fakebin "$case_dir/fake" "$harness" "$@")
-  fm_test_spawn_home "$primary" "$harness"
-  seed_secondmate_home "$sm" "$id" "${SECONDMATE_HOME_GUARD:-}"
-  if [ -n "${SECONDMATE_LOCAL_SETTINGS:-}" ]; then
-    mkdir -p "$sm/.claude"
-    cp "$SECONDMATE_LOCAL_SETTINGS" "$sm/.claude/settings.local.json"
-  fi
-  : > "$case_dir/launch.log"
-  FM_BACKEND=tmux FM_FAKE_LAUNCH_LOG="$case_dir/launch.log" \
-    fm_test_run_spawn "$primary" "$sm" "$fakebin" "$id" "$sm" "$harness" --secondmate
-}
-
-secondmate_stall_watch() { # <primary> <id> <out> [seconds]
-  local primary=$1 id=$2 out=$3 seconds=${4:-4} state window fakebin
-  state="$primary/state"
-  window=$(grep '^window=' "$state/$id.meta" | cut -d= -f2-)
-  # A previous quiet checkpoint leaves a downtime marker. The next watcher
-  # would exit on that recovery wake before this observation finishes.
-  rm -f "$state/.watcher-down"
-  fakebin="$primary/watch-fake-$id"
-  mkdir -p "$fakebin"
-  cat > "$fakebin/tmux" <<SH
-#!/usr/bin/env bash
-case "\${1:-}" in
-  list-windows)
-    # The watcher asks for session:window. The liveness inventory asks for the
-    # window name alone, and a full target there reads as a missing endpoint.
-    format=
-    prev=
-    for arg in "\$@"; do
-      if [ "\$prev" = -F ]; then format=\$arg; fi
-      prev=\$arg
-    done
-    case "\$format" in
-      '#{window_name}') printf '%s\n' '${window#*:}' ;;
-      *) printf '%s\n' '$window' ;;
-    esac
-    ;;
-  capture-pane) printf 'working\n' ;;
-  display-message) printf '0\n' ;;
-  *) exit 0 ;;
-esac
-SH
-  chmod +x "$fakebin/tmux"
-  PATH="$fakebin:$PATH" FM_HOME="$primary" FM_ROOT_OVERRIDE="$ROOT" \
-    FM_STATE_OVERRIDE="$state" FM_BACKEND=tmux \
-    FM_SECONDMATE_WAKE_STALL_SECS=1 FM_POLL=1 \
-    FM_SIGNAL_GRACE=0 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 \
-    "$ROOT/bin/fm-watch-checkpoint.sh" --seconds "$seconds" \
-    > "$out" 2>"$out.err" || true
-}
-
-
-
-run_secondmate_stop_guard() { # <sm-home>
-  printf '{"stop_hook_active":false,"session_id":"sm-guard"}' \
-    | CLAUDECODE=1 FM_ROOT_OVERRIDE="$1" FM_CLAUDE_AUTOARM_SYNC_WAIT_MS=100 \
-      bash "$ROOT/bin/fm-turnend-guard.sh" --claude >/dev/null 2>&1
-}
-
-run_secondmate_local_stop_hooks() { # <settings-file>
-  local cmd
-  jq -r '.hooks.Stop[]?.hooks[]?.command' "$1" \
-    | while IFS= read -r cmd; do sh -c "$cmd" </dev/null; done
-}
-
-# Claude runs the --settings Stop hooks beside the home's tracked Stop
-# guard, in parallel, so their order is not fixed. Fire one Stop event in the
-# given order and return the guard's status.
-fire_secondmate_stop() { # <sm-home> <guard-first|guard-last|parallel> <settings>
-  local sm=$1 settings=$3 status
-  case "$2" in
-    guard-first)
-      run_secondmate_stop_guard "$sm"; status=$?
-      run_secondmate_local_stop_hooks "$settings"
-      ;;
-    guard-last)
-      run_secondmate_local_stop_hooks "$settings"
-      run_secondmate_stop_guard "$sm"; status=$?
-      ;;
-    parallel)
-      run_secondmate_local_stop_hooks "$settings" &
-      run_secondmate_stop_guard "$sm"; status=$?
-      wait
-      ;;
-  esac
-  return "$status"
-}
-
-# The mate home's tracked Stop guard can block a Stop into a continuation that
-# fires no UserPromptSubmit. It is the mate's only Stop writer, so a blocked
-# Stop records busy and an allowed Stop records idle for the same gen, whatever
-# order Claude runs the Stop hooks in.
-
-
-# A leased home can lag the parent. Its older Stop guard never reads
-# .fm-busy-stop, so the launch keeps the ordinary Stop idle hook, or an idle
-# mate would read busy until SessionEnd.
-
-
-
-
-
-
-
-
-
-
-# A raw launch command carries none of the launch-template flags (--settings,
-# -e) that load the secondmate wiring, so a record armed for it would never be
-# updated by the launched command.
-
-
-
 
 test_pi_extension_semantic_lifecycle
 test_pi_extension_serializes_settle_before_next_start
 test_pi_extension_stale_incarnation_rejected
 test_raw_claude_preserves_existing_project_settings
-
 test_claude_preserves_tracked_project_settings
-
 test_claude_hooks_semantic_lifecycle
 test_claude_hooks_stale_incarnation_harmless
 test_codex_unverified_until_a_semantic_source_exists

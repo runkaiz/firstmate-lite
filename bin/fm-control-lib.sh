@@ -220,21 +220,21 @@ fm_control_relaunch_resume_flag() {  # <harness> <registered-agent>
 fm_control_backend_supports_key() {  # <backend> <key>
   local backend=${1-} key=${2-}
   case "$backend" in
-    tmux|herdr)
+    herdr)
       case "$key" in Escape|Enter|C-c|C-u) return 0 ;; esac
       ;;
   esac
   return 1
 }
 
-# Whether <backend> has a recovery-grade agent-state classifier. tmux and
-# herdr implement fm_backend_agent_state; any other backend reports
+# Whether <backend> has a recovery-grade agent-state classifier. herdr
+# implements fm_backend_agent_state; any other backend reports
 # `unverified`, so no reading of its can prove an agent stopped. The control
 # plane refuses a stop-proving verb there instead of reporting an unprovable
 # transition as success.
 fm_control_backend_state_verified() {  # <backend>
   case "${1-}" in
-    tmux|herdr) return 0 ;;
+    herdr) return 0 ;;
   esac
   return 1
 }
@@ -269,13 +269,7 @@ fm_control_backend_state_verified() {  # <backend>
 #     passes `--session <session>`, so the recheck starts and reads the session
 #     the RECORD names, through that session's own socket. The answer is about
 #     the task's endpoint and nothing else.
-#   tmux CANNOT. `list-windows -a` describes only the server the CURRENT
-#     process addresses (its TMUX_TMPDIR/socket), and a task's record does not
-#     carry the endpoint's socket identity - so a different but running server
-#     would answer "not anywhere" about a window it was never able to see.
-#     There is no read available here that closes that gap, so tmux always
-#     returns `unproven` and both verbs refuse. tmux is left exactly as
-#     deadlocked as it was before this change - no worse - but deliberately.
+#   Any other backend returns `unproven`, and both verbs refuse.
 #
 # Both control-plane callers share this one implementation so the proof cannot
 # drift into two answers for the same endpoint.
@@ -284,9 +278,6 @@ fm_control_endpoint_absence_verdict() {  # <backend> <target>
   fm_backend_source "$backend" \
     || { printf 'unproven\tbackend %s could not be loaded to prove anything about that endpoint' "'$backend'"; return 0; }
   case "$backend" in
-    tmux)
-      printf 'unproven\ttmux absence cannot be proven from a task record: the record does not carry the endpoint'"'"'s socket identity, and a server-wide window inventory only describes the tmux server this process addresses, so a window absent from it may still be alive on another'
-      ;;
     herdr)
       # Start the RECORDED session's server (only the server - nothing is
       # created) and re-read the recorded pane. A pane that comes back with the

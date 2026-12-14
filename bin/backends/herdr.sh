@@ -6,8 +6,8 @@
 # data/fm-backend-design-d7/herdr-verification-p2.md (real herdr v0.7.1,
 # protocol 14, macOS aarch64), refined by docs/herdr-backend.md's
 # "workspace-per-home" pass (AGENTS.md task herdr-sm-spaces-k4). Herdr is a
-# session provider ONLY (D3): the worktree provider stays treehouse, exactly
-# like tmux. Sourced only through bin/fm-backend.sh's fm_backend_source in
+# session provider ONLY (D3): task copies come from the native git worktree
+# allocator (bin/fm-git-worktree-lib.sh). Sourced only through bin/fm-backend.sh's fm_backend_source in
 # normal operation; the unit tests source it directly, so the FM_HOME fallback
 # below keeps that path sane without fm-backend.sh's preamble.
 #
@@ -26,7 +26,7 @@
 # focus, and agent-absence checks all agree under the session lock.
 # Every ambiguous recovered launch uses the default flat home workspace when
 # duplicate-agent risk is independently absent.
-# Target resolution stays parallel to the tmux adapter in both layouts.
+# Target resolution is the same in both layouts.
 # Projected create, move, and cleanup operations capture the named session's
 # exact active workspace and tab. On Herdr 0.7.5, an explicit close that
 # empties a non-focused workspace moves focus to that workspace's neighbor
@@ -87,9 +87,8 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 . "$FM_BACKEND_HERDR_ROOT/bin/fm-transition-lib.sh"
 
 # Shared, backend-neutral harness-process identity (bin/fm-agent-process-lib.sh):
-# the same agent|shell|other vocabulary the tmux adapter proves liveness with,
-# so a Herdr registration is verified against the pane's real processes by the
-# same rule (fm_backend_herdr_pane_process_state).
+# the agent|shell|other vocabulary, so a Herdr registration is verified against
+# the pane's real processes by one shared rule (fm_backend_herdr_pane_process_state).
 # shellcheck source=bin/fm-agent-process-lib.sh
 . "$FM_BACKEND_HERDR_ROOT/bin/fm-agent-process-lib.sh"
 # shellcheck source=bin/fm-timeout-lib.sh
@@ -149,7 +148,7 @@ FM_BACKEND_HERDR_SECONDMATE_MARKER=".fm-secondmate-home"
 # Version 2 additionally binds the successful projection's exact home,
 # session, workspace, tab, pane, parent, and presentation labels so a resumed
 # spawn can replace one verified agent-free husk under the session lock.
-# No send, capture, Treehouse, or general task-ownership path reads it.
+# No send, capture, task-copy, or general task-ownership path reads it.
 FM_BACKEND_HERDR_PRESENTATION_JOURNAL_SUFFIX=".herdr-presentation"
 
 # The config item a home writes to opt out of, or explicitly in to, the
@@ -541,8 +540,8 @@ fm_backend_herdr_version_check() {
 }
 
 # fm_backend_herdr_session: resolve which named herdr session this normal
-# spawn/op uses. HERDR_SESSION mirrors tmux's $TMUX ambient-selection for
-# adapter workspace/tab/pane operations: an operator (or firstmate's own
+# spawn/op uses. HERDR_SESSION is the ambient selection for adapter
+# workspace/tab/pane operations: an operator (or firstmate's own
 # isolated test harness) sets it explicitly; absent means herdr's own
 # "default" session. Do not use HERDR_SESSION alone for destructive test
 # cleanup; tests/herdr-test-safety.sh documents and guards that path.
@@ -1662,8 +1661,7 @@ fm_backend_herdr_projection_order_best_effort() {  # <session> <created-workspac
 }
 
 # fm_backend_herdr_server_ensure: start the herdr server for <session>
-# headless (no TUI client) if not already running, mirroring tmux's `tmux
-# has-session || tmux new-session -d`. Verified: a bare socket CLI call does
+# headless (no TUI client) if not already running. Verified: a bare socket CLI call does
 # NOT auto-start the server, so this must run before any workspace/tab/pane
 # call. The server outlives its launcher and passes its startup environment to
 # every later pane, so remove home, harness identity, and supervision selection
@@ -2094,8 +2092,7 @@ fm_backend_herdr_explicit_close_pane_confirmed() {  # <session> <pane_id>
 # running in <pane_id>, as one of agent|shell|other|unreadable, from `pane
 # process-info` plus the real process table. This is the process-level proof
 # fm_backend_herdr_pane_agent_state demands before it lets a registration count
-# as a live agent (issue #4115), built on the same shape the tmux adapter uses:
-# the foreground process group is authoritative, read through the shared
+# as a live agent (issue #4115): the foreground process group is authoritative, read through the shared
 # classifier in bin/fm-agent-process-lib.sh.
 #
 #   agent      - a foreground process is a verified harness (any identity
@@ -2106,8 +2103,8 @@ fm_backend_herdr_explicit_close_pane_confirmed() {  # <session> <pane_id>
 #   shell      - every foreground process is a recognized shell AND no
 #                descendant of the pane shell is a verified harness: positive
 #                proof the pane is shell-only. The descendant walk is what makes
-#                this safe for the crew shape, where a nested `treehouse get`
-#                shell sits under the pane's top shell.
+#                this safe for a crew shape where a nested shell sits under
+#                the pane's top shell.
 #   other      - the foreground group holds something that is neither: a tool
 #                the agent is running in its own process group, a pager, a
 #                stranger's process. Not a shell-only pane. An idle shell
@@ -2129,7 +2126,7 @@ fm_backend_herdr_explicit_close_pane_confirmed() {  # <session> <pane_id>
 # registration"): process-info's `.name` is the kernel process name (`node` for
 # Pi, `zsh` for a shell), `.argv0` the argv[0] basename (`pi`), and `.argv` /
 # `.cmdline` the full command line, so Pi is identified by argv[0] exactly as
-# the tmux probe identifies it from `ps`.
+# the shared classifier identifies it from `ps`.
 fm_backend_herdr_pane_process_state() {  # <session> <pane_id>
   local attempt=0 max_attempts=${FM_BACKEND_HERDR_IDLE_SHELL_PROOF_POLLS:-10} verdict
   while :; do
@@ -2393,7 +2390,7 @@ fm_backend_herdr_server_running_state() {  # <session>
 }
 
 # fm_backend_herdr_agent_state: recovery-grade state for the same session-start
-# sweep as the tmux classifier. It reuses the husk classifier rather than
+# sweep. It reuses the husk classifier rather than
 # creating a second Herdr state machine: a structurally gone pane is `missing`,
 # a confirmed agent-less pane is `dead` - whether nothing is registered or a
 # registration lingers over a shell-only pane (stale-agent, issue #4115) - a
@@ -2470,7 +2467,7 @@ fm_backend_herdr_agent_alive() {  # <target>
 # fm_backend_herdr_create_task: create the task's tab (one pane) in
 # <container> ("session:workspace_id"). Herdr does NOT enforce label
 # uniqueness itself (verified: two tabs can share a label), so the duplicate
-# check is ours, mirroring tmux's manual check.
+# check is ours.
 #
 # A same-labeled tab already existing no longer means an automatic refusal:
 # herdr persists and restores its whole session layout (workspaces/tabs/
@@ -3069,17 +3066,16 @@ fm_backend_herdr_target_ready() {  # <target>
 }
 
 # fm_backend_herdr_current_path: the live FOREGROUND process's cwd, or empty on
-# any error. Mirrors tmux's pane_current_path poll used for worktree-path
-# discovery after `treehouse get`.
+# any error. Spawn and relaunch use it to verify the pane entered its recorded
+# worktree.
 #
 # Verified pitfall: `pane get`'s `.result.pane.cwd` is the pane's cwd AT
 # CREATION TIME - the top-level shell's cwd - and does NOT update when that
-# shell `cd`s or enters a subshell (as `treehouse get` does). Reading it here
-# would make fm-spawn.sh's worktree-discovery poll never see the pane "leave"
-# the project directory, since `cwd` stays frozen at the original path forever.
-# `.result.pane.foreground_cwd` tracks the ACTUALLY RUNNING foreground
-# process's cwd instead, which is what changes when `treehouse get` enters its
-# worktree subshell - confirmed live against a real treehouse acquisition.
+# shell `cd`s or enters a subshell. Reading it here would make fm-spawn.sh's
+# worktree checks never see the pane "leave" the project directory, since `cwd`
+# stays frozen at the original path forever. `.result.pane.foreground_cwd`
+# tracks the ACTUALLY RUNNING foreground process's cwd instead, which is what
+# changes when the shell enters the worktree (confirmed live).
 fm_backend_herdr_current_path() {  # <target>
   fm_backend_herdr_target_ready "$1" || return 0
   fm_backend_herdr_cli "$FM_BACKEND_HERDR_SESSION" pane get "$FM_BACKEND_HERDR_PANE" 2>/dev/null \
@@ -3087,8 +3083,8 @@ fm_backend_herdr_current_path() {  # <target>
 }
 
 # fm_backend_herdr_send_text_line: send one line of TEXT then submit,
-# ATOMICALLY - mirrors tmux's `send-keys -t T text Enter`. Used for the fixed
-# spawn-time commands (treehouse get, the GOTMPDIR export). `pane run` types
+# ATOMICALLY. Used for the fixed spawn-time commands (the worktree cd, the
+# GOTMPDIR export). `pane run` types
 # the command and submits it in one call (verified).
 fm_backend_herdr_send_text_line() {  # <target> <text>
   fm_backend_herdr_target_ready "$1" || return 1
@@ -3130,9 +3126,9 @@ fm_backend_herdr_prepare_shell() ( # <target> <command>
 )
 
 # fm_backend_herdr_send_literal: send TEXT as literal, UNSUBMITTED input - the
-# caller sends Enter separately. Mirrors tmux's `send-keys -t T -l text`.
+# caller sends Enter separately.
 # Verified: `pane send-text` does NOT auto-submit (contrary to the addendum's
-# original guess); it behaves exactly like tmux's `-l` literal send.
+# original guess); it types the text literally without submitting.
 # The text is one CLI argument, so Linux refuses to exec any text above
 # 131,071 bytes (MAX_ARG_STRLEN, "Argument list too long"); a failed send
 # replays that stderr, or herdr's own, for the caller.
@@ -3161,7 +3157,7 @@ fm_backend_herdr_normalize_key() {  # <key>
 }
 
 # fm_backend_herdr_send_key: one named special key. Mirrors fm-send.sh's --key
-# path (tmux's `send-keys -t T key`).
+# path.
 fm_backend_herdr_send_key() {  # <target> <key>
   fm_backend_herdr_target_ready "$1" || return 1
   local key
@@ -3169,9 +3165,8 @@ fm_backend_herdr_send_key() {  # <target> <key>
   fm_backend_herdr_cli "$FM_BACKEND_HERDR_SESSION" pane send-keys "$FM_BACKEND_HERDR_PANE" "$key" >/dev/null 2>&1
 }
 
-# fm_backend_herdr_capture: bounded plain-text pane capture. Mirrors
-# fm-peek.sh's/fm-watch.sh's `tmux capture-pane -p -t T -S -N`. --source recent
-# is the closest herdr analogue to tmux's scrollback-bounded capture.
+# fm_backend_herdr_capture: bounded plain-text pane capture for fm-peek.sh and
+# fm-watch.sh. --source recent reads the scrollback-bounded recent output.
 #
 # Verified CLI quirk (herdr-verification-p2.md "pane read --lines bug", v0.7.1):
 # `pane read --source recent --lines N` returns COMPLETELY EMPTY output when N
@@ -3273,9 +3268,8 @@ fm_backend_herdr_composer_state() {  # <target> -> empty|pending|pending-unprove
 }
 
 # fm_backend_herdr_rendered_busy_state: busy|idle|unknown from the pane's
-# RENDERED busy footer, the same delivery-only signal bin/fm-tmux-lib.sh's
-# fm_pane_busy_state reads, scanning the same 40-line tail folded to its last
-# 12 non-blank rows. This is NOT a worker-state source: herdr's native
+# RENDERED busy footer (the delivery-only regexes bin/fm-composer-lib.sh
+# owns), scanning a 40-line tail folded to its last 12 non-blank rows. This is NOT a worker-state source: herdr's native
 # agent-state (fm_backend_herdr_busy_state) stays the semantic owner, and this
 # read exists only so the submit core below can confirm a delivery for a
 # harness whose native state never transitions. Without a harness argument the
@@ -3304,9 +3298,8 @@ fm_backend_herdr_rendered_busy_state() {  # <target> [harness] -> busy|idle|unkn
 # empty and the verdict is send-failed, or unknown when the clear cannot be
 # verified. Other harnesses skip this proof. Verified hazard
 # (herdr-verification-p2.md "slash/$ autocomplete popup"): a `/`- or
-# `$`-prefixed send opens a completion popup within ~0.1s, exactly like tmux's
-# claude/codex popups, so the caller's <settle> before the first Enter matters
-# here the same way it does for tmux.
+# `$`-prefixed send opens a completion popup within ~0.1s, so the caller's
+# <settle> before the first Enter matters.
 #
 # Confirmation signal: when the target is legibly idle before Enter,
 # submission is confirmed by fm_backend_herdr_wait_for_working observing a
@@ -3348,8 +3341,7 @@ fm_backend_herdr_rendered_busy_state() {  # <target> [harness] -> busy|idle|unkn
 #     composer is a no-op, not a duplicate delivery of <text>.
 # Fallback path, for a harness whose native agent-state is never legibly idle:
 # an idle-to-busy transition ACROSS our Enter, read from the pane's verified
-# busy footer instead of native agent-state (the rendered-footer twin of the
-# tmux submit core's turn-started confirmation in bin/fm-tmux-lib.sh), is proof
+# busy footer instead of native agent-state, is proof
 # the harness accepted the submission. The baseline is taken before the first
 # Enter and only when the native baseline was not legibly idle, so the
 # idle-baseline path still never reads pane content until native stays idle. A
@@ -3578,8 +3570,8 @@ fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep>
   done
 }
 
-# fm_backend_herdr_kill: remove the task's pane, best-effort (mirrors
-# tmux-kill-window's `|| true` contract). Verified: closing a tab's only pane
+# fm_backend_herdr_kill: remove the task's pane, best-effort (an already-gone
+# pane is not an error). Verified: closing a tab's only pane
 # closes the tab too, so a separate tab close is unnecessary.
 # When the close would empty a non-focused workspace, Herdr 0.7.5's explicit
 # close moves focus to that workspace's neighbor with no restore anywhere in
@@ -3818,10 +3810,10 @@ fm_backend_herdr_pane_for_tab() {  # <session> <workspace_id> <tab_id>
 }
 
 # fm_backend_herdr_resolve_bare_selector: the live-tab-listing fallback for an
-# ad hoc selector with no meta (mirrors tmux's list-windows grep). Searches
+# ad hoc selector with no meta. Searches
 # every RUNNING named herdr session (herdr session list) for a tab whose label
 # matches <name>, since herdr sessions are not addressed by one ambient
-# server the way a single tmux server is. Rare path in practice (herdr tasks
+# server. Rare path in practice (herdr tasks
 # normally carry meta), best-effort.
 fm_backend_herdr_resolve_bare_selector() {  # <name>
   local name=$1 sessions session tabs tab_id wsid pane_id

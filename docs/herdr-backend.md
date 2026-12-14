@@ -43,9 +43,8 @@ Firstmate invokes its CLI as a separate process.
 
 ### Selecting Herdr
 
-With nothing configured, Firstmate selects Herdr whenever the `herdr` CLI is installed, unless the primary itself runs inside tmux.
+Herdr is Firstmate's only runtime backend, so nothing needs configuring to select it.
 Start Herdr with `herdr` and launch the primary agent in its pane to watch tasks appear beside it.
-A tmux pane nested inside Herdr resolves to tmux because the innermost multiplexer wins.
 [`configuration.md`](configuration.md#backend-selection-order) owns the full selection order, including `config/backend` and `FM_BACKEND`.
 
 ### Spawn preflight and CI
@@ -53,12 +52,12 @@ A tmux pane nested inside Herdr resolves to tmux because the innermost multiplex
 Spawn stops before creating a Herdr container or acquiring a task worktree when `herdr`, `jq`, or the protocol floor is unavailable.
 No separate first-run provisioning is required.
 
-Before pooled task allocation or entry into a newly allocated native copy, Firstmate confirms that the new shell can execute a harmless readiness probe.
-This prevents interactive shell startup programs from consuming the one-shot Treehouse command before the prompt is ready.
-A shell that never acknowledges readiness fails before submitting the allocation or entry command; `bin/backends/herdr.sh` owns the bounded probe and cleanup mechanics.
+Before entry into a newly allocated native copy, Firstmate confirms that the new shell can execute a harmless readiness probe.
+This prevents interactive shell startup programs from consuming the one-shot entry command before the prompt is ready.
+A shell that never acknowledges readiness fails before submitting the entry command; `bin/backends/herdr.sh` owns the bounded probe and cleanup mechanics.
 
-The required CI lane uses the pinned installers in `bin/fm-install-herdr.sh` and `bin/fm-install-treehouse.sh`.
-Those script headers own release assets, checksums, download bounds, and post-install gates.
+The required CI lane uses the pinned installer in `bin/fm-install-herdr.sh`.
+Its header owns release assets, checksums, download bounds, and post-install gates.
 Real harness credential tests remain opt-in rather than part of default CI.
 
 ## Client selection
@@ -241,7 +240,7 @@ Creation proceeds in this order:
 Another parent with the same presentation label does not prevent publication or participate in restart reclaim.
 
 The token is visible in the workspace title, because Herdr exposes no verified hidden persistent field.
-Neither token, title, nor journal authorizes send, capture, task ownership, Treehouse return, or general recovery.
+Neither token, title, nor journal authorizes send, capture, task ownership, task-copy removal, or general recovery.
 
 ### Owning parent and tabs
 
@@ -362,6 +361,8 @@ The replacement is allowed only when all of these agree:
 - The parent identity and placement.
 - The non-target focus snapshot.
 
+The reclaiming spawn adopts the task's recorded native copy after the same ownership proof a relaunch uses, so the task's work survives the restart; a record without such a binding keeps the native refusal of a duplicate spawn.
+`tests/fm-backend.test.sh` pins that adoption and its refusals portably.
 The replacement tab and pane are created and verified before the old pane is rechecked and closed.
 Then the journal advances atomically to the replacement endpoint before metadata publication.
 The reclaim path never moves, closes, deletes, or renames a workspace and never touches a parent, sibling, captain, or foreign pane.
@@ -574,7 +575,7 @@ Some harnesses never present a legibly idle native baseline at all, so the compo
 That fallback alone can report delivered steers as unconfirmed when a mid-turn composer holds non-user status tokens.
 So it is paired with a rendered-footer transition.
 The pane's verified busy footer is read once before the first Enter, and an idle-to-busy transition across that Enter confirms the submit.
-It is the same semantic signal the native path uses and the same one the tmux submit core reads.
+It is the same semantic signal the native path uses.
 
 A pane already mid-turn cannot borrow a rendered-footer transition as proof of this delivery.
 After retries, only proven pending text plus native `working` can establish that its Enter was accepted and queued.
@@ -650,10 +651,10 @@ This prevents closing the workspace's last tab before a replacement exists.
 A registration alone never proves an agent.
 Herdr keeps a Pi registration after the Pi process has exited to a plain shell, whenever a nested interactive shell sits under the pane's top shell.
 In that case `agent get` still reports `agent=pi` with its last status.
-That nested shell is the crew shape `treehouse get` leaves behind (measured on Herdr 0.9.0 - [verification](verification/runtime-backends.md) "Stale agent registration"; upstream issue #4115).
+A nested interactive shell under the pane's top shell produces it (measured on Herdr 0.9.0 - [verification](verification/runtime-backends.md) "Stale agent registration"; upstream issue #4115).
 
 So before a registered agent counts as live, the pane classifier reads `pane process-info` and the real process table.
-It uses the shared harness-process classifier in `bin/fm-agent-process-lib.sh`, the same rule the tmux adapter proves liveness with:
+It uses the shared harness-process classifier in `bin/fm-agent-process-lib.sh`:
 
 | What the process view shows | Verdict |
 | --- | --- |
@@ -691,7 +692,7 @@ Neither the stopped-server exception nor the stale-registration verdict widens h
 Those paths still refuse an unreadable pane.
 A `stale-agent` pane is reused by recovery, never closed as a husk, because the shell it holds may be a nested worktree shell.
 
-Native registration still identifies Pi by name where tmux would see a generic interpreter.
+Native registration still identifies Pi by name where a process view alone would see a generic interpreter.
 The process-level proof only decides whether that registration is backed by a running process.
 `tests/fm-backend-herdr-agent-exit-shell-e2e.test.sh` pins the live-Pi versus leftover-shell distinction.
 [`verification/runtime-backends.md`](verification/runtime-backends.md#agent-lifecycle-control) owns the versioned evidence.

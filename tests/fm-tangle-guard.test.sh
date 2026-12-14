@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Behavior tests for the worktree-tangle guards.
 #
-# Firstmate is a treehouse-pooled git repo of itself: linked worktrees and
-# secondmate homes all sit at a detached HEAD on the default branch, while the
+# Firstmate task copies are native linked worktrees that sit at a detached
+# HEAD on the default branch until their worker branches, while the
 # PRIMARY checkout (FM_ROOT) is a normal checkout on a real branch. The "tangle"
 # is a crewmate branching/committing in the primary instead of its own worktree,
 # stranding the primary on a feature branch. Two guards cover it:
 #   GUARD 1 (prevention) - the brief asserts isolation before its branch step, and
-#            fm-spawn refuses to launch unless the resolved worktree is isolated.
+#            fm-spawn refuses to launch unless the worker's pane is in its copy.
 #   GUARD 2 (detection)  - fm-guard and fm-bootstrap alarm when the primary is on
 #            a feature branch, and stay silent on the default branch or detached.
 # These cases pin: the shared lib's branch classification, the fm-guard banner,
@@ -151,140 +151,43 @@ test_brief_assertion_precedes_branch() {
 
 # --- GUARD 1b: fm-spawn isolation abort -------------------------------------
 
-# Spawn isolation uses the shared spawn fakebin (pane path + window ops).
+# The fake herdr pane reports FM_FAKE_PANE_PATH as its cwd when set, standing in
+# for a pane whose shell never reached the recorded task copy.
 run_spawn() {
   local home=$1 id=$2 proj=$3 pane=$4 fakebin=$5
   fm_test_spawn_brief "$home" "$id" brief
-  fm_test_run_spawn "$home" "$pane" "$fakebin" \
+  FM_FAKE_PANE_PATH="$pane" fm_test_run_spawn "$home" "$pane" "$fakebin" \
     "$id" "$proj" codex --mode no-mistakes --yolo off
 }
 
 test_spawn_isolation_abort() {
   local home proj fakebin out status
   home="$TMP_ROOT/spawn-home"
-  mkdir -p "$home/data"
-  proj=$(make_repo "$TMP_ROOT/spawn-proj")
+  fm_test_spawn_home "$home" codex
+  proj="$TMP_ROOT/spawn-proj"
+  fm_test_spawn_project "$proj"
   fakebin=$(make_spawn_fakebin "$TMP_ROOT/spawn-fake")
   # The assertions concern identity, not how long an unchanged cwd is polled.
   fm_test_fake_sleep_noop "$fakebin"
-  # A genuine isolated linked worktree of the project, detached on the default.
-  git -C "$proj" worktree add -q --detach "$TMP_ROOT/spawn-wt" >/dev/null 2>&1
-  # The non-git case must BE non-git wherever this suite runs. A directory under
-  # TMPDIR is not one when TMPDIR itself sits inside a git repository - git walks
-  # up and finds that repo, and the spawn reports the subdirectory cause instead.
-  # GIT_CEILING_DIRECTORIES stops that upward walk: git does not chdir up into a
-  # listed directory, though it never excludes the directory being searched, so
-  # the ceiling is the PARENT of the path handed to the spawn (git(1),
-  # "GIT_CEILING_DIRECTORIES").
-  mkdir -p "$TMP_ROOT/spawn-notgit-root/plain" "$proj/sub"
+  mkdir -p "$TMP_ROOT/spawn-plain" "$proj/sub"
 
-  # Abort: the pane resolves to a plain non-git directory (not a worktree at all).
-  # The discovery poll screens every candidate with the isolation conditions, so
-  # a path like this is never adopted and the refusal comes from the poll's own
-  # deadline, naming the path and why it was rejected. The assertions pin which
-  # cause fired, not the operator wording that explains it.
-  out=$(GIT_CEILING_DIRECTORIES="$TMP_ROOT/spawn-notgit-root" \
-    run_spawn "$home" abort-notgit-dd4 "$proj" "$TMP_ROOT/spawn-notgit-root/plain" "$fakebin"); status=$?
-  expect_code 1 "$status" "spawn into a non-worktree dir should abort"
-  assert_contains "$out" "did not enter an isolated worktree" "non-worktree spawn lacked the isolation error"
-  assert_contains "$out" "not inside a git worktree" "non-worktree spawn did not say why the path was rejected"
-  assert_absent "$home/state/abort-notgit-dd4.meta" "aborted spawn must not record meta"
+  # Abort: the pane shell is in a plain directory, not the recorded copy.
+  out=$(run_spawn "$home" abort-notgit-dd4 "$proj" "$TMP_ROOT/spawn-plain" "$fakebin"); status=$?
+  expect_code 1 "$status" "spawn whose pane is outside its recorded copy should abort"
+  assert_contains "$out" "not its recorded worktree" "outside-copy spawn lacked the isolation error"
+  assert_contains "$out" "$TMP_ROOT/spawn-plain" "outside-copy spawn did not name where the pane was"
 
-  # Abort: the pane resolves INTO the primary checkout (a subdir of PROJ_ABS).
+  # Abort: the pane shell is INSIDE the primary checkout.
   out=$(run_spawn "$home" abort-primary-ee5 "$proj" "$proj/sub" "$fakebin"); status=$?
-  expect_code 1 "$status" "spawn landing inside the primary checkout should abort"
-  assert_contains "$out" "did not enter an isolated worktree" "primary-checkout spawn lacked the isolation error"
-  assert_contains "$out" "not a worktree root" "primary-checkout spawn did not say why the path was rejected"
-  assert_absent "$home/state/abort-primary-ee5.meta" "aborted spawn must not record meta"
+  expect_code 1 "$status" "spawn whose pane is inside the primary checkout should abort"
+  assert_contains "$out" "not its recorded worktree" "primary-checkout spawn lacked the isolation error"
 
-  # Proceed: the pane resolves to a genuine, isolated worktree.
-  out=$(run_spawn "$home" ok-isolated-ff6 "$proj" "$TMP_ROOT/spawn-wt" "$fakebin"); status=$?
-  expect_code 0 "$status" "spawn into a genuine isolated worktree should succeed"
+  # Proceed: the pane shell entered the recorded native copy.
+  out=$(run_spawn "$home" ok-isolated-ff6 "$proj" "" "$fakebin"); status=$?
+  expect_code 0 "$status" "spawn whose pane entered its recorded copy should succeed: $out"
   assert_contains "$out" "spawned ok-isolated-ff6" "isolated spawn did not report success"
-  assert_not_contains "$out" "isolated worktree" "isolated spawn wrongly tripped the guard"
-  pass "fm-spawn: aborts unless the resolved worktree is a genuine, isolated worktree"
-}
-
-# --- GUARD 1c: fm-spawn tmux window construction ----------------------------
-
-# The prevention guard also depends on fm-spawn building robust tmux commands
-# under a non-default tmux config (base-index 1, automatic-rename on). A RECORDING
-# fake tmux logs every invocation and returns a sentinel window id, so these
-# assertions pin the command construction deterministically, with no live tmux:
-#   - window creation targets the session with a trailing colon (append form), so
-#     tmux appends at the next free index instead of the active window index, which
-#     collides under base-index 1;
-#   - the window id is captured (-P -F #{window_id}) and automatic-rename/allow-rename
-#     are disabled so the fm-<id> name survives treehouse cd'ing into the worktree;
-#   - the treehouse-get send-keys and the worktree wait loop target that stable
-#     window id, never the (possibly-renamed) name - a lost name would let
-#     display-message fall back to the active client's window and misread firstmate's
-#     OWN pane as the worktree, tangling a hook into the primary checkout.
-make_spawn_record_fakebin() {
-  local dir=$1 fakebin
-  fakebin=$(fm_fakebin "$dir")
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-[ -n "${FM_TMUX_REC:-}" ] && printf 'tmux %s\n' "$*" >> "$FM_TMUX_REC"
-case "$*" in
-  *"#{pane_current_path}"*) printf '%s\n' "${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
-esac
-case "${1:-}" in
-  display-message) printf 'firstmate\n'; exit 0 ;;
-  new-window) printf '%s\n' "@spawnwid"; exit 0 ;;
-  list-windows) exit 0 ;;
-  has-session|new-session|send-keys|set-window-option) exit 0 ;;
-esac
-exit 0
-SH
-  chmod +x "$fakebin/tmux"
-  fm_fake_exit0 "$fakebin" treehouse
-  printf '%s\n' "$fakebin"
-}
-
-run_spawn_record() {
-  local home=$1 id=$2 proj=$3 pane=$4 fakebin=$5 rec=$6
-  fm_test_spawn_brief "$home" "$id" brief
-  FM_TMUX_REC="$rec" \
-    fm_test_run_spawn "$home" "$pane" "$fakebin" \
-    "$id" "$proj" codex --mode no-mistakes --yolo off
-}
-
-test_spawn_tmux_window_construction() {
-  local home proj fakebin rec wt out status
-  home="$TMP_ROOT/spawn-rec-home"
-  mkdir -p "$home/data"
-  proj=$(make_repo "$TMP_ROOT/spawn-rec-proj")
-  fakebin=$(make_spawn_record_fakebin "$TMP_ROOT/spawn-rec-fake")
-  rec="$TMP_ROOT/spawn-rec.log"
-  : > "$rec"
-  wt="$TMP_ROOT/spawn-rec-wt"
-  git -C "$proj" worktree add -q --detach "$wt" >/dev/null 2>&1
-
-  out=$(run_spawn_record "$home" rec-win-gg7 "$proj" "$wt" "$fakebin" "$rec"); status=$?
-  expect_code 0 "$status" "spawn into a genuine worktree should succeed"
-  assert_contains "$out" "spawned rec-win-gg7" "recording spawn did not report success"
-
-  # Bug 1 fix: append-form window creation (trailing colon on the session target).
-  assert_grep "new-window -dP -F #{window_id} -t firstmate: -n fm-rec-win-gg7" "$rec" \
-    "new-window must append at the session (trailing colon) and capture the window id"
-  assert_no_grep "new-window -dP -F #{window_id} -t firstmate -n" "$rec" \
-    "new-window must not target the bare session name (collides under base-index 1)"
-
-  # Bug 2 fix (a): pin the window name against automatic-rename / allow-rename.
-  assert_grep "set-window-option -t @spawnwid automatic-rename off" "$rec" \
-    "must disable automatic-rename on the spawned window"
-  assert_grep "set-window-option -t @spawnwid allow-rename off" "$rec" \
-    "must disable allow-rename on the spawned window"
-
-  # Bug 2 fix (b): treehouse-get and the worktree wait loop target the stable id.
-  assert_grep "send-keys -t @spawnwid treehouse get Enter" "$rec" \
-    "treehouse get must be sent to the stable window id"
-  assert_grep "display-message -p -t @spawnwid #{pane_current_path}" "$rec" \
-    "the worktree wait loop must query the stable window id, not the name"
-
-  pass "fm-spawn: appends windows by session-colon, pins the name, and targets the window id"
+  assert_not_contains "$out" "not its recorded worktree" "isolated spawn wrongly tripped the guard"
+  pass "fm-spawn: aborts unless the worker's pane is in its recorded native copy"
 }
 
 test_lib_classification
@@ -292,4 +195,3 @@ test_guard_banner
 test_bootstrap_line
 test_brief_assertion_precedes_branch
 test_spawn_isolation_abort
-test_spawn_tmux_window_construction

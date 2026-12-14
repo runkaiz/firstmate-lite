@@ -22,12 +22,12 @@ The shared wake presentation carries the current mode and compact policy referen
 The delivery fixture reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` and verifies that new proactive no-mistakes briefs omit the intermediate done/invocation exchange, retain the current-mode recheck and explicit holds, and restore the baseline when off.
 Merge fixtures prove ordinary green reviewed PRs can use the proactive path with yolo off, while off/malformed/revoked mode, unresolved/unreadable reviews, red/missing checks, holds, queues, and waivers refuse before the forge merge.
 The mode is re-read under the toggle's lock before that synchronous action.
-No endpoint or backend lifecycle mechanism changed, so tmux and Herdr use the same instruction path without backend-specific changes.
+No endpoint or backend lifecycle mechanism changed, so Herdr uses the same instruction path without backend-specific changes.
 These are executable-interface and package-contract fixtures, not proof of model obedience, live forge merging, or measured turn/token/latency improvement.
 On 2026-11-15, GNU Bash 5.3.15 on Linux passed the local-only extension through `tests/fm-task-delivery.test.sh` and `tests/fm-supervision-instructions.test.sh`.
 The local landing fixture exercises proactive local landing with project and dispatch yolo off; proactive on fast-forwards to the declared ship head, while off/malformed mode, a review-first restriction persisted as a captain hold, failed/missing readiness, and a dirty worker copy refuse without moving the default branch.
 The supervisor remains responsible for interpreting natural-language restrictions, scope, and validation evidence; these fixtures prove the executable guards, not that model judgment.
-The shared merge entrypoint and instruction delivery have no harness-specific or tmux/Herdr lifecycle change.
+The shared merge entrypoint and instruction delivery have no harness-specific or Herdr lifecycle change.
 The policy owner remains the [conditional proactive policy](../../.agents/skills/proactive/policy.md).
 
 ## Native session-start delivery
@@ -54,7 +54,7 @@ codex: linked instructions, skill, native startup digest, and home session lock 
 
 The fixture used Claude's linked project settings and a trusted Codex project with the test-only hook prompt bypass above.
 The loopback provider rejected the requests after capture, so this verifies native discovery and startup delivery without a model response or external API.
-`bash bin/fm-test-run.sh tests/fm-split-home.test.sh` verifies the installer, shared update, and task lifecycle with local Git and stubbed tmux.
+`bash bin/fm-test-run.sh tests/fm-split-home.test.sh` verifies the installer, shared update, and task lifecycle with local Git and a fake Herdr.
 
 ### Combined checkout transport
 
@@ -111,7 +111,8 @@ finished=1786048723
 
 The worker started before the harness exited and published 6s after it was gone.
 
-Codex was not installed as a run-tier lab in this measurement, so its evidence for this fact is NOT refreshed; `tests/fm-sessionstart-hook-live-e2e.test.sh` asserts it for each installed Claude and Codex exec adapter and is the command that refreshes their record.
+Codex was not installed as a run-tier lab in this measurement, so its evidence for this fact is NOT refreshed.
+The tmux-hosted live guard that asserted it for each installed Claude and Codex exec adapter was retired with the tmux backend; until a Herdr-hosted replacement exists, re-prove it by hand in an isolated lab session from `bin/fm-herdr-lab.sh`.
 A harness that did reap the worker degrades loudly rather than silently: the leftover record reads as an abandoned run needing a rerun, and the next session start re-derives every finding, because these sweeps are idempotent detectors.
 
 Current deterministic and live entry points:
@@ -120,11 +121,9 @@ Current deterministic and live entry points:
 tests/fm-sessionstart-nudge.test.sh
 tests/fm-session-start.test.sh
 tests/fm-startup-network.test.sh
-FM_SESSIONSTART_HOOK_LIVE_E2E=1 tests/fm-sessionstart-hook-live-e2e.test.sh
 ```
 
-`tests/fm-sessionstart-hook-live-e2e.test.sh` is the command that refreshes the Claude and Codex exec table above; run it after upgrading any of those harnesses.
-It reports an absent adapter explicitly and refuses to pass when neither adapter was installed.
+No automated live guard currently refreshes the Claude and Codex exec table above; after upgrading either harness, re-prove it by hand in an isolated lab session from `bin/fm-herdr-lab.sh`.
 
 ### Per-task endpoint reads cannot truncate the digest
 

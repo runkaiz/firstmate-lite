@@ -1312,9 +1312,9 @@ test_branch_prefix_command_is_shell_safe() {
 
 test_worker_role_scope
 
-# Rule 2 governs file edits rather than pool administration, so every crewmate
-# scaffold must prohibit the administrative act itself. The rule is emitted from
-# one shared string so the ship and scout copies cannot drift apart.
+# Rule 2 governs file edits rather than worktree administration, so every
+# crewmate scaffold must prohibit the administrative act itself. The rule is
+# emitted from one shared string so the ship and scout copies cannot drift apart.
 test_crewmate_scaffolds_forbid_pool_administration() {
   local home id brief mode ship_rule scout_rule
   home="$TMP_ROOT/pool-admin-home"
@@ -1325,19 +1325,17 @@ test_crewmate_scaffolds_forbid_pool_administration() {
     FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" alpha --mode "$mode" >/dev/null 2>&1 \
       || fail "fm-brief.sh --mode $mode exited non-zero"
     brief="$home/data/$id/brief.md"
-    assert_grep "worktree pool" "$brief" \
-      "$mode ship brief did not name the shared worktree pool"
-    assert_grep "create, remove, return, prune, move, or reassign" "$brief" \
+    assert_grep "task-copy root" "$brief" \
+      "$mode ship brief did not name the shared task-copy root"
+    assert_grep "create, remove, prune, move, or reassign" "$brief" \
       "$mode ship brief did not state the prohibition around the act"
     # shellcheck disable=SC2016 # Literal command text must remain unexpanded.
     assert_grep 'git worktree add|remove|move|prune' "$brief" \
       "$mode ship brief did not name the concrete git worktree commands"
-    assert_grep "treehouse" "$brief" \
-      "$mode ship brief did not name the treehouse mutation commands"
-    assert_grep "any other worktree provider" "$brief" \
-      "$mode ship brief pinned one provider instead of covering every provider"
-    assert_grep "sibling slot" "$brief" \
-      "$mode ship brief did not forbid writing into a sibling slot"
+    assert_grep "equivalent runtime-backend operations" "$brief" \
+      "$mode ship brief pinned one command set instead of covering every equivalent operation"
+    assert_grep "sibling worktree" "$brief" \
+      "$mode ship brief did not forbid writing into a sibling worktree"
     # shellcheck disable=SC2016 # Literal backticks and braces must remain unexpanded.
     assert_grep 'blocked [at=<epoch>]: {what you need}' "$brief" \
       "$mode ship brief gave the prohibition no exit for a genuine second-checkout need"
@@ -1346,7 +1344,7 @@ test_crewmate_scaffolds_forbid_pool_administration() {
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-pool-scout alpha --scout >/dev/null 2>&1 \
     || fail "fm-brief.sh --scout exited non-zero"
   brief="$home/data/brief-pool-scout/brief.md"
-  assert_grep "worktree pool" "$brief" "scout brief did not name the shared worktree pool"
+  assert_grep "task-copy root" "$brief" "scout brief did not name the shared task-copy root"
   # shellcheck disable=SC2016 # Literal backticks and braces must remain unexpanded.
   assert_grep 'blocked [at=<epoch>]: {what you need}' "$brief" "scout brief gave the prohibition no exit"
 
@@ -1365,7 +1363,7 @@ test_crewmate_scaffolds_forbid_pool_administration() {
   assert_grep 'blocked [at=<epoch>]: {the daemon error}' "$brief" \
     "scout brief lost the daemon-error reporting instruction"
 
-  pass "fm-brief.sh: every crewmate scaffold forbids administering the shared worktree pool"
+  pass "fm-brief.sh: every crewmate scaffold forbids administering shared task copies"
 }
 
 test_source_quotes_are_verbatim_and_separate_from_intent() {

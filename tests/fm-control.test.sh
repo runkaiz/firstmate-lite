@@ -19,8 +19,8 @@
 #      while fm-send's marking of the same task is untouched.
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-control-lib.sh"
 # shellcheck source=/dev/null
@@ -54,89 +54,108 @@ verified_adapter_contract() {  # <harness> -> exit command, interrupt key, repea
 
 # --- fake session provider --------------------------------------------------
 #
-# A tmux stub whose whole model is four files under $FM_FAKE_DIR:
-#   command  the pane's foreground process name, which IS the agent-state
-#            classifier's input (bin/backends/tmux.sh).
-#   cwd      the pane's current path.
-#   literal  every `send-keys -l` payload, one per line - exactly what was
+# A stateful fake herdr (tests/fixtures.sh) driven by a hook whose whole model
+# is a few files under $FM_FAKE_DIR:
+#   command  the pane's foreground process name; a shell name (zsh, bash, sh)
+#            means no agent runs, a verified harness name is the pane's
+#            registered agent, and anything else runs unregistered and
+#            cannot be attributed.
+#   status   optional native agent status (default idle).
+#   literal  every `pane send-text` payload, one per line - exactly what was
 #            typed into the composer.
-#   keys     every named key send, one per line.
-#   pane     optional capture-pane override, for an adapter whose busy verdict
-#            is read from the rendered tail.
+#   keys     every named key send, one per line, in firstmate's key names.
+#   pane     optional `pane read` override, for an adapter whose state is read
+#            from the rendered screen.
 #   key-times  every named key with its wall-clock send time.
+#   composer   text typed and not yet submitted or cleared, shown in the
+#            default screen's composer box.
+#   gone     when present, the task's pane is closed.
 # Two transitions make it a lifecycle model rather than a recorder: a literal
 # that is the harness's exit command flips `command` to a shell (the agent
 # stopped), and a literal carrying a launch brief flips it to the value in
 # `becomes` (a new agent came up). FM_FAKE_NEVER_DIES suppresses the first, so
 # a stubborn agent can be tested too.
-make_tmux_stub() {  # <dir> -> echoes fakebin dir
+make_herdr_stub() {  # <dir> -> echoes fakebin dir
   local dir=$1 fb="$1/fakebin"
   mkdir -p "$fb"
-  cat > "$fb/tmux" <<'SH'
+  fm_test_fake_herdr "$fb"
+  cat > "$fb/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
 set -u
 D=$FM_FAKE_DIR
-case "${1:-}" in
-  send-keys)
-    shift
-    literal=0
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -t) shift 2 ;;
-        -l) literal=1; shift ;;
-        *) break ;;
-      esac
-    done
-    payload=${1:-}
-    if [ "$literal" = 1 ]; then
-      printf '%s\n' "$payload" >> "$D/literal"
-      if [ -z "${FM_FAKE_NEVER_DIES:-}" ] \
-         && { [ "$payload" = /exit ] || [ "$payload" = /quit ]; }; then
-        printf 'zsh' > "$D/command"
-      fi
-      case "$payload" in
-        *'encode launch-brief'* | *'Firstmate operational input waiting: read'*) cat "$D/becomes" > "$D/command" ;;
-      esac
-    else
-      printf '%s\n' "$payload" >> "$D/keys"
-      printf '%s %s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" "$payload" >> "$D/key-times"
-      if [ -n "${FM_FAKE_INTERRUPT_STOPS_AGENT:-}" ] \
-         && { [ "$payload" = Escape ] || [ "$payload" = C-c ]; }; then
-        printf 'zsh' > "$D/command"
-      fi
+STATE="${0%/*}/.herdr-state.json"
+case "${1:-} ${2:-}" in
+  "pane send-text")
+    payload=${4:-}
+    printf '%s\n' "$payload" >> "$D/literal"
+    printf '%s' "$payload" >> "$D/composer"
+    if [ -z "${FM_FAKE_NEVER_DIES:-}" ] \
+       && { [ "$payload" = /exit ] || [ "$payload" = /quit ]; }; then
+      printf 'zsh' > "$D/command"
     fi
-    exit 0 ;;
-  display-message)
-    for a in "$@"; do
-      case "$a" in
-        *cursor_y*) printf '1\n'; exit 0 ;;
-        *pane_current_command*) cat "$D/command"; printf '\n'; exit 0 ;;
-        *pane_current_path*) cat "$D/cwd"; printf '\n'; exit 0 ;;
-      esac
-    done
-    printf 'fakepane\n'; exit 0 ;;
-  capture-pane)
-    if [ -f "$D/after-enter" ] && [ -f "$D/keys" ] && grep -qx Enter "$D/keys"; then
-      # after-enter-late holds how many captures after Enter still show the
-      # ordinary pane, for a screen that renders after the submit has read it.
-      late=0
-      [ ! -f "$D/after-enter-late" ] || late=$(cat "$D/after-enter-late")
-      if [ "$late" -gt 0 ]; then
-        printf '%s' "$((late - 1))" > "$D/after-enter-late"
-      else
-        cat "$D/after-enter"
-        exit 0
-      fi
-    fi
-    if [ -f "$D/pane" ]; then cat "$D/pane"; else printf '╭────╮\n│    │\n╰────╯\n'; fi
-    exit 0 ;;
-  list-windows)
-    if [ -f "$D/windows" ]; then cat "$D/windows"; fi
-    exit 0 ;;
+    case "$payload" in
+      *'encode launch-brief'* | *'Firstmate operational input waiting: read'*) cat "$D/becomes" > "$D/command" ;;
+    esac ;;
+  "pane send-keys")
+    case "${4:-}" in
+      enter) key=Enter ;; escape) key=Escape ;; ctrl+c) key=C-c ;; ctrl+u) key=C-u ;; *) key=${4:-} ;;
+    esac
+    printf '%s\n' "$key" >> "$D/keys"
+    case "$key" in Enter|C-u|C-c) : > "$D/composer" ;; esac
+    printf '%s %s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" "$key" >> "$D/key-times"
+    if [ -n "${FM_FAKE_INTERRUPT_STOPS_AGENT:-}" ] \
+       && { [ "$key" = Escape ] || [ "$key" = C-c ]; }; then
+      printf 'zsh' > "$D/command"
+    fi ;;
 esac
+# Mirror the model into the pane the next call reads.
+# The default screen is a composer box showing whatever is typed and unsubmitted.
+screen="$D/default-screen"
+typed=$(cat "$D/composer" 2>/dev/null)
+if [ -z "$typed" ]; then
+  printf '╭────╮\n│    │\n╰────╯\n' > "$screen"
+else
+  rule=$(printf '%*s' "$((${#typed} + 2))" '' | sed 's/ /─/g')
+  printf '╭%s╮\n│ %s │\n╰%s╯\n' "$rule" "$typed" "$rule" > "$screen"
+fi
+[ ! -f "$D/pane" ] || screen="$D/pane"
+if [ "${1:-} ${2:-}" = "pane read" ] && [ -f "$D/after-enter" ] && [ -f "$D/keys" ] && grep -qx Enter "$D/keys"; then
+  # after-enter-late holds how many reads after Enter still show the ordinary
+  # pane, for a screen that renders after the submit has read it.
+  late=0
+  [ ! -f "$D/after-enter-late" ] || late=$(cat "$D/after-enter-late")
+  if [ "$late" -gt 0 ]; then
+    printf '%s' "$((late - 1))" > "$D/after-enter-late"
+  else
+    screen="$D/after-enter"
+  fi
+fi
+# A recognized harness is a registered Herdr agent; any other non-shell process
+# runs in the foreground with no agent registration.
+agent=$(cat "$D/command" 2>/dev/null) foreground=''
+case "$agent" in
+  zsh|bash|sh|-zsh) agent='' ;;
+  claude*|codex*|pi|omp|agy) ;;
+  *) foreground=$agent agent='' ;;
+esac
+# Herdr cannot attribute an unrecognized foreground process: its agent read
+# fails without a definitive no-agent answer.
+if [ -n "$foreground" ] && [ "${1:-} ${2:-}" = "agent get" ]; then
+  printf '{"error":{"code":"agent_detection_failed","message":"cannot attribute %s"}}\n' "$foreground"
+  exit 1
+fi
+status=idle
+[ ! -f "$D/status" ] || status=$(cat "$D/status")
+if [ -f "$D/gone" ]; then
+  jq '.tabs = []' "$STATE" > "$STATE.tmp.$$" && mv "$STATE.tmp.$$" "$STATE"
+else
+  jq --arg a "$agent" --arg f "$foreground" --arg s "$status" --arg c "$screen" --arg d "$(cat "$D/cwd" 2>/dev/null)" \
+    '.tabs |= map(.agent = $a | .foreground = $f | .status = $s | .screen = $c | .cwd = $d)' \
+    "$STATE" > "$STATE.tmp.$$" && mv "$STATE.tmp.$$" "$STATE"
+fi
 exit 0
 SH
-  chmod +x "$fb/tmux"
+  chmod +x "$fb/.herdr-hook"
   cat > "$fb/sleep" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -153,7 +172,7 @@ new_case() {
   : > "$dir/fake/keys"
   printf 'zsh' > "$dir/fake/command"
   printf 'claude' > "$dir/fake/becomes"
-  make_tmux_stub "$dir" >/dev/null
+  make_herdr_stub "$dir" >/dev/null
   printf '%s\n' "$dir"
 }
 
@@ -161,8 +180,8 @@ new_case() {
 # Builds the task's worktree (a real git worktree so the relaunch checkpoint
 # has something to account for), its brief, and its state/<id>.meta.
 add_task() {
-  local dir=$1 id=$2 harness=$3 kind=${4:-ship} backend=${5:-tmux}
-  local window=${6:-fmses:fm-$id}
+  local dir=$1 id=$2 harness=$3 kind=${4:-ship} backend=${5:-herdr}
+  local window=${6:-fm-test:w$id:p1}
   local home="$dir/home" proj="$dir/proj-$id" wt="$dir/wt-$id"
   fm_git_worktree "$proj" "$wt" "task-$id"
   mkdir -p "$home/data/$id"
@@ -178,10 +197,16 @@ add_task() {
     echo "yolo=off"
     echo "model=default"
     echo "effort=default"
-    [ "$backend" = tmux ] || echo "backend=$backend"
+    echo "backend=$backend"
+    if [ "$backend" = herdr ]; then
+      echo herdr_session=fm-test
+      echo "herdr_workspace_id=w$id"
+      echo "herdr_tab_id=w$id:t1"
+      echo "herdr_pane_id=w$id:p1"
+    fi
   } > "$home/state/$id.meta"
-  printf '%s\n' "fm-$id" > "$dir/fake/windows"
   printf '%s' "$wt" > "$dir/fake/cwd"
+  [ "$backend" != herdr ] || fm_test_herdr_seed "$dir/fakebin" "$id" "" "$wt"
 }
 
 # run_control <case-dir> <args...>: run fm-control against the case's home with
@@ -308,14 +333,14 @@ test_unverified_harness_is_refused() {
 
 test_backend_key_capability_matrix() {
   local backend key
-  for backend in tmux herdr; do
-    for key in Escape Enter C-c C-u; do
-      fm_control_backend_supports_key "$backend" "$key" \
-        || fail "$backend should be able to deliver $key"
-    done
+  for key in Escape Enter C-c C-u; do
+    fm_control_backend_supports_key herdr "$key" \
+      || fail "herdr should be able to deliver $key"
   done
-  fm_control_backend_supports_key bogus Enter \
-    && fail "an unknown backend must not claim any key"
+  for backend in bogus tmux; do
+    fm_control_backend_supports_key "$backend" Enter \
+      && fail "the $backend backend must not claim any key"
+  done
   pass "fm-control-lib: the backend key matrix matches each adapter's real send-key surface"
 }
 
@@ -354,16 +379,15 @@ test_removed_backend_record_refuses_stop_verbs() {
   } >> "$dir/home/state/t1.meta"
   out=$(run_control "$dir" t1 exit); rc=$?
   expect_code 1 "$rc" "exit on a removed backend should refuse"$'\n'"$out"
-  assert_contains "$out" "herdr or tmux" "the removed-backend refusal should name the replacement backends"
+  assert_contains "$out" "herdr" "the removed-backend refusal should name the replacement backend"
   [ -z "$(literals "$dir")" ] || fail "a removed backend must receive no exit command"
   pass "fm-control: a task record on a removed backend refuses exit with the switch instruction"
 }
 
-test_state_verified_backends_are_exactly_tmux_and_herdr() {
-  fm_control_backend_state_verified tmux || fail "tmux has a recovery-grade classifier"
+test_state_verified_backend_is_exactly_herdr() {
   fm_control_backend_state_verified herdr || fail "herdr has a recovery-grade classifier"
   local backend
-  for backend in bogus zellij; do
+  for backend in bogus tmux zellij; do
     fm_control_backend_state_verified "$backend" \
       && fail "$backend has no recovery-grade classifier and must not claim one"
   done
@@ -403,7 +427,7 @@ test_explicit_endpoint_is_refused() {
   dir=$(new_case endpoint)
   add_task "$dir" t1 claude
   alive_as "$dir" claude
-  out=$(run_control "$dir" "fmses:fm-t1" exit); rc=$?
+  out=$(run_control "$dir" "fm-test:wt1:p1" exit); rc=$?
   expect_code 1 "$rc" "an explicit endpoint should refuse"
   assert_contains "$out" "exact task id only" "the refusal should name the exact-id rule"
   [ -z "$(literals "$dir")" ] || fail "a refused target must receive no bytes"
@@ -569,23 +593,20 @@ test_already_stopped_exit_is_idempotent() {
   pass "fm-control exit: an already-stopped agent is idempotent success with no bytes sent"
 }
 
-test_missing_tmux_endpoint_refuses_rather_than_claiming_a_stop() {
+test_proven_gone_endpoint_reports_endpoint_gone() {
   local dir out rc
   dir=$(new_case gone)
   add_task "$dir" t1 claude
-  : > "$dir/fake/windows"
+  : > "$dir/fake/gone"
   out=$(run_control "$dir" t1 exit); rc=$?
-  # `missing` on tmux is not a finding about the endpoint. A task record carries
-  # no socket identity for it, and any inventory describes only the tmux server
-  # this process addresses, so a window that is merely on a server this seat
-  # cannot reach is indistinguishable from one that was destroyed. exit refuses
-  # rather than claim a stop it cannot see, and sends nothing to an address it
-  # cannot trust. Reclaim of a destroyed endpoint is Herdr-only
-  # (docs/agent-control.md "Reclaiming a task whose endpoint is gone").
-  expect_code 1 "$rc" "a tmux endpoint whose absence cannot be proven must refuse"
-  assert_not_contains "$out" "endpoint-gone" "exit must not report a stop it could not prove"
-  [ -z "$(literals "$dir")" ] || fail "nothing may be sent into an endpoint exit cannot trust"
-  pass "fm-control exit: an unprovable tmux endpoint refuses instead of claiming the agent stopped"
+  # Herdr reads are scoped to the session the record names, so a pane its own
+  # session no longer lists is proven gone: exit's postcondition already holds,
+  # it reports the lost endpoint rather than an ordinary stop, and it sends
+  # nothing anywhere.
+  expect_code 0 "$rc" "a proven-gone endpoint should report its outcome"$'\n'"$out"
+  assert_contains "$out" "endpoint-gone" "exit must report that the endpoint did not survive"
+  [ -z "$(literals "$dir")" ] || fail "nothing may be sent once the endpoint is gone"
+  pass "fm-control exit: a proven-gone Herdr endpoint reports endpoint-gone and sends nothing"
 }
 
 test_interrupt_refuses_when_no_agent_runs() {
@@ -863,7 +884,7 @@ test_typed_delivery_requires_a_live_worker() {
   for command in zsh unknown-agent; do
     alive_as "$dir" "$command"
     out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-      FM_ROOT_OVERRIDE="$dir/home" "$SEND" fmses:fm-t1 'pwd > result.txt' 2>&1); rc=$?
+      FM_ROOT_OVERRIDE="$dir/home" "$SEND" fm-test:wt1:p1 'pwd > result.txt' 2>&1); rc=$?
     expect_code 1 "$rc" "unattributed worker accepted text: $out"
     assert_contains "$out" "no confirmed live worker" "text refusal did not identify liveness"
     out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
@@ -874,7 +895,7 @@ test_typed_delivery_requires_a_live_worker() {
   done
   alive_as "$dir" claude
   out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-    FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" fmses:fm-t1 /status 2>&1); rc=$?
+    FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" fm-test:wt1:p1 /status 2>&1); rc=$?
   expect_code 0 "$rc" "a live worker could not receive text: $out"
   [ "$(literals "$dir")" = /status ] || fail "live worker did not receive its command"
   out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
@@ -893,10 +914,10 @@ test_stopped_worker_refuses_typed_delivery_and_preserves_inbox() {
     expect_code 0 "$rc" "worker exit failed: $out"
     : > "$dir/fake/literal"
     : > "$dir/fake/keys"
-    for selector in t1 fm-t1 fmses:fm-t1; do
+    for selector in t1 fm-t1 fm-test:wt1:p1; do
       for message in /status "\$review" 'pwd > result.txt'; do
-        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = 'pwd > result.txt' ]; then continue; fi
-        if [ "$selector" != fmses:fm-t1 ] && [ "$message" = "\$review" ] && [ "$harness" != codex ]; then continue; fi
+        if [ "$selector" != fm-test:wt1:p1 ] && [ "$message" = 'pwd > result.txt' ]; then continue; fi
+        if [ "$selector" != fm-test:wt1:p1 ] && [ "$message" = "\$review" ] && [ "$harness" != codex ]; then continue; fi
         out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
           FM_ROOT_OVERRIDE="$dir/home" FM_SEND_SETTLE=0 "$SEND" "$selector" "$message" 2>&1); rc=$?
         expect_code 1 "$rc" "$harness/$selector accepted typed steer after exit: $out"
@@ -931,7 +952,7 @@ test_prefixed_recorded_harness_reaches_each_control_verb
 test_backend_key_capability_matrix
 test_harness_kind_capability
 test_removed_backend_record_refuses_stop_verbs
-test_state_verified_backends_are_exactly_tmux_and_herdr
+test_state_verified_backend_is_exactly_herdr
 test_window_label_is_refused_with_the_exact_id
 test_unset_fm_home_names_the_remedy_without_resolving
 test_explicit_endpoint_is_refused
@@ -943,7 +964,7 @@ test_verb_allowlist_is_closed
 test_resume_is_refused_with_its_reason
 test_relaunch_only_flags_are_rejected_on_other_verbs
 test_already_stopped_exit_is_idempotent
-test_missing_tmux_endpoint_refuses_rather_than_claiming_a_stop
+test_proven_gone_endpoint_reports_endpoint_gone
 test_interrupt_refuses_when_no_agent_runs
 test_ambiguous_endpoint_refuses
 test_busy_agent_is_interrupted_before_the_exit_command

@@ -4,7 +4,7 @@ fm-jev-mem-guard.py - Jev Multi-Agent Memory RSS & Swap Thrashing Guard (Pattern
 
 Audits host memory availability (/proc/meminfo) and swap utilization to detect memory
 starvation, swap thrashing, and out-of-control worker RSS expansion across multi-agent seats.
-Prevents catastrophic OOM killer invocations against persistent agent supervisors and tmux sessions.
+Prevents catastrophic OOM killer invocations against persistent agent supervisors and Herdr sessions.
 
 Thresholds (each named for the CLI flag that carries its operational default; run --help for current values):
   - --warn-mem-pct: memory utilization warning, percent of MemTotal not available.

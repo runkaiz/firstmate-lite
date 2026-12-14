@@ -2,10 +2,10 @@
 # tests/fm-control-herdr-smoke.test.sh - real-herdr smoke test for the agent
 # lifecycle control plane (bin/fm-control.sh).
 #
-# tmux is the control plane's reference backend and is covered hermetically in
-# tests/fm-control.test.sh. herdr is the OTHER backend whose recovery-grade
-# agent-state classifier the control plane is allowed to trust, so its
-# behavior is pinned here against the REAL binary rather than a stub: whether
+# The control plane is covered hermetically in tests/fm-control.test.sh. Herdr
+# is the backend whose recovery-grade agent-state classifier the control plane
+# is allowed to trust, so its behavior is pinned here against the REAL binary
+# rather than a stub: whether
 # an agent is running, and therefore whether a lifecycle verb may act at all,
 # comes from herdr's own agent registry.
 #
@@ -244,9 +244,9 @@ pass "real herdr: interrupt refuses when herdr's own agent registry reports no a
 # A registration alone no longer proves an agent (issue #4115): the adapter
 # verifies the pane's processes through the real `pane process-info` view. So
 # the registered agent is backed by a real agent-named foreground process - a
-# symlink named `claude` to the fm_agent_standin stand-in decided above, the same
-# construction tests/fm-tmux-agent-liveness.test.sh uses (the symlink name is
-# what the kernel records as argv[0]; tests/lib.sh owns why it is never a copy).
+# symlink named `claude` to the fm_agent_standin stand-in decided above (the
+# symlink name is what the kernel records as argv[0]; tests/lib.sh owns why it
+# is never a copy).
 AGENT_BIN="$SCRATCH/agentbin"
 mkdir -p "$AGENT_BIN"
 ln -s "$STANDIN_BIN" "$AGENT_BIN/claude"

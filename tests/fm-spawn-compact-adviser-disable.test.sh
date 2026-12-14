@@ -31,12 +31,12 @@ make_case() {
   case_dir="$TMP_ROOT/$name"
   home="$case_dir/home"
   proj="$case_dir/project"
-  wt="$case_dir/wt"
+  wt=$(fm_test_native_wt "$home" "${1:-$name}")
   launchlog="$case_dir/launch.log"
   panelog="$case_dir/pane.log"
   fakebin=$(fm_test_make_spawn_fakebin "$case_dir/fake")
   fm_test_spawn_home "$home" "$harness"
-  fm_git_worktree "$proj" "$wt" "wt-$name"
+  fm_test_spawn_project "$proj"
   for id in "$@"; do
     fm_test_spawn_brief "$home" "$id"
   done
@@ -79,7 +79,7 @@ emitted_launch_env() {
   # what the pane holds, and dropping them would test a pane that never existed.
   preamble=$(grep '^export ' "$panelog")
   env -i HOME="$TMP_ROOT/pane-home" PATH="$fakebin:$PATH" TERM=xterm \
-    TMUX=synthetic-pane COMPACT_ADVISER_DISABLE="$CONTRARY" \
+    HERDR_SESSION=synthetic-session COMPACT_ADVISER_DISABLE="$CONTRARY" \
     /bin/sh -c "$preamble
 $launch"
 }
@@ -155,7 +155,7 @@ test_launch_command_carries_the_switch_without_the_pane_export() {
     install_env_probe "$FAKEBIN_DIR" codex
     launch=$(cat "$LAUNCH_LOG")
     seen=$(env -i HOME="$TMP_ROOT/pane-home" PATH="$FAKEBIN_DIR:$PATH" TERM=xterm \
-      TMUX=synthetic-pane COMPACT_ADVISER_DISABLE="$CONTRARY" \
+      HERDR_SESSION=synthetic-session COMPACT_ADVISER_DISABLE="$CONTRARY" \
       /bin/sh -c "$launch") \
       || fail "allowlist=$setting: the emitted launch failed to run without the pane exports"
     assert_equals 1 "$seen" \
@@ -193,116 +193,38 @@ test_launch_exports_task_inbox() {
 #
 # bin/fm-control.sh relaunch stops the agent and rebuilds the launch through
 # bin/fm-spawn.sh --relaunch, so this drives the operator-facing verb rather
-# than the rebuild alone. The stub below models just enough pane lifecycle for
-# that transaction: the harness exit command leaves a bare shell behind, and the
-# launch literal starts the harness again.
-make_relaunch_stub() {  # <case-dir>
-  local fb="$1/fakebin"
-  mkdir -p "$fb"
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-D=$FM_FAKE_DIR
-case "${1:-}" in
-  send-keys)
-    shift
-    literal=0
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -t) shift 2 ;;
-        -l) literal=1; shift ;;
-        *) break ;;
-      esac
-    done
-    payload=${1:-}
-    if [ "$literal" = 1 ]; then
-      case "$payload" in
-        ". '"*"'")
-          staged=${payload#". '"}
-          staged=${staged%"'"}
-          [ ! -f "$staged" ] || payload=$(cat "$staged")
-          ;;
-      esac
-      printf '%s\n' "$payload" >> "$D/literal"
-      case "$payload" in
-        /exit|/quit) printf 'zsh' > "$D/command" ;;
-        *'encode launch-brief'*) printf 'codex' > "$D/command" ;;
-      esac
-    else
-      printf '%s\n' "$payload" >> "$D/keys"
-    fi
-    exit 0 ;;
-  display-message)
-    for a in "$@"; do
-      case "$a" in
-        *cursor_y*) printf '1\n'; exit 0 ;;
-        *pane_current_command*) cat "$D/command"; printf '\n'; exit 0 ;;
-        *pane_current_path*) cat "$D/cwd"; printf '\n'; exit 0 ;;
-      esac
-    done
-    printf 'fakepane\n'; exit 0 ;;
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n'; exit 0 ;;
-  list-windows) [ -f "$D/windows" ] && cat "$D/windows"; exit 0 ;;
-esac
-exit 0
-SH
-  chmod +x "$fb/tmux"
-  cat > "$fb/sleep" <<'SH'
-#!/usr/bin/env bash
-exit 0
-SH
-  chmod +x "$fb/sleep"
-}
-
+# than the rebuild alone. The fake herdr models just enough pane lifecycle for
+# that transaction: the launch starts the harness, and its exit command leaves
+# a bare shell behind.
 test_relaunch_rebuilds_the_switch() {
-  local setting dir home proj wt id out status seen launch preamble
+  local setting rec id out status seen launch preamble
   for setting in absent enabled; do
     id="relaunch-$setting-a1"
-    dir="$TMP_ROOT/relaunch-$setting"
-    home="$dir/home"
-    proj="$dir/proj"
-    wt="$dir/wt"
-    mkdir -p "$home/state" "$home/data" "$home/config" "$home/projects" "$dir/fake"
-    touch "$home/state/.last-watcher-beat"
-    [ "$setting" = absent ] || : > "$home/config/launch-env-allowlist"
-    make_relaunch_stub "$dir"
-    fm_git_worktree "$proj" "$wt" "wt-relaunch-$setting"
-    fm_test_spawn_brief "$home" "$id"
-    : > "$dir/fake/literal"
-    : > "$dir/fake/keys"
-    printf 'codex' > "$dir/fake/command"
-    printf '%s\n' "fm-$id" > "$dir/fake/windows"
-    printf '%s' "$wt" > "$dir/fake/cwd"
-    {
-      echo "window=fmses:fm-$id"
-      echo "endpoint_task_id=$id"
-      echo "worktree=$wt"
-      echo "project=$proj"
-      echo "harness=codex"
-      echo "kind=ship"
-      echo "mode=no-mistakes"
-      echo "yolo=off"
-      echo "tasktmp=$dir/tasktmp"
-      echo "model=default"
-      echo "effort=default"
-    } > "$home/state/$id.meta"
-
-    mkdir -p "$dir/user-home"
-    out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$home" FM_FAKE_DIR="$dir/fake" \
-      HOME="$dir/user-home" CLAUDE_CONFIG_DIR='' FM_SPAWN_NO_GUARD=1 \
+    rec=$(make_case "relaunch-$setting" codex "$id")
+    read_case "$rec"
+    [ "$setting" = absent ] || : > "$HOME_DIR/config/launch-env-allowlist"
+    out=$(FM_FAKE_HERDR_LAUNCH_AGENT=1 run_case_spawn "$id" "$PROJ_DIR" --mode no-mistakes --yolo off)
+    expect_code 0 "$?" "spawn before relaunch with allowlist=$setting should succeed: $out"
+    : > "$LAUNCH_LOG"
+    : > "$PANE_LOG"
+    printf '╭────╮\n│    │\n╰────╯\n' > "$CASE_DIR/screen"
+    out=$(fm_test_in_herdr PATH="$FAKEBIN_DIR:$PATH" FM_HOME="$HOME_DIR" FM_FAKE_HERDR_LAUNCH_AGENT=1 \
+      FM_FAKE_HERDR_SCREEN="$CASE_DIR/screen" \
+      FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" FM_FAKE_PANE_LOG="$PANE_LOG" \
+      HOME="$HOME_DIR/user-home" CLAUDE_CONFIG_DIR='' FM_SPAWN_NO_GUARD=1 \
       FM_CONTROL_POLL=0.01 FM_CONTROL_EXIT_WAIT=0.05 FM_CONTROL_LAUNCH_WAIT=0.05 \
       "$CONTROL" "$id" relaunch --note 'replacement continues the same task' 2>&1)
     status=$?
     expect_code 0 "$status" "relaunch with allowlist=$setting should succeed: $out"
 
-    grep -qx 'export COMPACT_ADVISER_DISABLE=1' "$dir/fake/keys" \
+    grep -qx 'export COMPACT_ADVISER_DISABLE=1' "$PANE_LOG" \
       || fail "relaunch with allowlist=$setting did not re-export the compact-adviser switch into the pane"
-    launch=$(grep 'encode launch-brief' "$dir/fake/literal" | tail -1)
+    launch=$(grep 'encode launch-brief' "$LAUNCH_LOG" | tail -1)
     [ -n "$launch" ] || fail "relaunch with allowlist=$setting sent no replacement launch command"
-    install_env_probe "$dir/fakebin" codex
-    preamble=$(grep '^export ' "$dir/fake/keys")
-    seen=$(env -i HOME="$dir/user-home" PATH="$dir/fakebin:$PATH" TERM=xterm \
-      TMUX=synthetic-pane COMPACT_ADVISER_DISABLE="$CONTRARY" \
+    install_env_probe "$FAKEBIN_DIR" codex
+    preamble=$(grep '^export ' "$PANE_LOG")
+    seen=$(env -i HOME="$HOME_DIR/user-home" PATH="$FAKEBIN_DIR:$PATH" TERM=xterm \
+      HERDR_SESSION=synthetic-session COMPACT_ADVISER_DISABLE="$CONTRARY" \
       /bin/sh -c "$preamble
 $launch") \
       || fail "relaunch with allowlist=$setting: the replacement launch failed to run"
@@ -338,7 +260,7 @@ SH
   launch=$(cat "$LAUNCH_LOG")
   [ -n "$launch" ] || fail "raw compound launch spawn sent no launch command"
   seen=$(env -i HOME="$TMP_ROOT/pane-home" PATH="$FAKEBIN_DIR:$PATH" TERM=xterm \
-    TMUX=synthetic-pane COMPACT_ADVISER_DISABLE="$CONTRARY" \
+    HERDR_SESSION=synthetic-session COMPACT_ADVISER_DISABLE="$CONTRARY" \
     /bin/sh -c "$launch") \
     || fail "raw compound launch: the emitted launch failed to run"
   assert_equals 1 "$seen" \

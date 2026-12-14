@@ -4,25 +4,24 @@
 #
 # Design: data/fm-backend-design-d7/report.md ("Backend Interface") and
 # data/fm-backend-design-d7/herdr-addendum.md ("Events as the core
-# abstraction"). Two verified, spawn-capable session providers exist:
-# bin/backends/herdr.sh (the default and recommended backend; docs/herdr-backend.md)
-# and bin/backends/tmux.sh (the simple fallback). fm_backend_name owns the
-# selection precedence. The zellij, cmux, and orca backends were removed;
+# abstraction"). Herdr is the single verified, spawn-capable session provider:
+# bin/backends/herdr.sh (docs/herdr-backend.md). fm_backend_name owns the
+# selection precedence. The tmux, zellij, cmux, and orca backends were removed;
 # fm_backend_validate names them so a home still configured for one gets a
-# plain switch-to-herdr-or-tmux message instead of an unknown-name error.
+# plain switch-to-herdr message instead of an unknown-name error.
 #
-# Compatibility contract: a task's meta may omit `backend=`; every reader here
-# treats that as `tmux` (fm_backend_of_meta), and fm-spawn.sh does not write
-# `backend=tmux` for a tmux task, so existing tmux metas stay byte-identical.
-# A Herdr task always carries an explicit `backend=herdr` line.
+# Legacy-record contract: every task this code spawns carries an explicit
+# `backend=herdr` line. A meta with no `backend=` line predates Herdr-only
+# Firstmate and was written for a tmux task, so fm_backend_of_meta reports it as
+# `tmux` and every consumer refuses it loudly through the removed-backend
+# message instead of guessing a Herdr endpoint from it.
 #
 # Event-source framing (herdr-addendum "Events as the core abstraction"): a
 # backend's supervision surface is conceptually an EVENT SOURCE - it produces
 # task events (status-changed, went-stale, exited) that map onto firstmate's
-# existing signal/stale/check/heartbeat wake vocabulary. The tmux adapter has
-# no native event push, so fm-watch.sh's poll loop over the pull primitives
-# below (capture, list-live, busy-state via regex) IS the tmux event-source
-# implementation that synthesizes those events. The pull primitives also stay
+# existing signal/stale/check/heartbeat wake vocabulary. fm-watch.sh's poll loop
+# over the pull primitives below (capture, list-live, busy-state) remains the
+# fail-closed backstop beside Herdr's native push. The pull primitives also stay
 # available on their own for on-demand reads (fm-peek.sh, fm-crew-state.sh).
 
 FM_BACKEND_SCRIPT=${BASH_SOURCE[0]:-$0}
@@ -38,11 +37,12 @@ FM_BACKEND_CONFIG_DIR="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 # section 4's harness-verification discipline. herdr has its own required CI
 # lane, with current coverage in docs/herdr-backend.md and
 # docs/verification/runtime-backends.md.
-FM_BACKEND_KNOWN="tmux herdr"
-FM_BACKEND_SPAWN="tmux herdr"
-# Backends Firstmate-lite once shipped and removed. Only fm_backend_validate
-# reads this list, to turn a stale selection into a plain switch message.
-FM_BACKEND_REMOVED="zellij cmux orca"
+FM_BACKEND_KNOWN="herdr"
+FM_BACKEND_SPAWN="herdr"
+# Backends Firstmate-lite once shipped and removed. fm_backend_validate and the
+# endpoint validator read this list, to turn a stale selection or a legacy task
+# record into a plain switch message.
+FM_BACKEND_REMOVED="tmux zellij cmux orca"
 
 # fm_backend_list_contains: whitespace-delimited membership without relying on
 # shell word splitting. fm-backend.sh is normally sourced by bash scripts, but
@@ -62,20 +62,13 @@ fm_backend_is_known() {  # <name>
   fm_backend_list_contains "$FM_BACKEND_KNOWN" "$1"
 }
 
-# fm_backend_detect: detect the multiplexer firstmate itself is CURRENTLY
-# executing inside, from verified environment markers (mirrors
-# bin/fm-harness.sh's env-marker detection layer for harnesses). Prints the
-# detected backend name and returns 0, or returns 1 when nothing is detected.
-# Nesting resolves INNERMOST-first: tmux sets $TMUX in every process running
-# inside it, even a tmux started inside a herdr pane, so $TMUX is checked first
-# and wins over HERDR_ENV=1 in that nested case. herdr injects HERDR_ENV=1
-# (plus HERDR_SOCKET_PATH/HERDR_PANE_ID) into every process it manages a pane
-# for; HERDR_ENV=1 alone (no $TMUX) selects herdr.
+# fm_backend_detect: detect whether firstmate itself is CURRENTLY executing
+# inside a Herdr pane, from its verified environment marker (mirrors
+# bin/fm-harness.sh's env-marker detection layer for harnesses). Prints
+# `herdr` and returns 0, or returns 1 when nothing is detected. herdr injects
+# HERDR_ENV=1 (plus HERDR_SOCKET_PATH/HERDR_PANE_ID) into every process it
+# manages a pane for.
 fm_backend_detect() {
-  if [ -n "${TMUX:-}" ]; then
-    printf 'tmux'
-    return 0
-  fi
   if [ "${HERDR_ENV:-}" = "1" ]; then
     printf 'herdr'
     return 0
@@ -86,12 +79,10 @@ fm_backend_detect() {
 # fm_backend_name: resolve the ACTIVE backend for a NEW spawn, absent an
 # explicit per-task override. Precedence: FM_BACKEND env, then config/backend
 # (a single word on its first non-empty line, mirroring config/crew-harness),
-# then the innermost multiplexer firstmate is running inside (fm_backend_detect),
-# then herdr when the herdr CLI is installed, then tmux as the fallback. A
-# per-task `--backend` flag is parsed by the caller (fm-spawn.sh) and takes
-# precedence over this resolution entirely; it is not read here. Detection and
-# the installed-herdr default fire only when nothing was explicitly configured,
-# so an explicit setting always wins.
+# then herdr. A per-task `--backend` flag is parsed by the caller (fm-spawn.sh)
+# and takes precedence over this resolution entirely; it is not read here. An
+# explicit value is returned verbatim so fm_backend_validate can refuse a removed
+# or unknown name loudly instead of silently resolving it to herdr.
 fm_backend_name() {
   local line v
   if [ -n "${FM_BACKEND:-}" ]; then
@@ -107,19 +98,14 @@ fm_backend_name() {
       fi
     done < "$FM_BACKEND_CONFIG_DIR/backend"
   fi
-  fm_backend_detect && return 0
-  if command -v herdr >/dev/null 2>&1; then
-    printf 'herdr'
-    return 0
-  fi
-  printf 'tmux'
+  printf 'herdr'
 }
 
 # fm_backend_validate: refuse an unknown backend LOUDLY. Silent on success.
 fm_backend_validate() {  # <name>
   local name=$1
   if fm_backend_list_contains "$FM_BACKEND_REMOVED" "$name"; then
-    echo "error: the '$name' runtime backend was removed from Firstmate; switch to herdr (recommended) or tmux in config/backend or FM_BACKEND" >&2
+    echo "error: the '$name' runtime backend was removed from Firstmate; switch to herdr in config/backend or FM_BACKEND (or remove the setting)" >&2
     return 1
   fi
   if ! fm_backend_is_known "$name"; then
@@ -142,14 +128,12 @@ fm_backend_validate_spawn() {  # <name>
 # docs/configuration.md "Toolchain" and bootstrap's COMMON list). This is the
 # single owner of the per-backend dependency delta, so bootstrap follows the
 # RESOLVED backend instead of demanding an inactive backend's tools. Each set is
-# the session-provider CLI itself, jq for herdr's JSON-parsing adapter, and the
-# treehouse worktree provider.
+# the session-provider CLI itself and jq for herdr's JSON-parsing adapter.
 # Prints a single space-separated line and returns 0 for a known backend; returns
 # 1 and prints nothing for an unknown backend.
 fm_backend_required_tools() {  # <backend>
   case "$1" in
-    tmux)   printf '%s' 'tmux treehouse' ;;
-    herdr)  printf '%s' 'herdr jq treehouse' ;;
+    herdr)  printf '%s' 'herdr jq' ;;
     *) return 1 ;;
   esac
 }
@@ -175,8 +159,9 @@ fm_meta_get() {  # <meta-file> <key>
   printf '%s' "$value"
 }
 
-# fm_backend_of_meta: the backend recorded in <meta-file>, defaulting to
-# `tmux` when the field is absent - the P1 compatibility contract.
+# fm_backend_of_meta: the backend recorded in <meta-file>. An absent field names
+# a legacy tmux task (the legacy-record contract in this file's header), which
+# every consumer then refuses as a removed backend.
 fm_backend_of_meta() {  # <meta-file>
   local v
   v=$(fm_meta_get "$1" backend)
@@ -192,9 +177,9 @@ fm_backend_target_of_meta() {  # <meta-file>
 # fm_backend_validate_task_endpoint: validate a task cleanup record entirely
 # from its durable metadata before any runtime command or cleanup mutation.
 # The validation binds the exact task id, selected backend, target, project,
-# and worktree. New non-tmux records carry endpoint_task_id because their
-# opaque runtime ids do not encode the task label. Legacy tmux records remain
-# valid only when their window name itself is exactly fm-<task-id>.
+# and worktree. Herdr records carry endpoint_task_id because their opaque
+# runtime ids do not encode the task label. A legacy tmux record (explicit
+# `backend=tmux` or no backend line) is refused as a removed backend.
 # On success, sets FM_BACKEND_VALIDATED_BACKEND and
 # FM_BACKEND_VALIDATED_TARGET. On failure, prints one refusal and returns 1.
 fm_backend_meta_exact_value() {  # <meta-file> <key>
@@ -214,7 +199,7 @@ fm_backend_endpoint_atom_valid() {  # <value>
 
 fm_backend_validate_task_endpoint() {  # <meta-file> <task-id>
   local meta=$1 id=$2 backend_count backend window worktree project binding_count binding
-  local session pane recorded_session workspace tab
+  local pane recorded_session workspace tab
   FM_BACKEND_VALIDATED_BACKEND=
   FM_BACKEND_VALIDATED_TARGET=
   [ -f "$meta" ] && [ ! -L "$meta" ] || {
@@ -248,7 +233,7 @@ fm_backend_validate_task_endpoint() {  # <meta-file> <task-id>
     *) backend= ;;
   esac
   if [ -n "$backend" ] && fm_backend_list_contains "$FM_BACKEND_REMOVED" "$backend"; then
-    echo "REFUSED: task $id ran on the removed '$backend' backend; close its endpoint by hand, then clean the task up after switching to herdr or tmux; preserving task state." >&2
+    echo "REFUSED: task $id ran on the removed '$backend' backend; close its endpoint by hand, then clean the task up after switching to herdr; preserving task state." >&2
     return 1
   fi
   if [ -z "$backend" ] || ! fm_backend_is_known "$backend"; then
@@ -275,15 +260,6 @@ fm_backend_validate_task_endpoint() {  # <meta-file> <task-id>
   fi
 
   case "$backend" in
-    tmux)
-      session=${window%%:*}
-      pane=${window#*:}
-      if [ "$pane" = "$window" ] || [ "$pane" != "fm-$id" ] \
-        || [ -z "$session" ]; then
-        echo "REFUSED: tmux endpoint '$window' is malformed or does not belong to task $id; preserving task state." >&2
-        return 1
-      fi
-      ;;
     herdr)
       [ "$binding" = "$id" ] || {
         echo "REFUSED: legacy Herdr endpoint metadata for task $id lacks an exact task binding; preserving task state." >&2
@@ -357,7 +333,7 @@ fm_backend_of_selector() {  # <raw-target> <resolved-target> <state-dir>
     meta=$(fm_backend_meta_for_window "$resolved" "$state" 2>/dev/null || true)
     [ -n "$meta" ] && { fm_backend_of_meta "$meta"; return 0; }
   fi
-  printf 'tmux'
+  printf 'herdr'
 }
 
 fm_backend_expected_label_of_selector() {  # <raw-target> <state-dir>
@@ -368,9 +344,9 @@ fm_backend_expected_label_of_selector() {  # <raw-target> <state-dir>
 }
 
 # fm_backend_source: source the named backend's adapter file, once per shell.
-# Each adapter is an independently linted canonical root. The /dev/null source
-# boundaries keep runtime dispatch from importing all five adapter ASTs into
-# every dispatcher consumer while preserving the runtime source operations.
+# The adapter is an independently linted canonical root. The /dev/null source
+# boundary keeps runtime dispatch from importing the adapter AST into every
+# dispatcher consumer while preserving the runtime source operation.
 # Bash 3.2 can enter an EXIT trap with status 0 after `set -e` aborts on a
 # missing or unreadable dot-sourced file, and a newer Bash can print that
 # diagnostic and keep going. Both report a successful teardown. Prove the
@@ -386,9 +362,6 @@ fm_backend_source() {  # <name>
   # The sibling list rides in the positional parameters: zsh does not
   # word-split an unquoted expansion, so a space-separated string is one path.
   case "$name" in
-    tmux)
-      set -- fm-tmux-lib.sh fm-composer-lib.sh fm-session-lock-lib.sh fm-agent-process-lib.sh
-      ;;
     herdr)
       set -- fm-composer-lib.sh fm-transition-lib.sh fm-agent-process-lib.sh fm-session-lock-lib.sh
       ;;
@@ -402,13 +375,6 @@ fm_backend_source() {  # <name>
     fm_backend_source_readable "$sibling" || return 1
   done
   case "$name" in
-    tmux)
-      if [ -z "${_FM_BACKEND_TMUX_SOURCED:-}" ]; then
-        # shellcheck source=/dev/null
-        . "$adapter" || return 1
-        _FM_BACKEND_TMUX_SOURCED=1
-      fi
-      ;;
     herdr)
       if [ -z "${_FM_BACKEND_HERDR_SOURCED:-}" ]; then
         # shellcheck source=/dev/null
@@ -425,14 +391,12 @@ fm_backend_source() {  # <name>
 #                      this firstmate home) - backend-independent, a literal string.
 #   exact task id      routed through <state-dir>/<id>.meta's `window=` -
 #                      backend-independent, a stored value, NOT re-verified
-#                      against a live backend inventory (matches today's
-#                      behavior: tmux window names can be trusted from meta
-#                      without a live re-check).
+#                      against a live backend inventory.
 #   "fm-<id>"          legacy task window label fallback routed through
 #                      <state-dir>/<id>.meta when no exact
 #                      <state-dir>/fm-<id>.meta exists.
 #   anything else      first matched against recorded `window=` metadata,
-#                      then treated as an ad hoc bare window name and resolved by searching the legacy tmux live inventory.
+#                      then treated as an ad hoc bare tab label and resolved by searching the running Herdr sessions.
 fm_backend_resolve_selector() {  # <raw-target> <state-dir>
   local raw=$1 state=$2 meta window
   case "$raw" in
@@ -461,8 +425,8 @@ fm_backend_resolve_selector() {  # <raw-target> <state-dir>
         printf '%s' "$window"
         return 0
       fi
-      fm_backend_source tmux || return 1
-      fm_backend_tmux_resolve_bare_selector "$raw"
+      fm_backend_source herdr || return 1
+      fm_backend_herdr_resolve_bare_selector "$raw"
       ;;
   esac
 }
@@ -470,7 +434,7 @@ fm_backend_resolve_selector() {  # <raw-target> <state-dir>
 # --- generic per-op dispatch -------------------------------------------------
 #
 # Thin case-dispatch wrappers so a caller names an operation and a backend
-# rather than hand-writing `case "$backend" in tmux) fm_backend_tmux_x ;; esac`
+# rather than hand-writing `case "$backend" in herdr) fm_backend_herdr_x ;; esac`
 # at every call site. Each verified backend adds its own arm here, without
 # changing call sites.
 
@@ -480,7 +444,6 @@ fm_backend_capture() {  # <backend> <target> <lines> [expected-label]
   shift
   fm_backend_source "$backend" || return 1
   case "$backend" in
-    tmux) fm_backend_tmux_capture "$@" ;;
     herdr) fm_backend_herdr_capture "$@" ;;
     *) echo "error: no capture implementation for backend '$backend'" >&2; return 1 ;;
   esac
@@ -489,7 +452,7 @@ fm_backend_capture() {  # <backend> <target> <lines> [expected-label]
 # FM_BACKEND_VISIBLE_CAPTURE: backends with a verified viewport-only read, each
 # implementing fm_backend_<name>_visible_capture. This one list answers both the
 # capability question and the dispatch, so they cannot disagree.
-FM_BACKEND_VISIBLE_CAPTURE="tmux herdr"
+FM_BACKEND_VISIBLE_CAPTURE="herdr"
 
 # fm_backend_visible_capture_supported: whether <backend> can read the visible
 # viewport WITHOUT scrollback. Callers that must not mistake a scrolled-away
@@ -518,7 +481,6 @@ fm_backend_send_key() {  # <backend> <target> <key> [expected-label]
   shift
   fm_backend_source "$backend" || return 1
   case "$backend" in
-    tmux) fm_backend_tmux_send_key "$@" ;;
     herdr) fm_backend_herdr_send_key "$@" ;;
     *) echo "error: no send-key implementation for backend '$backend'" >&2; return 1 ;;
   esac
@@ -555,7 +517,6 @@ fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sl
     return 1
   fi
   case "$backend" in
-    tmux) fm_backend_tmux_send_text_submit "$@" || rc=$? ;;
     herdr) fm_backend_herdr_send_text_submit "$@" || rc=$? ;;
     *) echo "error: no send-text implementation for backend '$backend'" >&2; rc=1 ;;
   esac
@@ -569,9 +530,8 @@ fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sl
 # not do its job and the endpoint may still be live: the caller owns that
 # refusal and must not delete the durable records that are the only thing
 # naming the endpoint (bin/fm-teardown.sh's retain-and-stop path).
-# How much each adapter can prove differs, and no arm ever guesses: tmux
-# resolves a failed close against the window's exact recorded identity, while
-# herdr still reports 0 for a close command that failed after being accepted.
+# The herdr arm never guesses, but it still reports 0 for a close command that
+# failed after being accepted.
 # docs/verification/runtime-backends.md "Endpoint close" is the per-backend
 # record.
 fm_backend_kill() {  # <backend> <target>
@@ -580,14 +540,13 @@ fm_backend_kill() {  # <backend> <target>
   [ -n "${1:-}" ] || { echo "error: refusing empty backend kill target" >&2; return 1; }
   fm_backend_source "$backend" || return 1
   case "$backend" in
-    tmux) fm_backend_tmux_kill "$@" ;;
     herdr) fm_backend_herdr_kill "$@" ;;
     *) echo "error: no kill implementation for backend '$backend'" >&2; return 1 ;;
   esac
 }
 
 # fm_backend_busy_state: busy/idle/unknown for delivery guards.
-# tmux has no native busy primitive and reports unknown.
+# A backend without a native busy primitive reports unknown.
 fm_backend_busy_state() {  # <backend> <target>
   local backend=$1
   shift
@@ -613,7 +572,6 @@ fm_backend_composer_state() {  # <backend> <target> [expected-label] -> empty|pe
   shift
   fm_backend_source "$backend" || { printf 'unknown'; return 0; }
   case "$backend" in
-    tmux) fm_tmux_composer_state "$@" ;;
     herdr) fm_backend_herdr_composer_state "$@" ;;
     *) printf 'unknown' ;;
   esac
@@ -625,17 +583,13 @@ fm_backend_composer_state() {  # <backend> <target> [expected-label] -> empty|pe
 # going through fm_backend_herdr_target_ready (which auto-starts the herdr
 # server as a side effect via fm_backend_herdr_server_ensure - fine for an
 # operation that is about to use the pane, wrong for a passive liveness
-# probe). A gone tmux window or an unqueryable herdr pane (server down, pane
-# closed) simply fails, which IS "does not exist" for this purpose.
+# probe). An unqueryable herdr pane (server down, pane closed) simply fails, which IS "does not exist" for this purpose.
 # Mirrors fm-crew-state.sh's pane_readable check; exists here as one shared
 # primitive so callers that only need a fast alive/dead read (recovery
 # digests, the session-start fleet digest) do not re-derive it inline.
 fm_backend_target_exists() {  # <backend> <target>
   local backend=$1 target=$2 session pane
   case "$backend" in
-    tmux)
-      tmux display-message -p -t "$target" '#{pane_id}' >/dev/null 2>&1
-      ;;
     herdr)
       fm_backend_source herdr || return 1
       session=${target%%:*}
@@ -668,9 +622,8 @@ fm_backend_target_exists() {  # <backend> <target>
 #   unverified - this backend has no recovery classifier.
 # Only `dead` and `missing` license recovery. Every `alive` is proven at
 # process level through the shared classifier in bin/fm-agent-process-lib.sh,
-# never from a registration or a rendered title alone. The tmux adapter
-# requires a successful session inventory and returns `missing` only when it
-# omits the exact window; the Herdr adapter reuses its strict husk classifier -
+# never from a registration or a rendered title alone. The Herdr adapter reuses
+# its strict husk classifier -
 # which verifies a registered agent against `pane process-info` and the real
 # process table, so a registration Herdr kept over a shell-only pane reads
 # `dead` here (issue #4115) - then maps a positively stopped session server to
@@ -679,7 +632,6 @@ fm_backend_agent_state() {  # <backend> <target>
   local backend=$1 target=$2
   fm_backend_source "$backend" || { printf 'unverified'; return 0; }
   case "$backend" in
-    tmux) fm_backend_tmux_agent_state "$target" ;;
     herdr) fm_backend_herdr_agent_state "$target" ;;
     *) printf 'unverified' ;;
   esac

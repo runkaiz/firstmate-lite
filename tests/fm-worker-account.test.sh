@@ -2,7 +2,7 @@
 # Behavior tests for the opt-in per-home worker account pin
 # (config/claude-account, config/pi-account; bin/fm-worker-account-lib.sh).
 #
-# Each case drives the real fm-spawn.sh through the shared fake tmux, which
+# Each case drives the real fm-spawn.sh through the shared fake Herdr, which
 # records the launch command, then runs that command in a synthetic pane whose
 # ambient environment carries a different account. The fake claude and pi
 # answer the sign-in checks the way the real runners do - an environment
@@ -158,7 +158,7 @@ test_claude_pin_selects_the_root_and_sheds_ambient_credentials() {
   assert_grep "account=$CASE/work" "$HOME_DIR/state/$id.meta" "the task record should carry the pinned account"
   [ "$(cat "$CASE/claude-checks")" = "$CASE/work" ] \
     || fail "the sign-in check should ask about the pinned root only: $(cat "$CASE/claude-checks")"
-  assert_contains "$(cat "$CASE/work/.claude.json" 2>/dev/null)" "$WT" \
+  assert_contains "$(cat "$CASE/work/.claude.json" 2>/dev/null)" "$(fm_test_native_wt "$HOME_DIR" "$id")" \
     "workspace trust should be registered in the pinned root's store"
   assert_absent "$CASE/ambient-claude/.claude.json" "the ambient Claude store must not receive the trust entry"
   run_pane
@@ -195,7 +195,7 @@ test_claude_ordinary_pin_unsets_the_config_root() {
   assert_contains "$out" "account=ordinary" "the spawn should report the ordinary account"
   [ "$(cat "$CASE/claude-checks")" = unset ] \
     || fail "the ordinary check must run with CLAUDE_CONFIG_DIR unset: $(cat "$CASE/claude-checks")"
-  assert_contains "$(cat "$HOME_DIR/user-home/.claude.json" 2>/dev/null)" "$WT" \
+  assert_contains "$(cat "$HOME_DIR/user-home/.claude.json" 2>/dev/null)" "$(fm_test_native_wt "$HOME_DIR" "$id")" \
     "ordinary trust should land in the default ~/.claude.json store"
   assert_absent "$CASE/ambient-claude/.claude.json" "the ambient Claude store must not receive the trust entry"
   run_pane

@@ -30,7 +30,7 @@ Markers are compact trailing HTML comments, deliberately cheap because marker by
   When the declaration no longer names `NAME` because the home renamed or retired that tier, the next pass retargets the marker to the declared tier that now owns the entry's knowledge class, or removes it when no declared tier owns that class, so no entry stays pinned by a tier that no longer exists.
 
 ```markdown
-- Treehouse pool slots share one repo, so workers must create their task branch before editing. <!--a:2026-08-03-->
+- Task copies of one project share its object store, so workers create their task branch before editing. <!--a:2026-08-03-->
 - Recheck the provider outage before dispatch; the status page expects recovery on 2026-07-21. <!--p:2026-07-20-->
 - Never restart the shared no-mistakes daemon while runs are active. <!--P-->
 - Codex writes its trust prompt to stderr, not stdout. <!--a:2026-07-28/6-->

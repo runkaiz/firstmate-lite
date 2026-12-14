@@ -22,20 +22,17 @@ fm_test_tasks_toml "$HOME_DIR/.tasks.toml"
 printf '# Backlog\n\n## In flight\n\n## Queued\n\n## Done\n' > "$HOME_DIR/data/backlog.md"
 mkdir -p "$ARCHIVE"
 FAKE=$(fm_fakebin "$TMP_ROOT/fake")
-cat > "$FAKE/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$1" in
-  list-windows) printf 'main\nfm-live-local\nfm-live-scout\nfm-live-pr\n' ;;
-  display-message)
-    case "${*: -1}" in '#{pane_current_command}') printf 'codex\n' ;; *) exit 1 ;; esac ;;
-esac
-SH
+fm_test_fake_herdr "$FAKE"
+for id in live-local live-scout live-pr; do
+  fm_test_fake_herdr_pane "$FAKE" "w$id" "w$id:t1" "w$id:p1" / codex
+done
+export FM_FAKE_HERDR_LAUNCH_AGENT=1
 cat > "$FAKE/gh" <<'SH'
 #!/usr/bin/env bash
 [ "$1 $2" = 'pr view' ] && { [ "$3" != 'https://github.com/fixture/project/pull/404' ] || exit 1; printf 'MERGED\n'; exit 0; }
 exit 1
 SH
-chmod +x "$FAKE/tmux" "$FAKE/gh"
+chmod +x "$FAKE/gh"
 
 row() { # <id> <kind>
   tasks-axi add "$1" fixture --kind "$2" --file "$HOME_DIR/data/backlog.md" >/dev/null || fail "could not add $1"
@@ -47,7 +44,8 @@ copy() { # <id> -> WT
 }
 meta() { # <id> <kind> [field...]
   local id=$1 kind=$2; shift 2
-  fm_write_meta "$HOME_DIR/state/$id.meta" "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
+  fm_write_meta "$HOME_DIR/state/$id.meta" "window=fm-test:w$id:p1" "endpoint_task_id=$id" 'backend=herdr' \
+    'herdr_session=fm-test' "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" \
     "worktree=$WT" "project=$PROJ" "kind=$kind" "spawn_gen=s1.$id" 'allocator=git' "$@"
 }
 
@@ -172,7 +170,7 @@ expect unlanded needs-captain -
 expect merged landed 'bin/fm-teardown.sh merged'
 expect gone-scout ongoing 'bin/fm-control.sh gone-scout relaunch'
 digest=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$ARCHIVE/archived.meta") || fail 'cannot hash fixture archive'
-expect archived record-archived "bin/fm-task-record-restore.sh archived $ARCHIVE/archived.meta $digest s1.archived native-fixture:fm-archived"
+expect archived record-archived "bin/fm-task-record-restore.sh archived $ARCHIVE/archived.meta $digest s1.archived fm-test:warchived:p1"
 expect orphan unretirable -
 expect reported landed 'bin/fm-queue.sh done reported --report data/reported/report.md'
 expect stale stale-row -
@@ -205,7 +203,7 @@ rm "$FAKE/python3"
 pass 'archive hashing works without sha256sum and failed hashing proposes no restore'
 
 # The proposed restore command is exactly runnable and the rerun reclassifies.
-env FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-task-record-restore.sh" archived "$ARCHIVE/archived.meta" "$digest" s1.archived native-fixture:fm-archived >/dev/null \
+env FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-task-record-restore.sh" archived "$ARCHIVE/archived.meta" "$digest" s1.archived fm-test:warchived:p1 >/dev/null \
   || fail 'proposed restore command did not run'
 out=$(env PATH="$FAKE:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" bash "$ROOT/bin/fm-reconcile-underway.sh" 2>&1)
 expect archived ongoing 'bin/fm-control.sh archived relaunch'

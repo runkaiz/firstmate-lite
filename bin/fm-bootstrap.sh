@@ -9,7 +9,9 @@
 #                 "MISSING_MANUAL: <tool> (instructions: <url>)", "NEEDS_GH_AUTH",
 #                 "BACKEND_INVALID: <name> (known: <names>)" or, for a removed
 #                 backend, "BACKEND_INVALID: <name> (removed; switch config/backend
-#                 or FM_BACKEND to herdr or tmux)",
+#                 or FM_BACKEND to herdr)",
+#                 "WORKTREE_ALLOCATOR: <reason>" for an unusable
+#                 config/worktree-allocator or config/git-worktree-root,
 #                 "STARTUP_MEMORY_BUDGET: invalid config/startup-memory-budget - <reason>",
 #                 "CREW_DISPATCH: invalid config/crew-dispatch.json - <reason>",
 #                 "FLEET_SYNC: <repo>: skipped|recovered|STUCK: <detail>",
@@ -22,8 +24,6 @@
 #          A TANGLE line means the firstmate primary checkout (FM_ROOT) is stranded
 #          on a feature branch instead of its default branch - a crewmate's work
 #          landed in the primary instead of its own worktree; restore it per the line.
-#          treehouse is also MISSING when its installed version lacks
-#          "treehouse get --lease" support.
 #          no-mistakes is also MISSING when its installed version is older than
 #          1.46.0 (structured pipeline attestation floor; see CONTRIBUTING.md).
 #          The AXI-family floor policy is owned beside NO_MISTAKES_MIN
@@ -118,6 +118,8 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-env-lib.sh"
 # shellcheck source=bin/fm-backend.sh disable=SC1091
 . "$SCRIPT_DIR/fm-backend.sh"
+# shellcheck source=bin/fm-git-worktree-lib.sh disable=SC1091
+. "$SCRIPT_DIR/fm-git-worktree-lib.sh"
 # fm-timing-lib.sh is inert unless FM_TIMING_LOG names a file, which only the
 # deferred network stage sets, so an ordinary bootstrap run records nothing.
 # shellcheck source=bin/fm-timing-lib.sh disable=SC1091
@@ -242,8 +244,7 @@ fleet_sync() {
 
 install_cmd() {
   case "$1" in
-    tmux|node|git|gh|curl|jq) echo "brew install $1  # or the platform's package manager" ;;
-    treehouse) echo "curl -fsSL https://kunchenguid.github.io/treehouse/install.sh | sh" ;;
+    node|git|gh|curl|jq) echo "brew install $1  # or the platform's package manager" ;;
     no-mistakes) echo "curl -fsSL https://raw.githubusercontent.com/kunchenguid/no-mistakes/main/docs/install.sh | sh" ;;
     quota-axi) echo "npm install -g $1" ;;
     *) return 1 ;;
@@ -268,8 +269,7 @@ missing_tool_diagnostic() {
 
 # Required-tool detection follows the RESOLVED backend, not a one-size default:
 # a universal toolchain every home needs plus the backend-specific delta owned by
-# fm_backend_required_tools (bin/fm-backend.sh). So a herdr home is never told
-# tmux is missing. A backend value with
+# fm_backend_required_tools (bin/fm-backend.sh). A backend value with
 # no verified dependency set is reported before the universal checks continue.
 # The registry and recorded task modes select delivery dependencies.
 # Local-only needs neither GitHub nor no-mistakes; direct-PR needs GitHub;
@@ -329,17 +329,12 @@ if ! BACKEND_TOOLS=$(fm_backend_required_tools "$BACKEND"); then
   BACKEND_VALID=0
   BACKEND_TOOLS=""
 fi
-TOOLS="$BACKEND_TOOLS $COMMON_TOOLS"
 # AXI-FAMILY FLOOR POLICY. Every axi-family floor is the CURRENT LATEST published
 # version of that tool, captain-bumped periodically to keep the whole fleet on the
 # newest axi tools. It is NOT the minimum feature-introduced version. These floors
 # are expected to drift upward as new versions ship. Never lower a floor to the
 # earliest release that happens to satisfy some depended-on behavior.
 NO_MISTAKES_MIN=1.46.0
-
-treehouse_supports_lease() {
-  treehouse get --help 2>&1 | grep -Eq '(^|[^[:alnum:]_-])--lease([^[:alnum:]_-]|$)'
-}
 
 # Shared semantic-version floor for the tool gates below. A version string that
 # cannot be parsed into exactly one major.minor.patch triple is incompatible,
@@ -688,7 +683,7 @@ fi
 detect_local_tools() {
   if [ "$BACKEND_VALID" -eq 0 ]; then
     if fm_backend_list_contains "$FM_BACKEND_REMOVED" "$BACKEND"; then
-      echo "BACKEND_INVALID: $BACKEND (removed; switch config/backend or FM_BACKEND to herdr or tmux)"
+      echo "BACKEND_INVALID: $BACKEND (removed; switch config/backend or FM_BACKEND to herdr)"
     else
       echo "BACKEND_INVALID: $BACKEND (known: $FM_BACKEND_KNOWN)"
     fi
@@ -700,12 +695,6 @@ detect_local_tools() {
   for t in $COMMON_TOOLS; do
     command -v "$t" >/dev/null || missing_tool_diagnostic "$t"
   done
-  # The treehouse lease-support upgrade check is only relevant when the resolved
-  # backend actually requires treehouse.
-  if fm_backend_list_contains "$TOOLS" treehouse \
-    && command -v treehouse >/dev/null 2>&1 && ! treehouse_supports_lease; then
-    echo "MISSING: treehouse (install: $(install_cmd treehouse))"
-  fi
   if fm_backend_list_contains "$COMMON_TOOLS" no-mistakes && command -v no-mistakes >/dev/null 2>&1 && ! tool_version_at_least no-mistakes "$NO_MISTAKES_MIN"; then
     echo "MISSING: no-mistakes (install: $(install_cmd no-mistakes))"
   fi
@@ -736,12 +725,27 @@ detect_local_config() {
     echo "BOOTSTRAP_INFO: crew harness override active: $crew"
   fi
   crew_dispatch_validate
+  detect_worktree_allocator
   if [ "${FM_BOOTSTRAP_VERBOSE_FACTS:-0}" = 1 ] \
     && ! fm_backlog_backend_manual "$CONFIG" && fm_tasks_axi_compatible; then
     echo "BOOTSTRAP_INFO: native queue available"
   fi
   detect_code_root_backlog_fork
   detect_home_summary_publication
+}
+
+# Task-copy allocator check. Native git worktree is the only allocator, so a
+# config/worktree-allocator naming the removed treehouse value, or an unusable
+# config/git-worktree-root, would make every spawn refuse; say so at session
+# start instead. fm-git-worktree-lib.sh owns both validations and their wording.
+detect_worktree_allocator() {
+  local err
+  if ! err=$(fm_git_worktree_config "$CONFIG" 2>&1 >/dev/null); then
+    echo "WORKTREE_ALLOCATOR: ${err#error: native worktree: }"
+  fi
+  if ! err=$(fm_git_worktree_root "$CONFIG" 2>&1 >/dev/null); then
+    echo "WORKTREE_ALLOCATOR: ${err#error: native worktree: }"
+  fi
 }
 
 # Shadow-backlog check. When this home's data directory is not the code root's,

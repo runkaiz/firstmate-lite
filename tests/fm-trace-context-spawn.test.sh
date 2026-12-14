@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # tests/fm-trace-context-spawn.test.sh - spawn-path integration regressions for
-# native W3C trace context using fake tmux panes and real isolated git worktrees.
+# native W3C trace context using fake herdr panes and real native task copies.
 # See docs/verification/trace-context.md for the maintained coverage inventory.
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-trace-context-lib.sh"
 
@@ -23,77 +23,34 @@ Verify the spawned process receives the expected trace context.
 EOF
 }
 
-# Fake tmux: answers the pane-path query and logs every literal `send-keys -l`
-# argument (the GOTMPDIR export, the TRACEPARENT export, and the launch command)
-# one per line, in send order, so ordering is observable.
+# Fake herdr with an ordering hook: every command line run in the pane (the
+# GOTMPDIR export, the TRACEPARENT export) and every typed line (the launch
+# command, resolved from its staged file) is logged one per line, in send
+# order, to FM_FAKE_ORDER_LOG, so ordering is observable.
 make_spawn_fakebin() {
   local dir=$1 fakebin
   fakebin=$(fm_fakebin "$dir")
-  cat > "$fakebin/tmux" <<'SH'
+  fm_test_fake_herdr "$fakebin"
+  cat > "$fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
 set -u
-case "$*" in
-  *"#{pane_current_path}"*) printf '%s\n' "${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
+case "${1:-} ${2:-}" in
+  "pane run"|"pane send-text") ;;
+  *) exit 0 ;;
 esac
-case "${1:-}" in
-  display-message) printf 'firstmate\n'; exit 0 ;;
-  list-windows)
-    [ -z "${FM_FAKE_DUPLICATE_WINDOW:-}" ] || printf '%s\n' "$FM_FAKE_DUPLICATE_WINDOW"
-    exit 0
+text=${4:-}
+case "$text" in
+  "test ! -d '"*) exit 0 ;;
+  "export TRACEPARENT="*)
+    [ "${FM_FAKE_TRACEPARENT_SEND_FAIL:-0}" != 1 ] || exit 1
+    [ "${FM_FAKE_TRACE_METADATA_APPEND_FAIL:-0}" != 1 ] || chmod a-w "$FM_FAKE_META_PATH"
     ;;
-  has-session|new-session|new-window|kill-window) exit 0 ;;
-  send-keys)
-    if [ "${FM_FAKE_TRACEPARENT_SEND_FAIL:-0}" = 1 ]; then
-      for a in "$@"; do
-        case "$a" in
-          "export TRACEPARENT="*) exit 1 ;;
-        esac
-      done
-    fi
-    if [ "${FM_FAKE_TRACEPARENT_SEND_UNSAFE:-0}" = 1 ]; then
-      for a in "$@"; do
-        case "$a" in
-          "export TRACEPARENT="*) exit 2 ;;
-        esac
-      done
-    fi
-    if [ "${FM_FAKE_TRACE_METADATA_APPEND_FAIL:-0}" = 1 ]; then
-      for a in "$@"; do
-        case "$a" in
-          "export TRACEPARENT="*)
-            chmod a-w "$FM_FAKE_META_PATH"
-            ;;
-        esac
-      done
-    fi
-    # Capture the text payload of both send forms: the literal launch
-    # (`send-keys -t <target> -l <text>`) and a text line
-    # (`send-keys -t <target> <text> Enter`). Skip the flags, the target, and
-    # the trailing key so only the payload is logged, one per line, in order.
-    if [ -n "${FM_FAKE_LAUNCH_LOG:-}" ]; then
-      shift
-      skip_next=
-      for a in "$@"; do
-        if [ -n "$skip_next" ]; then skip_next=; continue; fi
-        case "$a" in
-          -t) skip_next=1; continue ;;
-          -l) continue ;;
-          Enter|C-m) continue ;;
-          *)
-            case "$a" in
-              ". '"*"'") staged=${a#". '"}; staged=${staged%"'"}; [ ! -f "$staged" ] || a=$(cat "$staged") ;;
-            esac
-            printf '%s\n' "$a" >> "$FM_FAKE_LAUNCH_LOG" ;;
-        esac
-      done
-    fi
-    exit 0
-    ;;
+  ". '"*"'") staged=${text#". '"}; staged=${staged%"'"}; [ ! -f "$staged" ] || text=$(cat "$staged") ;;
 esac
+[ -z "${FM_FAKE_ORDER_LOG:-}" ] || printf '%s\n' "$text" >> "$FM_FAKE_ORDER_LOG"
 exit 0
 SH
-  chmod +x "$fakebin/tmux"
-  fm_fake_exit0 "$fakebin" treehouse
+  chmod +x "$fakebin/.herdr-hook"
   printf '%s\n' "$fakebin"
 }
 
@@ -102,21 +59,25 @@ make_spawn_case() {
   case_dir="$TMP_ROOT/$name"
   home="$case_dir/home"
   proj="$case_dir/project"
-  wt="$case_dir/wt"
+  id=$name-z1
+  wt=$(fm_test_native_wt "$home" "$id")
   launchlog="$case_dir/launch.log"
   fakebin=$(make_spawn_fakebin "$case_dir/fake")
   mkdir -p "$home/data" "$home/projects" "$home/state" "$home/config"
   printf 'claude\n' > "$home/config/crew-harness"
+  printf '%s\n' "$home.task-copies" > "$home/config/git-worktree-root"
+  printf 'off\n' > "$home/config/herdr-presentation-spaces"
   printf '%s\n' "$$" > "$home/state/.lock"
   printf '%s off\n' "$$" > "$home/state/.trace-context-effective"
-  fm_git_worktree "$proj" "$wt" "wt-$name"
+  fm_test_spawn_project "$proj"
   touch "$home/state/.last-watcher-beat"
-  id=$name-z1
   mkdir -p "$home/data/$id"
   write_ship_brief "$home/data/$id/brief.md" "$id"
   printf '%s\n' "$home|$proj|$wt|$fakebin|$launchlog|$id"
 }
 
+# A ship spawn passes its delivery contract (--mode/--yolo) explicitly; a
+# --relaunch reuses the recorded one.
 # Hermetic against an ambient FM_TRACE_CONTEXT: `env -u` unsets it so enablement
 # is decided ONLY by the home's config/trace-context, whether the runner's own
 # environment enables or disables trace context.
@@ -132,13 +93,12 @@ run_spawn() {
     FM_ROOT_OVERRIDE='' FM_HOME="$home" HOME="$home/user-home" CLAUDE_CONFIG_DIR='' \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROJECTS_OVERRIDE="$home/projects" FM_CONFIG_OVERRIDE="$home/config" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$wt" TMUX="fake,1,0" \
+    FM_SPAWN_NO_GUARD=1 FM_BACKEND=herdr HERDR_SESSION=fm-test \
     FM_FAKE_TRACEPARENT_SEND_FAIL="${FM_FAKE_TRACEPARENT_SEND_FAIL:-0}" \
-    FM_FAKE_TRACEPARENT_SEND_UNSAFE="${FM_FAKE_TRACEPARENT_SEND_UNSAFE:-0}" \
     FM_FAKE_TRACE_METADATA_APPEND_FAIL="${FM_FAKE_TRACE_METADATA_APPEND_FAIL:-0}" \
     FM_FAKE_META_PATH="$home/state/$1.meta" \
-    FM_FAKE_LAUNCH_LOG="$launchlog" PATH="$fakebin:$PATH" \
-    "$SPAWN" "$@" --mode no-mistakes --yolo off 2>&1
+    FM_FAKE_ORDER_LOG="$launchlog" PATH="$fakebin:$PATH" \
+    "$SPAWN" "$@" 2>&1
 }
 
 # Same, but with an explicit FM_TRACE_CONTEXT override, to prove the env decides.
@@ -154,8 +114,8 @@ run_spawn_tc() {
     FM_ROOT_OVERRIDE='' FM_HOME="$home" HOME="$home/user-home" CLAUDE_CONFIG_DIR='' \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROJECTS_OVERRIDE="$home/projects" FM_CONFIG_OVERRIDE="$home/config" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$wt" TMUX="fake,1,0" \
-    FM_FAKE_LAUNCH_LOG="$launchlog" PATH="$fakebin:$PATH" \
+    FM_SPAWN_NO_GUARD=1 FM_BACKEND=herdr HERDR_SESSION=fm-test \
+    FM_FAKE_ORDER_LOG="$launchlog" PATH="$fakebin:$PATH" \
     "$SPAWN" "$@" --mode no-mistakes --yolo off 2>&1
 }
 
@@ -183,84 +143,6 @@ EOF
 meta_traceparent() { sed -n 's/^traceparent=//p' "$1"; }
 injected_traceparent() { sed -n 's/^export TRACEPARENT=//p' "$1"; }
 
-# Two-level primary -> secondmate -> worker regression for the FM_TRACE_CONTEXT
-# effective override. Drives bin/fm-spawn.sh TWICE against real homes and a real
-# worktree: first the primary launches a secondmate (capturing the exact env the
-# primary injects into it), then that secondmate launches its OWN worker with
-# exactly that inherited env, reading the secondmate home's own inherited config.
-# This is what proves the primary's effective on/off decision - not only the
-# copied config/trace-context file - governs the nested worker, which a
-# single-home spawn test cannot reach. Sets TL_ENV_TC, TL_CARRIER, TL_WORKER_TP,
-# and TL_SM_FILE for the caller.
-#   run_two_level <name> <present|absent primary file> <on|off primary env>
-run_two_level() {
-  local name=$1 pfile=$2 penv=$3
-  local base prim sm sm_id smlog smfake worker_id wproj wwt wlog wfake
-  base="$TMP_ROOT/2level-$name"
-  prim="$base/primary"
-  sm="$base/sm"
-  mkdir -p "$prim/config" "$prim/data" "$prim/state" "$prim/projects"
-  printf 'claude\n' > "$prim/config/crew-harness"
-  [ "$pfile" = present ] && : > "$prim/config/trace-context"
-  touch "$prim/state/.last-watcher-beat"
-  start_trace_session "$prim" "$penv"
-
-  # Seed the secondmate home so validate_firstmate_home_for_spawn accepts it.
-  mkdir -p "$sm/bin" "$sm/data"
-  printf '# Firstmate\n' > "$sm/AGENTS.md"
-  printf 'sm-%s\n' "$name" > "$sm/.fm-secondmate-home"
-  printf 'charter\n' > "$sm/data/charter.md"
-  git -C "$sm" init -q -b main
-  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$sm/.gitignore"
-
-  # Spawn 1: the primary launches the secondmate; capture what it injects.
-  sm_id="sm-$name"
-  mkdir -p "$prim/data/$sm_id"
-  printf 'charter brief\n' > "$prim/data/$sm_id/brief.md"
-  smlog="$base/sm-launch.log"
-  smfake=$(make_spawn_fakebin "$base/sm-fake")
-  : > "$smlog"
-  # A claude secondmate spawn pre-registers workspace trust for the HOME it
-  # launches into (bin/fm-claude-trust.sh), so this runs against a throwaway
-  # HOME; without it this suite would write the developer's real ~/.claude.json.
-  mkdir -p "$base/user-home"
-  env FM_TRACE_CONTEXT="$penv" \
-    FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$prim" HOME="$base/user-home" CLAUDE_CONFIG_DIR='' \
-    FM_STATE_OVERRIDE="$prim/state" FM_DATA_OVERRIDE="$prim/data" \
-    FM_PROJECTS_OVERRIDE="$prim/projects" FM_CONFIG_OVERRIDE="$prim/config" \
-    FM_SPAWN_NO_GUARD=1 CLAUDECODE=1 TMUX="fake,1,0" \
-    FM_FAKE_LAUNCH_LOG="$smlog" PATH="$smfake:$PATH" \
-    "$SPAWN" "$sm_id" "$sm" --secondmate >/dev/null 2>&1 || true
-
-  # Extract the EXACT env the primary put on the secondmate: the normalized
-  # FM_TRACE_CONTEXT in the launch prefix, and the TRACEPARENT carrier (if any).
-  TL_ENV_TC=$(grep -o 'FM_TRACE_CONTEXT=[a-z]*' "$smlog" | head -1 | cut -d= -f2)
-  TL_CARRIER=$(injected_traceparent "$smlog" | head -1)
-
-  # Spawn 2: the secondmate launches its own worker with exactly that inherited
-  # env, reading the secondmate home's own (inherited) config.
-  worker_id="w-$name"
-  wproj="$base/wproj"
-  wwt="$base/wwt"
-  fm_git_worktree "$wproj" "$wwt" "wt-$name"
-  mkdir -p "$sm/state" "$sm/projects" "$sm/data/$worker_id"
-  write_ship_brief "$sm/data/$worker_id/brief.md" "$worker_id"
-  touch "$sm/state/.last-watcher-beat"
-  start_trace_session "$sm" "$TL_ENV_TC"
-  wlog="$base/worker-launch.log"
-  wfake=$(make_spawn_fakebin "$base/w-fake")
-  : > "$wlog"
-  mkdir -p "$sm/user-home"
-  env FM_TRACE_CONTEXT="$TL_ENV_TC" TRACEPARENT="$TL_CARRIER" \
-    FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$sm" HOME="$sm/user-home" CLAUDE_CONFIG_DIR='' \
-    FM_STATE_OVERRIDE="$sm/state" FM_DATA_OVERRIDE="$sm/data" \
-    FM_PROJECTS_OVERRIDE="$sm/projects" FM_CONFIG_OVERRIDE="$sm/config" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$wwt" TMUX="fake,1,0" \
-    FM_FAKE_LAUNCH_LOG="$wlog" PATH="$wfake:$PATH" \
-    "$SPAWN" "$worker_id" "$wproj" --mode no-mistakes --yolo off >/dev/null 2>&1 || true
-
-}
-
 test_enabled_records_and_injects_identical_carrier_before_launch() {
   local rec out status meta mtp itp gl tl ll
   rec=$(make_spawn_case tc-on)
@@ -269,7 +151,7 @@ test_enabled_records_and_injects_identical_carrier_before_launch() {
   : > "$HOME_DIR/config/trace-context"   # enable via the real config path
   start_trace_session "$HOME_DIR"
 
-  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR")
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR" --mode no-mistakes --yolo off)
   status=$?
   expect_code 0 "$status" "enabled trace-context spawn should succeed"
   assert_contains "$out" "spawned $CASE_ID" "enabled spawn should report success"
@@ -297,7 +179,7 @@ test_disabled_writes_and_injects_neither() {
   read_case_record "$rec"
   # No config/trace-context and no FM_TRACE_CONTEXT: default-off.
 
-  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR")
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR" --mode no-mistakes --yolo off)
   status=$?
   expect_code 0 "$status" "default-off spawn should succeed"
   assert_contains "$out" "spawned $CASE_ID" "default-off spawn should report success"
@@ -318,7 +200,7 @@ test_failed_delivery_omits_metadata_and_still_launches() {
   start_trace_session "$HOME_DIR"
 
   out=$(FM_FAKE_TRACEPARENT_SEND_FAIL=1 \
-    run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR")
+    run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR" --mode no-mistakes --yolo off)
   status=$?
   expect_code 0 "$status" "failed traceparent delivery must not abort spawn"
   assert_contains "$out" "spawned $CASE_ID" "spawn should report success after failed traceparent delivery"
@@ -332,24 +214,6 @@ test_failed_delivery_omits_metadata_and_still_launches() {
   pass "failed TRACEPARENT delivery omits metadata while the source task still launches"
 }
 
-test_unsafe_delivery_refuses_to_append_launch() {
-  local rec out status
-  rec=$(make_spawn_case tc-send-unsafe)
-  read_case_record "$rec"
-  : > "$HOME_DIR/config/trace-context"
-  start_trace_session "$HOME_DIR"
-
-  out=$(FM_FAKE_TRACEPARENT_SEND_UNSAFE=1 \
-    run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR")
-  status=$?
-  [ "$status" -ne 0 ] || fail "uncleared traceparent input must stop spawn"
-  assert_contains "$out" "refusing to append the launch command" \
-    "unsafe traceparent delivery should report why spawn stopped"
-  ! grep -q 'claude' "$LAUNCH_LOG" \
-    || fail "unsafe traceparent delivery must not append the launch command"
-  pass "uncleared TRACEPARENT input stops before the launch command is appended"
-}
-
 test_failed_metadata_append_unsets_carrier_and_still_launches() {
   local rec out status meta
   rec=$(make_spawn_case tc-metadata-failure)
@@ -358,7 +222,7 @@ test_failed_metadata_append_unsets_carrier_and_still_launches() {
   start_trace_session "$HOME_DIR"
 
   out=$(FM_FAKE_TRACE_METADATA_APPEND_FAIL=1 \
-    run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR")
+    run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR" --mode no-mistakes --yolo off)
   status=$?
   expect_code 0 "$status" "failed traceparent metadata append must not abort spawn"
   assert_contains "$out" "spawned $CASE_ID" "spawn should report success after failed metadata append"
@@ -381,7 +245,7 @@ test_relaunch_reuses_recorded_carrier() {
   start_trace_session "$HOME_DIR"
   meta="$HOME_DIR/state/$CASE_ID.meta"
 
-  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR")
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR" --mode no-mistakes --yolo off)
   status=$?
   expect_code 0 "$status" "first trace-context spawn should succeed"
   assert_contains "$out" "spawned $CASE_ID" "first spawn should report success"
@@ -391,9 +255,9 @@ test_relaunch_reuses_recorded_carrier() {
   # Relaunch the same task: the recorded carrier must be reused verbatim for both
   # the meta and the injected export, so an observer keeps one identity across
   # restarts.
-  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" "$PROJ_DIR")
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$CASE_ID" --relaunch)
   status=$?
-  expect_code 0 "$status" "relaunch spawn should succeed"
+  expect_code 0 "$status" "relaunch spawn should succeed: $out"
   assert_contains "$out" "spawned $CASE_ID" "relaunch spawn should report success"
   second=$(meta_traceparent "$meta")
   injected=$(injected_traceparent "$LAUNCH_LOG")
@@ -464,7 +328,6 @@ test_session_start_freezes_env_override_and_ignores_later_edits() {
 test_enabled_records_and_injects_identical_carrier_before_launch
 test_disabled_writes_and_injects_neither
 test_failed_delivery_omits_metadata_and_still_launches
-test_unsafe_delivery_refuses_to_append_launch
 test_failed_metadata_append_unsets_carrier_and_still_launches
 test_relaunch_reuses_recorded_carrier
 test_session_start_freezes_env_override_and_ignores_later_edits

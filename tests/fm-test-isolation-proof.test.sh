@@ -193,7 +193,6 @@ test_candidates_exclude_serial_classes() {
   listed=$("$PROOF" --list)
   for banned in \
     tests/fm-test-isolation-proof.test.sh \
-    tests/fm-backend-tmux-smoke.test.sh \
     tests/fm-watcher-lock.test.sh \
     tests/fm-wake-queue.test.sh \
     tests/fm-backend-herdr-smoke.test.sh \

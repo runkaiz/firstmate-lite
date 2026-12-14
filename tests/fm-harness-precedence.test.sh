@@ -253,8 +253,8 @@ SH
 # at comm strength, so the shim's own script path never gets to hand the verdict
 # back to a retained marker. The strength assertion below is what keeps that
 # non-vacuous - reaching the node shim instead would answer 'args codex'.
-# A fixture cannot notice a vendor topology change; the opt-in live drift guard
-# (tests/fm-harness-liveness-drift-live-e2e.test.sh) owns that.
+# A fixture cannot notice a vendor topology change; re-probe a real harness
+# with `bin/fm-harness.sh ancestry-descent` after every harness upgrade.
 test_native_child_of_an_interpreter_shim_decides_at_comm_strength() {
   local dir node native probe entry got
   dir="$TMP_ROOT/shim-topology"

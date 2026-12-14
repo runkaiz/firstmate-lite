@@ -127,7 +127,7 @@ A single `Escape` sent mid-turn through `herdr pane send-keys` cancelled it and 
 Sending `/quit` plus Enter exited the process; the pane closed under the `exec` launch, and Herdr reported the pane gone.
 `bin/fm-control-lib.sh` records `Escape` once, no clear key, no ack source, and `/quit` for agy.
 
-## Backend liveness: Herdr recognizes agy, tmux names it
+## Backend liveness: Herdr recognizes agy
 
 ```
 $ herdr agent get w2:p1 --session fm-lab-firstmate-agy-ad-1599574-8823
@@ -135,7 +135,7 @@ $ herdr agent get w2:p1 --session fm-lab-firstmate-agy-ad-1599574-8823
 ```
 
 Herdr tracks agy natively (`antigravity-cli` integration, detected as `agent=agy`), so `fm_backend_herdr_pane_agent_state` returns `live` for every registered agy status and no exit-detection hardening was needed.
-The tmux adapter classifies the anchored process name `agy` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`.
+The shared name vocabulary in `bin/fm-agent-process-lib.sh` classifies the anchored process name `agy` as `agent`.
 This worker verification predates the primary session-lock integration below.
 
 ## Composer: a separated `>` composer proven by live identity
@@ -154,9 +154,9 @@ Typed text renders in the default foreground (`^[[94m>^[[39m hello draft`), and 
 On `/quit` the shell prints its prompt in place of the status row and leaves the stale rules and `>` on screen.
 The tmux foreground process is `antigravity`, and Herdr reports `agent: "agy"`.
 
-`fm_composer_strip_ghost` treats palette index 8 in both spellings as ghost text, and the shared classifier reads the pair as `empty` only behind a live agy identity reporting idle or done (Herdr `agent get`, or `fm_tmux_composer_identity` on tmux), as `pending` with typed text, and as `unknown` otherwise.
+`fm_composer_strip_ghost` treats palette index 8 in both spellings as ghost text, and the shared classifier reads the pair as `empty` only behind a live agy identity reporting idle or done (Herdr `agent get`), as `pending` with typed text, and as `unknown` otherwise.
 The `>` is still a shell glyph, so the dead-shell rule holds: the same screen with no agy process behind it reads `unknown`.
-The real tmux adapter on that live pane, before and after the change:
+The since-removed tmux adapter on that live pane, before and after the change:
 
 ```
 before: identity='' state=unknown                    # idle agy, the reported exit refusal
@@ -168,7 +168,7 @@ after:  identity='' state=unknown                    # shell left under the stal
 
 `FM_HOME=<scratch home> bin/fm-control.sh <id> exit` against an idle agy in a shell pane printed `stopped <id> harness=agy backend=tmux ...` and left the shell running.
 An exit sent while a turn ran still refused: the composer was read straight after the interrupt, while agy still reported a running turn, so a busy-time exit stays a separate timing gap.
-`tests/fm-composer-lib.test.sh` and `tests/fm-composer-ghost.test.sh` pin the shapes, and the live guard re-proves them against the installed agy (2026-12-12, agy 1.5.30):
+`tests/fm-composer-lib.test.sh` and `tests/fm-composer-ghost.test.sh` pin the shapes; on 2026-12-12 the tmux-hosted live guard, since retired with the tmux backend, re-proved them against agy 1.5.30:
 
 ```
 $ FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
@@ -184,7 +184,7 @@ ok - the stale agy composer left over a dead shell (composer unknown)
 ```
 
 The `/quit` check now also waits out the `antigravity` process name; before, it matched only `agy` and passed before 1.5.30 had exited.
-During a turn a cleared composer is `unknown`, while typed input remains `pending`; steering confirms delivery through the Herdr submit core's native `idle`-to-`working` transition, which agy performs, and the delivery footer regex covers the tmux path.
+During a turn a cleared composer is `unknown`, while typed input remains `pending`; steering confirms delivery through the Herdr submit core's native `idle`-to-`working` transition, which agy performs.
 agy renders the busy footer late for that confirm loop - about 1.5 s after Enter for a short steer and 4-5 s for a realistic longer brief, measured live on `agy 1.2.1` (2026-09-12) against the shared budget's 3 x 0.4 s - so `bin/fm-send.sh` gives agy typed targets a longer default submit-confirm budget (20 retries, about 8 s at the default cadence); an explicit `FM_SEND_RETRIES` still wins and every other harness keeps the shared 3-retry default.
 `tests/fm-send-agy-confirm.test.sh` pins the raised default and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
 
@@ -210,8 +210,9 @@ Run the portable suite and the live guard after any agy upgrade, because the pro
 
 ```
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
-FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
 ```
+
+The tmux-hosted live guard was retired with the tmux backend, so until a Herdr-hosted replacement exists, re-prove the live facts by hand in an isolated lab session from `bin/fm-herdr-lab.sh`.
 
 ## Primary startup and supervision
 
@@ -223,18 +224,11 @@ The portable `tests/fm-agy-harness.test.sh` verifies lock ownership, worker refu
 The same version delivered a completion notification without terminal input when the former 180-second checkpoint returned exit 124 with `checkpoint: no actionable wake within 180s`.
 That idle notification is the regression covered by the continuous watcher guard.
 
-Run the credentialed guard from the current source with agy already authenticated:
-
-```sh
-FM_AGY_PRIMARY_LIVE=1 bash bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
-```
-
-The guard owns its disposable tmux server, home, CLI profile, and cleanup.
-Run it from a standalone export if validating from a no-mistakes gate worktree, which is deliberately ineligible for primary startup.
-The guard checks startup injection, shell-backgrounding denial, Stop recovery, the same live watcher through 185 idle seconds, and delivery and acknowledgement of a worker status append without further terminal input.
+The credentialed guard that produced the result below ran in a disposable tmux home and was retired with the tmux backend; no Herdr-hosted replacement exists yet.
+It checked startup injection, shell-backgrounding denial, Stop recovery, the same live watcher through 185 idle seconds, and delivery and acknowledgement of a worker status append without further terminal input.
 The [agy protocol](../supervision-protocols/agy.md) owns the tracked task arguments.
 
-On `2026-12-03T08:34:57Z`, the guard passed with Antigravity CLI 1.5.21 in the isolated Linux tmux home:
+On `2026-12-03T08:34:57Z`, that guard passed with Antigravity CLI 1.5.21 in the isolated Linux tmux home:
 
 ```text
 ok - agy 1.5.21 native SessionStart owns the isolated home
@@ -247,4 +241,4 @@ In the separate 1.5.21 setup and delegation probes, `bin/fm-start.sh agy` acquir
 The `define_subagent` probe returned `tool call denied by pre-tool hook: Use Firstmate dispatch for project work so it has a durable task record.`
 With the same registration symlinked, agy reported `loaded 0 named hooks from 0 hooks.json file(s)`.
 
-Native resume and compaction are unproven, as are remote or headless primaries and non-tmux primary sessions.
+Native resume and compaction are unproven, as are remote or headless primaries and Herdr-hosted primary sessions.

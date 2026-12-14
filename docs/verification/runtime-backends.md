@@ -23,7 +23,7 @@ ok - codex codex-cli 0.172.0 accepts captured ludicrous launch controls with fas
 This verifies CLI acceptance and feature activation, not provider access, effective response tier, or billing.
 [OpenAI's speed reference](https://learn.chatgpt.com/docs/agent-configuration/speed) documents the fast service configuration and subscription usage multiplier.
 The portable quota, spawn, and relaunch regressions are `tests/fm-quota-choose.test.sh`, `tests/fm-spawn-dispatch-profile.test.sh --fast-mode`, and `tests/fm-control-relaunch.test.sh --fast-mode`.
-Those regressions cover differing pane credentials and CLI paths, launch-environment filtering, unresolved models, unconfirmed probes and changing quota on relaunch; they do not establish live tmux or Herdr behavior.
+Those regressions cover differing pane credentials and CLI paths, launch-environment filtering, unresolved models, unconfirmed probes and changing quota on relaunch; they do not establish live Herdr behavior.
 The [configuration guide](../configuration.md#worker-fast-mode) owns the opt-in and fallback behavior.
 
 ## CI-only worker waits
@@ -46,8 +46,8 @@ CI wait tests passed
 ```
 
 The shared runner and watcher path is independent of worker harness and runtime backend; no native harness output, keybinding or backend lifecycle command is added.
-The portable integration uses simulated tmux responses for an idle worker and the real watcher, with controlled pending holds and the real durable process-event registration/capture/acknowledgement path.
-Claude, Codex, Pi, omp, and AGY receive the same generated handoff instruction; tmux and Herdr use the same registered-source custody.
+The portable integration uses a simulated Herdr endpoint for an idle worker and the real watcher, with controlled pending holds and the real durable process-event registration/capture/acknowledgement path.
+Claude, Codex, Pi, omp, and AGY receive the same generated handoff instruction and share the registered-source custody.
 This is shared-path coverage, not live proof for each harness/backend or evidence that an agent interprets every instruction correctly.
 Missing-check and revalidation cases exercise no-mistakes' response contract with fixtures; no real forge check was evaluated, no live worker was changed, and no Herdr lifecycle test ran.
 The measured zero dispatches apply only to the exercised unchanged-CI wait path, excluding pipeline agents, initial handoff, actionable returns and unrelated fleet activity.
@@ -97,74 +97,34 @@ ok - native scout: divergent local history, interrupted allocation recovery, one
 
 The real attached-viewer check interrupts the launcher after allocation but before endpoint/metadata publication, then verifies one allocation and one marker worker on recovery.
 The portable checks cover foreign reservations, path collisions, primary-root refusal, fast-forward recovery, creation interruptions, changed source/branch refusals and preservation of dirty, untracked, ignored and unlanded content.
-They also exercise one real tmux marker worker on a private socket, busy-owner refusal and complete clean removal.
-The lifecycle suites preserve dirty native work across an allocator-setting change and still return an existing pooled task after new tasks opt into native allocation.
-These checks submit no model prompts and authorize no production allocator switch.
-The native cleanup contract is deliberately more conservative than pooled scout discard; the [configuration guide](../configuration.md#task-worktree-allocator-configworktree-allocator) records its supported limits and points to the cleanup owners.
+Native git worktree is the only task-copy allocator; a home whose `config/worktree-allocator` still names the removed `treehouse` value refuses, and a task record pinned to the removed Treehouse allocator is preserved and refused rather than cleaned up.
+These checks submit no model prompts.
+The [configuration guide](../configuration.md#task-worktree-allocator-configworktree-allocator) records the native cleanup contract's supported limits and points to the cleanup owners.
 
-On 2026-11-29 UTC, the native regression suite ran with Git 2.56.1, GNU Bash 5.3.15 and tmux 3.8.
-The scout case fetched the bundle into a separate repository and compared its recovered HEAD to the moved source HEAD.
-The real tmux case verified that a dirty-work refusal closed the idle worker window and retained the copy and its records for retry.
+On 2026-12-14 UTC, the native regression suites ran with Git 2.56.1 and GNU Bash 5.3.15, using stubbed Herdr endpoints and isolated local-file repositories.
+They covered sibling landing with ignored-artifact preservation and interrupted-retirement replay, generated-output discard, capped preservation, the scout bundle archive, and the missing-endpoint retry that preserves unreadable and live owners.
 
 ```sh
-bash bin/fm-test-run.sh --jobs 1 tests/fm-git-worktree.test.sh
-```
-
-```text
-ok - explicit native scout archive preserves exact committed or historical HEAD and leftovers and refuses ineligible tasks
-ok - real native tmux worker owns one isolated copy; busy refusal and clean teardown preserve lifecycle guards
-```
-
-On 2026-12-01 UTC, isolated cleanup fixtures with Git 2.56.1 and GNU Bash 5.3.15 verified generated-output discard, capped preservation, and the retained source-work checks.
-The fixtures checked project and global ignore rules, re-included children, invalid file types, modified nested clones, unlanded commits, and interrupted preservation.
-
-```sh
-FM_NATIVE_TMUX_LIVE_E2E=0 bash bin/fm-test-run.sh tests/fm-git-worktree.test.sh tests/fm-native-retirement.test.sh tests/fm-brief.test.sh tests/fm-task-delivery.test.sh
-```
-
-```text
-ok - native generated names classify unignored output while ambiguous names require project ignores and valid types
-ok - native teardown bounds preservation and discards generated weights, runtime copies and caches only after the safety checks
-ok - teardown discards an ignored cache with a clean clone and retains copies when the clone holds uncommitted work
-```
-
-The native removal proof was refreshed on 2026-10-29 UTC with Git 2.56.0 and GNU Bash 5.3.9:
-
-```sh
-bash bin/fm-test-run.sh tests/fm-git-worktree.test.sh
+bash bin/fm-test-run.sh tests/fm-git-worktree.test.sh tests/fm-native-retirement.test.sh tests/fm-brief.test.sh tests/fm-task-delivery.test.sh
 ```
 
 ```text
 ok - native cleanup accepts an explicit landed-work proof without weakening default ancestry or dirt gates
-ok - native tmux teardown retries a missing endpoint but preserves unreadable and live owners
 ok - native herdr teardown retries a missing endpoint but preserves unreadable and live owners
-ok - real native tmux worker owns one isolated copy; busy refusal and clean teardown preserve lifecycle guards
-```
-
-The rebased PR fixture publishes the original submission before rebasing, refuses an open PR and a separately published unique commit, then exercises interrupted removal and retirement replay.
-The same shared removal gate applies across harnesses; it introduces no vendor-output check.
-The fixture covers the tmux and Herdr adapter paths.
-
-Retained-copy recovery was verified on 2026-10-31 UTC with Git 2.56.0 and GNU Bash 5.3.9 using isolated Git repositories and stubbed endpoints:
-
-```sh
-FM_NATIVE_TMUX_LIVE_E2E=0 bash bin/fm-test-run.sh tests/fm-git-worktree.test.sh
-FM_TEST_ONLY=test_terminal_delivery_stale_busy_record bash tests/fm-watch-triage.test.sh
-```
-
-```text
+ok - native generated names classify unignored output while ambiguous names require project ignores and valid types
+ok - native teardown bounds preservation and discards generated weights, runtime copies and caches only after the safety checks
+ok - explicit native scout archive preserves exact committed or historical HEAD and leftovers and refuses ineligible tasks
+ok - teardown discards an ignored cache with a clean clone and retains copies when the clone holds uncommitted work
 ok - unchanged local base retires after source replacement while retaining original commit custody
 ok - unchanged remote base retires after source replacement while retaining original commit custody
 ok - archived native metadata restoration binds exact bytes, generation, endpoint and reservation
 ok - exact sibling PR landing retires a contained local producer without merging private divergence
 ok - legacy native local-only reservation accepts documented local default ancestry
-ok - a pre-completion busy record cannot re-alarm delivered work; a new busy event restores activity detection
 ```
 
-The native fixture combines sibling landing with ignored-artifact preservation and interrupted-retirement replay, and refuses mismatched PR identity, head, base, merge ancestry and private divergence.
-The watcher fixture exercises a trusted Claude hook record, pending steering input, fresh busy events and an untrusted record that must retain activity detection.
-It tests ordering of existing semantic records rather than introducing a vendor-output signal; no live harness prompts or Herdr lifecycle operations are needed for these checks.
-The shared watcher path applies across primary harnesses and runtime backends, while record-source eligibility stays owned by `fm_busy_sources_for_harness` and the native copy allocator remains limited to tmux and Herdr.
+The native fixture refuses mismatched PR identity, head, base, merge ancestry and private divergence.
+The same shared removal gate applies across harnesses; it introduces no vendor-output check.
+The shared path applies across primary harnesses, while record-source eligibility stays owned by `fm_busy_sources_for_harness`.
 
 ## Worker profile evidence
 
@@ -212,32 +172,8 @@ ok - attached viewer: fresh shells acknowledge execution before one-shot prepara
 ```
 
 This gate runs before the worker harness starts, so its acknowledgement depends on shell execution rather than vendor-rendered output.
-It applies to fresh Herdr task allocation across worker harnesses; secondmates and relaunches do not allocate a new Treehouse slot through this path.
-The tmux allocation dispatch remains unchanged.
+It applies to fresh Herdr task allocation across worker harnesses; secondmates and relaunches allocate no new task copy through this path.
 The [Herdr guide](../herdr-backend.md#spawn-preflight-and-ci) owns the operator-facing behavior.
-
-## Finished-delivery redraw bound
-
-Verified on 2026-10-29 UTC with GNU Bash 5.3.9 and the mocked tmux capture and crew-state fixtures in `tests/fm-watch-triage.test.sh`.
-These deterministic tests exercise the shared polling watcher without launching a vendor harness or driving any real backend lifecycle.
-The bound consumes status presentation identity and the shared busy incarnation; backend capture, semantic busy detection, native push transitions and vendor classifiers retain their existing owners and verification below.
-Refresh the focused evidence with:
-
-```sh
-FM_TEST_ONLY=test_terminal_delivery_redraw_bound bash bin/fm-test-run.sh tests/fm-watch-triage.test.sh
-FM_TEST_ONLY=test_terminal_delivery_new_events_remain_actionable bash bin/fm-test-run.sh tests/fm-watch-triage.test.sh
-FM_TEST_ONLY=test_terminal_delivery_resumed_activity_rearms bash bin/fm-test-run.sh tests/fm-watch-triage.test.sh
-FM_TEST_ONLY=test_terminal_delivery_failed_append_keeps_first_delivery bash bin/fm-test-run.sh tests/fm-watch-triage.test.sh
-```
-
-Behavioral output:
-
-```text
-ok - a delivery surfaces once across settled hashes, stays quiet after twelve hours, and resets on a new generation
-ok - a new delivery, decision, blocker or failure after done still surfaces
-ok - authoritative resumed activity clears the delivery bound and preserves the next first sight
-ok - a failed durable append cannot suppress the first delivery on retry
-```
 
 ## Harness detection precedence
 
@@ -308,11 +244,7 @@ Run on the host under Claude Code 2.1.252 with the same two markers set, the sam
 
 [Antigravity CLI 1.5.21](agy.md#primary-startup-and-supervision) reported `antigravity` in the tmux pane and `comm agy` from Firstmate's ancestry probe on 2026-12-02.
 
-The detection half of the opt-in drift guard asks the ancestry walk what it makes of each INSTALLED harness's real running process:
-
-```sh
-FM_HARNESS_LIVENESS_DRIFT=1 bin/fm-test-run.sh tests/fm-harness-liveness-drift-live-e2e.test.sh
-```
+The detection half of the tmux-hosted drift guard, since retired with the tmux backend, asked the ancestry walk what it makes of each INSTALLED harness's real running process.
 
 The guard probes the upward path between the deepest foreground descendant of the pane process and the pane process itself, and reports each distinct verdict that vantage set produces.
 Observed on 2026-09-02 for the harnesses installed on that machine:
@@ -339,31 +271,9 @@ A single-process harness has no descendant that adds a distinct verdict, which i
 The portable regression pins every half without any harness installed: `tests/fm-harness-precedence.test.sh` asserts that this two-process topology decides at comm strength, that the descent probe reaches a strength the top-of-session probe cannot, that a sibling branch answering a foreign harness contributes no verdict, that a foreign args-only verdict at the deepest vantage leaves the comm-strength identity intact, and that equal-depth ties choose the comm-strength leaf regardless of process ordering.
 Pi was not installed in that run; it provides no Pi, omp, or agy detection evidence.
 
-## tmux
+## Agent liveness name sources
 
-Foreground-process behavior was verified on 2026-07-07 with tmux 3.6a on macOS.
-
-```sh
-tmux new-session -d -s fmtest -n testwin
-tmux display-message -p -t fmtest:testwin '#{pane_current_command}'
-tmux send-keys -t fmtest:testwin 'sleep 30' Enter
-tmux display-message -p -t fmtest:testwin '#{pane_current_command}'
-tmux send-keys -t fmtest:testwin C-c
-tmux display-message -p -t fmtest:testwin '#{pane_current_command}'
-```
-
-Observed output:
-
-```text
-zsh
-sleep
-zsh
-```
-
-A persistent parent shell waiting for a child remained reported as the parent process, while a shell that directly execed a simple command changed identity with the process itself.
-Pi 0.82.0 was reverified on 2026-07-27 through real isolated `fm-spawn.sh` launches.
-
-### Agent liveness name sources
+The evidence in this section was gathered on the since-removed tmux backend; the name classifier it justifies lives on in `bin/fm-agent-process-lib.sh` wherever Firstmate reads a process identity.
 
 The earlier record that every harness is observed under its own `#{pane_current_command}` no longer holds and has been replaced by the per-harness evidence below.
 In this macOS run that reading reflected a rewritable process title rather than stable executable identity, so it is now one of two independent name sources rather than the sole basis of a verdict.
@@ -393,16 +303,11 @@ On macOS the pane command reflected the rewritable title while the full install 
 The classifier therefore accepts a harness basename first, then an exact harness path component in the full executable path, then the same component in argv[0], without depending on which field carries it on a given platform.
 
 The portable regression is CI-enforced.
-The real-harness drift guard spends no model tokens, so under the policy in `.agents/skills/firstmate-coding-guidelines/SKILL.md` it runs by default wherever tmux is installed and reports a capability skip elsewhere; `FM_HARNESS_LIVENESS_DRIFT=1` additionally turns an absent tool into a failure.
-Run the live guard after any harness upgrade and before trusting or refreshing the table above:
-
-```sh
-FM_HARNESS_LIVENESS_DRIFT=1 bin/fm-test-run.sh tests/fm-harness-liveness-drift-live-e2e.test.sh
-```
+The tmux-hosted real-harness drift guard that produced the runs below was retired with the tmux backend; until a Herdr-hosted replacement exists, re-verify these identities by hand in an isolated lab session from `bin/fm-herdr-lab.sh` after any harness upgrade.
 
 ### 2026-09-06 default-on drift refresh
 
-Running the guard with no variable set on macOS 26.5.2 arm64 classified every installed retained harness `alive`:
+Running the since-retired guard with no variable set on macOS 26.5.2 arm64 classified every installed retained harness `alive`:
 
 ```text
 # claude 2.1.263 (Claude Code): title='2.1.263' foreground=[/Users/user/.local/bin/claude <defunct> <defunct> ]
@@ -417,7 +322,7 @@ ok - harness liveness: claude 2.1.220 (Claude Code) classifies alive
 # claude 2.1.220 (Claude Code): title='2.1.220' foreground=[claude ]
 ```
 
-### Harness-adapter instruction routing
+## Harness-adapter instruction routing
 
 Two checks keep the evidence boundaries separate.
 `tests/fm-harness-adapter-references.test.sh` parses the router's declared JSON contract as normalized data and proves every selected reference is readable, which is structural evidence only.
@@ -439,7 +344,7 @@ Output excerpt for retained harnesses from the 2026-08-29 local run; this predat
 # native loader not claimed: pi 0.84.0 is installed, but this harness-neutral evaluation does not exercise its provider transport
 ```
 
-The isolated process and endpoint checks used:
+The isolated process and endpoint checks ran on the since-removed tmux backend and used:
 
 ```sh
 tmux display-message -p -t "$target" '#{pane_current_command}'
@@ -456,16 +361,17 @@ state: done ...
 ```
 
 The Pi launch executed a submitted tool instruction and touched the generated `turn_end` marker, retaining `harness=pi`.
-Tmux classifies the exact `pi-launcher`, `pi`, and `Pi` process identities for recovery-grade liveness.
+The shared process-name vocabulary classifies the exact `pi-launcher`, `pi`, and `Pi` process identities.
 Herdr uses native registered-agent state and needs no process-name branch.
 
 The current classifier matrix and its refresh guard are recorded in [Composer classification matrix](#composer-classification-matrix), with portable shape coverage in `tests/fm-composer-lib.test.sh` and `tests/fm-composer-ghost.test.sh`.
-Busy-queue behavior remains pinned by `tests/fm-tmux-submit-busy.test.sh` and `tests/fm-composer-lib.test.sh`.
+Busy-queue behavior remains pinned by `tests/fm-composer-lib.test.sh`.
 Herdr's Claude idle-native submit confirmation is pinned by `tests/fm-backend-herdr.test.sh` and refreshed by `FM_HERDR_SUBMIT_CONFIRM_LIVE=1 tests/fm-herdr-submit-confirm-live-e2e.test.sh`.
 
-### Cleanup endpoint identity
+## Cleanup endpoint identity
 
-The cleanup identity boundary was validated on 2026-07-28 with tmux 3.6a and metadata fixtures for every supported backend.
+The cleanup identity boundary was first validated on 2026-07-28 with metadata fixtures for every backend then supported.
+On 2026-12-14 it was re-run against the Herdr-only suite.
 
 ```sh
 tests/fm-teardown-endpoint-safety.test.sh
@@ -476,65 +382,35 @@ tests/fm-backend-herdr.test.sh
 Bounded output from the incident regression:
 
 ```text
-ok - fm-teardown: missing, empty, malformed, ambiguous, and task-mismatched endpoints refuse before every mutation or runtime call
-ok - cleanup identity: valid tmux and Herdr records validate, a removed-backend record refuses, and every empty backend target refuses
-ok - tmux backend: direct empty target returns nonzero without invoking tmux
+ok - fm-teardown: missing, empty, malformed, ambiguous, task-mismatched, and removed-backend endpoints refuse before every mutation or runtime call
+ok - cleanup identity: valid Herdr records validate, removed-backend records refuse, and an empty Herdr target refuses
 ok - process cleanup: creation-time PID identity removes only the exact child and preserves the control child
-ok - fm-teardown: dedicated-socket invalid cleanup preserves target/control and valid cleanup removes only the exact target
 ```
 
-The dedicated tmux cell removed ambient tmux variables, required a socket-bound wrapper, kept one target and one independent control window, and proved the wrapper was not called for invalid metadata or a direct empty target.
-Valid cleanup removed only the exact task-bound target and left the control window live.
-The metadata-only validation covers tmux and Herdr before backend dispatch, and refuses a record left by a removed Zellij, Orca, or cmux backend with a switch-to-herdr-or-tmux message while preserving it.
+The metadata-only validation covers Herdr before backend dispatch, and refuses a record left by a removed tmux, Zellij, Orca, or cmux backend with a switch-to-herdr message while preserving it.
 Claude, Codex, Pi, omp, and AGY share that backend cleanup boundary; their harness-specific hook files and generated settings are cleaned only after it, so no harness needs a separate endpoint parser.
 
-### Endpoint close
+## Endpoint close
 
-A reported close failure costs teardown every durable record of the task, so what each backend's close actually returns was measured before that status was given any authority.
-Verified on 2026-09-14 with tmux 3.7c by driving `fm_backend_kill` against real tmux endpoints.
+A reported close failure costs teardown every durable record of the task, so a close is never trusted on its own exit status.
+`bin/fm-teardown.sh` closes only the exact recorded Herdr pane and gates every record removal on `fm_backend_herdr_endpoint_confirmed_gone`; a pane whose absence cannot be confirmed keeps its records.
+An endpoint that is already legitimately gone completes cleanup silently.
+Teardown has no `--force` override for this gate.
 
 ```sh
-tests/fm-teardown-endpoint-safety.test.sh
+tests/fm-teardown.test.sh
 ```
 
 ```text
-ok - fm-teardown: a close that genuinely failed refuses and keeps the record naming the surviving endpoint, and the same teardown finishes once the close works
-ok - fm-teardown: --force continues past a close it could not make while still reporting it, and the same case refuses without --force
-ok - fm-teardown: a close re-read that could not run refuses, while a definitively absent session or server still completes silently
-ok - fm-teardown: forced secondmate cleanup still refuses on a child endpoint close that failed
-ok - fm-teardown: an already-exited endpoint, and a server that is already gone, still complete cleanup silently
+ok - interrupted flat Herdr cleanup retains ownership through restart replay and guarded retry preserves holds
+ok - herdr projection teardown retires its journal only after confirming the exact recorded pane is gone
+ok - herdr projection teardown retains every record when post-close presence is unknown
 ```
 
-An endpoint that is already legitimately gone returns 0 silently on every arm, so ordinary cleanup of an already-exited session is unchanged: real tmux returns 0 for a live window, for a re-close of that same gone window, and for a close into a session whose whole server has exited.
-The refusal is reached only through a close that could not do its job, and each arm reports only what it can prove:
-
-| Backend | already gone | a close that failed |
-| --- | --- | --- |
-| tmux | 0, silent | 1, resolved by re-reading the window's exact recorded identity; a read that itself could not run refuses rather than passing for absence |
-| herdr | 0, silent | 0 from this arm; `bin/fm-teardown.sh` gates every Herdr record removal on `fm_backend_herdr_endpoint_confirmed_gone` instead |
-
-tmux's re-read is deliberately exact - `=session` plus a whole-line window-name match - because a prefix match would read a neighboring window as this window's survivor, which is the same exactness the cleanup identity boundary above already requires.
-It is also deliberately conservative about the read itself, sharing `fm_backend_tmux_window_inventory` with `fm_backend_tmux_agent_state` so both mean the same thing by an absent session: only a definitive missing-session, missing-server, or connect-error response proves the window gone.
-Any other read failure - a momentarily unresponsive server, or a teardown PATH without tmux on it - refuses, because a read that could not run is not evidence of absence.
-
-Two bounds of the refusal are known and deliberately not closed here.
-
-`--force` overrides it at exactly one site, the generic non-Herdr close.
-That is the only close where continuing is actually reachable: the worktree is already returned by then and nothing after it needs the backend that could not close, so `--force` - the operator's existing authority to discard a task's records - can mean something there.
-A forced run still prints the full diagnosis naming the backend, the target, and that the close failed, so what may survive is never silent.
-It states what `--force` authorizes rather than what will have happened, because a later refusal in the same run - the Herdr confirmed-gone gate, or the inactive-reconcile delivery gate - can still stop it with every record retained.
-
-The two child close sites inside forced secondmate cleanup also keep refusing: that path is only ever reached under `--force`, so honoring force there would delete the refusal rather than override it, and would contradict the adjacent Herdr child gate that stops forced cleanup for the same hazard.
-
 A close refusal alone does not guarantee durable record retention; [`bin/fm-backlog-transition-lib.sh`](../../bin/fm-backlog-transition-lib.sh) owns the restart replay contract and its guarded-cleanup requirements.
-The generic refusal warns operators to reconcile the surviving endpoint rather than assume its record survives replay.
 Herdr's interrupted-cleanup retention is covered separately under [Interrupted cleanup ownership](#interrupted-cleanup-ownership).
 
-Both directions are proven non-vacuous.
-Restoring the swallowed status makes the refusal case report `teardown <id> complete`, delete the endpoint record, and leave the window live.
-Keeping the refusal but dropping the exact re-read makes an already-exited endpoint refuse its own cleanup, and also fails the cleanup identity case above.
-Letting an unreadable inventory pass for absence makes the unreadable case complete and remove the record while the window is still there.
-Removing the `--force` arm makes the forced generic case refuse; honoring `--force` at the child sites makes forced secondmate cleanup continue past a child endpoint it could not close.
+Honoring `--force` at the child sites makes forced secondmate cleanup continue past a child endpoint it could not close, so that refusal is proven non-vacuous.
 Dropping the retention-is-not-durable line makes the refusal claim a retention teardown does not own.
 
 ## Claude workspace trust
@@ -614,16 +490,13 @@ The composer-classification record below observes the same gate from the other s
 ## Launch-prompt backstop signatures
 
 `bin/fm-busy-lib.sh`'s launch-prompt backstop (`fm_busy_launch_prompt_parked`) reclassifies a launch whose busy record is still pinned at the fm-spawn seed as `unknown launch-prompt`, rather than `busy fm-spawn`, when the captured pane matches that harness's own recognized trust, sign-in, or first-run dialog.
-Each signature below was live-verified against the real installed binary through `tests/fm-launch-prompt-signals-live-e2e.test.sh` (`FM_LAUNCH_PROMPT_SIGNALS_LIVE=1`), which is what refreshes this record after an upgrade.
+Each signature below was live-verified against the real installed binary through a tmux-hosted live guard that was retired with the tmux backend.
+Until a Herdr-hosted replacement exists, refresh this record after an upgrade by hand in an isolated lab session from `bin/fm-herdr-lab.sh`.
 
 An initial Pi signature sourced only from the installed binary's own UI strings ("Project trust", the internal panel-title component, never the dialog's own rendered heading) was wrong and never matched the real screen.
-This guard's first live run caught that before it shipped, which is the evidence for why this class of check must be driven end to end rather than read off strings or a component name.
+That guard's first live run caught that before it shipped, which is the evidence for why this class of check must be driven end to end rather than read off strings or a component name.
 
 Verified 2026-09-22 on Claude Code 2.1.278 and pi 0.86.1; output below is excerpted for the retained adapters.
-
-```sh
-FM_LAUNCH_PROMPT_SIGNALS_LIVE=1 bash tests/fm-launch-prompt-signals-live-e2e.test.sh
-```
 
 ```
 # live claude version: 2.1.278 (Claude Code)
@@ -773,10 +646,7 @@ The portable half, `tests/fm-spawn-dispatch-profile.test.sh`, pins the worker la
 The shared composer classifier (`bin/fm-composer-lib.sh`, `fm_composer_classify_screen`) owns every composer shape fleet-wide; each backend contributes only a capture and a capability descriptor.
 The live half of that guarantee was verified on 2026-08-10 from an already-trusted checkout at the branch's final validated head, against every installed harness then covered by the empty-composer matrix on tmux 3.6a, macOS arm64, on an isolated private socket, with no prompt submitted to any harness.
 An earlier untrusted-worktree run left Claude unverified because the guard treats first-launch trust dialogs as an unreadable-composer state and never confirms them; this trusted-checkout rerun supersedes those missing results.
-
-```sh
-FM_COMPOSER_MATRIX_LIVE=1 tests/fm-composer-matrix-live-e2e.test.sh
-```
+That tmux-hosted composer-matrix guard was retired with the tmux backend.
 
 Observed harness and blank-row output (excerpt):
 
@@ -790,7 +660,7 @@ ok - strict posture live: a blank shell row classifies unknown and injection def
 The three retained harnesses in that run reached a proven `empty`, including Pi through the tmux foreground-process identity probe; Claude auto-updated to 2.1.227 between the audit and this rerun.
 Codex first parked on a vendor update-available modal that the strict classifier correctly refused until the guard's single non-submitting Escape dismissed it.
 The strict blank-row posture held live (a blank shell row deferred injection).
-This guard is the refresh command after an upgrade to any matrix-covered harness; rerun it and update the versions above rather than trusting this table across releases.
+Until a Herdr-hosted replacement exists, re-prove each matrix-covered harness after an upgrade by hand in an isolated lab session from `bin/fm-herdr-lab.sh` and update the versions above rather than trusting this table across releases.
 agy is covered by its own opt-in live guard instead of this matrix, because a fresh workspace stops on its folder-trust dialog, which that guard answers inside a throwaway HOME; [the agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its 2026-12-12 live evidence on agy 1.5.30 and the refresh command.
 
 ### 2026-09-20 claude 2.1.236 statusLine footer through Herdr
@@ -832,11 +702,7 @@ The footer-zone admission rules, including the arrow statusLine exception and re
 
 Coverage is the bordered box and the separator pair, the two shapes claude 2.x renders.
 
-The live refresh for this entry is the cursorless arm added to the composer-matrix guard, which re-reads each harness's already-proven-idle pane the way every non-tmux backend reads it and fails naming the harness and version when that read is `pending`:
-
-```sh
-FM_COMPOSER_MATRIX_LIVE=1 tests/fm-composer-matrix-live-e2e.test.sh
-```
+The cursorless arm of the retired composer-matrix guard re-read each harness's already-proven-idle pane the way Herdr reads it; until a Herdr-hosted replacement exists, refresh this entry by hand in an isolated lab session from `bin/fm-herdr-lab.sh`.
 
 On 2026-09-20 that guard could not reach its new arm for either installed harness, and the same failures reproduce on the unmodified library: bare `claude` 2.1.236 opens the session picker rather than a session, and the guard's mid-budget Escape then quits it, while codex-cli 0.147.0 parks on a hooks-trust modal the guard correctly refuses to confirm.
 The Herdr captures above are therefore this entry's live evidence, and the guard's claude arm owes a separate repair before it can refresh it.
@@ -865,27 +731,18 @@ empty
 
 Before the fix the bare `›` shape extended its wrap region over the two rows beneath the glyph (`kind=bare first=17 last=19` within the 20-row tail), read the surviving starfield cells and the footer as wrapped typed input, and answered `pending`.
 The steering doorbell (`fm_task_inbox_ring` in `bin/fm-task-inbox-lib.sh`) defers on exactly that verdict, so every ring for the pane was recorded as skipped and the marked request was reported as a missed delivery.
-After the fix, braille-only rows bound the wrap region (the status footer sits beneath the starfield row, so the region never reaches it), starfield cells behind the placeholder are stripped from the glyph row, and the same capture reads `empty` under the Herdr styled profile and with a tmux cursor on the glyph row, while a plain (`styled=0`) capture still reads `unknown`, never `pending`.
+After the fix, braille-only rows bound the wrap region (the status footer sits beneath the starfield row, so the region never reaches it), starfield cells behind the placeholder are stripped from the glyph row, and the same capture reads `empty` under the Herdr styled profile and with a cursor on the glyph row, while a plain (`styled=0`) capture still reads `unknown`, never `pending`.
 A second read-only capture of the same pane, taken during the fix with a bright starfield cell drawn between the `›` and the placeholder, read `pending` before and `empty` after as well.
 `test_matrix_codex_idle_starfield_furniture` in `tests/fm-composer-lib.test.sh` carries both samples byte-for-byte, the divergence (the same screen with letters in place of the starfield reads `pending`), and the over-stripping negatives (wrapped typed input, braille mixed with text, a typed row with a middle dot, and the footer or a starfield row alone).
 
-The live guard that refreshes this entry launches the installed codex idle in an isolated tmux server and asserts `empty` through both the cursor-anchored tmux read and the cursorless styled read Herdr uses, naming codex and `codex --version` on failure; it is default-on wherever codex and tmux are installed and spends no tokens:
-
-```sh
-tests/fm-composer-codex-idle-live-e2e.test.sh
-```
-
-The verification machine runs its fleet on Herdr and has no tmux installed, so on 2026-09-15 that guard reported `skip: live: tmux absent` there, and the Herdr capture above is this entry's live evidence.
-The guard also notes whether the starfield and the placeholder were actually drawn during its read, because codex need not animate them under every model or mode; a refresh on a tmux host should record that note beside the verdict rather than assume the starfield was exercised.
+The Herdr capture above is this entry's live evidence; the tmux-hosted codex idle guard that once refreshed it was retired with the tmux backend.
+Refresh it by hand in an isolated lab session from `bin/fm-herdr-lab.sh`, and record whether the starfield and the placeholder were actually drawn during the read, because codex need not animate them under every model or mode.
 
 ## Steering-inbox doorbell
 
 The steering channel's one behavioral assumption - a real worker agent follows the constant self-describing doorbell line (list the inbox, read and act on its records in numeric order, then `mv` each into `handled/`) - was verified on 2026-08-23 against every installed verified harness, on tmux 3.6a, macOS arm64, on an isolated private socket, driving the REAL `bin/fm-send.sh` end to end (durable record plus doorbell, with one mid-wait re-ring playing the watcher's role).
 
-```sh
-FM_SEND_INBOX_LIVE_E2E=1 tests/fm-send-inbox-doorbell-live-e2e.test.sh
-```
-
+That tmux-hosted doorbell guard was retired with the tmux backend.
 Observed output excerpt for retained harnesses:
 
 ```text
@@ -898,13 +755,12 @@ The three retained harnesses in that run honored the doorbell contract with real
 The run also established the rationale for the advisory pre-check: a doorbell into an ambiguous composer is a recoverable constant line, while skipping on ambiguity would starve steering for any harness the classifier cannot positively identify.
 The current pending-composer ring contract is owned by `bin/fm-task-inbox-lib.sh`.
 The portable ladder and enqueue regressions in `tests/fm-task-inbox.test.sh` and `tests/fm-send-inbox.test.sh` cover the harness-independent path.
-This guard is the refresh command after any harness upgrade; it spends a small number of real tokens per installed harness, reports an absent harness explicitly, and refuses a run that verified nothing.
+Until a Herdr-hosted replacement exists, re-prove the doorbell contract after any harness upgrade by hand in an isolated lab session from `bin/fm-herdr-lab.sh`.
 
 The doorbell no longer prints the inbox's absolute path, so its length no longer grows with the home's depth.
 It names the inbox as `"$FM_TASK_INBOX"`, which `bin/fm-spawn.sh` exports into every launch as the absolute `state/<task>.inbox` path, followed by the short `<task>.inbox` name; the brief's full path remains the fallback for a worker launched without that export.
-The guard now launches each worker with `FM_TASK_INBOX` exported and no brief, so the worker must resolve the inbox from the doorbell and its environment alone.
-It is the refresh command for that shape, which has not yet been recorded live here.
-The run below, on 2026-09-30 on tmux 3.6, Linux (WSL2), with the same command, covered the earlier brief-primed shape, whose doorbell named only the short `<task>.inbox` name and whose guard gave each worker the brief's steering-inbox sentence before the steer:
+That current shape, with `FM_TASK_INBOX` exported and no brief, has not yet been recorded live here.
+The run below, on 2026-09-30 on tmux 3.6, Linux (WSL2), with the retired guard, covered the earlier brief-primed shape, whose doorbell named only the short `<task>.inbox` name and whose guard gave each worker the brief's steering-inbox sentence before the steer:
 
 ```text
 ok - claude (2.1.285 (Claude Code)): the doorbell reached a real worker, which acted and acked with the mv
@@ -1461,7 +1317,7 @@ ok - real herdr (0.9.5): pi (1.5.2) settles in the isolated pane
 
 The three harness checks launched real agents with their Herdr integrations installed in isolated configuration directories and waited for a settled state without submitting a prompt.
 
-`tests/fm-watch-triage.test.sh` covers the native level fallback without a subscription, the absence of scrollback reads for unknown activity, and notices for newly reported outcomes while ignoring routine progress and tmux reports.
+`tests/fm-watch-triage.test.sh` covers the native level fallback without a subscription, the absence of scrollback reads for unknown activity, and notices for newly reported outcomes while ignoring routine progress and removed-backend reports.
 
 ### Agent lifecycle control
 
@@ -1550,14 +1406,13 @@ ok - real herdr: a drifted agent-free shell returns to its worktree and reuses t
 
 `tests/fm-backend-herdr.test.sh` pins the logic portably by driving the two signals apart - the same failed pane read yields `missing` under a stopped server and `unreadable` under a running one - and asserts that the husk classifier still refuses on that identical read.
 `tests/fm-control-herdr-smoke.test.sh` proves the Herdr-only drift recovery against a real binary in an isolated lab session.
-`tests/fm-control-relaunch.test.sh` drives a tmux stub and proves that tmux retains its prior refusal without sending `cd` or any other input to the pane.
 The Herdr refusal when a shell accepts the command but does not move is not exercised in this change.
 
 ### Stale agent registration
 
 Measured 2026-09-10 on macOS aarch64 against Herdr 0.9.0 (protocol 22) and Pi 0.85.1 in an isolated `fm-lab-` session (upstream issue #4115, duplicates #3639, #3487, #2908, #3545).
 
-Herdr keeps a Pi registration after the Pi process has exited to a shell when a nested interactive shell sits under the pane's top shell, which is the crew shape `treehouse get` leaves behind; a plain `/quit` directly under the top shell, and a `kill -9` of Pi, both released it on this version.
+Herdr keeps a Pi registration after the Pi process has exited to a shell when a nested interactive shell sits under the pane's top shell, which is a common interactive crew shape; a plain `/quit` directly under the top shell, and a `kill -9` of Pi, both released it on this version.
 Reproduced in the lab with a nested `zsh` under the pane shell, then `pi` with no prompt, then `/quit`:
 
 ```sh
@@ -1581,7 +1436,7 @@ The registration is still present after the wait, and Herdr's own `pane report-a
 
 Two vendor facts the fix rests on, both read from the outputs above and from `fm_backend_herdr_pane_process_state`'s `pane process-info` parse:
 
-- Pi's process presents with kernel name `node` and argv0 `pi` (its foreground group also carries Pi's child `node` helpers with argv0 such as `npm view ... version`), so a running Pi is attributed by argv[0] exactly as the tmux probe attributes it; a symlink named `claude` to `sleep` presents as name `sleep`, argv0 `claude`.
+- Pi's process presents with kernel name `node` and argv0 `pi` (its foreground group also carries Pi's child `node` helpers with argv0 such as `npm view ... version`), so a running Pi is attributed by argv[0] exactly as the shared process-name classifier attributes it; a symlink named `claude` to `sleep` presents as name `sleep`, argv0 `claude`.
 - Herdr creates the record with its own placeholder `agent_status` of `unknown` the moment it notices Pi, before Pi's extension reports `idle`; that transient reads `unknown` in the pane classifier as it always did, and only a lifecycle status is subject to the process-level proof.
 
 Subcommand presence below the 0.9.0 measurement, checked 2026-09-10 on macOS aarch64 against the pinned upstream release clients fetched from `https://github.com/ogulcancelik/herdr/releases/download/v<version>/herdr-macos-aarch64`:

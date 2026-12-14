@@ -30,8 +30,8 @@
 #      key this send cannot close refuses before anything is sent.
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-marker-lib.sh"
 
@@ -40,43 +40,16 @@ DRAIN="$ROOT/bin/fm-wake-drain.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-send-resolve-key)
 
-# Stub tmux: logs literal typed text to FM_SEND_LOG and lets the submit path
-# reach a clean "empty" verdict (numeric cursor_y, empty bordered composer).
-# FM_FAKE_TMUX_SEND_FAIL=1 makes send-keys fail so the delivery-failure leg can
+# Fake herdr: logs typed text to FM_SEND_LOG and lets the submit path reach a
+# clean "empty" verdict (idle agent, empty bordered composer).
+# FM_FAKE_HERDR_SEND_FAIL=1 makes sends fail so the delivery-failure leg can
 # assert that a failed send closes nothing.
 make_stubs() {  # <dir> -> echoes fakebin dir
   local dir=$1 fb="$1/fakebin"
   mkdir -p "$fb"
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-case "${1:-}" in
-  send-keys)
-    [ "${FM_FAKE_TMUX_SEND_FAIL:-0}" = 1 ] && exit 1
-    shift
-    literal=0
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -t) shift 2 ;;
-        -l) literal=1; shift ;;
-        *) break ;;
-      esac
-    done
-    if [ "$literal" = 1 ]; then
-      printf '%s' "${1:-}" >> "$FM_SEND_LOG"
-    fi
-    exit 0 ;;
-  display-message)
-    for a in "$@"; do case "$a" in *cursor_y*) printf '1\n'; exit 0 ;; esac; done
-    printf 'fakepane\n'; exit 0 ;;
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n'; exit 0 ;;
-  list-windows)
-    printf '%s\n' fm-t1 fm-t2 fm-t3 fm-t4 fm-t5 fm-t6 fm-t7 fm-t8 fm-t9 fm-mate
-    exit 0 ;;
-esac
-exit 0
-SH
-  chmod +x "$fb/tmux"
+  fm_test_fake_herdr "$fb"
+  printf '╭────╮\n│    │\n╰────╯\n' > "$fb/.screen-empty"
+  printf '╭──────────────╮\n│ leftover txt │\n╰──────────────╯\n' > "$fb/.screen-pending"
   cat > "$fb/sleep" <<'SH'
 #!/usr/bin/env bash
 exit 0
@@ -100,7 +73,7 @@ SH
 run_send() {
   local fb=$1 home=$2 log=$3; shift 3
   : > "$log"
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" "$@" 2>/dev/null
 }
@@ -120,7 +93,7 @@ test_answer_send_closes_open_decision() {
   dir="$TMP_ROOT/closes"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home closes)
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'needs-decision [key=api-shape]: pick REST or RPC\n' > "$home/state/t1.status"
   printf 'working: kept busy on an unrelated stream\n' >> "$home/state/t1.status"
 
@@ -159,7 +132,7 @@ test_answer_close_is_self_announced() {
   dir="$TMP_ROOT/self-announced"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home self-announced)
-  fm_write_meta "$home/state/t9.meta" "window=sess:fm-t9" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t9 "kind=ship"
   printf 'needs-decision [key=port-choice]: 8080 or 9090\n' > "$home/state/t9.status"
   FM_STATE_OVERRIDE="$home/state" bash -c '
     . "$1"
@@ -197,7 +170,7 @@ test_separate_resolve_key_answers_do_not_rewake() {
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home separate-answers)
   status="$home/state/t7.status"
-  fm_write_meta "$home/state/t7.meta" "window=sess:fm-t7" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t7 "kind=ship"
   {
     printf 'needs-decision [key=budget]: approve spend?\n'
     printf 'needs-decision [key=vendor]: pick a vendor\n'
@@ -252,7 +225,7 @@ test_colon_first_key_position_is_answerable() {
   dir="$TMP_ROOT/colon-first"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home colon-first)
-  fm_write_meta "$home/state/t8.meta" "window=sess:fm-t8" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t8 "kind=ship"
   printf 'needs-decision: [key=seam-max-bound] cap the seam at 4 or 8\n' > "$home/state/t8.status"
 
   out=$(drain_out "$home")
@@ -276,7 +249,7 @@ test_answer_starts_work_never_orphans() {
   dir="$TMP_ROOT/starts-work"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home starts-work)
-  fm_write_meta "$home/state/t2.meta" "window=sess:fm-t2" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t2 "kind=ship"
   printf 'needs-decision [key=rollout]: big-bang or phased\n' > "$home/state/t2.status"
 
   run_send "$fb" "$home" "$log" t2 --resolve-key rollout "phased, gate each region"; rc=$?
@@ -299,7 +272,7 @@ test_routine_steer_never_closes() {
   dir="$TMP_ROOT/routine"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home routine)
-  fm_write_meta "$home/state/t3.meta" "window=sess:fm-t3" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t3 "kind=ship"
   printf 'needs-decision [key=schema]: split or embed\n' > "$home/state/t3.status"
 
   run_send "$fb" "$home" "$log" t3 "unrelated nudge, keep going"; rc=$?
@@ -324,11 +297,11 @@ test_not_open_key_refuses_before_send() {
   dir="$TMP_ROOT/not-open"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"; err="$dir/send.err"
   home=$(setup_home not-open)
-  fm_write_meta "$home/state/t4.meta" "window=sess:fm-t4" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t4 "kind=ship"
   printf 'needs-decision [key=real-key]: choose\n' > "$home/state/t4.status"
 
   : > "$log"
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t4 --resolve-key mistyped "the answer" >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "a not-open key should refuse"
@@ -353,11 +326,11 @@ test_failed_ring_still_closes_at_enqueue() {
   dir="$TMP_ROOT/ring-fail"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home ring-fail)
-  fm_write_meta "$home/state/t5.meta" "window=sess:fm-t5" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t5 "kind=ship"
   printf 'blocked [key=creds]: need the deploy token\n' > "$home/state/t5.status"
 
   : > "$log"
-  env PATH="$fb:$PATH" FM_FAKE_TMUX_SEND_FAIL=1 \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_FAKE_HERDR_SEND_FAIL=1 \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t5 --resolve-key creds "token is in the vault now" >/dev/null 2>&1; rc=$?
   expect_code 0 "$rc" "a failed doorbell must not fail the durably enqueued answer"
@@ -379,12 +352,12 @@ test_failed_enqueue_does_not_close() {
   dir="$TMP_ROOT/enqueue-fail"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home enqueue-fail)
-  fm_write_meta "$home/state/t5.meta" "window=sess:fm-t5" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t5 "kind=ship"
   printf 'blocked [key=creds]: need the deploy token\n' > "$home/state/t5.status"
   : > "$home/state/t5.inbox"   # a FILE where the inbox dir must go
 
   : > "$log"
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t5 --resolve-key creds "token is in the vault now" >/dev/null 2>&1; rc=$?
   [ "$rc" -ne 0 ] || fail "a failed enqueue should exit nonzero"
@@ -403,7 +376,7 @@ test_multiple_keys_close_together() {
   dir="$TMP_ROOT/multi"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home multi)
-  fm_write_meta "$home/state/t6.meta" "window=sess:fm-t6" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t6 "kind=ship"
   {
     printf 'needs-decision [key=k1]: first\n'
     printf 'blocked [key=k2]: second\n'
@@ -430,7 +403,7 @@ test_multiple_keys_close_after_fold_is_self_announced() {
   dir="$TMP_ROOT/multi-fold"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home multi-fold)
-  fm_write_meta "$home/state/t7.meta" "window=sess:fm-t7" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t7 "kind=ship"
   {
     printf 'needs-decision [key=budget]: approve spend?\n'
     printf 'needs-decision [key=vendor]: pick a vendor\n'
@@ -500,7 +473,7 @@ test_remote_secondmate_answer_refuses_before_transport() {
   home=$(setup_remote_home remote-ok)
   printf 'needs-decision [key=upgrade-window]: tonight or the weekend\n' > "$home/state/rsm.status"
   before=$(cat "$home/state/rsm.status")
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_SEND_LOG="$log" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_SEND_LOG="$log" \
     FM_SSH_BIN="$fb/fake-ssh" FM_SSH_LOG="$ssh_log" \
     "$SEND" rsm --resolve-key upgrade-window "the weekend" >/dev/null 2>&1; rc=$?
   [ "$rc" -ne 0 ] || fail "retired remote target was accepted"
@@ -522,7 +495,7 @@ test_remote_reply_corr_tag_does_not_block_resolve_key() {
   dir="$TMP_ROOT/remote-corr-tag"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"; ssh_log="$dir/ssh.log"; : > "$ssh_log"
   home=$(setup_home corr-tag)
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'needs-decision [corr=d448ea86afa4bf67] [key=loan-installment-cadence-amount]: pick the cadence\n' \
     > "$home/state/t1.status"
 
@@ -531,7 +504,7 @@ test_remote_reply_corr_tag_does_not_block_resolve_key() {
     || fail "precondition: the corr-tagged worker decision should list as open under its stated key: $out"
 
   : > "$log"
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     FM_SSH_BIN="$fb/fake-ssh" FM_SSH_LOG="$ssh_log" FM_FAKE_SSH_RC=0 \
     "$SEND" t1 --resolve-key loan-installment-cadence-amount "monthly" >/dev/null 2>&1; rc=$?
@@ -554,7 +527,7 @@ test_remote_transport_failure_does_not_close() {
   printf 'blocked [key=quota]: remote host is out of runway\n' > "$home/state/rsm.status"
 
   : > "$log"
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     FM_SSH_BIN="$fb/fake-ssh" FM_SSH_LOG="$ssh_log" FM_FAKE_SSH_RC=1 \
     "$SEND" rsm --resolve-key quota "quota refreshed, resume" >/dev/null 2>&1; rc=$?
@@ -574,35 +547,36 @@ test_flag_misuse_refuses() {
   dir="$TMP_ROOT/misuse"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"; err="$dir/send.err"
   home=$(setup_home misuse)
-  fm_write_meta "$home/state/t7.meta" "window=sess:fm-t7" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t7 "kind=ship"
   printf 'needs-decision [key=k]: choose\n' > "$home/state/t7.status"
 
   # --resolve-key with --key (both orders) is refused: an answer is text.
   : > "$log"
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t7 --resolve-key k --key Enter >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "--resolve-key before --key should refuse"
   assert_contains "$(cat "$err")" "cannot accompany --key" "the --key refusal should be explicit"
   : > "$log"
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t7 --key Enter --resolve-key k >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "--resolve-key after --key should refuse instead of being silently dropped"
   assert_contains "$(cat "$err")" "cannot accompany --key" "the trailing --resolve-key refusal should be explicit"
 
   # An empty answer message is refused.
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t7 --resolve-key k >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "an empty answer message should refuse"
   assert_contains "$(cat "$err")" "nonempty answer message" "the empty-message refusal should be explicit"
 
   # An explicit backend target has no task ledger in this home.
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    "$SEND" sess:elsewhere --resolve-key k "answer" >/dev/null 2>"$err"; rc=$?
+  fm_test_fake_herdr_pane "$fb" wx wx:t1 wx:p1
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
+    "$SEND" fm-test:wx:p1 --resolve-key k "answer" >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "an explicit backend target should refuse --resolve-key"
   assert_contains "$(cat "$err")" "no decision ledger" "the explicit-target refusal should be explicit"
 
   # A malformed key is refused before anything else.
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t7 --resolve-key 'bad key!' "answer" >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "a malformed key should refuse"
   assert_contains "$(cat "$err")" "not a valid decision key" "the malformed-key refusal should be explicit"
@@ -625,7 +599,7 @@ test_reserved_pending_reply_key_closes_through_resolve_key() {
   home=$(setup_home reserved-close)
   corr=abcdef0123456789
   key="pending-reply-$corr"
-  fm_write_meta "$home/state/mate.meta" "window=sess:fm-mate" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" mate "kind=ship"
   printf 'blocked [key=%s]: pending-reply-missed: task=mate pending-reply-id=%s request=ship it\n' \
     "$key" "$corr" > "$home/state/mate.status"
 
@@ -656,7 +630,7 @@ test_unrelated_writer_cannot_close_or_hijack_reserved_key() {
   home=$(setup_home reserved-guard)
   corr=abcdef0123456789
   key="pending-reply-$corr"
-  fm_write_meta "$home/state/mate.meta" "window=sess:fm-mate" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" mate "kind=ship"
   {
     printf 'blocked [key=%s]: pending-reply-missed: task=mate pending-reply-id=%s request=ship it\n' \
       "$key" "$corr"
@@ -686,11 +660,11 @@ test_unclosable_reserved_key_refuses_before_send() {
   dir="$TMP_ROOT/reserved-refuse"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"; err="$dir/send.err"
   home=$(setup_home reserved-refuse)
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'blocked [key=secret-abc]: secret-held: keep this\n' > "$home/state/t1.status"
 
   : > "$log"
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     FM_CLASSIFY_RESERVED_KEY_PREFIXES='pending-reply- secret-' \
     "$SEND" t1 --resolve-key secret-abc "this must not silently no-op" >/dev/null 2>"$err"; rc=$?
@@ -715,11 +689,11 @@ test_long_decision_key_refuses_before_send() {
   fb=$(make_stubs "$dir"); log="$dir/send.log"; err="$dir/send.err"
   home=$(setup_home long-key)
   key=$(printf 'k%.0s' {1..230})
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'needs-decision [key=%s]: choose safely\n' "$key" > "$home/state/t1.status"
 
   : > "$log"
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t1 --resolve-key "$key" "answer the long-key decision" >/dev/null 2>"$err"; rc=$?
   [ "$rc" -ne 0 ] || fail "a key whose close prefix cannot fit should refuse before sending"
@@ -746,7 +720,7 @@ test_stamped_close_line_stays_within_the_status_line_cap() {
   dir="$TMP_ROOT/cap-with-stamp"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home cap-with-stamp)
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'needs-decision [key=api-shape]: REST or gRPC\n' > "$home/state/t1.status"
   answer=$(printf 'x%.0s' {1..400})
 
@@ -770,11 +744,11 @@ test_failed_close_recovery_command_is_shell_safe() {
   home=$(setup_home "manual close")
   marker="$dir/injected"
   answer="ok'; touch $marker; echo '"
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'needs-decision [key=quote-safety]: choose safely\n' > "$home/state/t1.status"
   chmod 0400 "$home/state/t1.status"
 
-  env PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
     "$SEND" t1 --resolve-key quote-safety "$answer" >/dev/null 2>"$err"; rc=$?
   chmod 0600 "$home/state/t1.status"
@@ -813,7 +787,7 @@ test_house_decision_rules_in_drain_and_send() {
   fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home house)
   mkdir -p "$home/config"
-  fm_write_meta "$home/state/t1.meta" "window=sess:fm-t1" "kind=ship"
+  fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'needs-decision [key=test-slot]: full suite ready, need a slot\n' > "$home/state/t1.status"
   printf 'needs-decision [key=api-shape]: pick REST or RPC\n' >> "$home/state/t1.status"
 

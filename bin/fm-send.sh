@@ -24,7 +24,7 @@
 # retype), and any other nonzero means no delivery may be assumed.
 # FM_SEND_RETRIES defaults to 3 (20 for agy), FM_SEND_SLEEP to 0.4 seconds.
 # Parser-native invocations receive the existing pre-Enter settle.
-# Key support: tmux/herdr accept Escape, Enter, and C-c.
+# Key support: herdr accepts Escape, Enter, and C-c.
 #
 # Decision closure (answerer-closes): pass --resolve-key <key> (repeatable,
 # before the message) when this send answers an open keyed needs-decision: or
@@ -190,14 +190,8 @@ fm_send_meta_for_key_value() { # <state-dir> <key> <value>
   return 1
 }
 
-fm_send_count_colons() { # <string>
-  local s=$1 no_colons
-  no_colons=${s//:/}
-  printf '%s' $((${#s} - ${#no_colons}))
-}
-
 fm_send_resolve_target() { # <raw-target>
-  local raw=$1 meta pane_meta target backend assumed colons id session hint
+  local raw=$1 meta pane_meta target backend assumed id session hint
 
   RESOLVED_TARGET=""
   TARGET_BACKEND=""
@@ -272,12 +266,7 @@ fm_send_resolve_target() { # <raw-target>
 
   case "$raw" in
   *:*)
-    colons=$(fm_send_count_colons "$raw")
-    if [ "$colons" -ge 2 ]; then
-      assumed=herdr
-    else
-      assumed=tmux
-    fi
+    assumed=herdr
     if ! fm_backend_target_exists "$assumed" "$raw"; then
       echo "error: explicit target '$raw' is not a live $assumed endpoint (tried meta=$STATE/$raw.meta; metadata window/terminal lookup; backend=$assumed). Use fm-<id> for a recorded task/lane, or pass a target whose backend endpoint can be verified." >&2
       return 1
@@ -289,7 +278,7 @@ fm_send_resolve_target() { # <raw-target>
     ;;
   esac
 
-  echo "error: target '$raw' is not resolvable (tried meta=$STATE/$raw.meta; metadata window/terminal lookup; backend=none). Use fm-$raw for a recorded task/lane, or pass a well-formed explicit backend target such as session:window." >&2
+  echo "error: target '$raw' is not resolvable (tried meta=$STATE/$raw.meta; metadata window/terminal lookup; backend=none). Use fm-$raw for a recorded task/lane, or pass a well-formed explicit backend target such as <herdr-session>:<pane-id>." >&2
   return 1
 }
 
@@ -744,12 +733,9 @@ else
     ;;
   *) settle=0.3 ;;
   esac
-  # Per-harness submit-confirm budget. agy's cleared separated `>` composer
-  # reads `unknown` during a running turn, so a landed submit is often
-  # acknowledged only by the idle-to-busy transition poll, and agy renders
-  # its verified busy footer well after the
-  # shared budget expires: ~1.5s after Enter for a short steer, ~4-5s for a
-  # realistic longer brief (live-measured, agy 1.2.1), against the shared
+  # Per-harness submit-confirm budget. agy starts its turn visibly well after
+  # the shared budget expires: ~1.5s after Enter for a short steer, ~4-5s for
+  # a realistic longer brief (live-measured, agy 1.2.1), against the shared
   # default's 3 x 0.4s. With the shared default a typed steer to an agy
   # endpoint was reported exit-1 non-delivery for a message that landed and
   # ran, inviting a duplicate resend. agy typed targets get a longer default

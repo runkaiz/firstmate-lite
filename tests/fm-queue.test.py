@@ -1178,7 +1178,7 @@ class QueueTests(unittest.TestCase):
         worktree = self.home / "worker-copy"
         worktree.mkdir()
         meta = state / "stable.meta"
-        meta.write_text("label=stable\nspawn_gen=1\nbackend=tmux\nwindow=firstmate:fm-stable\nkind=scout\nmode=scout\nharness=codex\nworktree=" + str(worktree) + "\nproject=" + str(worktree) + "\n")
+        meta.write_text("label=stable\nspawn_gen=1\nbackend=herdr\nwindow=firstmate:w1:p1\nherdr_session=firstmate\nherdr_workspace_id=w1\nherdr_tab_id=w1:t1\nherdr_pane_id=w1:p1\nkind=scout\nmode=scout\nharness=codex\nworktree=" + str(worktree) + "\nproject=" + str(worktree) + "\n")
         script = '''set -eu
 . "$1/bin/fm-tasks-axi-lib.sh"
 . "$1/bin/fm-backlog-transition-lib.sh"
@@ -1193,11 +1193,11 @@ fm_backlog_dispatch_transition "$2/state/stable.meta" "$2/data" stable "$2/state
         # This is a deterministic backend double, not actual agent execution.
         fakebin = self.home / "missing-endpoint-bin"
         fakebin.mkdir()
-        endpoint = fakebin / "tmux"
+        endpoint = fakebin / "herdr"
         endpoint.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$FM_QUEUE_TEST_MUX_LOG"\nexit 1\n')
         endpoint.chmod(0o755)
         log = self.home / "endpoint-probes.log"
-        env = dict(self.env, FM_HOME=str(self.home), FM_ROOT_OVERRIDE=str(ROOT), FM_DATA_OVERRIDE=str(self.home / "data"), FM_STATE_OVERRIDE=str(state), FM_CONFIG_OVERRIDE=str(self.home / "config"), FM_BACKEND="tmux", FM_CREW_STATE_NO_FORGE="1", FM_QUEUE_TEST_MUX_LOG=str(log), PATH=str(fakebin) + os.pathsep + self.env["PATH"])
+        env = dict(self.env, FM_HOME=str(self.home), FM_ROOT_OVERRIDE=str(ROOT), FM_DATA_OVERRIDE=str(self.home / "data"), FM_STATE_OVERRIDE=str(state), FM_CONFIG_OVERRIDE=str(self.home / "config"), FM_BACKEND="herdr", FM_CREW_STATE_NO_FORGE="1", FM_QUEUE_TEST_MUX_LOG=str(log), PATH=str(fakebin) + os.pathsep + self.env["PATH"])
         observation = subprocess.run(["bash", str(ROOT / "bin/fm-crew-state.sh"), "stable"], env=env, cwd=self.home, text=True, capture_output=True, timeout=30)
         self.assertEqual(observation.returncode, 0, observation.stderr)
         self.assertNotIn("state: done", observation.stdout)
@@ -1293,10 +1293,10 @@ fm_backlog_dispatch_transition "$2/state/stable.meta" "$2/data" stable "$2/state
         self.assertIn("b", self.ready())
         for child in ("state", "config", "projects", "fakebin"):
             (self.home / child).mkdir(exist_ok=True)
-        mux = self.home / "fakebin/tmux"
-        mux.write_text("#!/bin/sh\nexit 0\n")
+        mux = self.home / "fakebin/herdr"
+        mux.write_text("#!/bin/sh\nexit 1\n")
         mux.chmod(0o755)
-        env = dict(self.env, FM_HOME=str(self.home), FM_ROOT_OVERRIDE=str(ROOT), FM_DATA_OVERRIDE=str(self.home / "data"), FM_STATE_OVERRIDE=str(self.home / "state"), FM_CONFIG_OVERRIDE=str(self.home / "config"), FM_PROJECTS_OVERRIDE=str(self.home / "projects"), FM_BACKEND="tmux", PATH=str(mux.parent) + os.pathsep + self.env["PATH"])
+        env = dict(self.env, FM_HOME=str(self.home), FM_ROOT_OVERRIDE=str(ROOT), FM_DATA_OVERRIDE=str(self.home / "data"), FM_STATE_OVERRIDE=str(self.home / "state"), FM_CONFIG_OVERRIDE=str(self.home / "config"), FM_PROJECTS_OVERRIDE=str(self.home / "projects"), FM_BACKEND="herdr", PATH=str(mux.parent) + os.pathsep + self.env["PATH"])
         result = subprocess.run(["bash", str(ROOT / "bin/fm-fleet-snapshot.sh"), "--contribution-input"], env=env, cwd=self.home, text=True, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         dependent = next(row for row in json.loads(result.stdout)["backlog"]["records"] if row.get("id") == "b")

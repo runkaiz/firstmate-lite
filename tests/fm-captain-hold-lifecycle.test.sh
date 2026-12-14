@@ -5,9 +5,9 @@
 # compatibility for pre-collapse decision identities.
 set -u
 
-# shellcheck source=tests/lib.sh
+# shellcheck source=tests/fixtures.sh
 # shellcheck disable=SC1091
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$ROOT/bin/fm-timeout-lib.sh"
 
@@ -22,6 +22,8 @@ command -v tasks-axi >/dev/null 2>&1 || { echo "skip: tasks-axi not found"; exit
 make_home() {  # <name>
   local home="$TMP_ROOT/$1" fakebin
   mkdir -p "$home/data" "$home/state" "$home/config" "$home/projects"
+  # Task records name this project and its native copies, already removed.
+  fm_git_init_commit "$home/projects/sample"
   fm_test_tasks_toml "$home/.tasks.toml"
   cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
@@ -31,7 +33,8 @@ make_home() {  # <name>
 ## Done
 EOF
   fakebin=$(fm_fakebin "$home")
-  fm_fake_exit0 "$fakebin" tmux treehouse no-mistakes gh gh-axi
+  fm_test_fake_herdr "$fakebin"
+  fm_fake_exit0 "$fakebin" no-mistakes gh gh-axi
   printf '%s\n' "$home"
 }
 
@@ -104,6 +107,11 @@ case "${1:-} ${2:-}" in
     case " $* " in
       *statusCheckRollup*)
         printf '%s\n' '{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefOid":"1111111111111111111111111111111111111111","baseRefName":"main","statusCheckRollup":[{"__typename":"CheckRun","name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}]}'
+        ;;
+      # Native cleanup reads the merged state and head; FM_TEST_PR_HEAD names
+      # the copy's real HEAD so the landing proof can find that commit.
+      *state,headRefOid,url*)
+        [ -n "${FM_TEST_PR_HEAD:-}" ] && printf 'MERGED\t%s\t%s\n' "$FM_TEST_PR_HEAD" "${3:-}"
         ;;
       *headRefOid*) printf '%s\n' 1111111111111111111111111111111111111111 ;;
     esac
@@ -182,11 +190,21 @@ SH
   chmod +x "$home/fakebin/perl" "$home/fakebin/sleep"
 }
 
+# A clean detached native scout copy of the sample project. Its container made
+# read-only (chmod 500 "${wt%/*/worktree}") makes the destructive removal fail
+# part-way, after cleanup staged its pending record, until it is restored.
+native_copy_stuckable() {  # <home> <id> -> copy path
+  local wt
+  wt=$(fm_test_native_reservation "$1" "$2" "$1/projects/sample") || return 1
+  git -C "$1/projects/sample" worktree add --quiet --detach "$wt" >/dev/null 2>&1 || return 1
+  printf '%s\n' "$wt"
+}
+
 write_origin_meta() {  # <home> <id> [kind]
   local home=$1 id=$2 kind=${3:-scout}
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" \
-    "worktree=$home/projects/missing-$id" \
+    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" \
+    "worktree=$(fm_test_native_reservation "$home" "$id" "$home/projects/sample")" \
     "project=$home/projects/sample" \
     "harness=codex" \
     "kind=$kind" \
@@ -234,7 +252,8 @@ archive = "data/done-archive.md"
 done_keep = 10
 EOF
   fb=$(fm_fakebin "$home")
-  fm_fake_exit0 "$fb" tmux treehouse no-mistakes gh gh-axi
+  fm_test_fake_herdr "$fb"
+  fm_fake_exit0 "$fb" no-mistakes gh gh-axi
   printf '%s\n' "$home|$graph/.beads"
 }
 
@@ -277,8 +296,8 @@ write_scout_with_attested_inventory() {  # <home> <scout-id> <keys>
   local home=$1 scout=$2 keys=$3
   mkdir -p "$home/data/$scout"
   fm_write_meta "$home/state/$scout.meta" \
-    "window=firstmate:fm-$scout" \
-    "worktree=$home/projects/missing-$scout" \
+    "window=fm-test:w$scout:p1" "backend=herdr" "endpoint_task_id=$scout" "herdr_session=fm-test" "herdr_workspace_id=w$scout" "herdr_tab_id=w$scout:t1" "herdr_pane_id=w$scout:p1" "allocator=git" \
+    "worktree=$(fm_test_native_reservation "$home" "$scout" "$home/projects/sample")" \
     "project=$home/projects/sample" \
     "harness=codex" \
     "kind=scout" \
@@ -437,8 +456,8 @@ test_complete_accepts_a_migrated_inventory_on_beads() {
     "migrated from data/backlog.md id herald-retire-decision-github-delete on 2026-09-04" \
     >/dev/null 2>&1 || fail "could not record the migration marker note"
   fm_write_meta "$home/state/$scout.meta" \
-    "window=firstmate:fm-$scout" \
-    "worktree=$home/projects/missing-$scout" \
+    "window=fm-test:w$scout:p1" "backend=herdr" "endpoint_task_id=$scout" "herdr_session=fm-test" "herdr_workspace_id=w$scout" "herdr_tab_id=w$scout:t1" "herdr_pane_id=w$scout:p1" "allocator=git" \
+    "worktree=$(fm_test_native_reservation "$home" "$scout" "$home/projects/sample")" \
     "project=$home/projects/sample" \
     "harness=codex" \
     "kind=scout" \
@@ -551,7 +570,7 @@ EOF
   set -e
   [ "$rc" -ne 0 ] || fail "completed investigation teardown erased a report-only unresolved captain call"
   assert_present "$home/state/$id.meta" "refused completion must preserve investigation metadata"
-  assert_grep "REFUSED" "$home/teardown.err" "refusal must be explicit"
+  assert_grep "REFUSED" "$home/teardown.err" "refusal must be explicit: $(cat "$home/teardown.err")"
   pass "report-only unresolved captain call is reproduced and completion refuses before loss"
 }
 
@@ -1168,6 +1187,7 @@ test_secondmate_hold_stays_in_authoritative_home() {
   parent=$(make_home main-routing)
   mate="$TMP_ROOT/sample-mate-home"
   mkdir -p "$mate/data" "$mate/state" "$mate/config" "$mate/projects" "$mate/bin"
+  fm_git_init_commit "$mate/projects/sample"
   fm_test_tasks_toml "$mate/.tasks.toml"
   printf '# Synthetic secondmate home\n' > "$mate/AGENTS.md"
   printf 'sample-mate\n' > "$mate/.fm-secondmate-home"
@@ -1183,7 +1203,8 @@ test_secondmate_hold_stays_in_authoritative_home() {
 ## Done
 EOF
   fakebin=$(fm_fakebin "$mate")
-  fm_fake_exit0 "$fakebin" tmux treehouse no-mistakes gh gh-axi
+  fm_test_fake_herdr "$fakebin"
+  fm_fake_exit0 "$fakebin" no-mistakes gh gh-axi
   origin=sample-mate-review
   mkdir -p "$mate/data/$origin"
   tasks_in "$mate" add "$origin" "Investigate secondmate sample" --kind scout --repo sample --start >/dev/null
@@ -1199,8 +1220,7 @@ EOF
   # teardown resolves that registration to deliver the scout's final line.
   printf -- '- sample-mate - synthetic scope (home: %s; scope: sample reviews; projects: sample; added 2026-07-14)\n' \
     "$mate" > "$parent/data/secondmates.md"
-  fm_write_secondmate_meta "$parent/state/sample-mate.meta" "$mate" \
-    "firstmate:fm-sample-mate" sample
+  fm_write_secondmate_meta "$parent/state/sample-mate.meta" "$mate" "" sample
   run_teardown "$mate" "$origin" >/dev/null 2> "$mate/teardown.err" \
     || fail "secondmate investigation teardown failed: $(cat "$mate/teardown.err")"
   tasks_in "$mate" "done" "$origin" --report "data/$origin/report.md" --keep 0 >/dev/null
@@ -1955,36 +1975,13 @@ test_chat_channel_feeds_the_same_keyed_answer_intake() {
     || fail "precondition: completion did not transfer the decision to its durable owner"
 
   fb="$home/fakebin"
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-case "${1:-}" in
-  send-keys)
-    shift
-    literal=0
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -t) shift 2 ;;
-        -l) literal=1; shift ;;
-        *) break ;;
-      esac
-    done
-    if [ "$literal" = 1 ]; then
-      printf '%s' "${1:-}" >> "$FM_SEND_LOG"
-    fi
-    exit 0 ;;
-  display-message)
-    for a in "$@"; do case "$a" in *cursor_y*) printf '1\n'; exit 0 ;; esac; done
-    printf 'fakepane\n'; exit 0 ;;
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n'; exit 0 ;;
-  list-windows) exit 0 ;;
-esac
-exit 0
-SH
-  chmod +x "$fb/tmux"
+  # The worker's pane is live with an idle agent and an empty composer, so the
+  # typed doorbell is deliverable.
+  fm_test_herdr_seed "$fb" "$id" codex
+  : > "$fb/.screen-empty"
 
   : > "$home/send.log"
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
+  fm_test_in_herdr FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_SEND_LOG="$home/send.log" FM_SEND_SETTLE=0 \
     "$ROOT/bin/fm-send.sh" "$id" --resolve-key chat-choice "go with option A" >/dev/null 2>&1 \
@@ -2021,7 +2018,7 @@ SH
 
   : > "$home/send.log"
   set +e
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
+  fm_test_in_herdr FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_SEND_LOG="$home/send.log" FM_SEND_SETTLE=0 \
     "$ROOT/bin/fm-send.sh" "$id" --resolve-key sample-chat-reconcile reconcile >/dev/null 2>&1
@@ -2038,7 +2035,7 @@ SH
   run_captain "$home" answer sample-chat-reconcile --decision-file "$home/chat-reconcile.txt" >/dev/null \
     || fail "could not close the chat reconcile fixture normally"
 
-  if env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
+  if fm_test_in_herdr FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_SEND_LOG="$home/send.log" FM_SEND_SETTLE=0 \
     "$ROOT/bin/fm-send.sh" "$id" --resolve-key sample-chat-followup "again" \
@@ -2263,7 +2260,8 @@ test_teardown_never_closes_a_captain_held_task() {
   assert_contains "$show" "data/$plain/report.md" "ordinary cleanup lost the report link"
   assert_absent "$home/state/$plain.backlog-close" "ordinary cleanup left its pending close behind"
 
-  # Discard authority covers unlanded work, never the captain's question.
+  # Discard authority never reaches the captain's question: the native
+  # allocator refuses --force outright, leaving the record and the call intact.
   forced=sample-forced-review
   mkdir -p "$home/data/$forced"
   tasks_in "$home" add "$forced" "Investigate the sample forced path" --kind scout \
@@ -2273,15 +2271,17 @@ test_teardown_never_closes_a_captain_held_task() {
   printf '# Sample forced path\n\nOne captain choice remains.\n' > "$home/data/$forced/report.md"
   run_captain "$home" hold "$forced" --reason "captain must choose the sample forced path" >/dev/null \
     || fail "could not hold the forced fixture for the captain"
-  PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
+  if PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$forced" --force \
-    > "$home/forced.out" 2> "$home/forced.err" \
-    || fail "forced cleanup failed: $(cat "$home/forced.err")"
+    > "$home/forced.out" 2> "$home/forced.err"; then
+    fail "forced cleanup of a native copy was accepted"
+  fi
+  assert_grep "never force-discards" "$home/forced.err" "forced cleanup refusal was not explicit"
+  assert_present "$home/state/$forced.meta" "a refused forced cleanup removed the task record"
   show=$(tasks_in "$home" show "$forced" --full) || fail "forced cleanup erased the captain-held row"
   assert_not_contains "$show" "state: done" \
     "discard authority closed a captain call with no recorded answer"
-  assert_contains "$show" "state: queued" "forced cleanup left the captain call reading as worked on"
   assert_contains "$show" "hold_kind: captain" "forced cleanup dropped the captain hold"
 
   # Only a recorded answer closes the captain call, and the deliverable survives it.
@@ -2399,12 +2399,11 @@ test_retained_row_artifacts_survive_captain_answers() {
   approved_id=sample-approved-merge
   approved_pr="https://github.com/sample/sample/pull/23"
   repo="$home/projects/sample-approved"
-  wt="$home/projects/$approved_id"
-  fm_git_worktree "$repo" "$wt" fm/approved-merge
+  wt=$(fm_test_native_task_worktree "$home" "$approved_id" "$repo" fm/approved-merge)
   tasks_in "$home" add "$approved_id" "Ship the approved pull request $approved_pr" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the approved merge fixture"
   fm_write_meta "$home/state/$approved_id.meta" \
-    "window=firstmate:fm-$approved_id" "endpoint_task_id=$approved_id" "worktree=$wt" \
+    "window=fm-test:w$approved_id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$approved_id" "herdr_tab_id=w$approved_id:t1" "herdr_pane_id=w$approved_id:p1" "allocator=git" "endpoint_task_id=$approved_id" "worktree=$wt" \
     "project=$repo" "harness=codex" "kind=ship" "mode=no-mistakes" \
     "pr=$approved_pr" "spawn_gen=fixture-$approved_id"
   printf 'done: PR %s merged\n' "$approved_pr" > "$home/state/$approved_id.status"
@@ -2430,8 +2429,7 @@ SH
 
   local_id=sample-released-local
   local_repo="$home/projects/sample-local"
-  local_wt="$home/projects/$local_id"
-  fm_git_worktree "$local_repo" "$local_wt" "fm/$local_id"
+  local_wt=$(fm_test_native_task_worktree "$home" "$local_id" "$local_repo" "fm/$local_id")
   printf 'landed locally\n' > "$local_wt/local.txt"
   git -C "$local_wt" add local.txt
   git -C "$local_wt" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
@@ -2439,7 +2437,7 @@ SH
   tasks_in "$home" add "$local_id" "Land the approved local-only change" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the released local fixture"
   fm_write_meta "$home/state/$local_id.meta" \
-    "window=firstmate:fm-$local_id" "endpoint_task_id=$local_id" "worktree=$local_wt" \
+    "window=fm-test:w$local_id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$local_id" "herdr_tab_id=w$local_id:t1" "herdr_pane_id=w$local_id:p1" "allocator=git" "endpoint_task_id=$local_id" "worktree=$local_wt" \
     "project=$local_repo" "harness=codex" "kind=ship" "mode=local-only" \
     "spawn_gen=fixture-$local_id"
   printf 'done: local merge ready\n' > "$home/state/$local_id.status"
@@ -2562,13 +2560,12 @@ test_interrupted_cleanup_keeps_the_captain_call_recoverable() {
   local home id wt show rc bootstrap
   home=$(make_home teardown-held-interrupted)
   id=sample-held-cleanup-failure
-  wt="$home/projects/$id"
-  mkdir -p "$home/data/$id" "$wt" "$home/projects/sample"
-  git -C "$home/projects/sample" init -q || fail "could not initialize cleanup-failure project fixture"
+  wt=$(native_copy_stuckable "$home" "$id")
+  mkdir -p "$home/data/$id"
   tasks_in "$home" add "$id" "Investigate failed sample cleanup" --kind scout \
     --repo sample --start >/dev/null || fail "could not create the cleanup-failure fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "worktree=$wt" "project=$home/projects/sample" \
+    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
   printf '# Failed cleanup\n\nThe captain call remains open.\n' > "$home/data/$id/report.md"
@@ -2576,20 +2573,16 @@ test_interrupted_cleanup_keeps_the_captain_call_recoverable() {
     || fail "could not hold the cleanup-failure fixture"
   complete_through_sibling "$home" "$id" >/dev/null \
     || fail "completion gate failed for the cleanup-failure fixture"
-  cat > "$home/fakebin/treehouse" <<'SH'
-#!/usr/bin/env bash
-exit 1
-SH
-  chmod +x "$home/fakebin/treehouse"
+  chmod 500 "${wt%/*/worktree}"
 
   set +e
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --force \
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" \
     > "$home/teardown.out" 2> "$home/teardown.err"
   rc=$?
   set -e
-  [ "$rc" -ne 0 ] || fail "cleanup succeeded despite the failed worktree return"
+  [ "$rc" -ne 0 ] || fail "cleanup succeeded despite the failed copy removal"
   assert_present "$home/state/$id.meta" "a failed cleanup removed the task record"
   assert_present "$home/state/$id.backlog-close" \
     "a failed cleanup lost the pending record that replays the retention"
@@ -2599,35 +2592,39 @@ SH
   assert_not_contains "$show" "Deliverable of the finished work" \
     "the deliverable was recorded before destructive cleanup succeeded"
 
-  fm_fake_exit0 "$home/fakebin" treehouse
+  chmod 700 "${wt%/*/worktree}"
+  # Session start never finishes a native copy's destructive cleanup itself: it
+  # names the unfinished cleanup, and the guarded teardown rerun retains the call.
   bootstrap=$(PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_CONFIG_OVERRIDE="$home/config" FM_BOOTSTRAP_NETWORK=skip \
-    "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
-    || fail "session start could not replay the interrupted retention: $bootstrap"
-  assert_contains "$bootstrap" "kept the captain call for $id open" \
-    "session start did not report the retained captain call"
-  assert_absent "$home/state/$id.meta" "session start left the interrupted task record behind"
-  assert_absent "$home/state/$id.backlog-close" "session start left the pending record behind"
-  show=$(tasks_in "$home" show "$id" --full) || fail "session start erased the captain call"
-  assert_not_contains "$show" "state: done" "session start closed the captain call with no recorded answer"
-  assert_contains "$show" "state: queued" "session start did not return the captain call to the queue"
-  assert_contains "$show" "hold_kind: captain" "session start dropped the captain hold"
+    "$ROOT/bin/fm-bootstrap.sh" 2>&1)
+  assert_contains "$bootstrap" "rerun guarded teardown for $id" \
+    "session start did not name the unfinished native cleanup"
+  assert_present "$home/state/$id.backlog-close" "session start consumed the pending record early"
+  run_teardown "$home" "$id" > "$home/teardown.out" 2> "$home/teardown.err" \
+    || fail "the guarded teardown rerun could not finish the interrupted cleanup: $(cat "$home/teardown.err")"
+  assert_absent "$home/state/$id.meta" "the teardown rerun left the interrupted task record behind"
+  assert_absent "$home/state/$id.backlog-close" "the teardown rerun left the pending record behind"
+  show=$(tasks_in "$home" show "$id" --full) || fail "the teardown rerun erased the captain call"
+  assert_not_contains "$show" "state: done" "the teardown rerun closed the captain call with no recorded answer"
+  assert_contains "$show" "state: queued" "the teardown rerun did not return the captain call to the queue"
+  assert_contains "$show" "hold_kind: captain" "the teardown rerun dropped the captain hold"
   assert_contains "$show" "Deliverable of the finished work: report data/$id/report.md" \
-    "session start did not record the finished work's deliverable"
-  pass "an interrupted cleanup keeps the captain call recoverable and session start retains it"
+    "the teardown rerun did not record the finished work's deliverable"
+  pass "an interrupted cleanup keeps the captain call recoverable and the guarded rerun retains it"
 }
 
 test_answer_before_cleanup_replay_preserves_the_retained_report() {
-  local home id wt rc bootstrap json
+  local home id wt rc json
   home=$(make_home answer-before-cleanup-replay)
   id=sample-answer-before-cleanup-replay
-  wt="$home/projects/$id"
-  mkdir -p "$home/data/$id" "$wt" "$home/projects/sample"
+  wt=$(native_copy_stuckable "$home" "$id")
+  mkdir -p "$home/data/$id"
   tasks_in "$home" add "$id" "Investigate answer before cleanup replay" --kind scout \
     --repo sample --start >/dev/null || fail "could not create the answer-before-replay fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "worktree=$wt" "project=$home/projects/sample" \
+    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
   printf '# Interrupted cleanup\n\nThe captain call remains open.\n' > "$home/data/$id/report.md"
@@ -2635,34 +2632,27 @@ test_answer_before_cleanup_replay_preserves_the_retained_report() {
     >/dev/null || fail "could not hold the answer-before-replay fixture"
   complete_through_sibling "$home" "$id" >/dev/null \
     || fail "completion gate failed for the answer-before-replay fixture"
-  cat > "$home/fakebin/treehouse" <<'SH'
-#!/usr/bin/env bash
-exit 1
-SH
-  chmod +x "$home/fakebin/treehouse"
+  chmod 500 "${wt%/*/worktree}"
 
   set +e
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --force \
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" \
     > "$home/teardown.out" 2> "$home/teardown.err"
   rc=$?
   set -e
-  [ "$rc" -ne 0 ] || fail "cleanup succeeded despite the failed worktree return"
+  [ "$rc" -ne 0 ] || fail "cleanup succeeded despite the failed copy removal"
   assert_present "$home/state/$id.backlog-close" \
     "the interrupted cleanup lost its retained-artifact record"
 
   printf 'Proceed with the reported result.\n' > "$home/answer.txt"
   run_captain "$home" answer "$id" --decision-file "$home/answer.txt" >/dev/null \
     || fail "the captain could not answer before cleanup replay"
-  fm_fake_exit0 "$home/fakebin" treehouse
-  bootstrap=$(PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
-    FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" FM_BOOTSTRAP_NETWORK=skip \
-    "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
-    || fail "session start could not replay cleanup after the answer: $bootstrap"
-  assert_absent "$home/state/$id.meta" "session start left the interrupted task record behind"
-  assert_absent "$home/state/$id.backlog-close" "session start left the pending record behind"
+  chmod 700 "${wt%/*/worktree}"
+  run_teardown "$home" "$id" > "$home/teardown.out" 2> "$home/teardown.err" \
+    || fail "the guarded teardown rerun could not finish cleanup after the answer: $(cat "$home/teardown.err")"
+  assert_absent "$home/state/$id.meta" "the teardown rerun left the interrupted task record behind"
+  assert_absent "$home/state/$id.backlog-close" "the teardown rerun left the pending record behind"
   json=$(run_bearings "$home") || fail "Bearings failed after the answer-before-replay lifecycle"
   printf '%s' "$json" | jq -e \
     --arg id "$id" --arg report "data/$id/report.md" \
@@ -2677,13 +2667,13 @@ test_unusable_pending_close_record_names_its_reason() {
   local home id wt rc err marker
   home=$(make_home unusable-pending-close-reason)
   id=sample-unusable-pending-close
-  wt="$home/projects/$id"
+  wt=$(native_copy_stuckable "$home" "$id")
   marker="$home/state/$id.backlog-close"
-  mkdir -p "$home/data/$id" "$wt" "$home/projects/sample" "$home/elsewhere"
+  mkdir -p "$home/data/$id" "$home/elsewhere"
   tasks_in "$home" add "$id" "Investigate the unusable pending close" --kind scout \
     --repo sample --start >/dev/null || fail "could not create the unusable pending-close fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "worktree=$wt" "project=$home/projects/sample" \
+    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
   printf '# Unusable pending close\n\nThe captain call remains open.\n' > "$home/data/$id/report.md"
@@ -2691,20 +2681,16 @@ test_unusable_pending_close_record_names_its_reason() {
     >/dev/null || fail "could not hold the unusable pending-close fixture"
   complete_through_sibling "$home" "$id" >/dev/null \
     || fail "completion gate failed for the unusable pending-close fixture"
-  cat > "$home/fakebin/treehouse" <<'SH'
-#!/usr/bin/env bash
-exit 1
-SH
-  chmod +x "$home/fakebin/treehouse"
+  chmod 500 "${wt%/*/worktree}"
 
   set +e
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --force \
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" \
     > "$home/teardown.out" 2> "$home/teardown.err"
   rc=$?
   set -e
-  [ "$rc" -ne 0 ] || fail "cleanup succeeded despite the failed worktree return"
+  [ "$rc" -ne 0 ] || fail "cleanup succeeded despite the failed copy removal"
   assert_present "$marker" "the interrupted cleanup lost its retained-artifact record"
   sed "s|^data=.*$|data=$home/elsewhere|" "$marker" > "$marker.rewritten" \
     || fail "could not rewrite the pending-close record"
@@ -2720,17 +2706,18 @@ SH
     "the refusal did not name the pending-close record the captain must repair"
   assert_contains "$err" "foreign data directory" \
     "the refusal did not name why the pending-close record could not be used"
+  chmod 700 "${wt%/*/worktree}"
   pass "an unusable pending-close record names its reason instead of a bare refusal"
 }
 
 test_relocated_report_does_not_wedge_an_answer_before_replay() {
-  local home data id wt rc show bootstrap json
+  local home data id wt rc show json bootstrap
   home=$(make_home relocated-answer-before-replay)
   data="$home/données"
   mv "$home/data" "$data"
   id=sample-relocated-answer-before-replay
-  wt="$home/projects/$id"
-  mkdir -p "$home/data" "$data/$id" "$wt" "$home/projects/sample"
+  wt=$(native_copy_stuckable "$home" "$id")
+  mkdir -p "$home/data" "$data/$id"
   cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
 
@@ -2742,7 +2729,7 @@ EOF
     --repo sample --start --file "$data/backlog.md" >/dev/null) \
     || fail "could not create the relocated answer-before-replay fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "worktree=$wt" "project=$home/projects/sample" \
+    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "worktree=$wt" "project=$home/projects/sample" \
     "harness=codex" "kind=scout" "mode=scout" "spawn_gen=fixture-$id"
   printf 'done: report complete\n' > "$home/state/$id.status"
   printf '# Relocated interrupted cleanup\n\nThe captain call remains open.\n' > "$data/$id/report.md"
@@ -2760,20 +2747,16 @@ EOF
     FM_DATA_OVERRIDE="$data" FM_CONFIG_OVERRIDE="$home/config" \
     "$ROOT/bin/fm-captain-hold.sh" complete "$id" "$id-call" >/dev/null \
     || fail "completion gate failed for the relocated answer-before-replay fixture"
-  cat > "$home/fakebin/treehouse" <<'SH'
-#!/usr/bin/env bash
-exit 1
-SH
-  chmod +x "$home/fakebin/treehouse"
+  chmod 500 "${wt%/*/worktree}"
 
   set +e
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --force \
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" \
     > "$home/teardown.out" 2> "$home/teardown.err"
   rc=$?
   set -e
-  [ "$rc" -ne 0 ] || fail "relocated cleanup succeeded despite the failed worktree return"
+  [ "$rc" -ne 0 ] || fail "relocated cleanup succeeded despite the failed copy removal"
   assert_present "$home/state/$id.backlog-close" \
     "the interrupted relocated cleanup lost its pending record"
 
@@ -2787,14 +2770,28 @@ SH
   assert_contains "$show" "state: done" "the relocated report kept the answered call open"
   assert_contains "$show" "held: no" "the relocated report kept the answered call held"
 
-  fm_fake_exit0 "$home/fakebin" treehouse
-  bootstrap=$(PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
+  chmod 700 "${wt%/*/worktree}"
+  # The guarded rerun finishes the copy cleanup. The answered row is already
+  # done, so whatever close stays pending is reported at session start rather
+  # than lost, and the captain's answer stays recorded.
+  PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$data" \
-    FM_CONFIG_OVERRIDE="$home/config" FM_BOOTSTRAP_NETWORK=skip \
-    "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
-    || fail "session start could not replay relocated cleanup after the answer: $bootstrap"
-  assert_absent "$home/state/$id.meta" "session start left the relocated task record behind"
-  assert_absent "$home/state/$id.backlog-close" "session start left the relocated pending record behind"
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" \
+    > "$home/teardown.out" 2> "$home/teardown.err" || true
+  [ ! -e "$wt" ] || fail "the guarded teardown rerun left the relocated copy behind: $(cat "$home/teardown.err")"
+  assert_absent "$home/state/$id.meta" "the teardown rerun left the relocated task record behind"
+  if [ -e "$home/state/$id.backlog-close" ]; then
+    bootstrap=$(PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
+      FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$data" \
+      FM_CONFIG_OVERRIDE="$home/config" FM_BOOTSTRAP_NETWORK=skip \
+      "$ROOT/bin/fm-bootstrap.sh" 2>&1) || true
+    assert_contains "$bootstrap" "BACKLOG_RECONCILE: $id" \
+      "session start did not report the relocated pending close"
+  fi
+  show=$(cd "$home" && tasks-axi show "$id" --full --file "$data/backlog.md") \
+    || fail "the answered relocated row disappeared after cleanup"
+  assert_contains "$show" "state: done" "cleanup reopened the answered relocated call"
+  assert_contains "$show" "held: no" "cleanup re-held the answered relocated call"
   json=$(PATH="$home/fakebin:$PATH" FM_HOME="$home" FM_DATA_OVERRIDE="$data" \
     FM_BEARINGS_NOW=2026-07-14T12:00:00Z "$BEARINGS" --json) \
     || fail "Bearings failed after the relocated answer-before-replay lifecycle"
@@ -2869,16 +2866,15 @@ test_merge_approval_releases_before_zero_done_retention() {
   id=sample-zero-retention-merge
   archive="$home/data/done-archive.md"
   repo="$home/projects/sample"
-  wt="$home/projects/$id"
   pr="https://github.com/sample/sample/pull/19"
   printf '%s\n' 'backend = "markdown"' '' '[markdown]' \
     'path = "data/backlog.md"' 'archive = "data/done-archive.md"' \
     'done_keep = 0' > "$home/.tasks.toml"
-  fm_git_worktree "$repo" "$wt" fm/zero-retention-merge
+  wt=$(fm_test_native_task_worktree "$home" "$id" "$repo" fm/zero-retention-merge)
   tasks_in "$home" add "$id" "Ship zero-retention merge $pr" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the zero-retention fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "endpoint_task_id=$id" "worktree=$wt" \
+    "window=fm-test:w$id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "endpoint_task_id=$id" "worktree=$wt" \
     "project=$repo" "harness=codex" "kind=ship" "mode=no-mistakes" \
     "pr=$pr" "spawn_gen=fixture-$id"
   printf 'done: merge ready\n' > "$home/state/$id.status"
@@ -2922,12 +2918,11 @@ test_pr_merge_entrypoint_refuses_a_captain_held_task() {
   pr_id=sample-held-pr-entrypoint
   pr=https://github.com/sample/sample/pull/31
   repo="$home/projects/sample-pr"
-  wt="$home/projects/$pr_id"
-  fm_git_worktree "$repo" "$wt" "fm/$pr_id"
+  wt=$(fm_test_native_task_worktree "$home" "$pr_id" "$repo" "fm/$pr_id")
   tasks_in "$home" add "$pr_id" "Ship the held pull request" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the held PR fixture"
   fm_write_meta "$home/state/$pr_id.meta" \
-    "window=firstmate:fm-$pr_id" "endpoint_task_id=$pr_id" "worktree=$wt" \
+    "window=fm-test:w$pr_id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$pr_id" "herdr_tab_id=w$pr_id:t1" "herdr_pane_id=w$pr_id:p1" "allocator=git" "endpoint_task_id=$pr_id" "worktree=$wt" \
     "project=$repo" "harness=codex" "kind=ship" "mode=no-mistakes" \
     "pr=$pr" "spawn_gen=fixture-$pr_id"
   run_captain "$home" hold "$pr_id" --reason "captain merge approval pending" >/dev/null \
@@ -2954,8 +2949,7 @@ test_local_merge_entrypoint_refuses_a_captain_held_task() {
   home=$(make_home held-local-merge-entrypoint)
   local_id=sample-held-local-entrypoint
   local_repo="$home/projects/sample-local"
-  local_wt="$home/projects/$local_id"
-  fm_git_worktree "$local_repo" "$local_wt" "fm/$local_id"
+  local_wt=$(fm_test_native_task_worktree "$home" "$local_id" "$local_repo" "fm/$local_id")
   printf 'held local delivery\n' > "$local_wt/local.txt"
   git -C "$local_wt" add local.txt
   git -C "$local_wt" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
@@ -2963,7 +2957,7 @@ test_local_merge_entrypoint_refuses_a_captain_held_task() {
   tasks_in "$home" add "$local_id" "Ship the held local change" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the held local fixture"
   fm_write_meta "$home/state/$local_id.meta" \
-    "window=firstmate:fm-$local_id" "endpoint_task_id=$local_id" "worktree=$local_wt" \
+    "window=fm-test:w$local_id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$local_id" "herdr_tab_id=w$local_id:t1" "herdr_pane_id=w$local_id:p1" "allocator=git" "endpoint_task_id=$local_id" "worktree=$local_wt" \
     "project=$local_repo" "harness=codex" "kind=ship" "mode=local-only" \
     "spawn_gen=fixture-$local_id"
   run_captain "$home" hold "$local_id" --reason "captain local merge approval pending" \
@@ -3026,14 +3020,13 @@ test_local_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one() 
   home=$(make_home missing-local-authority-record)
   id=sample-missing-local-authority
   repo="$home/projects/sample-local"
-  wt="$home/projects/$id"
-  fm_git_worktree "$repo" "$wt" "fm/$id"
+  wt=$(fm_test_native_task_worktree "$home" "$id" "$repo" "fm/$id")
   printf 'untracked local delivery\n' > "$wt/local.txt"
   git -C "$wt" add local.txt
   git -C "$wt" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
     commit -qm 'untracked local delivery'
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "endpoint_task_id=$id" "worktree=$wt" \
+    "window=fm-test:w$id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "endpoint_task_id=$id" "worktree=$wt" \
     "project=$repo" "harness=codex" "kind=ship" "mode=local-only" \
     "spawn_gen=fixture-$id"
   before=$(git -C "$repo" rev-parse main)
@@ -3139,12 +3132,11 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
   id=sample-reused-pr-incarnation
   pr=https://github.com/sample/sample/pull/42
   old_repo="$home/projects/sample-reused-pr-old"
-  old_wt="$home/projects/$id"
-  fm_git_worktree "$old_repo" "$old_wt" "fm/$id"
+  old_wt=$(fm_test_native_task_worktree "$home" "$id" "$old_repo" "fm/$id")
   tasks_in "$home" add "$id" "Ship the original pull request" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the original PR task"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "endpoint_task_id=$id" "worktree=$old_wt" \
+    "window=fm-test:w$id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "branch=fm/$id" "endpoint_task_id=$id" "worktree=$old_wt" \
     "project=$old_repo" "harness=codex" "kind=ship" "mode=no-mistakes" \
     "spawn_gen=original-$id"
   printf 'done: merge ready\n' > "$home/state/$id.status"
@@ -3160,13 +3152,13 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
     FM_TEST_REUSE_TEARDOWN_READY="$teardown_ready" \
     FM_TEST_REUSE_TEARDOWN_RELEASE="$teardown_release" \
     FM_TEST_REAL_PERL="$real_perl" FM_TEST_REAL_SLEEP="$real_sleep" \
-    "$TEARDOWN" "$id" --force > "$home/reuse-teardown.out" \
+    "$TEARDOWN" "$id" --retain-branch > "$home/reuse-teardown.out" \
     2> "$home/reuse-teardown.err" &
   teardown_pid=$!
   if ! wait_for_test_file "$teardown_ready" "$teardown_pid"; then
     : > "$teardown_release"
     wait "$teardown_pid" 2>/dev/null || true
-    fail "forced PR cleanup did not reach its task-locked synchronization point"
+    fail "branch-retaining PR cleanup did not reach its task-locked synchronization point"
   fi
 
   FM_TEST_REUSE_MERGE=1 FM_TEST_REUSE_MERGE_ONCE="$home/reuse-merge-once" \
@@ -3180,7 +3172,7 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
     : > "$merge_release"
     wait "$teardown_pid" 2>/dev/null || true
     wait "$merge_pid" 2>/dev/null || true
-    fail "the PR merge did not wait behind forced cleanup"
+    fail "the PR merge did not wait behind branch-retaining cleanup"
   fi
 
   : > "$teardown_release"
@@ -3191,15 +3183,14 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
   if [ "$teardown_rc" -ne 0 ]; then
     : > "$merge_release"
     wait "$merge_pid" 2>/dev/null || true
-    fail "forced PR cleanup failed before the task could be reused: $(cat "$home/reuse-teardown.err")"
+    fail "branch-retaining PR cleanup failed before the task could be reused: $(cat "$home/reuse-teardown.err")"
   fi
 
   new_repo="$home/projects/sample-reused-pr-new"
-  new_wt="$home/projects/reused-$id"
-  fm_git_worktree "$new_repo" "$new_wt" "fm/$id"
+  new_wt=$(fm_test_native_task_worktree "$home" "$id" "$new_repo" "fm/$id")
   tasks_in "$home" reopen "$id" >/dev/null || fail "could not reopen the reused PR task"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "endpoint_task_id=$id" "worktree=$new_wt" \
+    "window=fm-test:w$id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "branch=fm/$id" "endpoint_task_id=$id" "worktree=$new_wt" \
     "project=$new_repo" "harness=codex" "kind=ship" "mode=no-mistakes" \
     "spawn_gen=replacement-$id"
   tasks_in "$home" start "$id" >/dev/null || fail "could not start the reused PR task"
@@ -3225,8 +3216,7 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
   install_reused_task_barriers "$local_home"
   local_id=sample-reused-local-incarnation
   local_old_repo="$local_home/projects/sample-reused-local-old"
-  local_old_wt="$local_home/projects/$local_id"
-  fm_git_worktree "$local_old_repo" "$local_old_wt" "fm/$local_id"
+  local_old_wt=$(fm_test_native_task_worktree "$local_home" "$local_id" "$local_old_repo" "fm/$local_id")
   printf 'original local delivery\n' > "$local_old_wt/original.txt"
   git -C "$local_old_wt" add original.txt
   git -C "$local_old_wt" -c user.name='Firstmate Tests' \
@@ -3234,7 +3224,7 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
   tasks_in "$local_home" add "$local_id" "Ship the original local change" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the original local task"
   fm_write_meta "$local_home/state/$local_id.meta" \
-    "window=firstmate:fm-$local_id" "endpoint_task_id=$local_id" \
+    "window=fm-test:w$local_id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$local_id" "herdr_tab_id=w$local_id:t1" "herdr_pane_id=w$local_id:p1" "allocator=git" "branch=fm/$local_id" "endpoint_task_id=$local_id" \
     "worktree=$local_old_wt" "project=$local_old_repo" "harness=codex" \
     "kind=ship" "mode=local-only" "spawn_gen=original-$local_id"
   printf 'done: local merge ready\n' > "$local_home/state/$local_id.status"
@@ -3250,13 +3240,13 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
     FM_TEST_REUSE_TEARDOWN_READY="$local_teardown_ready" \
     FM_TEST_REUSE_TEARDOWN_RELEASE="$local_teardown_release" \
     FM_TEST_REAL_PERL="$real_perl" FM_TEST_REAL_SLEEP="$real_sleep" \
-    "$TEARDOWN" "$local_id" --force > "$local_home/reuse-teardown.out" \
+    "$TEARDOWN" "$local_id" --retain-branch > "$local_home/reuse-teardown.out" \
     2> "$local_home/reuse-teardown.err" &
   local_teardown_pid=$!
   if ! wait_for_test_file "$local_teardown_ready" "$local_teardown_pid"; then
     : > "$local_teardown_release"
     wait "$local_teardown_pid" 2>/dev/null || true
-    fail "forced local cleanup did not reach its task-locked synchronization point"
+    fail "branch-retaining local cleanup did not reach its task-locked synchronization point"
   fi
 
   PATH="$local_home/fakebin:$PATH" FM_TEST_REUSE_MERGE=1 \
@@ -3275,7 +3265,7 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
     : > "$local_merge_release"
     wait "$local_teardown_pid" 2>/dev/null || true
     wait "$local_merge_pid" 2>/dev/null || true
-    fail "the local merge did not wait behind forced cleanup"
+    fail "the local merge did not wait behind branch-retaining cleanup"
   fi
 
   : > "$local_teardown_release"
@@ -3286,12 +3276,11 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
   if [ "$local_teardown_rc" -ne 0 ]; then
     : > "$local_merge_release"
     wait "$local_merge_pid" 2>/dev/null || true
-    fail "forced local cleanup failed before the task could be reused: $(cat "$local_home/reuse-teardown.err")"
+    fail "branch-retaining local cleanup failed before the task could be reused: $(cat "$local_home/reuse-teardown.err")"
   fi
 
   local_new_repo="$local_home/projects/sample-reused-local-new"
-  local_new_wt="$local_home/projects/reused-$local_id"
-  fm_git_worktree "$local_new_repo" "$local_new_wt" "fm/$local_id"
+  local_new_wt=$(fm_test_native_task_worktree "$local_home" "$local_id" "$local_new_repo" "fm/$local_id")
   printf 'replacement local delivery\n' > "$local_new_wt/replacement.txt"
   git -C "$local_new_wt" add replacement.txt
   git -C "$local_new_wt" -c user.name='Firstmate Tests' \
@@ -3300,7 +3289,7 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
   tasks_in "$local_home" reopen "$local_id" >/dev/null \
     || fail "could not reopen the reused local task"
   fm_write_meta "$local_home/state/$local_id.meta" \
-    "window=firstmate:fm-$local_id" "endpoint_task_id=$local_id" \
+    "window=fm-test:w$local_id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$local_id" "herdr_tab_id=w$local_id:t1" "herdr_pane_id=w$local_id:p1" "allocator=git" "branch=fm/$local_id" "endpoint_task_id=$local_id" \
     "worktree=$local_new_wt" "project=$local_new_repo" "harness=codex" \
     "kind=ship" "mode=local-only" "spawn_gen=replacement-$local_id"
   tasks_in "$local_home" start "$local_id" >/dev/null \
@@ -3325,7 +3314,7 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation() {
   pass "merge entrypoints refuse a replacement incarnation after waiting for cleanup"
 }
 
-test_merge_entrypoints_serialize_forced_teardown_before_task_reads() {
+test_merge_entrypoints_serialize_teardown_before_task_reads() {
   local home id pr repo wt ready release merge_pid teardown_rc merge_rc real_grep
   local local_home local_id local_repo local_wt local_ready local_release local_pid
   local local_teardown_rc local_merge_rc real_git before after i
@@ -3335,12 +3324,11 @@ test_merge_entrypoints_serialize_forced_teardown_before_task_reads() {
   id=sample-teardown-race-pr
   pr=https://github.com/sample/sample/pull/33
   repo="$home/projects/sample-pr-race"
-  wt="$home/projects/$id"
-  fm_git_worktree "$repo" "$wt" "fm/$id"
+  wt=$(fm_test_native_task_worktree "$home" "$id" "$repo" "fm/$id")
   tasks_in "$home" add "$id" "Ship the released pull request" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the PR teardown-race fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "endpoint_task_id=$id" "worktree=$wt" \
+    "window=fm-test:w$id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "branch=fm/$id" "endpoint_task_id=$id" "worktree=$wt" \
     "project=$repo" "harness=codex" "kind=ship" "mode=no-mistakes" \
     "spawn_gen=fixture-$id"
   printf 'done: merge ready\n' > "$home/state/$id.status"
@@ -3385,7 +3373,7 @@ SH
   set +e
   FM_TEST_REAL_GREP="$real_grep" PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --force \
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --retain-branch \
     > "$home/race-pr-teardown.out" 2> "$home/race-pr-teardown.err"
   teardown_rc=$?
   set -e
@@ -3393,10 +3381,10 @@ SH
   wait "$merge_pid"
   merge_rc=$?
 
-  # Without early lock ownership, forced cleanup succeeds after metadata is
+  # Without early lock ownership, branch-retaining cleanup succeeds after metadata is
   # recorded, and the resumed forge call merges work whose task was retired.
   [ "$teardown_rc" -ne 0 ] \
-    || fail "forced cleanup retired the task between PR metadata recording and merge"
+    || fail "branch-retaining cleanup retired the task between PR metadata recording and merge"
   assert_grep "another lifecycle action is already running for task $id" \
     "$home/race-pr-teardown.err" \
     "PR cleanup was not refused by the merge's task control lock"
@@ -3408,8 +3396,7 @@ SH
   local_home=$(make_home teardown-race-local-entrypoint)
   local_id=sample-teardown-race-local
   local_repo="$local_home/projects/sample-local-race"
-  local_wt="$local_home/projects/$local_id"
-  fm_git_worktree "$local_repo" "$local_wt" "fm/$local_id"
+  local_wt=$(fm_test_native_task_worktree "$local_home" "$local_id" "$local_repo" "fm/$local_id")
   printf 'serialized local delivery\n' > "$local_wt/local.txt"
   git -C "$local_wt" add local.txt
   git -C "$local_wt" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
@@ -3417,7 +3404,7 @@ SH
   tasks_in "$local_home" add "$local_id" "Ship the released local change" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the local teardown-race fixture"
   fm_write_meta "$local_home/state/$local_id.meta" \
-    "window=firstmate:fm-$local_id" "endpoint_task_id=$local_id" "worktree=$local_wt" \
+    "window=fm-test:w$local_id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$local_id" "herdr_tab_id=w$local_id:t1" "herdr_pane_id=w$local_id:p1" "allocator=git" "branch=fm/$local_id" "endpoint_task_id=$local_id" "worktree=$local_wt" \
     "project=$local_repo" "harness=codex" "kind=ship" "mode=local-only" \
     "spawn_gen=fixture-$local_id"
   printf 'done: local merge ready\n' > "$local_home/state/$local_id.status"
@@ -3466,9 +3453,9 @@ SH
     fail "the local merge did not reach the post-validation synchronization point"
   fi
   set +e
-  PATH="$local_home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$local_home" \
+  PATH="$local_home/fakebin:$PATH" FM_TEST_REAL_GIT="$real_git" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$local_home" \
     FM_STATE_OVERRIDE="$local_home/state" FM_DATA_OVERRIDE="$local_home/data" \
-    FM_CONFIG_OVERRIDE="$local_home/config" "$TEARDOWN" "$local_id" --force \
+    FM_CONFIG_OVERRIDE="$local_home/config" "$TEARDOWN" "$local_id" --retain-branch \
     > "$local_home/race-local-teardown.out" 2> "$local_home/race-local-teardown.err"
   local_teardown_rc=$?
   set -e
@@ -3477,10 +3464,10 @@ SH
   local_merge_rc=$?
   after=$(git -C "$local_repo" rev-parse main)
 
-  # Without early lock ownership, forced cleanup succeeds after validation and
+  # Without early lock ownership, branch-retaining cleanup succeeds after validation and
   # the resumed fast-forward lands work whose task was already retired.
   [ "$local_teardown_rc" -ne 0 ] \
-    || fail "forced cleanup retired the task between local validation and merge"
+    || fail "branch-retaining cleanup retired the task between local validation and merge"
   assert_grep "another lifecycle action is already running for task $local_id" \
     "$local_home/race-local-teardown.err" \
     "local cleanup was not refused by the merge's task control lock"
@@ -3488,7 +3475,7 @@ SH
   [ "$after" != "$before" ] || fail "the serialized local merge did not fast-forward main"
   assert_present "$local_home/state/$local_id.meta" \
     "the refused local cleanup removed task metadata"
-  pass "merge entrypoints own task state before forced cleanup can retire it"
+  pass "merge entrypoints own task state before branch-retaining cleanup can retire it"
 }
 
 # No regression covers a re-hold after a merge lands and before cleanup because
@@ -3502,12 +3489,11 @@ test_released_merge_passes_the_entrypoint_and_lands() {
   id=sample-released-merge
   pr=https://github.com/sample/sample/pull/32
   repo="$home/projects/sample-released"
-  wt="$home/projects/$id"
-  fm_git_worktree "$repo" "$wt" "fm/$id"
+  wt=$(fm_test_native_task_worktree "$home" "$id" "$repo" "fm/$id")
   tasks_in "$home" add "$id" "Ship the approved pull request" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the released merge fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "endpoint_task_id=$id" "worktree=$wt" \
+    "window=fm-test:w$id:p1" "backend=herdr" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "endpoint_task_id=$id" "worktree=$wt" \
     "project=$repo" "harness=codex" "kind=ship" "mode=no-mistakes" \
     "pr=$pr" "spawn_gen=fixture-$id"
   printf 'done: merge ready\n' > "$home/state/$id.status"
@@ -3524,7 +3510,8 @@ test_released_merge_passes_the_entrypoint_and_lands() {
     || fail "the released merge was refused: $(cat "$home/merge.err")"
   PATH="$home/fakebin:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --force \
+    FM_TEST_PR_HEAD="$(git -C "$wt" rev-parse HEAD)" \
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" \
     > "$home/teardown.out" 2> "$home/teardown.err" \
     || fail "the released merge cleanup failed: $(cat "$home/teardown.err")"
   json=$(run_bearings "$home") || fail "Bearings failed after the released merge lifecycle"
@@ -3544,7 +3531,7 @@ test_teardown_refuses_a_ship_when_the_captain_hold_cannot_be_read() {
   tasks_in "$home" add "$id" "Ship the sample change" --kind ship \
     --repo sample --start >/dev/null || fail "could not create the unreadable-hold fixture"
   fm_write_meta "$home/state/$id.meta" \
-    "window=firstmate:fm-$id" "worktree=$home/projects/missing-$id" \
+    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "allocator=git" "worktree=$home/projects/missing-$id" \
     "project=$home/projects/sample" "harness=codex" "kind=ship" "mode=direct-PR" \
     "spawn_gen=fixture-$id"
   printf 'done: PR https://github.com/sample/sample/pull/7\n' > "$home/state/$id.status"
@@ -3564,7 +3551,7 @@ SH
   PATH="$home/fakebin:$PATH" REAL_TASKS_AXI="$TASKS_AXI_BIN" \
     TASKS_AXI_FAIL_SHOW_ID="$id" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
-    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" --force \
+    FM_CONFIG_OVERRIDE="$home/config" "$TEARDOWN" "$id" \
     > "$home/teardown.out" 2> "$home/teardown.err"
   rc=$?
   set -e
@@ -4235,7 +4222,7 @@ test_pr_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one
 test_local_merge_entrypoint_separates_an_unreadable_record_from_an_absent_one
 test_merge_entrypoints_validate_identity_and_state_before_locking
 test_merge_entrypoints_refuse_a_reused_task_incarnation
-test_merge_entrypoints_serialize_forced_teardown_before_task_reads
+test_merge_entrypoints_serialize_teardown_before_task_reads
 test_released_merge_passes_the_entrypoint_and_lands
 test_teardown_refuses_a_ship_when_the_captain_hold_cannot_be_read
 test_verify_resolves_a_hold_migrated_to_beads_notes
