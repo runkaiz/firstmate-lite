@@ -64,7 +64,7 @@ From a combined checkout, launch the agent directly:
 | --- | --- | --- |
 | Claude Code | `claude` | - |
 | Oh My Pi | `omp` | Use `FM_OMP_HARNESS=omp omp` when starting inside a Claude Code pane. |
-| Antigravity CLI | `agy` | Verified on 1.5.21. Trust the Firstmate workspace and enable its hooks; see [agy supervision](docs/supervision-protocols/agy.md). |
+| Antigravity CLI | `agy` | Trust the Firstmate workspace and enable its hooks; see [agy supervision](docs/supervision-protocols/agy.md) and [primary verification limits](docs/verification/agy.md#primary-startup-and-supervision). |
 | Codex | `codex` | See its [supervision limits](docs/turnend-guard.md). |
 
 ### 4. Say hello

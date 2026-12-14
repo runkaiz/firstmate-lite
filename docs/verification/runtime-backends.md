@@ -97,7 +97,6 @@ ok - native scout: divergent local history, interrupted allocation recovery, one
 
 The real attached-viewer check interrupts the launcher after allocation but before endpoint/metadata publication, then verifies one allocation and one marker worker on recovery.
 The portable checks cover foreign reservations, path collisions, primary-root refusal, fast-forward recovery, creation interruptions, changed source/branch refusals and preservation of dirty, untracked, ignored and unlanded content.
-Native git worktree is the only task-copy allocator; a home whose `config/worktree-allocator` still names the removed `treehouse` value refuses, and a task record pinned to the removed Treehouse allocator is preserved and refused rather than cleaned up.
 These checks submit no model prompts.
 The [configuration guide](../configuration.md#task-worktree-allocator-configworktree-allocator) records the native cleanup contract's supported limits and points to the cleanup owners.
 
@@ -410,9 +409,6 @@ ok - herdr projection teardown retains every record when post-close presence is 
 A close refusal alone does not guarantee durable record retention; [`bin/fm-backlog-transition-lib.sh`](../../bin/fm-backlog-transition-lib.sh) owns the restart replay contract and its guarded-cleanup requirements.
 Herdr's interrupted-cleanup retention is covered separately under [Interrupted cleanup ownership](#interrupted-cleanup-ownership).
 
-Honoring `--force` at the child sites makes forced secondmate cleanup continue past a child endpoint it could not close, so that refusal is proven non-vacuous.
-Dropping the retention-is-not-durable line makes the refusal claim a retention teardown does not own.
-
 ## Claude workspace trust
 
 Verified 2026-09-03 on Claude Code 2.1.259.
@@ -661,7 +657,7 @@ The three retained harnesses in that run reached a proven `empty`, including Pi 
 Codex first parked on a vendor update-available modal that the strict classifier correctly refused until the guard's single non-submitting Escape dismissed it.
 The strict blank-row posture held live (a blank shell row deferred injection).
 Until a Herdr-hosted replacement exists, re-prove each matrix-covered harness after an upgrade by hand in an isolated lab session from `bin/fm-herdr-lab.sh` and update the versions above rather than trusting this table across releases.
-agy is covered by its own opt-in live guard instead of this matrix, because a fresh workspace stops on its folder-trust dialog, which that guard answers inside a throwaway HOME; [the agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its 2026-12-12 live evidence on agy 1.5.30 and the refresh command.
+[The agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its separate 2026-12-12 live evidence on agy 1.5.30 and the manual refresh requirements following its guard's retirement.
 
 ### 2026-09-20 claude 2.1.236 statusLine footer through Herdr
 
@@ -675,7 +671,7 @@ The capture is a read-only `herdr pane read <pane> --source recent --format ansi
 ```sh
 herdr --session default pane read w83:p2 --source recent --lines 200 --format ansi > claude-2.1.236-idle-herdr.ansi
 bash -c '. bin/fm-composer-lib.sh
-  caps=$(printf "styled=1\ncursor=0\nidentity=1\nrows=20")
+  caps=$(printf "styled=1\nidentity=1\nrows=20")
   cap=$(tail -n 20 claude-2.1.236-idle-herdr.ansi)
   v=$(fm_composer_classify_screen "$caps" "$cap")
   [ "$v" != need-identity ] || v=$(fm_composer_classify_screen "$caps" "$cap" "$(printf "claude\tidle")")
@@ -718,7 +714,7 @@ The capture is a read-only `herdr pane read <pane> --format ansi` of the live pa
 ```sh
 herdr pane read w4Z:p2 --format ansi > codex-0.154-idle-herdr.ansi
 bash -c '. bin/fm-composer-lib.sh
-  caps=$(printf "styled=1\ncursor=0\nidentity=1\nrows=20")
+  caps=$(printf "styled=1\nidentity=1\nrows=20")
   fm_composer_classify_screen "$caps" "$(tail -n 20 codex-0.154-idle-herdr.ansi)"'
 ```
 
@@ -731,7 +727,7 @@ empty
 
 Before the fix the bare `›` shape extended its wrap region over the two rows beneath the glyph (`kind=bare first=17 last=19` within the 20-row tail), read the surviving starfield cells and the footer as wrapped typed input, and answered `pending`.
 The steering doorbell (`fm_task_inbox_ring` in `bin/fm-task-inbox-lib.sh`) defers on exactly that verdict, so every ring for the pane was recorded as skipped and the marked request was reported as a missed delivery.
-After the fix, braille-only rows bound the wrap region (the status footer sits beneath the starfield row, so the region never reaches it), starfield cells behind the placeholder are stripped from the glyph row, and the same capture reads `empty` under the Herdr styled profile and with a cursor on the glyph row, while a plain (`styled=0`) capture still reads `unknown`, never `pending`.
+After the fix, braille-only rows bound the wrap region (the status footer sits beneath the starfield row, so the region never reaches it), starfield cells behind the placeholder are stripped from the glyph row, and the same capture reads `empty` under the Herdr styled profile, while a plain (`styled=0`) capture still reads `unknown`, never `pending`.
 A second read-only capture of the same pane, taken during the fix with a bright starfield cell drawn between the `›` and the placeholder, read `pending` before and `empty` after as well.
 `test_matrix_codex_idle_starfield_furniture` in `tests/fm-composer-lib.test.sh` carries both samples byte-for-byte, the divergence (the same screen with letters in place of the starfield reads `pending`), and the over-stripping negatives (wrapped typed input, braille mixed with text, a typed row with a middle dot, and the footer or a starfield row alone).
 

@@ -265,11 +265,10 @@ esac
 # completion.
 # A crew that declared a pause is idling on a known external wait, so its stale
 # pane is absorbed rather than wedge-escalated.
-# A captain-held or paused crew whose agent has confidently exited uses the same
-# bounded cadence, while a live or ambiguously read agent surfaces on first sight
-# and is then held to that same cadence.
-# These cases re-surface once for a recheck every PAUSE_RESURFACE_SECS - far
-# longer than the wedge threshold, but finite so a forgotten wait cannot rot
+# A declared wait uses this cadence while the endpoint remains live or ambiguous;
+# confirmed endpoint death takes the recovery path first.
+# These cases re-surface once for a recheck every PAUSE_RESURFACE_SECS -
+# bounded so a forgotten wait cannot rot
 # invisibly.
 PAUSE_RESURFACE_SECS=${FM_PAUSE_RESURFACE_SECS:-$FM_PAUSE_RESURFACE_SECS_DEFAULT}
 # A declared wait that names WHEN it clears (`paused: ... until <UTC ISO 8601>`,
@@ -294,7 +293,7 @@ _event_cap_fails=0
 # verdict returns 0: idle, unknown, and dead all return 1, so a converted
 # adapter whose semantic state is missing, malformed, stale, or unverified is
 # treated as not-provably-working and surfaces rather than being absorbed.
-# <tail40> is the same bounded capture already read for hashing and is passed
+# <tail40> is the bounded capture supplied by the caller and is passed
 # into the contract's harness-scoped rendered-text checks: the AGY busy
 # fallback and the launch-prompt backstop that keeps a launch pinned at
 # its fm-spawn seed from reading as provably working.

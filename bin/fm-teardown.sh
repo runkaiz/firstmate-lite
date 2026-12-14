@@ -86,8 +86,7 @@
 # close. "Cannot tell" refuses before any destructive step, and
 # bin/fm-captain-hold.sh answer stays the only act that closes the call.
 # Outside the explicit native retention/archive paths documented below,
-# REFUSES unlanded work, because cleanup
-# hard-resets/removes the worktree and kills its processes. Work has landed when it is
+# REFUSES unlanded work before removing the worktree. Work has landed when it is
 # proven by the task's own merged PR and contained local work, or, when no PR
 # is recorded, by equivalent content in the refreshed default branch.
 # Publishing a branch to any remote does not prove landing. Native local-only
