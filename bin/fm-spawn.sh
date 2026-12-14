@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# Spawn a ship or scout worker in an isolated native Git or Treehouse copy.
-# config/worktree-allocator=git opts NEW tmux/Herdr tasks into native copies;
-# absent/treehouse preserves pooled allocation. config/git-worktree-root is
-# required for native tasks. bin/fm-git-worktree-lib.sh owns reservations and
-# copy identity. allocator=git metadata pins recovery/cleanup even after config
-# changes. Native local-only ships and registered local-only scouts start from
+# Spawn a ship or scout worker in an isolated native git worktree copy on Herdr.
+# Native git worktree is the only allocator: a config/worktree-allocator naming
+# the removed treehouse value refuses. bin/fm-git-worktree-lib.sh owns the copy
+# root (config/git-worktree-root or its default), reservations and copy
+# identity. Every task records allocator=git; a relaunch of a record without it
+# (a removed Treehouse task) refuses rather than reallocating. A fresh spawn of
+# a task whose record already exists is a Herdr same-identity restart reclaim
+# only with presentation spaces on and an exact version 2 journal; it adopts
+# the recorded copy after the relaunch identity proof, and otherwise refuses.
+# Native local-only ships and registered local-only scouts start from
 # refs/heads/<base/default>, without an origin fetch. Other native tasks keep
 # origin freshness semantics; relaunch never reallocates or refreshes its copy.
 # Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>] [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--backend <name>] [--herdr-resume-lock-wait]
@@ -40,10 +44,10 @@
 #   already guarantees the worker's instructions match the branch.
 #   Local-only ships start at the current committed local default branch in
 #   the project clone, without fetching origin. PR delivery retains the origin
-#   freshness path below. Slot ownership and clean-copy checks precede either.
+#   freshness path below.
 #   --base-branch is the optional branch selected at intake for a ship or scout
 #   to start from and target instead of origin's default branch. A fresh launch
-#   resets its pooled copy to origin/<branch>, refusing when the project has no
+#   allocates its copy at origin/<branch>, refusing when the project has no
 #   origin or origin lacks that branch, or when the project's registered forge
 #   cannot carry it. It must agree with every Setup "Base branch:" line in the
 #   brief (bin/fm-brief.sh --base-branch writes one; other such lines are prose),
@@ -67,18 +71,15 @@
 #   positional, and batch pairs are all refused alongside it; only harness,
 #   model, and effort may change, which is what makes a harness switch one
 #   ordinary relaunch. It refuses unless the recorded endpoint is positively
-#   agent-free on a backend with a recovery-grade agent-state classifier (tmux
-#   or herdr), and clears the previous harness's per-task wiring before arming
+#   agent-free on a backend with a recovery-grade agent-state classifier
+#   (herdr), and clears the previous harness's per-task wiring before arming
 #   the new incarnation. Two verdicts are agent-free: a `dead` endpoint is
 #   ADOPTED as-is, while an endpoint PROVEN gone is RE-CREATED in the recorded
 #   worktree and the republished record rebinds the task to it. That proof is
 #   its own step, because a backend's `missing` also covers an endpoint that is
-#   merely unreachable from here - and it is only available on HERDR, which must
-#   still read the recorded pane as gone once that session's server is running
-#   again. A tmux `missing` always refuses: a task record carries no socket
-#   identity for its endpoint, so no read here can tell a destroyed window from
-#   one on a tmux server this process cannot address. An endpoint that turns out
-#   to have survived refuses too. The worktree is reused untouched either way; a
+#   merely unreachable from here - so Herdr must still read the recorded pane as
+#   gone once that session's server is running again. An endpoint that turns
+#   out to have survived refuses too. The worktree is reused untouched either way; a
 #   rebind is a recovery, never a teardown. Only a crewmate or scout rebinds.
 #   Every fresh ship/scout launch and replacement explicitly enters the recorded
 #   worktree immediately before trust setup and brief delivery, and a pre-launch
@@ -96,10 +97,8 @@
 #   --backend <name> is the explicit runtime session-provider backend for this
 #   exact task only (docs/configuration.md "Runtime backend" owns when that flag
 #   is authorized). Without it, bin/fm-backend.sh's fm_backend_name resolves
-#   the backend: herdr by default, tmux as the fallback.
-#   Spawn-capable backends are the herdr and tmux adapters.
-#   tmux spawns do not write backend= to meta;
-#   absent backend= means tmux.
+#   the backend: herdr. Herdr is the only spawn-capable backend, and every
+#   spawn records backend=herdr in meta.
 #   A backend spawn refusal (missing dependency, version gate, unauthenticated
 #   socket, or unsupported mode) is terminal for that selected backend;
 #   callers must surface it instead of silently retrying another backend.
@@ -123,7 +122,7 @@
 #   plus authoritative metadata may replace one exact agent-free husk in place.
 #   The journal, visible token, and labels alone are never endpoint or ownership
 #   authority, and every ambiguous recovery stays on the flat fallback after
-#   duplicate-agent risk is independently absent. Treehouse allocation and task
+#   duplicate-agent risk is independently absent. Native allocation and task
 #   metadata are unchanged.
 #   A clean projected create and an exact resume both hold the one
 #   session-scoped presentation-order lock (keyed by named session plus
@@ -153,22 +152,11 @@
 #   owns it. The refusal names another spawn or forced teardown when the recorded
 #   holder role is known, otherwise another operation. --relaunch is exempt
 #   because the existing task's control lock covers it.
-#   A fresh Treehouse-backed spawn also takes the project-identity lock in the local
-#   root Firstmate home's state directory before slot allocation and holds it through
-#   task metadata publication. Teardown holds that same lock while proving and
-#   returning a slot, so allocation cannot reuse a slot before its owner record
-#   is published. Under that same lock it writes the slot's owner claim, which is
-#   what lets teardown leave a slot reassigned since untouched; bin/fm-wake-lib.sh
-#   owns the claim and bin/fm-teardown.sh owns what it protects. A slot that
-#   cannot be claimed refuses the spawn rather than launching a worker whose slot
-#   could later be released out from under its successor. A spawn that aborts
-#   while it still holds the allocation lock drops its own claim; an abort after
-#   metadata publication has released that lock leaves the claim in place, and
-#   the next spawn's claim replaces it.
-#   The local root is whatever bin/fm-wake-lib.sh's
-#   fm_firstmate_root_home resolves, so a home seeded from another machine anchors
-#   that lock itself rather than failing to resolve one;
-#   contention refuses rather than waits.
+#   A fresh spawn also takes the project-copy lock in the local root Firstmate
+#   home's state directory (bin/fm-wake-lib.sh's fm_project_copy_lock_path)
+#   before native allocation and holds it through task metadata publication.
+#   Teardown holds that same lock while removing a copy; contention refuses
+#   rather than waits.
 #   Workers have no per-project cap; heavy commands serialize themselves on
 #   the machine's declared resource locks (bin/fm-resource-lock.sh). A home that
 #   still has the retired config/project-capacity keeps spawning; a fresh ship
@@ -214,35 +202,18 @@
 #   Ship/scout spawns refuse to launch unless the resolved task path is a real
 #   git worktree root distinct from both the spawning project and its repository's
 #   primary checkout, including when the spawning project is a linked worktree.
-#   On the backends that discover that path by reading the task pane's own cwd,
-#   the same isolation test screens every read: a pane still showing the project
-#   or the repository primary while `treehouse get` prepares the slot is waited
-#   out as a transient rather than adopted and then refused, so a home that is
-#   itself a linked worktree of the project repository still launches. A pane
-#   that never reaches an isolated worktree refuses at the end of that wait,
-#   naming the last path seen and why it was rejected.
 #   That placement is proven only at launch. Every ship or scout pane therefore
 #   also receives `export FM_TASK_ID=<task-id>` before the launch command, on
 #   the same channel as GOTMPDIR, and bin/fm-test-run.sh refuses to execute the
 #   behavior suite from the repository primary checkout while that marker is
 #   set (its header owns the refusal).
-#   Only after this isolation check, every fresh ship or scout requires a clean
-#   task worktree. When an origin configuration is detected, spawn fetches it,
-#   resolves the current remote default branch (or uses --base-branch, described
-#   above), and resets to its tip. When none is detected, spawn skips that remote freshness check and launches from the
-#   clean worktree's current HEAD. Relaunch reuses the recorded worktree without
-#   fetching or resetting its base. An unreachable detected origin, unresolved
-#   default branch, or non-clean worktree refuses a fresh spawn rather than
-#   risking a PR based on stale history or discarding local work.
-#   A slot whose only deviation is a stale submodule gitlink is refused by that
-#   same clean check, but is reported as a stale checkout naming each submodule
-#   and both pins; nothing is converged or removed, and no remedy is suggested.
-#   That report is only reached when each submodule's checked-out commit is
-#   already contained in one of its remotes, so a submodule carrying an unpushed
-#   commit keeps the conservative uncommitted-work refusal instead. That
-#   containment test reads local refs only and never fetches, so this gate stays
-#   usable offline; a stale remote-tracking ref can therefore make an unpushed
-#   commit look contained, which is exactly why no remedy command is printed.
+#   A fresh native copy starts from its resolved base: when an origin
+#   configuration is detected, spawn fetches it and resolves the current remote
+#   default branch (or uses --base-branch, described above). When none is
+#   detected, it starts from the local default branch. Relaunch reuses the
+#   recorded worktree without fetching or resetting its base. An unreachable
+#   detected origin or unresolved default branch refuses a fresh spawn rather
+#   than risking a PR based on stale history.
 # Batch dispatch: pass one or more `id=repo` pairs instead of a single <id> <project>, e.g.
 #     fm-spawn.sh fix-a-k3=projects/foo add-b-q7=projects/bar [--scout]
 #   Each pair re-execs this script in single-task mode, so the single path stays the only
@@ -275,7 +246,7 @@
 #   Unset names stay unset and empty values stay empty.
 #   The fixed operational floor is HOME PATH USER LOGNAME SHELL TERM COLORTERM
 #   LANG LC_ALL LC_CTYPE TMPDIR TMP TEMP GOTMPDIR, plus backend identity/routing:
-#   TMUX TMUX_PANE HERDR_ENV HERDR_SESSION HERDR_SOCKET_PATH HERDR_PANE_ID, plus the task
+#   HERDR_ENV HERDR_SESSION HERDR_SOCKET_PATH HERDR_PANE_ID, plus the task
 #   marker FM_TASK_ID that ship and scout panes receive above, plus the
 #   compact-adviser kill switch COMPACT_ADVISER_DISABLE, which the floor also
 #   pins to 1 with a literal assignment so it survives the cleared environment
@@ -903,9 +874,9 @@ SPAWN_META_PUBLISH_STARTED=0
 SPAWN_FRESH_COMMIT_PENDING=0
 SPAWN_TASK_SET_LOCK=
 SPAWN_TASK_SET_LOCK_HELD=0
-SPAWN_TREEHOUSE_PROJECT_LOCK=
-SPAWN_TREEHOUSE_PROJECT_LOCK_HELD=0
-SPAWN_SLOT_CLAIMED=0
+SPAWN_PROJECT_COPY_LOCK=
+SPAWN_PROJECT_COPY_LOCK_HELD=0
+SPAWN_REPLACEMENT=$RELAUNCH
 RELAUNCH_REPLACEMENT_PENDING=0
 RELAUNCH_REPLACEMENT_BUSY_GEN=
 RELAUNCH_REPLACEMENT_HARNESS=
@@ -985,26 +956,9 @@ spawn_abort_cleanup() {
     SPAWN_META_LOCK_HELD=0
     fm_lock_release "$SPAWN_META_LOCK" || true
   fi
-  # A spawn that aborts after claiming its slot but before its record survives
-  # must not leave a claim naming a task no record describes. The release is a
-  # read-then-remove, so it runs only while the project lock that wrote the
-  # claim is still held (aborts before metadata publication); a later abort has
-  # already released that lock and leaves the claim for the next spawn's
-  # atomic replacement rather than racing it. The release itself never removes
-  # another task's claim.
-  if [ "$SPAWN_SLOT_CLAIMED" = 1 ] && [ -n "${WT:-}" ] &&
-    [ ! -e "$STATE/$ID.meta" ] && [ ! -L "$STATE/$ID.meta" ] &&
-    fm_treehouse_pool_slot "$PROJ_ABS" "$WT"; then
-    SPAWN_SLOT_CLAIMED=0
-    if [ "$SPAWN_TREEHOUSE_PROJECT_LOCK_HELD" = 1 ]; then
-      fm_treehouse_slot_owner_release "$WT" "$ID" || true
-    else
-      echo "warning: leaving task $ID's slot claim on $WT in place; the Treehouse project lock is no longer held, so the next spawn's claim replaces it" >&2
-    fi
-  fi
-  if [ "$SPAWN_TREEHOUSE_PROJECT_LOCK_HELD" = 1 ]; then
-    SPAWN_TREEHOUSE_PROJECT_LOCK_HELD=0
-    fm_lock_release "$SPAWN_TREEHOUSE_PROJECT_LOCK" || true
+  if [ "$SPAWN_PROJECT_COPY_LOCK_HELD" = 1 ]; then
+    SPAWN_PROJECT_COPY_LOCK_HELD=0
+    fm_lock_release "$SPAWN_PROJECT_COPY_LOCK" || true
   fi
   if [ "$SPAWN_TASK_SET_LOCK_HELD" = 1 ]; then
     SPAWN_TASK_SET_LOCK_HELD=0
@@ -1233,11 +1187,9 @@ fi
 SPAWN_TASK_SET_LOCK_HELD=1
 
 # Backend selection (data/fm-backend-design-d7): explicit --backend, else
-# fm_backend_name's resolution (herdr by default, tmux as the fallback).
-# fm_backend_validate_spawn refuses unknown, removed, or non-spawn-capable
-# backends. The resolved value is recorded in meta only when it is NOT tmux
-# (fm-teardown.sh and fm-watch.sh's window_backend/fm_backend_of_meta already
-# treat an absent backend= as tmux), so tmux metas stay byte-identical.
+# fm_backend_name's resolution (herdr). fm_backend_validate_spawn refuses
+# unknown, removed, or non-spawn-capable backends. The resolved value is always
+# recorded in meta.
 if [ "$RELAUNCH" -eq 0 ]; then
   if [ "$BACKEND_SET" -eq 1 ]; then
     BACKEND=$BACKEND_ARG
@@ -1298,7 +1250,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
   fm_backend_validate_spawn "$BACKEND" || exit 1
   fm_backend_source "$BACKEND" || exit 1
   # A relaunch must PROVE the previous agent is gone before it launches another
-  # one into the same endpoint, and only tmux and herdr have a recovery-grade
+  # one into the same endpoint, and only herdr has a recovery-grade
   # classifier that can (bin/fm-control-lib.sh owns that capability table).
   fm_control_backend_state_verified "$BACKEND" || {
     echo "error: backend '$BACKEND' has no recovery-grade agent-state classifier, so a relaunch cannot prove the previous agent exited; refusing rather than risking two agents in one endpoint" >&2
@@ -1322,12 +1274,6 @@ if [ "$RELAUNCH" -eq 1 ]; then
   #           survived the restart and is adopted after all; `alive` means the
   #           agent came back and refuses; only a second `missing` proves the
   #           pane itself did not survive.
-  #   tmux  - REFUSES, always. A task record carries no socket identity for its
-  #           endpoint, and a server-wide inventory describes only the server
-  #           this process addresses, so no read available here can tell "gone"
-  #           from "on a server I cannot see". A tmux `missing` therefore stays
-  #           as deadlocked as it was before this change - deliberately, and
-  #           with the reason stated rather than guessed past.
   # Every transient or self-contradicting read stays `unreadable`/`ambiguous`
   # and refuses as it always did (bin/fm-backend.sh's fm_backend_agent_state
   # owns that vocabulary). The proof itself lives in one place for the whole
@@ -1526,7 +1472,7 @@ launch_template() {
   # prefix scoped to this firstmate-launched agent; it never touches the captain's
   # global config. The CLI's --prompt-suggestions flag is print/SDK-mode only and
   # does NOT suppress the interactive ghost text (verified empirically), so the env
-  # var is the correct control. The dim-aware composer reader in fm-tmux-lib.sh is
+  # var is the correct control. The dim-aware composer reader in fm-composer-lib.sh is
   # the defense-in-depth backstop for any pane this flag cannot reach.
   # Two independent controls disable claude's `/bug`/`/feedback` model-drafted
   # feedback flow (the SendFeedback tool), deliberately layered so a fleet-launched
@@ -1978,15 +1924,15 @@ if [ "$RELAUNCH" -eq 0 ] &&
   echo "notice: $CONFIG/project-capacity is no longer read - workers are not counted or capped; limit heavy jobs with config/resource-locks instead (docs/configuration.md \"Resource locks\") and remove the file to silence this line" >&2
 fi
 if [ "$RELAUNCH" -eq 0 ]; then
-  SPAWN_TREEHOUSE_PROJECT_LOCK=$(fm_treehouse_project_lock_path "$PROJ_ABS") || {
-    echo "error: could not resolve the shared Treehouse project lock for $PROJ_ABS" >&2
+  SPAWN_PROJECT_COPY_LOCK=$(fm_project_copy_lock_path "$PROJ_ABS") || {
+    echo "error: could not resolve the shared project-copy lock for $PROJ_ABS" >&2
     exit 1
   }
-  if ! fm_lock_try_acquire "$SPAWN_TREEHOUSE_PROJECT_LOCK"; then
-    echo "error: another Treehouse slot allocation or return is in progress for $PROJ_ABS; refusing to race it" >&2
+  if ! fm_lock_try_acquire "$SPAWN_PROJECT_COPY_LOCK"; then
+    echo "error: another task-copy allocation or removal is in progress for $PROJ_ABS; refusing to race it" >&2
     exit 1
   fi
-  SPAWN_TREEHOUSE_PROJECT_LOCK_HELD=1
+  SPAWN_PROJECT_COPY_LOCK_HELD=1
 fi
 [ -f "$BRIEF" ] || {
   echo "error: task $ID has no brief at inaccessible data path $BRIEF" >&2
@@ -2162,8 +2108,7 @@ fi
 
 # PROJ_ABS can still carry a symlinked path component (e.g. macOS's /tmp ->
 # /private/tmp) when it came from the ship/scout branch's logical `pwd` above.
-# Every backend's own current-path read (tmux's pane_current_path, herdr's
-# foreground_cwd) can
+# Herdr's current-path read (foreground_cwd) can
 # report the OS-level, physically-resolved cwd, so comparing it against a
 # still-symlinked PROJ_ABS can misfire both ways: false-negative (the poll
 # below never notices the pane left the project) or false-positive (the
@@ -2181,29 +2126,17 @@ real_path_or_raw() { # <path>
   fi
 }
 
-# Session-provider container-ensure + task creation. tmux stays exactly as P1
-# left it (same session-name / new-window sequence, see bin/backends/tmux.sh);
-# a herdr spawn goes through the version-gated, workspace-per-HOME,
-# tab-per-task sequence in bin/backends/herdr.sh instead (D4/D5 as refined by
-# docs/herdr-backend.md's "workspace-per-home" pass, AGENTS.md task
-# herdr-sm-spaces-k4). Both branches converge on the same $T ("target") string
-# that every downstream operation (send/capture/kill) already treats as opaque
-# per-backend routing (fm_backend_resolve_selector).
+# Session-provider container-ensure + task creation. A herdr spawn goes through
+# the version-gated, workspace-per-HOME, tab-per-task sequence in
+# bin/backends/herdr.sh (docs/herdr-backend.md's "workspace-per-home" pass). It
+# yields the $T ("target") string that every downstream operation
+# (send/capture/kill) treats as opaque routing (fm_backend_resolve_selector).
 
 # True when <path> is an isolated worktree of the spawning project: a real
 # directory that is its own worktree root, is not the spawning project itself,
 # and does not share the project repository's common git dir. SPAWN_WT_TOP is
 # left holding the worktree root the check read, and SPAWN_WT_REASON a short
 # phrase naming why a rejected path failed, both for the refusal messages.
-#
-# The worktree-discovery poll below reads this same predicate, so it can never
-# adopt a path the guard would then refuse. That matters because a pane's cwd
-# read is a snapshot of whatever process is in the foreground: while `treehouse
-# get` is still fetching and checking a slot out, it reports the REPOSITORY's
-# primary checkout as its own cwd. That path differs from a linked spawning
-# project, so a poll comparing only against the project accepted it, and the
-# guard then refused a launch whose slot treehouse went on to create normally.
-# A read like that is a transient, not a destination: the poll keeps waiting.
 SPAWN_WT_TOP=
 SPAWN_WT_REASON=
 spawn_worktree_isolated() { # <path>
@@ -2260,50 +2193,9 @@ spawn_worktree_isolated() { # <path>
 validate_spawn_worktree() { # <source> <inspect-target>
   local source=$1 inspect_target=$2
   if ! spawn_worktree_isolated "$WT"; then
-    echo "error: $source did not yield an isolated worktree (resolved '$WT'; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
+    echo "error: $source did not yield an isolated worktree (resolved '$WT': ${SPAWN_WT_REASON:-unknown}; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
     exit 1
   fi
-}
-
-# A pooled slot whose only deviation is a submodule gitlink is stale, not dirty:
-# an earlier refresh moved the superproject and left the submodule checkout on
-# the pin the previous base recorded. The refusal still stands and this gate
-# never touches the slot; it only names the cause, because "is not clean" while
-# the operator's own `git status` reads clean gives neither a cause nor a remedy.
-# A pin is only reported as stale when the commit the slot holds is already
-# contained in one of the submodule's remotes. Anything that cannot be proven
-# contained - an unpushed commit, a submodule with no remote, a git error - falls
-# through to the conservative uncommitted-work refusal, as does any entry that is
-# not exactly a clean submodule sitting on a different pin. The diagnosis is
-# buffered and only emitted once every entry qualifies, so it can never
-# contradict the verdict.
-#
-# No remedy command is printed, deliberately. That containment check reads local
-# refs only and never fetches, because this gate has to stay usable offline. A
-# remote-tracking ref that has gone stale - its upstream branch deleted or
-# force-pushed, and never pruned - therefore still reads as containment, so a
-# commit that is really unpushed can look contained. Naming the submodule and both
-# pins is what the operator actually needs; printing a checkout command on a
-# judgement that can be fooled could cost them that commit, so the remedy is left
-# to the operator, who can see the whole picture.
-describe_stale_submodule_pins() { # <worktree> <status>
-  local worktree=$1 status=$2 line path want have unpushed lines=
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    case $line in ' M '*) path=${line#' M '} ;; *) return 1 ;; esac
-    [ "$(git -C "$worktree" ls-files --stage -- "$path" 2>/dev/null | cut -c1-6)" = 160000 ] || return 1
-    [ -z "$(git -C "$worktree/$path" status --porcelain 2>/dev/null)" ] || return 1
-    want=$(git -C "$worktree" rev-parse --verify --quiet "HEAD:$path" 2>/dev/null) || return 1
-    have=$(git -C "$worktree/$path" rev-parse --verify --quiet HEAD 2>/dev/null) || return 1
-    [ "$want" != "$have" ] || return 1
-    unpushed=$(git -C "$worktree/$path" log --format=%H --max-count=1 "$have" --not --remotes -- 2>/dev/null) || return 1
-    [ -z "$unpushed" ] || return 1
-    lines+="error: submodule '$path' is checked out at $have, but this base records $want"$'\n'
-  done <<EOF
-$status
-EOF
-  [ -n "$lines" ] || return 1
-  printf '%s' "$lines" >&2
 }
 
 spawn_worktree_has_origin_config() { # <worktree>
@@ -2318,84 +2210,6 @@ spawn_worktree_has_origin_config() { # <worktree>
     awk '/^[[:space:]]*\[[[:space:]]*[Rr][Ee][Mm][Oo][Tt][Ee][[:space:]]+"origin"[[:space:]]*\][[:space:]]*([#;].*)?$/ || /^[[:space:]]*\[[[:space:]]*[Rr][Ee][Mm][Oo][Tt][Ee]\.origin[[:space:]]*\][[:space:]]*([#;].*)?$/ { found=1 } END { exit !found }' "$config" && return 0
   done < <(git -C "$worktree" config --list --show-origin 2>/dev/null || true)
   return 1
-}
-
-freshen_spawn_worktree_base() { # <worktree> [<base-branch>]
-  local worktree=$1 base=${2:-} default target expected actual status
-  status=$(git -C "$worktree" -c core.quotePath=false status --porcelain) || {
-    echo "error: could not inspect pooled worktree '$worktree' before refreshing its base" >&2
-    return 1
-  }
-  if [ -n "$status" ]; then
-    if describe_stale_submodule_pins "$worktree" "$status"; then
-      echo "error: pooled worktree '$worktree' has a stale submodule checkout, not uncommitted work; refusing to launch and leaving it untouched" >&2
-    else
-      echo "error: pooled worktree '$worktree' is not clean; refusing to discard uncommitted work while refreshing its base" >&2
-    fi
-    return 1
-  fi
-  if [ "$MODE" = local-only ]; then
-    default=$base
-    [ -n "$default" ] || default=$(default_branch "$PROJ") || {
-      echo "error: cannot resolve the project's local default branch; pooled worktree preserved" >&2
-      return 1
-    }
-    target="refs/heads/$default"
-    expected=$(git -C "$PROJ" rev-parse --verify --quiet "$target^{commit}" 2>/dev/null) || {
-      echo "error: local base '$target' is unavailable in '$PROJ'; pooled worktree preserved" >&2
-      return 1
-    }
-    # An isolated clone may not share the project's object store.
-    # Import exactly the selected local commit, never an origin branch.
-    if ! git -C "$worktree" cat-file -e "$expected^{commit}" 2>/dev/null; then
-      git -C "$worktree" fetch --quiet "$PROJ" "$expected" || {
-        echo "error: cannot import the selected local base; pooled worktree preserved" >&2
-        return 1
-      }
-    fi
-  else
-    if ! spawn_worktree_has_origin_config "$worktree"; then
-      [ -z "$base" ] || {
-        echo "error: pooled worktree '$worktree' has no origin, so it cannot start from base branch '$base'" >&2
-        return 1
-      }
-      return 0
-    fi
-    if ! git -C "$worktree" fetch --quiet origin; then
-      echo "error: could not fetch origin for pooled worktree '$worktree'; refusing to launch from a potentially stale base" >&2
-      return 1
-    fi
-    if [ -n "$base" ]; then
-      default=$base
-    else
-      if ! git -C "$worktree" remote set-head origin --auto >/dev/null 2>&1; then
-        echo "error: could not resolve origin's current default branch for pooled worktree '$worktree'; refusing to launch from a potentially stale base" >&2
-        return 1
-      fi
-      default=$(default_branch "$worktree") || {
-        echo "error: could not determine origin's default branch for pooled worktree '$worktree'; refusing to launch from a potentially stale base" >&2
-        return 1
-      }
-    fi
-    target="origin/$default"
-    if ! git -C "$worktree" fetch --quiet origin "+refs/heads/$default:refs/remotes/origin/$default"; then
-      echo "error: could not fetch '$target' for pooled worktree '$worktree'; refusing to launch from a potentially stale base" >&2
-      return 1
-    fi
-    expected=$(git -C "$worktree" rev-parse --verify --quiet "$target^{commit}" 2>/dev/null) || {
-      echo "error: '$target' is not a commit for pooled worktree '$worktree'; refusing to launch from a potentially stale base" >&2
-      return 1
-    }
-  fi
-  if ! git -C "$worktree" reset --hard "$expected" >/dev/null; then
-    echo "error: could not reset pooled worktree '$worktree' to '$target'; refusing to launch from a potentially stale base" >&2
-    return 1
-  fi
-  actual=$(git -C "$worktree" rev-parse --verify --quiet HEAD 2>/dev/null || true)
-  if [ "$actual" != "$expected" ]; then
-    echo "error: pooled worktree '$worktree' is at '${actual:-unknown}', not current '$target' ('$expected'); refusing to launch" >&2
-    return 1
-  fi
 }
 
 herdr_projection_meta_field_exact() { # <meta> <key>
@@ -2520,17 +2334,63 @@ if [ -e "$STATE/$ID.backlog-close" ] || [ -L "$STATE/$ID.backlog-close" ]; then
 fi
 
 W="fm-$ID"
-WORKTREE_ALLOCATOR=treehouse
+
+# A fresh spawn of a task whose record already exists is a Herdr same-identity
+# restart reclaim only when presentation spaces are on and an exact version 2
+# journal binds this task (docs/herdr-backend.md "Recovery"). Anything else
+# keeps fm_git_worktree_allocate's refusal of an existing record.
+spawn_native_reclaim_candidate() {
+  local journal
+  [ "$BACKEND" = herdr ] || return 1
+  [ -f "$STATE/$ID.meta" ] && [ ! -L "$STATE/$ID.meta" ] || return 1
+  journal=$(fm_backend_herdr_projection_journal_path "$STATE" "$ID")
+  fm_backend_herdr_presentation_enabled "$CONFIG" "$STATE" || return 1
+  fm_backend_herdr_projection_journal_snapshot "$journal" "$ID" || return 1
+  [ "$FM_BACKEND_HERDR_JOURNAL_VERSION" = 2 ]
+}
+
+# Adopt the recorded native copy for a reclaim, refusing a legacy Treehouse
+# record, a missing copy, or any ownership mismatch without touching the copy.
+spawn_native_reclaim_adopt() {
+  local meta="$STATE/$ID.meta" allocator recorded
+  allocator=$(fm_git_worktree_meta_allocator "$meta" "$STATE/$ID.git-worktree") || exit 1
+  if [ "$allocator" != git ]; then
+    fm_git_worktree_legacy_refusal "$ID" || true
+    exit 1
+  fi
+  recorded=$(fm_meta_get "$meta" worktree)
+  if [ -z "$recorded" ] || [ ! -f "$recorded/.git" ] || [ -L "$recorded/.git" ]; then
+    echo "error: task $ID's recorded worktree '${recorded:-none}' is missing; refusing to reclaim without the local copy its work lives in" >&2
+    exit 1
+  fi
+  fm_git_worktree_identity "$STATE" "$ID" "$FM_HOME" "$PROJ_ABS" "$recorded" || exit 1
+  WT=$recorded
+  SPAWN_REPLACEMENT=1
+  RELAUNCH_META=$meta
+  RELAUNCH_PRIOR_HARNESS=$(fm_meta_get "$meta" harness)
+}
+
 if [ "$RELAUNCH" -eq 1 ]; then
   WORKTREE_ALLOCATOR=$(fm_git_worktree_meta_allocator "$RELAUNCH_META" "$STATE/$ID.git-worktree") || exit 1
+  if [ "$WORKTREE_ALLOCATOR" != git ]; then
+    fm_git_worktree_legacy_refusal "$ID" || true
+    exit 1
+  fi
 else
   WORKTREE_ALLOCATOR=$(fm_git_worktree_config "$CONFIG") || exit 1
 fi
-case "$WORKTREE_ALLOCATOR" in treehouse|git) ;; *) echo 'error: unknown recorded allocator' >&2; exit 1 ;; esac
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
-  case "$BACKEND" in tmux|herdr) ;; *) echo 'error: native Git allocator requires tmux or herdr ownership checks' >&2; exit 1 ;; esac
+  case "$BACKEND" in herdr) ;; *) echo 'error: native Git allocator requires herdr ownership checks' >&2; exit 1 ;; esac
   if [ "$RELAUNCH" -eq 1 ]; then
     fm_git_worktree_identity "$STATE" "$ID" "$FM_HOME" "$PROJ_ABS" "$RELAUNCH_WT" || exit 1
+  elif spawn_native_reclaim_candidate; then
+    # Herdr same-identity restart reclaim: adopt the task's recorded copy with
+    # the identity proof a relaunch uses. The presentation recovery below still
+    # proves the old endpoint agent-free under the session lock before any
+    # replacement; the copy and its work are never allocated, reset or moved.
+    spawn_native_reclaim_adopt
+    echo "native reclaim task=$ID adopts recorded worktree=$WT"
+    validate_spawn_worktree 'native Git reclaim' native
   else
     native_local=0
     [ "$MODE" != local-only ] || native_local=1
@@ -2556,18 +2416,17 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
       native_ref="refs/heads/$native_base"
     fi
     native_commit=$(git -C "$PROJ_ABS" rev-parse --verify "$native_ref^{commit}") || exit 1
-    [ -f "$CONFIG/git-worktree-root" ] && [ ! -L "$CONFIG/git-worktree-root" ] || {
-      echo 'error: git allocator requires config/git-worktree-root' >&2; exit 1;
-    }
-    native_root=$(cat "$CONFIG/git-worktree-root") || exit 1
+    native_root=$(fm_git_worktree_root "$CONFIG") || exit 1
+    if [ ! -e "$CONFIG/git-worktree-root" ] && [ ! -L "$CONFIG/git-worktree-root" ]; then
+      # The default root's parent is created privately; an explicit root's
+      # parent must already exist.
+      (umask 077; mkdir -p -- "$(dirname "$native_root")") || exit 1
+    fi
     fm_git_worktree_allocate "$STATE" "$ID" "$FM_HOME" "$PROJ_ABS" "$native_root" "$native_commit" "$native_ref" || exit 1
     WT=$FM_GIT_WORKTREE_PATH
     echo "native allocation task=$ID source_ref=$native_ref base=$(fm_git_worktree_field "$STATE/$ID.git-worktree" base) worktree=$WT"
     validate_spawn_worktree 'native Git allocation' native
   fi
-elif [ "$RELAUNCH" -eq 0 ] && { [ -e "$STATE/$ID.git-worktree" ] || [ -L "$STATE/$ID.git-worktree" ]; }; then
-  echo 'error: retained native reservation requires native recovery; refusing another allocator' >&2
-  exit 1
 fi
 if [ "$RELAUNCH" -eq 1 ]; then
   # A relaunch takes the recorded worktree.
@@ -2582,7 +2441,6 @@ if [ "$RELAUNCH" -eq 1 ]; then
     # where the previous agent left it.
     T=$RELAUNCH_TARGET
     WT_TARGET=$T
-    SES=${T%%:*}
   else
     # The recorded endpoint is authoritatively gone, so there is nothing to
     # adopt: create ONE fresh endpoint for the same task, opened directly in the
@@ -2593,8 +2451,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     # Herdr is the ONLY backend that reaches here: the gate above rebinds only
     # on a PROVEN-gone endpoint, and absence is provable only on herdr, whose
     # every read is scoped to the session the record names
-    # (fm_control_endpoint_absence_verdict owns that argument). tmux was
-    # already refused, so there is no dispatch left to make.
+    # (fm_control_endpoint_absence_verdict owns that argument).
     #
     # This deliberately uses the FLAT container shape rather than Herdr's
     # presentation projection: projection is a presentation-only layout that is
@@ -2652,23 +2509,10 @@ EOF
       exit 1
     fi
     T="$HERDR_SES:$HERDR_PANE_ID"
-    SES=$HERDR_SES
     WT_TARGET=$T
   fi
 else
   case "$BACKEND" in
-  tmux)
-    SES=$(fm_backend_tmux_container_ensure)
-    T="$SES:$W"
-    # #134 robustness (tmux): fm_backend_tmux_create_task captures a stable window
-    # id and pins the window name (automatic-rename/allow-rename off) so a captain's
-    # non-default tmux config cannot rename the window away from fm-<id> once
-    # treehouse cd's into the worktree. WT_TARGET carries that stable id for the
-    # rename-critical worktree-detection steps below; the persisted window= handle
-    # stays $T (the name form), which is safe now that rename is disabled.
-    WID=$(fm_backend_tmux_create_task "$SES" "$W" "$PROJ_ABS") || exit 1
-    WT_TARGET="$WID"
-    ;;
   herdr)
     # fm_backend_herdr_workspace_label resolves the target workspace from
     # FM_HOME; this process's own FM_HOME is already the right home.
@@ -2837,46 +2681,39 @@ EOF
   esac
 fi
 
-# #134 robustness: only tmux needs a worktree-detection target distinct from $T -
-# its rename-safe stable window id, set as WT_TARGET=$WID in the tmux branch above.
-# Every other backend addresses its pane/surface by the id already in $T, so default
-# WT_TARGET to $T for them (and for any future backend) - the shared treehouse-get +
-# worktree-detection steps below must never reference an unbound WT_TARGET under set -u.
+# Herdr addresses its pane by the id already in $T, so WT_TARGET defaults to $T;
+# the worktree-entry steps below must never reference an unbound WT_TARGET under
+# set -u.
 : "${WT_TARGET:=$T}"
 spawn_send_text_line() { # <target> <text>
   case "$BACKEND" in
-  tmux) fm_backend_tmux_send_text_line "$1" "$2" ;;
   herdr) fm_backend_herdr_send_text_line "$1" "$2" ;;
   esac
 }
 spawn_current_path() { # <target>
   case "$BACKEND" in
-  tmux) fm_backend_tmux_current_path "$1" ;;
   herdr) fm_backend_herdr_current_path "$1" ;;
   esac
 }
 spawn_send_literal() { # <target> <text>
   case "$BACKEND" in
-  tmux) fm_backend_tmux_send_literal "$1" "$2" ;;
   herdr) fm_backend_herdr_send_literal "$1" "$2" ;;
   esac
 }
 spawn_send_key() { # <target> <key>
   case "$BACKEND" in
-  tmux) fm_backend_tmux_send_key "$1" "$2" ;;
   herdr) fm_backend_herdr_send_key "$1" "$2" ;;
   esac
 }
 
 # Enter the exact copy recorded for this task immediately before trust setup and
-# launch. Herdr restores a pane's shell cwd from its durable tab layout, so a
-# treehouse subshell's foreground cwd is not enough to keep a later pane restart
-# out of the primary checkout. The same explicit cd gives every backend one
-# launch boundary and makes a dropped or ignored cwd change a refusal.
+# launch. Herdr restores a pane's shell cwd from its durable tab layout, so the
+# explicit cd keeps a later pane restart out of the primary checkout, gives one
+# launch boundary, and makes a dropped or ignored cwd change a refusal.
 spawn_enter_recorded_worktree() {
   local enter_command
   enter_command="cd -- $(shell_quote "$WT")"
-  if [ "${WORKTREE_ALLOCATOR:-treehouse}" = git ] && [ "$BACKEND" = herdr ] && [ "$RELAUNCH" = 0 ]; then
+  if [ "$RELAUNCH" = 0 ]; then
     fm_backend_herdr_prepare_shell "$WT_TARGET" "$enter_command" || exit 1
   else
     spawn_send_text_line "$WT_TARGET" "$enter_command" || {
@@ -2981,10 +2818,6 @@ if [ "$RELAUNCH" -eq 1 ]; then
     sleep 0.5
   done
   if [ -z "$relaunch_seen" ] || [ "$(real_path_or_raw "$relaunch_seen")" != "$relaunch_wt_real" ]; then
-    if [ "$BACKEND" != herdr ]; then
-      echo "error: task $ID's endpoint is in '${relaunch_seen:-unknown}', not its recorded worktree '$WT'; refusing to relaunch an agent outside the copy holding its work" >&2
-      exit 1
-    fi
     relaunch_cd_path=${WT//\'/\'\\\'\'}
     spawn_send_text_line "$WT_TARGET" "cd -- '$relaunch_cd_path'" || {
       echo "error: task $ID's endpoint is in '${relaunch_seen:-unknown}' and could not be told to return to its recorded worktree '$WT'; refusing to relaunch an agent outside the copy holding its work" >&2
@@ -3001,99 +2834,9 @@ if [ "$RELAUNCH" -eq 1 ]; then
     fi
   fi
   validate_spawn_worktree "relaunch" "$T"
-elif [ "$WORKTREE_ALLOCATOR" != git ]; then
-  if [ "$BACKEND" = herdr ]; then
-    fm_backend_herdr_prepare_shell "$WT_TARGET" 'treehouse get' || {
-      echo "error: task $ID's shell could not confirm readiness and submit allocation; inspect window $T" >&2
-      exit 1
-    }
-  else
-    spawn_send_text_line "$WT_TARGET" 'treehouse get'
-  fi
-
-  # Wait for the treehouse subshell: the pane's cwd moves from the project to the worktree.
-  # Target the stable window id, not the name: if the name is ever lost (e.g. an
-  # automatic-rename slips through), display-message -t <bad-name> falls back to the
-  # active client's window, which would misread firstmate's OWN pane path as the
-  # worktree and tangle a hook into the primary checkout. The window id never lies.
-  # The project comparison is physical: spawn_worktree_isolated screens each
-  # read against PROJ_ABS_REAL, not PROJ_ABS, because a symlinked project prefix
-  # would otherwise make the pane's OS-level cwd read differ from PROJ_ABS on
-  # the very first poll, before the pane has actually moved.
-  #
-  # A single read that already looks isolated is not proof the pane settled
-  # there: on some tmux/WSL setups a brand-new window's pane_current_path
-  # transiently reports an unrelated stale path (seen live as another real git
-  # checkout entirely) before the shell catches up with treehouse get's cd. That
-  # stale path passes spawn_worktree_isolated too (it resolves to a real,
-  # distinct worktree top-level), so accepting it on one read alone silently
-  # records the wrong worktree= in state/<id>.meta. Require two consecutive
-  # reads to agree on the same isolated path before accepting it; a mismatch
-  # just becomes the new candidate rather than resetting the wait, so a pane
-  # that is already settled by the first real read only costs the one existing
-  # inter-poll sleep as confirmation, not a whole extra cycle on top.
-  #
-  # Every candidate is screened with the isolation guard's own predicate, so a
-  # read of the project itself or of the repository primary checkout is treated
-  # as the transient it is and the wait continues, instead of being adopted and
-  # then refused by the guard.
-  # A candidate the screen rejects is never adopted, so a host where the pane
-  # never reaches an isolated worktree spends the whole window before refusing.
-  # That wait is deliberate - telling a transient apart from a terminal
-  # misconfiguration would need machinery this path does not want - so the
-  # refusal has to be self-explaining instead: carry the last path seen and the
-  # reason it was rejected, and report both at the deadline.
-  candidate=""
-  last_seen=""
-  last_reason="the pane reported no path"
-  for _ in $(seq 1 60); do
-    p=$(spawn_current_path "$WT_TARGET" || true)
-    [ -z "$p" ] || last_seen="$p"
-    if [ -n "$p" ] && spawn_worktree_isolated "$p"; then
-      p_real=$(real_path_or_raw "$p")
-      last_reason="it is an isolated worktree, but no second read agreed with it"
-      if [ -n "$candidate" ] && [ "$p_real" = "$candidate" ]; then
-        WT="$p"
-        break
-      fi
-      candidate="$p_real"
-    else
-      candidate=""
-      [ -z "$p" ] || last_reason=$SPAWN_WT_REASON
-    fi
-    sleep 1
-  done
-  if [ -z "$WT" ]; then
-    echo "error: treehouse get did not enter an isolated worktree within 60s (last seen '${last_seen:-none}': $last_reason; spawning project '$PROJ_ABS'); inspect window $T" >&2
-    exit 1
-  fi
-
-  validate_spawn_worktree "treehouse get" "$T"
-
-  # Claim the pool slot for this task. The interactive `treehouse get` sent to
-  # the pane above records only a process lease (Treehouse's durable
-  # `get --lease --lease-holder` is not this path), so Treehouse cannot say which task a slot belongs
-  # to once that task's worker exits - and that is exactly when the slot is
-  # handed on and this task's worktree= line goes stale. The claim is what lets
-  # bin/fm-teardown.sh leave a slot that has since been reassigned untouched, so
-  # a slot that cannot be claimed is refused here, at the cheapest point, rather
-  # than launching a worker whose slot teardown could later release out from
-  # under its successor.
-  # Written under the Treehouse project lock held from before slot allocation
-  # through metadata publication, so no other spawn or return sees a half-claim.
-  if fm_treehouse_pool_slot "$PROJ_ABS" "$WT"; then
-    if ! fm_treehouse_slot_owner_claim "$WT" "$ID" "$FM_HOME"; then
-      echo "error: could not claim Treehouse pool slot $WT for task $ID; refusing to launch a worker whose slot cannot later be proved to be its own; inspect window $T" >&2
-      exit 1
-    fi
-    SPAWN_SLOT_CLAIMED=1
-  fi
-fi
-if [ "$RELAUNCH" -eq 0 ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
-  freshen_spawn_worktree_base "$WT" "$BASE_BRANCH" || exit 1
 fi
 
-# Re-assert the durable task copy after either treehouse acquisition or endpoint
+# Re-assert the durable task copy after native allocation or endpoint
 # adoption. This also updates Herdr's restored pane shell before any harness is
 # started, so a later host restart inherits the task worktree rather than the
 # tab's original project directory.
@@ -3184,7 +2927,7 @@ exclude_path() {
   mkdir -p "$(dirname "$EXCL")"
   grep -qxF "$rel" "$EXCL" 2>/dev/null || echo "$rel" >>"$EXCL"
 }
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
   # Retire the previous incarnation's per-task harness wiring before arming the
   # new one. Without this, a harness switch would leave the old adapter's hook
   # files and turn-end token registry entries behind, and even a same-harness
@@ -3223,7 +2966,7 @@ BUSY_GEN=
       echo "error: failed to arm the busy-state contract for $ID" >&2
       exit 1
     }
-    [ "$RELAUNCH" -ne 1 ] || RELAUNCH_REPLACEMENT_BUSY_GEN=$BUSY_GEN
+    [ "$SPAWN_REPLACEMENT" -ne 1 ] || RELAUNCH_REPLACEMENT_BUSY_GEN=$BUSY_GEN
     ;;
   esac
   case "$WIRING_HARNESS" in
@@ -3473,7 +3216,7 @@ if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
   # entry; the explicit COMPACT_ADVISER_DISABLE=1 assignment below is the
   # authoritative setter.
   for env_name in HOME PATH USER LOGNAME SHELL TERM COLORTERM LANG LC_ALL LC_CTYPE \
-    TMPDIR TMP TEMP GOTMPDIR TMUX TMUX_PANE HERDR_ENV HERDR_SESSION HERDR_SOCKET_PATH \
+    TMPDIR TMP TEMP GOTMPDIR HERDR_ENV HERDR_SESSION HERDR_SOCKET_PATH \
     HERDR_PANE_ID FM_TASK_ID COMPACT_ADVISER_DISABLE \
     $LAUNCH_ENV_NAMES; do
     # Only validated names enter shell syntax. Values expand once, quoted, in
@@ -3591,7 +3334,7 @@ if [ "$SPAWN_META_LOCK_HELD" != 1 ]; then
   fm_lock_acquire_wait "$SPAWN_META_LOCK"
   SPAWN_META_LOCK_HELD=1
 fi
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
   SPAWN_META_TMP="$STATE/.$ID.meta.relaunch.${BASHPID:-$$}"
 else
   SPAWN_META_TMP="$STATE/.$ID.meta.spawn.${BASHPID:-$$}"
@@ -3611,7 +3354,7 @@ preserve_relaunch_meta() {
   echo "window=$META_WINDOW"
   echo "endpoint_task_id=$ID"
   echo "worktree=$WT"
-  [ "$WORKTREE_ALLOCATOR" != git ] || echo 'allocator=git'
+  echo 'allocator=git'
   echo "project=$PROJ_ABS"
   echo "harness=$HARNESS"
   echo "kind=$KIND"
@@ -3634,10 +3377,9 @@ preserve_relaunch_meta() {
   [ -z "${BUSY_GEN:-}" ] || echo "busy_gen=$BUSY_GEN"
   echo "spawn_gen=$SPAWN_GEN"
   # Default-off writes no traceparent= line.
-  # backend= is written only for a non-tmux backend, so tmux metas stay
-  # byte-identical (absent backend= means tmux;
-  # data/fm-backend-design-d7's P1 compatibility contract).
-  [ "$BACKEND" = tmux ] || echo "backend=$BACKEND"
+  # backend= is always written; a record without it is a legacy tmux task
+  # (bin/fm-backend.sh's legacy-record contract).
+  echo "backend=$BACKEND"
   if [ "$BACKEND" = herdr ]; then
     echo "herdr_session=$HERDR_SES"
     echo "herdr_workspace_id=$HERDR_WORKSPACE_ID"
@@ -3645,7 +3387,7 @@ preserve_relaunch_meta() {
     echo "herdr_pane_id=$HERDR_PANE_ID"
   fi
 
-  if [ "$RELAUNCH" -eq 1 ]; then
+  if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
     preserve_relaunch_meta
   fi
   if [ "$SPAWN_CONTROL_PARENT" = 1 ] && [ -n "${FM_CONTROL_RELAUNCH_TX:-}" ]; then
@@ -3655,7 +3397,7 @@ preserve_relaunch_meta() {
   echo "error: task record for $ID could not be prepared at $SPAWN_META_PATH" >&2
   exit 1
 }
-if [ "$RELAUNCH" -eq 0 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 0 ]; then
   if ! fm_backlog_atomic_transition publish "$SPAWN_META_TMP" "$STATE/$ID.meta" "task record" "$STATE"; then
     echo "error: task record for $ID could not be published ($FM_BACKLOG_TRANSITION_ERROR)" >&2
     exit 1
@@ -3711,7 +3453,7 @@ spawn_report_preserved_state() {
   return 1
 }
 
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
   SPAWN_META_PUBLISH_STARTED=1
   if ! fm_backlog_atomic_transition publish "$SPAWN_META_TMP" "$STATE/$ID.meta" "task record" "$STATE"; then
     echo "error: replacement task record for $ID could not be published ($FM_BACKLOG_TRANSITION_ERROR)" >&2
@@ -3727,9 +3469,9 @@ fi
 # still being delivered, cannot observe or complete a fresh provisional record
 # between its state check and `tasks-axi start`, and a delivery failure cannot
 # follow a committed In-flight transition.
-if [ "$SPAWN_TREEHOUSE_PROJECT_LOCK_HELD" = 1 ]; then
-  SPAWN_TREEHOUSE_PROJECT_LOCK_HELD=0
-  fm_lock_release "$SPAWN_TREEHOUSE_PROJECT_LOCK"
+if [ "$SPAWN_PROJECT_COPY_LOCK_HELD" = 1 ]; then
+  SPAWN_PROJECT_COPY_LOCK_HELD=0
+  fm_lock_release "$SPAWN_PROJECT_COPY_LOCK"
 fi
 if [ "$SPAWN_TASK_SET_LOCK_HELD" = 1 ]; then
   # The record is published, so this task is now part of the set a teardown
@@ -3808,7 +3550,7 @@ case "$LAUNCH" in
   LAUNCH=${LAUNCH//__CLAUDEADDDIRS__/$CLAUDE_ADD_DIRS}
   ;;
 esac
-# Crewmate panes are created by a long-lived tmux/herdr daemon that does not
+# Crewmate panes are created by a long-lived herdr daemon that does not
 # inherit firstmate's current environment, so a bare `claude` in the pane falls
 # back to the default ~/.claude store even when firstmate itself runs under a
 # different CLAUDE_CONFIG_DIR (for example a work-vs-personal subscription split).
@@ -3962,11 +3704,6 @@ if [ -n "$SPAWN_TRACEPARENT" ]; then
       LAUNCH="unset TRACEPARENT; $LAUNCH"
     fi
   else
-    TRACE_SEND_STATUS=$?
-    if [ "$TRACE_SEND_STATUS" -eq 2 ]; then
-      echo "error: trace-context input could not be cleared for $W; refusing to append the launch command" >&2
-      exit 1
-    fi
     LAUNCH="unset TRACEPARENT; $LAUNCH"
   fi
 fi
@@ -4056,7 +3793,7 @@ else
   fi
 fi
 if [ "$SPAWN_BACKLOG_COMMIT_STATUS" -ne 0 ]; then
-  if [ "$RELAUNCH" -eq 0 ]; then
+  if [ "$SPAWN_REPLACEMENT" -eq 0 ]; then
     if spawn_fresh_commit_rollback; then
       echo "error: task $ID's backlog item could not be moved to In flight ($FM_BACKLOG_TRANSITION_ERROR); its record was removed so no worker is left that the backlog does not own - close out endpoint $T and local copy $WT by hand, then re-run the spawn" >&2
     else

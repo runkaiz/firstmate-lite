@@ -25,6 +25,8 @@ set -u
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=bin/fm-timeout-lib.sh
 . "$ROOT/bin/fm-timeout-lib.sh"
 
@@ -57,8 +59,8 @@ pin_markdown_backend() {  # <addressing-root>
   printf '%s\n' 'backend = "markdown"' > "$1/.tasks.toml"
 }
 
-# A home with a real backlog, a real project clone with an origin, a pooled
-# worktree, and stubs for every tool the spawn path shells out to.
+# A home with a real backlog, a real project clone with an origin, a native
+# task-copy root, and stubs for every tool the spawn path shells out to.
 make_home() {  # <name> [task-id...]
   local name=$1 case_dir home fakebin id
   shift
@@ -94,18 +96,12 @@ Delivery contract: mode=no-mistakes
 EOF
   done
 
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$*" in *"#{pane_current_path}"*) printf '%s\n' "${FM_FAKE_PANE_PATH:-}"; exit 0 ;; esac
-case "${1:-}" in display-message) printf 'firstmate\n'; exit 0 ;; esac
-exit 0
-SH
-  chmod +x "$fakebin/tmux"
-  fm_fake_exit0 "$fakebin" treehouse gh gh-axi no-mistakes
+  fm_test_fake_herdr "$fakebin"
+  fm_fake_exit0 "$fakebin" gh gh-axi no-mistakes
+  printf '%s\n' "$home.task-copies" > "$home/config/git-worktree-root"
+  printf 'off\n' > "$home/config/herdr-presentation-spaces"
 
-  fm_git_init_commit "$case_dir/project"
-  fm_git_add_origin "$case_dir/project" "$case_dir/project.origin.git"
-  git -C "$case_dir/project" worktree add --quiet -b pooled "$case_dir/wt"
+  fm_test_spawn_project "$case_dir/project"
 
   printf '%s\n' "$case_dir"
 }
@@ -450,47 +446,45 @@ SH
 
 break_launch_delivery() {  # <case-dir>
   local case_dir=$1
-  cat > "$case_dir/fakebin/tmux" <<'SH'
+  cat > "$case_dir/fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
-case "$*" in *"#{pane_current_path}"*) printf '%s\n' "${FM_FAKE_PANE_PATH:-}"; exit 0 ;; esac
-case "${1:-}" in
-  display-message) printf 'firstmate\n'; exit 0 ;;
-  send-keys) exit 1 ;;
-esac
+case "${1:-} ${2:-}" in "pane send-text"|"pane send-keys") exit 1 ;; esac
 exit 0
 SH
-  chmod +x "$case_dir/fakebin/tmux"
+  chmod +x "$case_dir/fakebin/.herdr-hook"
 }
 
 track_teardown_resource_actions() {  # <case-dir>
   local case_dir=$1
-  cat > "$case_dir/fakebin/tmux" <<SH
+  cat > "$case_dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
-: > "$case_dir/backend-resource-action"
+case "\${1:-} \${2:-}" in
+  "pane close"|"tab close"|"pane send-text"|"pane send-keys"|"pane run") : > "$case_dir/backend-resource-action" ;;
+esac
 exit 0
 SH
-  cat > "$case_dir/fakebin/treehouse" <<SH
-#!/usr/bin/env bash
-: > "$case_dir/local-copy-resource-action"
-exit 0
-SH
-  chmod +x "$case_dir/fakebin/tmux" "$case_dir/fakebin/treehouse"
+  chmod +x "$case_dir/fakebin/.herdr-hook"
 }
 
-interrupt_teardown_during_treehouse_return() {  # <case-dir>
+# Interrupt teardown at its first destructive endpoint action: the hook walks up
+# from the fake herdr call to the fm-teardown.sh process and terminates it.
+interrupt_teardown_during_endpoint_close() {  # <case-dir>
   local case_dir=$1
-  cat > "$case_dir/fakebin/treehouse" <<SH
+  cat > "$case_dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
-if [ "\${1:-}" = return ] && [ ! -f "$case_dir/teardown-interrupted" ]; then
-  : > "$case_dir/teardown-interrupted"
-  teardown_pid=\$(ps -o ppid= -p "\$PPID" | tr -d ' ')
-  case "\$teardown_pid" in ''|*[!0-9]*) exit 1 ;; esac
-  kill -TERM "\$teardown_pid"
-  kill -TERM "\$\$"
-fi
-exit 0
+case "\${1:-} \${2:-}" in "pane close"|"tab close") ;; *) exit 0 ;; esac
+[ ! -f "$case_dir/teardown-interrupted" ] || exit 0
+: > "$case_dir/teardown-interrupted"
+pid=\$PPID
+while [ -n "\$pid" ] && [ "\$pid" -gt 1 ]; do
+  case "\$(ps -o args= -p "\$pid" 2>/dev/null)" in
+    *fm-teardown.sh*) kill -TERM "\$pid"; exit 1 ;;
+  esac
+  pid=\$(ps -o ppid= -p "\$pid" 2>/dev/null | tr -d ' ')
+done
+exit 1
 SH
-  chmod +x "$case_dir/fakebin/treehouse"
+  chmod +x "$case_dir/fakebin/.herdr-hook"
 }
 
 break_meta_removal() {  # <case-dir> <meta-path>
@@ -556,6 +550,27 @@ SH
 }
 
 write_task_meta() {  # <case-dir> <id> <kind> <mode> [extra-line...]
+  local case_dir=$1 id=$2 kind=$3 mode=$4 wt
+  shift 4
+  wt=$(fm_test_native_reservation "$(home_of "$case_dir")" "$id" "$case_dir/project") || return 1
+  fm_write_meta "$(home_of "$case_dir")/state/$id.meta" \
+    "window=fm-test:w1:p1" \
+    "backend=herdr" "allocator=git" \
+    "herdr_session=fm-test" "herdr_workspace_id=w1" "herdr_tab_id=w1:t1" "herdr_pane_id=w1:p1" \
+    "endpoint_task_id=$id" \
+    "worktree=$wt" \
+    "project=$case_dir/project" \
+    "harness=claude" \
+    "kind=$kind" \
+    "mode=$mode" \
+    "yolo=off" \
+    "$@"
+}
+
+# A record written before the native allocator and Herdr were the only
+# supported shapes: no backend or allocator line and no ownership record.
+# Session-start replay of a recorded close still retires such a record.
+write_legacy_task_meta() {  # <case-dir> <id> <kind> <mode> [extra-line...]
   local case_dir=$1 id=$2 kind=$3 mode=$4
   shift 4
   fm_write_meta "$(home_of "$case_dir")/state/$id.meta" \
@@ -577,8 +592,9 @@ run_spawn() {  # <case-dir> <args...>
   # store (bin/fm-claude-trust.sh), so it runs against a throwaway HOME;
   # without it this suite would write the developer's real ~/.claude.json.
   mkdir -p "$case_dir/user-home"
-  FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$(home_of "$case_dir")" HOME="$case_dir/user-home" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$case_dir/wt" TMUX="fake,1,0" \
+  fm_test_in_herdr \
+    FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$(home_of "$case_dir")" HOME="$case_dir/user-home" \
+    FM_SPAWN_NO_GUARD=1 \
     CLAUDE_CONFIG_DIR='' \
     PATH="$case_dir/fakebin:$PATH" \
     "$SPAWN" "$@" 2>&1
@@ -786,17 +802,14 @@ test_dispatch_refuses_a_pending_authoritative_close() {
   marker="$(home_of "$case_dir")/state/$id.backlog-close"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-closing\narg=--pr\narg=https://github.com/example/repo/pull/12\n' \
     "$id" "$(home_of "$case_dir")/data" > "$marker"
-  cat > "$case_dir/fakebin/tmux" <<SH
+  cat > "$case_dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
-case "\$*" in
-  *new-window*) : > "$case_dir/task-endpoint-created" ;;
-  *treehouse\\ get*) : > "$case_dir/local-copy-requested" ;;
-  *"#{pane_current_path}"*) printf '%s\n' "\${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
+case "\${1:-} \${2:-}" in
+  "tab create"|"workspace create") : > "$case_dir/task-endpoint-created" ;;
 esac
-case "\${1:-}" in display-message) printf 'firstmate\n'; exit 0 ;; esac
 exit 0
 SH
-  chmod +x "$case_dir/fakebin/tmux"
+  chmod +x "$case_dir/fakebin/.herdr-hook"
 
   out=$(run_ship_spawn "$case_dir" "$id") || rc=$?
   [ "$rc" -ne 0 ] || fail "spawn accepted work with an authoritative close still pending"
@@ -807,7 +820,7 @@ SH
     "spawn published a new worker over a pending close"
   assert_absent "$case_dir/task-endpoint-created" \
     "spawn created an unowned endpoint before refusing the pending close"
-  assert_absent "$case_dir/local-copy-requested" \
+  assert_absent "$(home_of "$case_dir").task-copies/$id" \
     "spawn requested an unowned local copy before refusing the pending close"
   [ "$(row_state "$case_dir" "$id")" = in_flight ] \
     || fail "refused dispatch changed the pending close's backlog row"
@@ -821,17 +834,14 @@ test_dispatch_refuses_a_held_row_before_creating_resources() {
   add_item "$case_dir" "$id"
   tasks-axi hold "$id" --reason "captain decision pending" --kind captain \
     --file "$(backlog_of "$case_dir")" >/dev/null
-  cat > "$case_dir/fakebin/tmux" <<SH
+  cat > "$case_dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
-case "\$*" in
-  *new-window*) : > "$case_dir/task-endpoint-created" ;;
-  *treehouse\\ get*) : > "$case_dir/local-copy-requested" ;;
-  *"#{pane_current_path}"*) printf '%s\n' "\${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
+case "\${1:-} \${2:-}" in
+  "tab create"|"workspace create") : > "$case_dir/task-endpoint-created" ;;
 esac
-case "\${1:-}" in display-message) printf 'firstmate\n'; exit 0 ;; esac
 exit 0
 SH
-  chmod +x "$case_dir/fakebin/tmux"
+  chmod +x "$case_dir/fakebin/.herdr-hook"
 
   out=$(run_ship_spawn "$case_dir" "$id") || rc=$?
   [ "$rc" -ne 0 ] || fail "spawn accepted a held backlog row"
@@ -841,7 +851,7 @@ SH
     "held-row refusal published a task record"
   assert_absent "$case_dir/task-endpoint-created" \
     "held-row refusal created an unowned endpoint"
-  assert_absent "$case_dir/local-copy-requested" \
+  assert_absent "$(home_of "$case_dir").task-copies/$id" \
     "held-row refusal requested an unowned local copy"
   [ "$(row_state "$case_dir" "$id")" = queued ] \
     || fail "held-row refusal changed the backlog state"
@@ -856,17 +866,14 @@ test_dispatch_refuses_a_blocked_row_before_creating_resources() {
   add_item "$case_dir" "$blocker"
   tasks-axi add "$id" "item for $id" --kind ship --blocked-by "$blocker" \
     --file "$(backlog_of "$case_dir")" >/dev/null
-  cat > "$case_dir/fakebin/tmux" <<SH
+  cat > "$case_dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
-case "\$*" in
-  *new-window*) : > "$case_dir/task-endpoint-created" ;;
-  *treehouse\\ get*) : > "$case_dir/local-copy-requested" ;;
-  *"#{pane_current_path}"*) printf '%s\n' "\${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
+case "\${1:-} \${2:-}" in
+  "tab create"|"workspace create") : > "$case_dir/task-endpoint-created" ;;
 esac
-case "\${1:-}" in display-message) printf 'firstmate\n'; exit 0 ;; esac
 exit 0
 SH
-  chmod +x "$case_dir/fakebin/tmux"
+  chmod +x "$case_dir/fakebin/.herdr-hook"
 
   out=$(run_ship_spawn "$case_dir" "$id") || rc=$?
   [ "$rc" -ne 0 ] || fail "spawn accepted a dependency-blocked backlog row"
@@ -876,7 +883,7 @@ SH
     "blocked-row refusal published a task record"
   assert_absent "$case_dir/task-endpoint-created" \
     "blocked-row refusal created an unowned endpoint"
-  assert_absent "$case_dir/local-copy-requested" \
+  assert_absent "$(home_of "$case_dir").task-copies/$id" \
     "blocked-row refusal requested an unowned local copy"
   [ "$(row_state "$case_dir" "$id")" = queued ] \
     || fail "blocked-row refusal changed the backlog state"
@@ -891,17 +898,14 @@ test_dispatch_refuses_a_held_in_flight_row_before_relaunch() {
   start_item "$case_dir" "$id"
   tasks-axi hold "$id" --reason "captain decision pending" --kind captain \
     --file "$(backlog_of "$case_dir")" >/dev/null
-  cat > "$case_dir/fakebin/tmux" <<SH
+  cat > "$case_dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
-case "\$*" in
-  *new-window*) : > "$case_dir/task-endpoint-created" ;;
-  *treehouse\\ get*) : > "$case_dir/local-copy-requested" ;;
-  *"#{pane_current_path}"*) printf '%s\n' "\${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
+case "\${1:-} \${2:-}" in
+  "tab create"|"workspace create") : > "$case_dir/task-endpoint-created" ;;
 esac
-case "\${1:-}" in display-message) printf 'firstmate\n'; exit 0 ;; esac
 exit 0
 SH
-  chmod +x "$case_dir/fakebin/tmux"
+  chmod +x "$case_dir/fakebin/.herdr-hook"
 
   out=$(run_ship_spawn "$case_dir" "$id") || rc=$?
   [ "$rc" -ne 0 ] || fail "spawn accepted a held In-flight backlog row"
@@ -911,7 +915,7 @@ SH
     "held In-flight refusal published a task record"
   assert_absent "$case_dir/task-endpoint-created" \
     "held In-flight refusal created a replacement endpoint"
-  assert_absent "$case_dir/local-copy-requested" \
+  assert_absent "$(home_of "$case_dir").task-copies/$id" \
     "held In-flight refusal requested a replacement local copy"
   [ "$(row_state "$case_dir" "$id")" = in_flight ] \
     || fail "held In-flight refusal changed the backlog state"
@@ -1357,9 +1361,9 @@ test_deferred_signal_verification_outlives_an_unresponsive_tasks_axi() {
   # timeout binary) only turns a regression back into the lock-held-forever
   # hang it exists to catch.
   mkdir -p "$case_dir/user-home"
-  out=$(fm_run_timed 30 env FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$(home_of "$case_dir")" \
+  out=$(fm_run_timed 30 env -u HERDR_ENV -u HERDR_PANE_ID FM_BACKEND=herdr HERDR_SESSION=fm-test FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$(home_of "$case_dir")" \
     HOME="$case_dir/user-home" FM_SPAWN_NO_GUARD=1 \
-    FM_FAKE_PANE_PATH="$case_dir/wt" TMUX="fake,1,0" CLAUDE_CONFIG_DIR='' \
+    CLAUDE_CONFIG_DIR='' \
     FM_TASKS_AXI_TIMEOUT=3 PATH="$case_dir/fakebin:$PATH" \
     "$SPAWN" "$id" "$case_dir/project" \
     --mode no-mistakes --yolo off 2>&1) || rc=$?
@@ -1674,7 +1678,7 @@ test_interrupted_destructive_cleanup_leaves_a_recoverable_close() {
   add_item "$case_dir" "$id"
   out=$(run_ship_spawn "$case_dir" "$id") || fail "spawn failed: $out"
   marker="$home/state/$id.backlog-close"
-  interrupt_teardown_during_treehouse_return "$case_dir"
+  interrupt_teardown_during_endpoint_close "$case_dir"
 
   out=$(run_teardown "$case_dir" "$id") || rc=$?
   [ "$rc" -ne 0 ] || fail "interrupted destructive cleanup reported success"
@@ -1685,14 +1689,23 @@ test_interrupted_destructive_cleanup_leaves_a_recoverable_close() {
   [ "$(row_state "$case_dir" "$id")" = in_flight ] \
     || fail "interrupted cleanup changed the backlog before recovery"
 
+  # Restart never replays a close past unfinished native cleanup: it keeps the
+  # item and its records and names the guarded teardown that finishes it.
   out=$(run_bootstrap "$case_dir")
+  [ "$(row_state "$case_dir" "$id")" = in_flight ] \
+    || fail "restart closed the item past unfinished native cleanup: $out"
+  assert_present "$marker" "restart dropped the close it still owes"
+  assert_present "$home/state/$id.meta" "restart removed the interrupted task record"
+  assert_contains "$out" "rerun guarded teardown for $id" \
+    "restart did not name the guarded teardown that finishes the cleanup"
+
+  rm -f "$case_dir/fakebin/.herdr-hook"
+  out=$(run_teardown "$case_dir" "$id") || fail "rerun teardown did not finish the interrupted cleanup: $out"
   [ "$(row_state "$case_dir" "$id")" = "done" ] \
-    || fail "restart left interrupted cleanup In flight: $out"
-  assert_absent "$marker" "restart retained the recovered close marker"
-  assert_absent "$home/state/$id.meta" "restart retained the interrupted task record"
-  assert_contains "$out" "endpoint or local copy may remain" \
-    "restart silently hid potentially incomplete physical cleanup"
-  pass "restart recovers closes recorded before destructive cleanup"
+    || fail "rerun teardown left the interrupted cleanup In flight: $out"
+  assert_absent "$marker" "rerun teardown retained the recovered close marker"
+  assert_absent "$home/state/$id.meta" "rerun teardown retained the interrupted task record"
+  pass "an interrupted destructive cleanup keeps its recorded close until guarded teardown finishes it"
 }
 
 test_completion_refuses_a_close_target_symlinked_to_a_directory() {
@@ -1773,7 +1786,7 @@ test_recovery_reports_an_owned_row_read_failure() {
   id=atomic-heal-read-failure-b8
   case_dir=$(make_home heal-owned-read-failure)
   add_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes
   break_verb "$case_dir" show
 
   out=$(run_bootstrap "$case_dir")
@@ -1794,7 +1807,7 @@ test_recovery_marks_an_owned_record_in_flight() {
   id=atomic-heal-b8
   case_dir=$(make_home heal-queued)
   add_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes
 
   out=$(run_bootstrap "$case_dir")
   [ "$(row_state "$case_dir" "$id")" = in_flight ] \
@@ -1809,7 +1822,7 @@ test_recovery_rejects_an_internal_worker_record_symlink() {
   case_dir=$(make_home heal-internal-symlink)
   home=$(home_of "$case_dir")
   add_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$target_id" ship no-mistakes "spawn_gen=internal-target"
+  write_legacy_task_meta "$case_dir" "$target_id" ship no-mistakes "spawn_gen=internal-target"
   ln -s "$target_id.meta" "$home/state/$id.meta"
 
   out=$(run_bootstrap "$case_dir") || rc=$?
@@ -1923,7 +1936,7 @@ test_recovery_retry_preserves_incomplete_cleanup_warning() {
   home=$(home_of "$case_dir")
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-warning"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-warning"
   marker="$home/state/$id.backlog-close"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-warning\narg=--note\narg=local%%20main\n' \
     "$id" "$home/data" > "$marker"
@@ -1950,7 +1963,7 @@ test_recovery_finishes_a_close_for_the_same_meta_incarnation() {
   case_dir=$(make_home heal-same-incarnation)
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-one"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-one"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-one\narg=--note\narg=local%%20main\n' \
     "$id" "$(home_of "$case_dir")/data" \
     > "$(home_of "$case_dir")/state/$id.backlog-close"
@@ -1972,7 +1985,7 @@ test_recovery_preserves_a_close_for_ambiguous_incarnation_metadata() {
   home=$(home_of "$case_dir")
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes \
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes \
     "spawn_gen=spawn-old" "spawn_gen=spawn-current"
   marker="$home/state/$id.backlog-close"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-current\narg=--note\narg=local%%20main\n' \
@@ -1996,7 +2009,7 @@ test_recovery_preserves_both_records_when_meta_removal_fails() {
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
   meta="$(home_of "$case_dir")/state/$id.meta"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-one"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-one"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-one\narg=--note\narg=local%%20main\n' \
     "$id" "$(home_of "$case_dir")/data" \
     > "$(home_of "$case_dir")/state/$id.backlog-close"
@@ -2053,7 +2066,7 @@ test_recovery_rejects_a_marker_for_another_task_identity() {
   case_dir=$(make_home marker-identity-mismatch)
   add_item "$case_dir" "$target_id"
   start_item "$case_dir" "$target_id"
-  write_task_meta "$case_dir" "$target_id" ship no-mistakes "spawn_gen=spawn-marker-target"
+  write_legacy_task_meta "$case_dir" "$target_id" ship no-mistakes "spawn_gen=spawn-marker-target"
   marker="$(home_of "$case_dir")/state/$locked_id.backlog-close"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-marker-target\narg=--note\narg=local%%20main\n' \
     "$target_id" "$(home_of "$case_dir")/data" > "$marker"
@@ -2076,7 +2089,7 @@ test_recovery_rejects_a_foreign_data_directory() {
   start_item "$case_dir" "$id"
   add_item "$foreign_case" "$id"
   start_item "$foreign_case" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-foreign-data"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-foreign-data"
   marker="$(home_of "$case_dir")/state/$id.backlog-close"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-foreign-data\narg=--note\narg=local%%20main\n' \
     "$id" "$(home_of "$foreign_case")/data" > "$marker"
@@ -2098,7 +2111,7 @@ test_recovery_rejects_an_unterminated_unknown_field() {
   case_dir=$(make_home marker-unterminated-field)
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-unterminated-field"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-unterminated-field"
   marker="$(home_of "$case_dir")/state/$id.backlog-close"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-unterminated-field\narg=--note\narg=local%%20main\nunknown=value' \
     "$id" "$(home_of "$case_dir")/data" > "$marker"
@@ -2118,7 +2131,7 @@ test_recovery_rejects_lexical_data_traversal() {
   case_dir=$(make_home marker-data-traversal)
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-data-traversal"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-data-traversal"
   data="$(home_of "$case_dir")/data"
   mkdir -p "$data/sub"
   marker="$(home_of "$case_dir")/state/$id.backlog-close"
@@ -2140,7 +2153,7 @@ test_recovery_rejects_raw_control_bytes() {
   case_dir=$(make_home marker-nul-byte)
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-nul-byte"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-nul-byte"
   data="$(home_of "$case_dir")/data"
   marker="$(home_of "$case_dir")/state/$id.backlog-close"
   printf 'id=%s\ndata=%s\0\nspawn_gen=spawn-nul-byte\narg=--note\narg=local%%20main\n' \
@@ -2195,7 +2208,7 @@ test_failed_close_replay_is_not_started_as_live_work() {
   id=atomic-pending-close-not-started-b12
   case_dir=$(make_home pending-close-not-started)
   add_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-pending-close"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-pending-close"
   marker="$(home_of "$case_dir")/state/$id.backlog-close"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-pending-close\narg=--pr\narg=https://\n' \
     "$id" "$(home_of "$case_dir")/data" > "$marker"
@@ -2255,7 +2268,7 @@ test_recovery_drops_a_close_for_a_newer_meta_incarnation() {
   case_dir=$(make_home heal-new-incarnation)
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-two"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-two"
   printf 'id=%s\ndata=%s\nspawn_gen=spawn-one\narg=--note\narg=local%%20main\n' \
     "$id" "$(home_of "$case_dir")/data" \
     > "$(home_of "$case_dir")/state/$id.backlog-close"
@@ -2276,7 +2289,7 @@ test_recovery_rejects_a_legacy_close_without_an_incarnation() {
   case_dir=$(make_home heal-legacy-close)
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-two"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-two"
   printf 'id=%s\ndata=%s\narg=--note\narg=local%%20main\n' \
     "$id" "$(home_of "$case_dir")/data" \
     > "$(home_of "$case_dir")/state/$id.backlog-close"
@@ -2299,8 +2312,8 @@ test_bootstrap_rechecks_worker_record_boundary_after_locking() {
   home=$(home_of "$case_dir")
   foreign_state="$(home_of "$foreign_case")/state"
   add_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=local-worker"
-  write_task_meta "$foreign_case" "$id" ship no-mistakes "spawn_gen=foreign-worker"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=local-worker"
+  write_legacy_task_meta "$foreign_case" "$id" ship no-mistakes "spawn_gen=foreign-worker"
   real_ln=$(command -v ln)
   cat > "$case_dir/fakebin/ln" <<SH
 #!/usr/bin/env bash
@@ -2380,7 +2393,7 @@ test_same_home_state_override_remains_supported() {
   home=$(home_of "$case_dir")
   state="$home/runtime-state"
   add_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=same-home-override"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=same-home-override"
   mv "$home/state" "$state"
 
   out=$(FM_STATE_OVERRIDE="$state" run_bootstrap "$case_dir") \
@@ -2398,7 +2411,7 @@ test_bootstrap_refuses_a_symlinked_state_directory_before_reconciliation() {
   home=$(home_of "$case_dir")
   foreign_state="$(home_of "$foreign_case")/state"
   add_item "$case_dir" "$id"
-  write_task_meta "$foreign_case" "$id" ship no-mistakes "spawn_gen=foreign-worker"
+  write_legacy_task_meta "$foreign_case" "$id" ship no-mistakes "spawn_gen=foreign-worker"
   rm -rf "$home/state"
   ln -s "$foreign_state" "$home/state"
 
@@ -2426,7 +2439,7 @@ test_bootstrap_stops_when_data_disappears_before_reconciliation() {
   case_dir=$(make_home bootstrap-data-race)
   add_item "$case_dir" "$id"
   start_item "$case_dir" "$id"
-  write_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-bootstrap-race"
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes "spawn_gen=spawn-bootstrap-race"
   remove_data_during_startup_budget_check "$case_dir"
   saved="$case_dir/bootstrap-data"
 
@@ -2454,7 +2467,7 @@ test_bootstrap_addressing_exemptions_remain_nonfatal() {
 
   secondmate_id=atomic-bootstrap-secondmate-exempt-b11
   secondmate_case=$(make_home bootstrap-secondmate-exempt)
-  write_task_meta "$secondmate_case" "$secondmate_id" secondmate '' \
+  write_legacy_task_meta "$secondmate_case" "$secondmate_id" secondmate '' \
     "spawn_gen=spawn-secondmate-exempt"
   mv "$(home_of "$secondmate_case")/data" "$secondmate_case/secondmate-data"
   out=$(run_bootstrap "$secondmate_case") \
@@ -2471,7 +2484,7 @@ test_recovery_leaves_a_captain_held_item_alone() {
   add_item "$case_dir" "$id"
   tasks-axi hold "$id" --reason "captain decision pending" --kind captain \
     --file "$(backlog_of "$case_dir")" >/dev/null
-  write_task_meta "$case_dir" "$id" ship no-mistakes
+  write_legacy_task_meta "$case_dir" "$id" ship no-mistakes
 
   out=$(run_bootstrap "$case_dir")
   [ "$(row_state "$case_dir" "$id")" = queued ] \
@@ -2616,8 +2629,8 @@ test_spawn_refuses_a_special_file_tasks_config() {
   rm -f "$home/.tasks.toml"
   mkfifo "$home/.tasks.toml"
 
-  out=$(fm_run_timed 60 env FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$case_dir/wt" TMUX="fake,1,0" \
+  out=$(fm_run_timed 60 env -u HERDR_ENV -u HERDR_PANE_ID FM_BACKEND=herdr HERDR_SESSION=fm-test FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" \
+    FM_SPAWN_NO_GUARD=1 \
     CLAUDE_CONFIG_DIR='' \
     PATH="$case_dir/fakebin:$PATH" \
     "$SPAWN" "$id" "$case_dir/project" --mode no-mistakes --yolo off 2>&1) || rc=$?
@@ -2706,7 +2719,7 @@ test_dispatch_and_completion_are_structural() {
   cat > "$case_dir/fakebin/gh" <<SH
 #!/usr/bin/env bash
 [ "\${1:-} \${2:-}" = 'pr view' ] || exit 1
-printf 'MERGED\t%s\t%s\n' '$(git -C "$case_dir/wt" rev-parse HEAD)' '$pr'
+printf 'MERGED\t%s\t%s\n' '$(git -C "$(fm_test_native_wt "$(home_of "$case_dir")" "$id")" rev-parse HEAD)' '$pr'
 SH
   chmod +x "$case_dir/fakebin/gh"
   out=$(run_teardown "$case_dir" "$id") \
@@ -2727,9 +2740,9 @@ test_refused_teardown_leaves_the_item_live() {
   out=$(run_ship_spawn "$case_dir" "$id") \
     || fail "refusal setup spawn failed: $out"
 
-  printf '%s\n' unlanded > "$case_dir/wt/unlanded.txt"
-  git -C "$case_dir/wt" add unlanded.txt
-  git -C "$case_dir/wt" -c user.name=fmtest -c user.email=fmtest@example.invalid \
+  printf '%s\n' unlanded > "$(fm_test_native_wt "$(home_of "$case_dir")" "$id")/unlanded.txt"
+  git -C "$(fm_test_native_wt "$(home_of "$case_dir")" "$id")" add unlanded.txt
+  git -C "$(fm_test_native_wt "$(home_of "$case_dir")" "$id")" -c user.name=fmtest -c user.email=fmtest@example.invalid \
     commit -q -m "unlanded fixture work"
   out=$(run_teardown "$case_dir" "$id") || rc=$?
 

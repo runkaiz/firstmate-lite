@@ -29,7 +29,7 @@ BRIEF="$ROOT/bin/fm-brief.sh"
 SPAWN="$ROOT/bin/fm-spawn.sh"
 PROMOTE="$ROOT/bin/fm-promote.sh"
 TMP_ROOT=$(fm_test_tmproot fm-self-repo-role)
-export FM_BACKEND=tmux
+export FM_BACKEND=herdr HERDR_SESSION=fm-test
 
 # The code root under test is this checkout, so self-repo detection reaches it
 # through the shared git common dir. Its publication target is derived, never
@@ -560,12 +560,12 @@ test_brief_self_repo_pre_gate() {
 # --- fm-spawn.sh ------------------------------------------------------------
 
 # A thin spawn fixture: home, a project arg resolved to the code root itself,
-# and a brief whose delivery contract the spawn must agree with. The fake tmux
-# exits 1 so an authorized spawn stops at launch rather than a worktree.
+# and a brief whose delivery contract the spawn must agree with. The fake herdr
+# exits 1 as a backstop, so nothing here can ever reach a real endpoint.
 SPAWN_FAKEBIN="$TMP_ROOT/spawn-fakebin"
 mkdir -p "$SPAWN_FAKEBIN"
-printf '#!/bin/sh\nexit 1\n' > "$SPAWN_FAKEBIN/tmux"
-chmod +x "$SPAWN_FAKEBIN/tmux"
+printf '#!/bin/sh\nexit 1\n' > "$SPAWN_FAKEBIN/herdr"
+chmod +x "$SPAWN_FAKEBIN/herdr"
 
 write_ship_brief() {  # <home> <id> [<contract-extras>]
   local home=$1 id=$2 extras=${3:-}
@@ -576,13 +576,18 @@ write_ship_brief() {  # <home> <id> [<contract-extras>]
   } > "$home/data/$id/brief.md"
 }
 
+# Every spawn here names the code root under test, a real checkout this suite
+# must never fetch into or allocate a task copy from. An unrecognized allocator
+# setting refuses right after the delivery and role gates, so an authorized
+# spawn stops there.
 run_spawn() {  # <home> <spawn-args...>
   local home=$1
   shift
+  printf 'stop-after-gates\n' > "$home/config/worktree-allocator"
   FM_ROOT_OVERRIDE='' FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROJECTS_OVERRIDE="$TMP_ROOT/projects-unused" FM_CONFIG_OVERRIDE="$home/config" \
-    FM_SPAWN_NO_GUARD=1 FM_BACKEND=tmux PATH="$SPAWN_FAKEBIN:$BASE_PATH" \
+    FM_SPAWN_NO_GUARD=1 FM_BACKEND=herdr HERDR_SESSION=fm-test PATH="$SPAWN_FAKEBIN:$BASE_PATH" \
     "$SPAWN" "$@" 2>&1
 }
 BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
@@ -603,6 +608,7 @@ test_spawn_gate_on_self_repo() {
     out=$(run_spawn "$home" spawn-self-a2 "$ROOT" claude --mode no-mistakes --yolo off)
     assert_not_contains "$out" "spawn refused" "a matching maintainer home must pass the gate"
     assert_not_contains "$out" "user/operator" "a matching maintainer home must not be told it lacks authority"
+    assert_contains "$out" "invalid config/worktree-allocator" "a matching maintainer spawn must get past the gate"
   fi
   pass "fm-spawn.sh: the launch gate refuses a user/operator home and passes a matching maintainer"
 }

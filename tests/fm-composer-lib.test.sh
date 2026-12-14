@@ -138,20 +138,19 @@ test_real_text_is_pending() {
 # between solid `─` rules), plus a claude prompt row
 # whose glyph follows a bare SGR reset (`ESC[m` `❯` U+00A0).
 #
-# Capability profiles: tmux (styled+cursor+identity), herdr (styled+identity),
-# and the classifier's styled-without-identity and plain profiles. Every
+# Capability profiles: herdr (styled+identity), styled-without-identity, and
+# plain profiles. Every
 # emptiness verdict is asserted under the ambient UTF-8 locale AND LC_ALL=C,
 # pinning the locale-safe Unicode-space normalization (issue #1988).
 # =============================================================================
 
 ESC=$(printf '\033')
 NBSP=$(printf '\302\240')
-CAPS_TMUX=$'styled=1\ncursor=1\nidentity=1\nrows=0'
-CAPS_STYLED=$'styled=1\ncursor=0\nidentity=1\nrows=20'      # herdr
-CAPS_STYLED_NOID=$'styled=1\ncursor=0\nidentity=0\nrows=20'
-CAPS_PLAIN=$'styled=0\ncursor=0\nidentity=0\nrows=20'
+CAPS_STYLED=$'styled=1\nidentity=1\nrows=20'      # herdr
+CAPS_STYLED_NOID=$'styled=1\nidentity=0\nrows=20'
+CAPS_PLAIN=$'styled=0\nidentity=0\nrows=20'
 
-# assert_screen <label> <want> <caps> <screen> [cursor] [identity]: one
+# assert_screen <label> <want> <caps> <screen> [identity]: one
 # verdict, asserted under the ambient locale AND LC_ALL=C.
 assert_screen() {
   local label=$1 want=$2 out
@@ -168,12 +167,10 @@ test_matrix_claude_bare_nbsp_row() {
   # (issue #1988), deferring every away-mode escalation in daemon contexts.
   local screen typed
   screen=$'transcript line\n────────────────────────\n❯'"$NBSP"$'\n────────────────────────\n  bypass permissions'
-  assert_screen "claude idle on tmux" empty "$CAPS_TMUX" "$screen" 2 probe-absent
-  assert_screen "claude idle on herdr" empty "$CAPS_STYLED" "$screen" '' probe-absent
+  assert_screen "claude idle on herdr" empty "$CAPS_STYLED" "$screen" probe-absent
   assert_screen "claude idle styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
   assert_screen "claude idle unstyled" empty "$CAPS_PLAIN" "$screen"
   typed=$'────────────────────────\n❯ fix the login bug\n────────────────────────'
-  assert_screen "claude typed on tmux" pending "$CAPS_TMUX" "$typed" 1 probe-absent
   # Plain capture cannot tell typed text from claude's rotating suggestion:
   # the styled=0 degradation defers instead of fabricating pending.
   assert_screen "claude typed on plain backends" unknown "$CAPS_PLAIN" "$typed"
@@ -196,17 +193,17 @@ test_matrix_claude_arrow_statusline_footer() {
   pair=$'transcript line\n────────────────────────\n❯'"$NBSP"$'\n────────────────────────'
   footer=$'\n  → repo git:(fm/branch)× | Opus 5 | ctx 15%\n  ⏵⏵ bypass permissions on (shift+tab to cycle)'
   screen="$pair$footer"
-  assert_screen "claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" '' "$claude_idle"
+  assert_screen "claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" "$claude_idle"
   assert_screen "claude idle under an arrow statusline styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
   assert_screen "claude idle under an arrow statusline unstyled" empty "$CAPS_PLAIN" "$screen"
   # The protection this must NOT remove: real unsubmitted text in that same
   # composer, under that same statusline, still refuses.
   typed=$'transcript line\n────────────────────────\n❯ fix the login bug\n────────────────────────'"$footer"
-  assert_screen "claude typed under an arrow statusline" pending "$CAPS_STYLED" "$typed" '' "$claude_idle"
+  assert_screen "claude typed under an arrow statusline" pending "$CAPS_STYLED" "$typed" "$claude_idle"
   # The live second defect: a stray SGR mouse report left in the composer by
   # a click in the pane is real pending content, not furniture.
   residue=$'transcript line\n────────────────────────\n❯ <65;77;27M\n────────────────────────'"$footer"
-  assert_screen "stray mouse report in the composer" pending "$CAPS_STYLED" "$residue" '' "$claude_idle"
+  assert_screen "stray mouse report in the composer" pending "$CAPS_STYLED" "$residue" "$claude_idle"
   pass "matrix: claude's arrow statusline is footer furniture, not a composer holding text"
 }
 
@@ -250,10 +247,9 @@ test_composer_footer_zone_is_shape_independent() {
   for footer_glyph in '→' '›'; do
     footer=$'\n '"$footer_glyph"$' repo git:(fm/branch)× | Opus 5 | ctx 15%\n ⏵⏵ bypass permissions on'
     screen="$box$footer"
-    assert_screen "boxed claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" '' "$claude_idle"
+    assert_screen "boxed claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" "$claude_idle"
     assert_screen "boxed claude idle under an arrow statusline styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
     assert_screen "boxed claude idle under an arrow statusline unstyled" empty "$CAPS_PLAIN" "$screen"
-    assert_screen "boxed claude idle under an arrow statusline on tmux" empty "$CAPS_TMUX" "$screen" 2 probe-absent
     out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
     case "$out" in
       *'repo git:'*|*'bypass permissions'*)
@@ -262,10 +258,9 @@ test_composer_footer_zone_is_shape_independent() {
     # The protection this must NOT remove: real unsubmitted text inside that same
     # bordered composer, under that same footer, still refuses.
     screen=$'transcript line\n╭───────────────────────────╮\n│ ❯ half-typed draft        │\n╰───────────────────────────╯'"$footer"
-    assert_screen "boxed claude typed under an arrow statusline" pending "$CAPS_STYLED" "$screen" '' "$claude_idle"
+    assert_screen "boxed claude typed under an arrow statusline" pending "$CAPS_STYLED" "$screen" "$claude_idle"
     assert_screen "boxed claude typed under an arrow statusline without identity" pending "$CAPS_STYLED_NOID" "$screen"
     assert_screen "boxed claude typed under an arrow statusline unstyled" pending "$CAPS_PLAIN" "$screen"
-    assert_screen "boxed claude typed under an arrow statusline on tmux" pending "$CAPS_TMUX" "$screen" 2 probe-absent
     out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
     [ "$out" = 'half-typed draft' ] || fail "boxed draft extraction included footer furniture: '$out'"
   done
@@ -332,7 +327,6 @@ test_matrix_codex_dim_hint_row() {
   local styled plain
   styled=$'banner\n'"${ESC}[1m›${ESC}[0m ${ESC}[2mUse /skills to list available skills${ESC}[0m"
   plain=$'banner\n› Use /skills to list available skills'
-  assert_screen "codex idle on tmux" empty "$CAPS_TMUX" "$styled" 1
   assert_screen "codex idle on herdr" empty "$CAPS_STYLED" "$styled"
   assert_screen "codex idle styled without identity" empty "$CAPS_STYLED_NOID" "$styled"
   assert_screen "codex idle on plain backends" unknown "$CAPS_PLAIN" "$plain"
@@ -363,7 +357,7 @@ test_matrix_omp_status_row_bounds_bare_composer() {
   # row from the 18.1.2 investigation. Without the status-row rule the bare
   # wrap region swallows that row and an idle omp pane reads `pending`, which
   # skipped the doorbell on the first live omp worker.
-  local idle_unicode idle_nerd busy typed wrapped
+  local idle_unicode idle_nerd busy typed
   idle_unicode=$'transcript line
 
 ❯
@@ -409,13 +403,6 @@ test_matrix_omp_status_row_bounds_bare_composer() {
   assert_screen "busy omp keeps an empty composer" empty "$CAPS_STYLED" "$busy"
   assert_screen "typed omp text is pending" pending "$CAPS_STYLED" "$typed"
   assert_screen "idle omp on a plain capture" empty "$CAPS_PLAIN" "$idle_unicode"
-  # The boundary must not cut a bare composer's own wrapped input: with the
-  # cursor on a continuation row that opens `fix · tests`, the composer is a
-  # proven wrap region and reads pending, exactly as it did before the rule.
-  wrapped=$'transcript line\n\n❯ please run the suite and then\nfix · tests before pushing'
-  assert_screen "wrapped typed text with a middle dot stays pending" pending "$CAPS_TMUX" "$wrapped" 3
-  wrapped=$'transcript line\n\n❯ document the constants in the order\npi · e · phi with one example each'
-  assert_screen "wrapped typed text opening 'pi ·' stays pending" pending "$CAPS_TMUX" "$wrapped" 3
   pass "matrix: omp's status row bounds the bare composer's wrap region"
 }
 
@@ -426,7 +413,7 @@ test_matrix_omp_idle_followup_suggestion() {
   # SGR 2, luminance ~147.6, chroma 22), while real typed text renders bright
   # 38;2;229;229;231 (luminance ~229.2). Under the `dark` theme `dim` is
   # 38;2;143;151;165 (luma ~150.2, chroma 22). Styled captures must prove the
-  # idle suggestion empty on both Herdr and tmux, keep real typed text and
+  # idle suggestion empty on Herdr, keep real typed text and
   # colored typed text in other harnesses pending, and degrade unstyled
   # captures safely to unknown.
   local status_row suggestion_titanium suggestion_dark suggestion_italic
@@ -442,16 +429,11 @@ test_matrix_omp_idle_followup_suggestion() {
 
   assert_screen "omp 19.6.0 titanium follow-up suggestion on herdr" empty "$CAPS_STYLED" "$suggestion_titanium"
   assert_screen "omp 19.6.0 titanium follow-up suggestion styled without identity" empty "$CAPS_STYLED_NOID" "$suggestion_titanium"
-  assert_screen "omp 19.6.0 titanium follow-up suggestion on tmux" empty "$CAPS_TMUX" "$suggestion_titanium" 2
   assert_screen "omp 19.6.0 dark-theme follow-up suggestion on herdr" empty "$CAPS_STYLED" "$suggestion_dark"
-  assert_screen "omp 19.6.0 dark-theme follow-up suggestion on tmux" empty "$CAPS_TMUX" "$suggestion_dark" 2
   assert_screen "omp italic+muted-grey follow-up suggestion on herdr" empty "$CAPS_STYLED" "$suggestion_italic"
-  assert_screen "omp italic+muted-grey follow-up suggestion on tmux" empty "$CAPS_TMUX" "$suggestion_italic" 2
 
   assert_screen "omp real typed text on herdr" pending "$CAPS_STYLED" "$typed_omp"
-  assert_screen "omp real typed text on tmux" pending "$CAPS_TMUX" "$typed_omp" 2
   assert_screen "omp typed prefix with trailing muted-grey completion on herdr" pending "$CAPS_STYLED" "$typed_prefix"
-  assert_screen "omp typed prefix with trailing muted-grey completion on tmux" pending "$CAPS_TMUX" "$typed_prefix" 2
 
   assert_screen "omp unstyled trailing suggestion degrades to unknown" unknown "$CAPS_PLAIN" "$plain_suggestion"
 
@@ -462,7 +444,6 @@ test_matrix_omp_idle_followup_suggestion() {
   claude_muted_ghost=$'transcript line\n\n'"${ESC}[0m${ESC}[38;2;128;130;131m❯${NBSP}${ESC}[0m${ESC}[2mTry \"fix the flaky test\"${ESC}[0m"
   claude_muted_typed=$'transcript line\n\n'"${ESC}[0m${ESC}[38;2;128;130;131m❯${NBSP}${ESC}[0mfix the flaky test"
   assert_screen "claude muted-grey glyph plus dim suggestion on herdr" empty "$CAPS_STYLED" "$claude_muted_ghost"
-  assert_screen "claude muted-grey glyph plus dim suggestion on tmux" empty "$CAPS_TMUX" "$claude_muted_ghost" 2
   assert_screen "claude muted-grey glyph plus real typed text on herdr" pending "$CAPS_STYLED" "$claude_muted_typed"
   assert_screen "claude muted-grey glyph plus unstyled suggestion stays unknown" unknown "$CAPS_PLAIN" "$(printf '%s\n' "$claude_muted_ghost" | fm_composer_strip_ansi)"
 
@@ -484,26 +465,26 @@ test_matrix_omp_thinking_effort_hint() {
   status="${ESC}[0m ${ESC}[38;2;141;148;163mπ${ESC}[39m · GPT-5.2 · 4.7%/400K"
   screen=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m                         $hint"$'\n'"$status"
   plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi)
-  for caps in "$CAPS_STYLED" "$CAPS_STYLED_NOID" "$CAPS_TMUX"; do
-    assert_screen "omp bright thinking hint is empty" empty "$caps" "$screen" 2
+  for caps in "$CAPS_STYLED" "$CAPS_STYLED_NOID"; do
+    assert_screen "omp bright thinking hint is empty" empty "$caps" "$screen"
     typed=${screen/"$hint"/"${hint}${ESC}[0m"}
-    assert_screen "omp hint with same-row reset is empty" empty "$caps" "$typed" 2
+    assert_screen "omp hint with same-row reset is empty" empty "$caps" "$typed"
     typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m$hint"$'\n'"$status"
-    assert_screen "hint styling without right-alignment gap is pending" pending "$caps" "$typed" 2
+    assert_screen "hint styling without right-alignment gap is pending" pending "$caps" "$typed"
     typed=${screen/❯ /❯ real typed input}
-    assert_screen "omp hint preserves typed prefix" pending "$caps" "$typed" 2
+    assert_screen "omp hint preserves typed prefix" pending "$caps" "$typed"
     typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m⇧⇥ to change thinking effort${ESC}[39m"$'\n'"$status"
-    assert_screen "omp typed copy of hint is pending" pending "$caps" "$typed" 2
+    assert_screen "omp typed copy of hint is pending" pending "$caps" "$typed"
     typed=$'transcript\n\n'"❯ ${ESC}[38;2;0;180;255m⇧⇥${ESC}[39m to change thinking effort"$'\n'"$status"
-    assert_screen "bright key glyph alone is not furniture" pending "$caps" "$typed" 2
+    assert_screen "bright key glyph alone is not furniture" pending "$caps" "$typed"
     typed=${screen/to change thinking effort/to change thinking effort typed suffix}
-    assert_screen "omp hint with trailing text is pending" pending "$caps" "$typed" 2
+    assert_screen "omp hint with trailing text is pending" pending "$caps" "$typed"
     typed=${screen/π/not-an-omp-footer}
     # Keep the footer free of the independent context-usage status signature.
     typed=${typed/4.7%\/400K/no context stats}
-    assert_screen "hint styling without omp status is pending" pending "$caps" "$typed" 2
+    assert_screen "hint styling without omp status is pending" pending "$caps" "$typed"
     typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m                         $hint"$'\nwrapped user input\n'"$status"
-    assert_screen "hint-like text before wrapped user input is pending" pending "$caps" "$typed" 3
+    assert_screen "hint-like text before wrapped user input is pending" pending "$caps" "$typed"
   done
   assert_screen "unstyled omp hint stays unknown" unknown "$CAPS_PLAIN" "$plain"
   out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
@@ -571,14 +552,9 @@ test_matrix_codex_idle_starfield_furniture() {
   # capture, exactly as the codex dim-hint row above.
   assert_screen "codex 0.154 idle on herdr" empty "$CAPS_STYLED" "$screen"
   assert_screen "codex 0.154 idle styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
-  assert_screen "codex 0.154 idle on tmux (cursor on the glyph row)" empty "$CAPS_TMUX" "$screen" 3
   assert_screen "codex 0.154 idle unstyled" unknown "$CAPS_PLAIN" "$plain"
   assert_screen "codex 0.154 idle (second sample) on herdr" empty "$CAPS_STYLED" "$screen2"
-  assert_screen "codex 0.154 idle (second sample) on tmux" empty "$CAPS_TMUX" "$screen2" 3
   assert_screen "codex 0.154 idle (second sample) unstyled" unknown "$CAPS_PLAIN" "$plain2"
-  # A cursor parked on the starfield row below the glyph is not inside a wrap
-  # region, so the strict blank-row posture keeps it unknown.
-  assert_screen "codex 0.154 cursor on the starfield row" unknown "$CAPS_TMUX" "$screen" 4
 
   # DIVERGENCE: the same screen with every starfield cell replaced by a letter
   # is wrapped typed input and must stay pending, so the furniture verdict
@@ -586,24 +562,20 @@ test_matrix_codex_idle_starfield_furniture() {
   ascii_screen=$(printf '%s\n' "$screen" | LC_ALL=C sed 's/⢀/x/g; s/⠂/x/g; s/⠄/x/g; s/⠈/x/g; s/⡀/x/g; s/⠁/x/g; s/⠐/x/g; s/⠠/x/g')
   case "$ascii_screen" in *'⠂'*|*'⠁'*) fail "fixture drift: the divergence screen still carries braille" ;; esac
   assert_screen "starfield replaced by letters on herdr" pending "$CAPS_STYLED" "$ascii_screen"
-  assert_screen "starfield replaced by letters on tmux" pending "$CAPS_TMUX" "$ascii_screen" 3
 
   # NEGATIVES that keep the rule from over-stripping:
   # (i) a real message wrapped below the `›` row, footer beneath, stays pending.
   out=$'transcript line\n\n› please run the suite and then\ncontinue with the docs\n'"$footer"
   assert_screen "wrapped typed input above the codex footer on herdr" pending "$CAPS_STYLED" "$out"
-  assert_screen "wrapped typed input above the codex footer on tmux" pending "$CAPS_TMUX" "$out" 3
   # (ii) braille mixed with typed text is typed text, on the glyph row and on
   # a wrapped row alike.
   assert_screen "braille mixed into the glyph row" pending "$CAPS_STYLED" $'transcript line\n\n› fix ⠂ the tests'
   assert_screen "braille mixed into a wrapped row" pending "$CAPS_STYLED" $'transcript line\n\n› please\nfix ⠂ the tests'
   # (iii) a typed row carrying a spaced middle dot is composer input.
   assert_screen "wrapped typed row with a middle dot on herdr" pending "$CAPS_STYLED" $'transcript line\n\n› deploy\nfix · tests before pushing'
-  assert_screen "wrapped typed row with a middle dot on tmux" pending "$CAPS_TMUX" $'transcript line\n\n› deploy\nfix · tests before pushing' 3
   # (iv) the footer or a starfield row alone, with no bare glyph above, gains
   # no new verdict: still no container proof.
   assert_screen "codex footer alone on herdr" unknown "$CAPS_STYLED" $'transcript line\n\n'"$footer"
-  assert_screen "codex footer alone on tmux" unknown "$CAPS_TMUX" $'transcript line\n\n'"$footer" 2
   assert_screen "starfield row alone on herdr" unknown "$CAPS_STYLED" $'transcript line\n\n'"$below"
   pass "matrix: codex 0.154's starfield rows are furniture; typed, mixed, and unanchored rows keep their verdicts"
 }
@@ -611,14 +583,12 @@ test_matrix_codex_idle_starfield_furniture() {
 test_matrix_pi_separated_needs_identity() {
   # Real idle pi: a blank row between two solid rules. The blank row alone is
   # exactly what the strict rule refuses; only structure PLUS a live
-  # idle/done pi identity proves the composer (herdr's rule, now
-  # fleet-wide; tmux supplies identity from its foreground-process probe).
+  # idle/done pi identity proves the composer.
   local screen typed pi_idle pi_working pi_blocked none
   screen=$'transcript\n────────────────────────\n\n────────────────────────\n footer'
   pi_idle=$(printf 'pi\tidle'); pi_working=$(printf 'pi\tworking'); none=$(printf 'zsh\t')
   pi_blocked=$(printf 'pi\tblocked')
-  assert_screen "pi idle with identity" empty "$CAPS_STYLED" "$screen" '' "$pi_idle"
-  assert_screen "pi idle on tmux with identity" empty "$CAPS_TMUX" "$screen" 2 "$pi_idle"
+  assert_screen "pi idle with identity" empty "$CAPS_STYLED" "$screen" "$pi_idle"
   assert_screen "pi idle styled without identity" unknown "$CAPS_STYLED_NOID" "$screen"
   # Identity-capable but unfetched: the adapter is asked to probe lazily.
   [ "$(fm_composer_classify_screen "$CAPS_STYLED" "$screen")" = need-identity ] \
@@ -626,24 +596,18 @@ test_matrix_pi_separated_needs_identity() {
   # No identity capability: the shape is unprovable.
   assert_screen "pi pair without identity capability" unknown "$CAPS_PLAIN" "$screen"
   # A working pi cannot authorize injection into the blank region.
-  assert_screen "working pi defers" unknown "$CAPS_STYLED" "$screen" '' "$pi_working"
+  assert_screen "working pi defers" unknown "$CAPS_STYLED" "$screen" "$pi_working"
   # A pi parked on an interactive prompt reports `blocked`: it is waiting on a
   # human keystroke, so the blank region is a menu's, not a free composer's.
   # Typing there answers the prompt and the text is discarded (issue #2797).
-  assert_screen "blocked pi defers" unknown "$CAPS_STYLED" "$screen" '' "$pi_blocked"
-  # The audit's live counterexample: a plain shell running sleep, cursor
-  # parked on a blank line between two rules, NO pi process. The permissive
-  # rule read this `empty`; identity+structure refuses it.
-  assert_screen "sleep-pane counterexample" unknown "$CAPS_TMUX" "$screen" 2 "$none"
-  assert_screen "absent identity cannot prove blank pi pair" unknown "$CAPS_TMUX" "$screen" 2 probe-absent
+  assert_screen "blocked pi defers" unknown "$CAPS_STYLED" "$screen" "$pi_blocked"
   typed=$'────────────────────────\nfix the flaky test\n────────────────────────'
-  assert_screen "pi typed" pending "$CAPS_STYLED" "$typed" '' "$pi_idle"
+  assert_screen "pi typed" pending "$CAPS_STYLED" "$typed" "$pi_idle"
   typed=$'────────────────────────\n❯\n────────────────────────'
-  assert_screen "pi lone-glyph draft with identity" pending "$CAPS_STYLED" "$typed" '' "$pi_idle"
-  assert_screen "pi lone-glyph draft on tmux" pending "$CAPS_TMUX" "$typed" 1 "$pi_idle"
+  assert_screen "pi lone-glyph draft with identity" pending "$CAPS_STYLED" "$typed" "$pi_idle"
   assert_screen "lone glyph without identity capability" empty "$CAPS_STYLED_NOID" "$typed"
   assert_screen "lone glyph on plain backend" empty "$CAPS_PLAIN" "$typed"
-  assert_screen "lone glyph with non-pi identity" empty "$CAPS_STYLED" "$typed" '' "$none"
+  assert_screen "lone glyph with non-pi identity" empty "$CAPS_STYLED" "$typed" "$none"
   pass "matrix: pi's separated composer needs identity + structure; the blank row alone never proves it"
 }
 
@@ -658,34 +622,33 @@ test_matrix_pi_dollar_status_footer_is_empty() {
   dollar_status=$'$0.000 (sub) 5.4%/272k (auto)'
   dollar=$'transcript\n────────────────────────\n\n────────────────────────\n'"$dollar_status"
 
-  assert_screen "pi dollar-first status on herdr" empty "$CAPS_STYLED" "$dollar" '' "$pi_idle"
-  assert_screen "pi dollar-first status on tmux" empty "$CAPS_TMUX" "$dollar" 2 "$pi_idle"
+  assert_screen "pi dollar-first status on herdr" empty "$CAPS_STYLED" "$dollar" "$pi_idle"
 
   [ "$(fm_composer_classify_screen "$CAPS_STYLED" "$dollar")" = need-identity ] \
     || fail "a dollar-first Pi footer must still request the lazy identity probe"
   assert_screen "dollar-first status without identity capability" unknown "$CAPS_PLAIN" "$dollar"
   assert_screen "working pi with dollar-first status defers" unknown \
-    "$CAPS_STYLED" "$dollar" '' "$pi_working"
+    "$CAPS_STYLED" "$dollar" "$pi_working"
   assert_screen "non-pi identity with dollar-first status defers" unknown \
-    "$CAPS_STYLED" "$dollar" '' "$none"
+    "$CAPS_STYLED" "$dollar" "$none"
 
   typed=$'────────────────────────\nfix the flaky test\n────────────────────────\n'"$dollar_status"
   assert_screen "pi typed text above dollar-first status" pending \
-    "$CAPS_STYLED" "$typed" '' "$pi_idle"
+    "$CAPS_STYLED" "$typed" "$pi_idle"
   inside=$'────────────────────────\n'"$dollar_status"$'\n────────────────────────'
   assert_screen "dollar-first string typed into the pi composer" pending \
-    "$CAPS_STYLED" "$inside" '' "$pi_idle"
+    "$CAPS_STYLED" "$inside" "$pi_idle"
 
   dead_shell=$'transcript\n────────────────────────\n\n────────────────────────\n$'
   dead_cmd=$'transcript\n────────────────────────\n\n────────────────────────\n$ ls -la'
   spaced=$'transcript\n────────────────────────\n\n────────────────────────\n$ 0.000 (sub)'
-  assert_screen "real dead shell below a pi pair" unknown "$CAPS_STYLED" "$dead_shell" '' "$pi_idle"
-  assert_screen "dead-shell command below a pi pair" unknown "$CAPS_STYLED" "$dead_cmd" '' "$pi_idle"
-  assert_screen "spaced dollar below a pi pair" unknown "$CAPS_STYLED" "$spaced" '' "$pi_idle"
+  assert_screen "real dead shell below a pi pair" unknown "$CAPS_STYLED" "$dead_shell" "$pi_idle"
+  assert_screen "dead-shell command below a pi pair" unknown "$CAPS_STYLED" "$dead_cmd" "$pi_idle"
+  assert_screen "spaced dollar below a pi pair" unknown "$CAPS_STYLED" "$spaced" "$pi_idle"
 
   footer_only=$'transcript\n'"$dollar_status"
   assert_screen "dollar-first status with no pi pair" unknown \
-    "$CAPS_STYLED" "$footer_only" '' "$pi_idle"
+    "$CAPS_STYLED" "$footer_only" "$pi_idle"
 
   wrap=$'❯\n$ ls -la'
   out=$(fm_composer_classify_screen "$CAPS_STYLED" "$wrap")
@@ -699,26 +662,25 @@ test_matrix_pi_dollar_status_footer_is_empty() {
 }
 
 test_matrix_agy_separated_needs_identity() {
-  # Real agy 1.5.30 (captured live through Herdr and tmux): `─` rule, `>` row
-  # with a palette-8 placeholder, `─` rule, `? for shortcuts` status row. Herdr
-  # re-serializes the placeholder colour as 38;5;8, tmux captures it as SGR 90.
+  # Real agy 1.5.30 (captured live): `─` rule, `>` row with a palette-8
+  # placeholder, `─` rule, `? for shortcuts` status row. Herdr re-serializes the
+  # placeholder colour as 38;5;8; a raw terminal capture renders it as SGR 90.
   # The `>` is a shell glyph, so only a live agy identity proves the shape.
-  local rule herdr_rule placeholder status herdr_status idle_herdr idle_tmux
-  local typed_herdr typed_tmux after_turn dead_shell plain_idle plain_typed
-  local blank_pair foreign_row agy_idle agy_done agy_working agy_blocked none pi_idle
+  local rule herdr_rule placeholder status herdr_status idle_herdr idle_sgr
+  local typed_herdr after_turn dead_shell plain_idle plain_typed
+  local blank_pair foreign_row agy_idle agy_done agy_working agy_blocked pi_idle
   rule='────────────────────────'
   herdr_rule="${ESC}[0m${ESC}[38;5;8m${rule}${ESC}[0m"
   placeholder='Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'
   herdr_status="${ESC}[0m${ESC}[38;5;8m? for shortcuts   ${ESC}[0m${ESC}[38;5;3mauto${ESC}[0m${ESC}[2m · Gemini 4 Neon · high${ESC}[0m"
   status="${ESC}[90m? for shortcuts${ESC}[39m   ${ESC}[33mauto${ESC}[2m${ESC}[39m · Gemini 4 Neon · high"
   idle_herdr="transcript"$'\n'"$herdr_rule"$'\n'"${ESC}[0m${ESC}[38;5;12m>${ESC}[0m ${ESC}[0m${ESC}[38;5;8m${placeholder}${ESC}[0m"$'\n'"$herdr_rule"$'\n'"$herdr_status"
-  idle_tmux="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m ${ESC}[90m${placeholder}${ESC}[39m"$'\n'"$rule"$'\n'"$status"
+  idle_sgr="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m ${ESC}[90m${placeholder}${ESC}[39m"$'\n'"$rule"$'\n'"$status"
   typed_herdr="transcript"$'\n'"$herdr_rule"$'\n'"${ESC}[0m${ESC}[38;5;12m>${ESC}[0m hello draft"$'\n'"$herdr_rule"$'\n'"$herdr_status"
-  typed_tmux="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m hello draft"$'\n'"$rule"$'\n'"$status"
   after_turn="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m"$'\n'"$rule"$'\n'"$status"
   dead_shell="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m"$'\n'"$rule"$'\n'"? for shortcuts"$'\n'"user@host:~\$ "
   agy_idle=$(printf 'agy\tidle'); agy_done=$(printf 'agy\tdone'); agy_working=$(printf 'agy\tworking')
-  agy_blocked=$(printf 'agy\tblocked'); none=$(printf 'zsh\t'); pi_idle=$(printf 'pi\tidle')
+  agy_blocked=$(printf 'agy\tblocked'); pi_idle=$(printf 'pi\tidle')
 
   # The divergence the empty verdicts rest on: the placeholder is real text in
   # the plain row, and only its palette-8 styling marks it as ghost text.
@@ -727,54 +689,49 @@ test_matrix_agy_separated_needs_identity() {
   [ -z "$(printf '%s\n' "${ESC}[38;5;8m${placeholder}${ESC}[0m" | fm_composer_strip_ghost)" ] \
     || fail "the Herdr-serialized agy placeholder must strip as ghost text"
   [ -z "$(printf '%s\n' "${ESC}[90m${placeholder}${ESC}[39m" | fm_composer_strip_ghost)" ] \
-    || fail "the tmux-captured agy placeholder must strip as ghost text"
+    || fail "the SGR 90 agy placeholder must strip as ghost text"
 
-  # Idle agy with its placeholder: empty, on Herdr (cursorless) and tmux (cursor on the `>` row).
-  assert_screen "agy idle placeholder on herdr" empty "$CAPS_STYLED" "$idle_herdr" '' "$agy_idle"
-  assert_screen "agy done placeholder on herdr" empty "$CAPS_STYLED" "$idle_herdr" '' "$agy_done"
-  assert_screen "agy idle placeholder on tmux" empty "$CAPS_TMUX" "$idle_tmux" 2 "$agy_idle"
-  assert_screen "agy idle placeholder on tmux cursorless" empty "$CAPS_STYLED" "$idle_tmux" '' "$agy_idle"
-  assert_screen "agy idle after a turn" empty "$CAPS_TMUX" "$after_turn" 2 "$agy_idle"
+  # Idle agy with its placeholder: empty on Herdr.
+  assert_screen "agy idle placeholder on herdr" empty "$CAPS_STYLED" "$idle_herdr" "$agy_idle"
+  assert_screen "agy done placeholder on herdr" empty "$CAPS_STYLED" "$idle_herdr" "$agy_done"
+  assert_screen "agy idle placeholder with SGR 90 cursorless" empty "$CAPS_STYLED" "$idle_sgr" "$agy_idle"
   [ "$(fm_composer_classify_screen "$CAPS_STYLED" "$idle_herdr")" = need-identity ] \
     || fail "an agy separated composer must request the lazy identity probe"
 
   # Real typed text refuses /quit and injection in every live state.
-  assert_screen "agy typed draft on herdr" pending "$CAPS_STYLED" "$typed_herdr" '' "$agy_idle"
-  assert_screen "agy typed draft on tmux" pending "$CAPS_TMUX" "$typed_tmux" 2 "$agy_idle"
-  assert_screen "agy typed draft while working" pending "$CAPS_STYLED" "$typed_herdr" '' "$agy_working"
+  assert_screen "agy typed draft on herdr" pending "$CAPS_STYLED" "$typed_herdr" "$agy_idle"
+  assert_screen "agy typed draft while working" pending "$CAPS_STYLED" "$typed_herdr" "$agy_working"
 
   # A working or blocked agy never proves an empty composer.
-  assert_screen "working agy defers" unknown "$CAPS_STYLED" "$after_turn" '' "$agy_working"
-  assert_screen "blocked agy defers" unknown "$CAPS_STYLED" "$idle_herdr" '' "$agy_blocked"
+  assert_screen "working agy defers" unknown "$CAPS_STYLED" "$after_turn" "$agy_working"
+  assert_screen "blocked agy defers" unknown "$CAPS_STYLED" "$idle_herdr" "$agy_blocked"
 
   # Dead-shell invariant: without a live agy identity the same `>` between
   # rules stays unknown, whatever else the backend can see.
-  assert_screen "agy shape with absent identity" unknown "$CAPS_STYLED" "$idle_herdr" '' probe-absent
-  assert_screen "agy shape with a shell identity" unknown "$CAPS_TMUX" "$after_turn" 2 "$none"
+  assert_screen "agy shape with absent identity" unknown "$CAPS_STYLED" "$idle_herdr" probe-absent
   assert_screen "agy shape without identity capability" unknown "$CAPS_STYLED_NOID" "$idle_herdr"
   assert_screen "agy shape on a plain backend" unknown "$CAPS_PLAIN" "$after_turn"
-  assert_screen "dead shell left under stale agy rules" unknown "$CAPS_STYLED" "$dead_shell" '' "$agy_idle"
+  assert_screen "dead shell left under stale agy rules" unknown "$CAPS_STYLED" "$dead_shell" "$agy_idle"
   # On exit the shell prompt replaces agy's status row (live agy 1.5.30).
   dead_shell="transcript"$'\n'"$rule"$'\n'"${ESC}[94m>${ESC}[39m"$'\n'"$rule"$'\n'"${ESC}[32muser@host${ESC}[39m:~\$"
-  assert_screen "shell prompt in place of agy's status row" unknown "$CAPS_STYLED" "$dead_shell" '' "$agy_idle"
-  assert_screen "dead shell under stale agy rules, no identity" unknown "$CAPS_TMUX" "$dead_shell" 2 probe-absent
+  assert_screen "shell prompt in place of agy's status row" unknown "$CAPS_STYLED" "$dead_shell" "$agy_idle"
   # A pi identity never borrows agy's reader: pi reads the `>` row as input.
-  assert_screen "agy shape under a pi identity" pending "$CAPS_STYLED" "$idle_herdr" '' "$pi_idle"
+  assert_screen "agy shape under a pi identity" pending "$CAPS_STYLED" "$idle_herdr" "$pi_idle"
 
   # Without a `>` row inside the pair there is no positive agy proof.
   blank_pair=$'transcript\n'"$rule"$'\n\n'"$rule"$'\n? for shortcuts'
   foreign_row=$'transcript\n'"$rule"$'\nsome transcript line\n'"$rule"$'\n? for shortcuts'
-  assert_screen "agy identity over a blank pair" unknown "$CAPS_STYLED" "$blank_pair" '' "$agy_idle"
-  assert_screen "agy identity over a non-prompt row" unknown "$CAPS_STYLED" "$foreign_row" '' "$agy_idle"
+  assert_screen "agy identity over a blank pair" unknown "$CAPS_STYLED" "$blank_pair" "$agy_idle"
+  assert_screen "agy identity over a non-prompt row" unknown "$CAPS_STYLED" "$foreign_row" "$agy_idle"
 
   # Unstyled reads: trailing text may be the placeholder, so it is unknown,
   # never a false empty or a false pending; a bare `>` is still provable.
   plain_idle=$(printf '%s\n' "$idle_herdr" | fm_composer_strip_ansi)
   plain_typed=$(printf '%s\n' "$typed_herdr" | fm_composer_strip_ansi)
-  assert_screen "unstyled agy placeholder" unknown $'styled=0\ncursor=0\nidentity=1' "$plain_idle" '' "$agy_idle"
-  assert_screen "unstyled agy typed text" unknown $'styled=0\ncursor=0\nidentity=1' "$plain_typed" '' "$agy_idle"
-  assert_screen "unstyled agy bare prompt" empty $'styled=0\ncursor=0\nidentity=1' \
-    "$(printf '%s\n' "$after_turn" | fm_composer_strip_ansi)" '' "$agy_idle"
+  assert_screen "unstyled agy placeholder" unknown $'styled=0\nidentity=1' "$plain_idle" "$agy_idle"
+  assert_screen "unstyled agy typed text" unknown $'styled=0\nidentity=1' "$plain_typed" "$agy_idle"
+  assert_screen "unstyled agy bare prompt" empty $'styled=0\nidentity=1' \
+    "$(printf '%s\n' "$after_turn" | fm_composer_strip_ansi)" "$agy_idle"
   pass "matrix: agy's separated composer needs identity + structure; a bare dead-shell \`>\` never proves it"
 }
 
@@ -835,15 +792,13 @@ test_matrix_claude_titled_top_rule() {
   ansi+="${ESC}[0m${ESC}[38;2;121;129;134m${rule}─── ${ESC}[38;2;177;185;249m${title# }${ESC}[38;2;121;129;134m─${ESC}[0m"$'\n'
   ansi+="${ESC}[0m${ESC}[38;2;128;130;131m❯${NBSP}${ESC}[0m"$'\n'
   ansi+="${ESC}[0m${ESC}[38;2;121;129;134m${bottom}${ESC}[0m"$'\n'"$footer"
-  assert_screen "titled claude idle on herdr" empty "$CAPS_STYLED" "$screen" '' "$claude_idle"
-  assert_screen "titled claude idle on herdr (ansi)" empty "$CAPS_STYLED" "$ansi" '' "$claude_idle"
+  assert_screen "titled claude idle on herdr" empty "$CAPS_STYLED" "$screen" "$claude_idle"
+  assert_screen "titled claude idle on herdr (ansi)" empty "$CAPS_STYLED" "$ansi" "$claude_idle"
   assert_screen "titled claude idle styled without identity" empty "$CAPS_STYLED_NOID" "$ansi"
   assert_screen "titled claude idle unstyled" empty "$CAPS_PLAIN" "$screen"
-  assert_screen "titled claude idle on tmux" empty "$CAPS_TMUX" "$ansi" 2 probe-absent
   typed="$top"$'\n❯ fix the login bug\n'"$bottom"$'\n'"$footer"
-  assert_screen "titled claude typed on herdr" pending "$CAPS_STYLED" "$typed" '' "$claude_idle"
+  assert_screen "titled claude typed on herdr" pending "$CAPS_STYLED" "$typed" "$claude_idle"
   assert_screen "titled claude typed styled without identity" pending "$CAPS_STYLED_NOID" "$typed"
-  assert_screen "titled claude typed on tmux" pending "$CAPS_TMUX" "$typed" 1 probe-absent
   assert_screen "titled claude typed on plain backends" unknown "$CAPS_PLAIN" "$typed"
   # The staleness rule still holds: a titled sandwich stranded in scrollback,
   # with transcript rows between it and a lower unmatched rule, stays unknown.
@@ -864,7 +819,7 @@ test_matrix_claude_titled_top_rule() {
   assert_screen "titled rule over a blank row" unknown "$CAPS_STYLED_NOID" "$blank"
   # The untitled pair keeps its verdict alongside the new shape.
   assert_screen "untitled claude idle on herdr" empty "$CAPS_STYLED" \
-    "$bottom"$'\n❯'"$NBSP"$'\n'"$bottom"$'\n'"$footer" '' "$claude_idle"
+    "$bottom"$'\n❯'"$NBSP"$'\n'"$bottom"$'\n'"$footer" "$claude_idle"
   pass "matrix: claude's titled top rule proves an idle composer empty and a draft pending (#5601, #5558)"
 }
 
@@ -873,7 +828,6 @@ test_matrix_claude_reset_prefixed_glyph() {
   local screen plain
   screen=$'pane transcript\n'"${ESC}[m❯${NBSP}"
   plain=$'pane transcript\n❯'"$NBSP"
-  assert_screen "reset-prefixed claude glyph on tmux" empty "$CAPS_TMUX" "$screen" 1
   assert_screen "reset-prefixed claude glyph on herdr" empty "$CAPS_STYLED" "$screen"
   assert_screen "reset-prefixed claude glyph styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
   assert_screen "reset-prefixed claude glyph unstyled" empty "$CAPS_PLAIN" "$plain"
@@ -888,69 +842,44 @@ test_strict_blank_row_divergence() {
   # permissive posture has silently returned and away-mode injection would
   # again type escalations into unproven panes.
   local out
-  # Permissive read this blank cursor row as empty = safe to inject.
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" $'some output\nmore output\n' 2)
-  [ "$out" = unknown ] || fail "a blank unidentified cursor row must be unknown (was permissive empty), got '$out'"
+  out=$(fm_composer_classify_screen "$CAPS_STYLED" $'some output\nmore output\n')
+  [ "$out" = unknown ] || fail "a blank unidentified row must be unknown (was permissive empty), got '$out'"
   # A dead shell's prompt row.
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" $'output\n$ ' 1)
+  out=$(fm_composer_classify_screen "$CAPS_STYLED" $'output\n$ ')
   [ "$out" = unknown ] || fail "a dead-shell prompt row must be unknown, got '$out'"
   # A bare busy-footer row is not a composer container.
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" $'Working...' 0)
+  out=$(fm_composer_classify_screen "$CAPS_STYLED" $'Working...')
   [ "$out" = unknown ] || fail "a bare busy-footer row must be unknown (was permissive empty), got '$out'"
-  # An unidentified free-text cursor row carries no container proof either.
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" $'output\nhuman draft text' 1)
+  # An unidentified free-text row carries no container proof either.
+  out=$(fm_composer_classify_screen "$CAPS_STYLED" $'output\nhuman draft text')
   [ "$out" = unknown ] || fail "an unidentified text row must be unknown under strict, got '$out'"
-  # A blank screen with no cursor capability.
+  # A blank screen.
   out=$(fm_composer_classify_screen "$CAPS_PLAIN" $'\n\n')
   [ "$out" = unknown ] || fail "a blank screen must be unknown, got '$out'"
   pass "strict posture: blank and unidentified rows are unknown, never injectable empty"
 }
 
-test_bare_wrap_region_classifies() {
-  # Long typed input wraps below the glyph row; the cursor rides the wrapped
-  # continuation. The region is IDENTIFIED (glyph row + contiguous non-blank,
-  # non-structural rows), so a swallowed Enter still reads pending and earns
-  # its retry; a wrapped GHOST suggestion still proves empty.
-  local wrapped ghost_wrapped out
-  wrapped=$'❯ a very long steer message that\nwraps onto the following line'
-  assert_screen "wrapped typed input" pending "$CAPS_TMUX" "$wrapped" 1
-  wrapped=$'❯ wrapped typed input\ncontinues without a terminal-inserted glyph'
-  assert_screen "ordinary wrapped input" pending "$CAPS_TMUX" "$wrapped" 1
-  ghost_wrapped=$'❯ '"${ESC}[2ma long rotating suggestion that${ESC}[0m"$'\n'"${ESC}[2mwraps onto the next line${ESC}[0m"
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" "$ghost_wrapped" 1)
-  [ "$out" = empty ] || fail "a wrapped ghost suggestion should still prove empty, got '$out'"
-  # A structural row between the glyph and the cursor breaks the wrap claim.
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" $'❯ text\n────────────────\nbelow the rule' 2)
-  [ "$out" = unknown ] || fail "a rule between glyph and cursor must break the wrap region, got '$out'"
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" $'❯ text\n$ live shell' 1)
-  [ "$out" = unknown ] || fail "a shell prompt below a glyph row must not become wrapped input, got '$out'"
-  pass "fm_composer_classify_screen: the bare composer's wrap region stays identified; structure breaks it"
-}
 
 test_contiguous_transcript_reanchors_on_live_prompt() {
   local screen
   screen=$'❯ hi\nHello!\n❯'
   assert_screen "contiguous transcript live prompt on cursorless styled backend" empty "$CAPS_STYLED_NOID" "$screen"
   assert_screen "contiguous transcript live prompt on cursorless plain backend" empty "$CAPS_PLAIN" "$screen"
-  assert_screen "contiguous transcript live prompt with cursor" empty "$CAPS_TMUX" "$screen" 2
   pass "fm_composer_classify_screen: a row-leading agent glyph reanchors the live composer"
 }
 
 test_lower_dead_shell_invalidates_cursorless_candidate() {
-  local stale live out
+  local stale live
   stale=$'old transcript\n❯\nprocess exited\n$'
   assert_screen "stale composer above dead shell on herdr" unknown "$CAPS_STYLED" "$stale"
   assert_screen "stale composer above dead shell styled without identity" unknown "$CAPS_STYLED_NOID" "$stale"
   assert_screen "stale composer above dead shell unstyled" unknown "$CAPS_PLAIN" "$stale"
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" "$stale" 1)
-  [ "$out" = empty ] \
-    || fail "cursor mode must keep the cursor-anchored composer verdict, got '$out'"
 
   live=$'transcript shell snippet\n$ echo old output\nmore transcript\n❯'
   assert_screen "shell transcript above live composer on herdr" empty "$CAPS_STYLED" "$live"
   assert_screen "shell transcript above live composer styled without identity" empty "$CAPS_STYLED_NOID" "$live"
   assert_screen "shell transcript above live composer unstyled" empty "$CAPS_PLAIN" "$live"
-  pass "fm_composer_classify_screen: a lower dead shell invalidates only cursorless stale composers"
+  pass "fm_composer_classify_screen: a lower dead shell invalidates stale composers"
 }
 
 test_cursorless_bare_wrap_region_classifies() {
@@ -966,7 +895,7 @@ test_cursorless_bare_wrap_region_classifies() {
   assert_screen "blank-separated codex status unstyled" empty "$CAPS_PLAIN" "$status"
 
   bounded=$'────────────────────────\n❯\n────────────────────────\nClaude 4.1'
-  assert_screen "rule-bounded claude footer on herdr" empty "$CAPS_STYLED" "$bounded" '' probe-absent
+  assert_screen "rule-bounded claude footer on herdr" empty "$CAPS_STYLED" "$bounded" probe-absent
   assert_screen "rule-bounded claude footer styled without identity" empty "$CAPS_STYLED_NOID" "$bounded"
   assert_screen "rule-bounded claude footer unstyled" empty "$CAPS_PLAIN" "$bounded"
 
@@ -1018,20 +947,12 @@ test_incomplete_lower_box_invalidates_stale_candidate() {
 test_titled_bottom_requires_matching_width() {
   local screen out
   screen=$'╭────────────────────────╮\n│ ❯                      │\n╰─ Grok ─╯'
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" "$screen" 1)
+  out=$(fm_composer_classify_screen "$CAPS_STYLED" "$screen")
   [ "$out" = unknown ] \
     || fail "a short titled bottom must not prove an empty box, got '$out'"
   pass "fm_composer_classify_screen: titled bottoms retain full box geometry"
 }
 
-test_cursor_on_proven_box_bottom_classifies_content() {
-  local screen out
-  screen=$'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯'
-  out=$(fm_composer_classify_screen "$CAPS_TMUX" "$screen" 2)
-  [ "$out" = empty ] \
-    || fail "a cursor on a proven box bottom must classify its content, got '$out'"
-  pass "fm_composer_classify_screen: a proven box tolerates a bottom-border cursor"
-}
 
 test_selected_content_is_composer_scoped_and_wrap_normalized() {
   local screen out
@@ -1097,7 +1018,6 @@ test_agy_separated_content_extraction
 test_matrix_claude_titled_top_rule
 test_matrix_claude_reset_prefixed_glyph
 test_strict_blank_row_divergence
-test_bare_wrap_region_classifies
 test_contiguous_transcript_reanchors_on_live_prompt
 test_lower_dead_shell_invalidates_cursorless_candidate
 test_cursorless_bare_wrap_region_classifies
@@ -1105,7 +1025,6 @@ test_cursorless_container_rejects_contiguous_lower_activity
 test_bottom_most_candidate_wins
 test_incomplete_lower_box_invalidates_stale_candidate
 test_titled_bottom_requires_matching_width
-test_cursor_on_proven_box_bottom_classifies_content
 test_selected_content_is_composer_scoped_and_wrap_normalized
 
 test_queued_enter_verdict_busy_pending_is_empty() {
@@ -1139,8 +1058,6 @@ test_queued_enter_verdict_busy_pending_is_empty
 test_queued_enter_verdict_idle_pending_stays_pending
 test_queued_enter_verdict_does_not_convert_other_states
 
-# The selected row sits on cursor row 1 so a tmux read whose cursor is that
-# row, and a cursorless read, both still see unsubmitted text.
 exit_picker_screen() {
   printf '%s\n' \
     'Background work is running' \
@@ -1163,20 +1080,18 @@ test_background_exit_picker_stays_pending_and_blocks_retry() {
   [ -z "$out" ] || fail "a miss must print nothing, got '$out'"
   out=$(fm_composer_blocking_dialog "$(printf '%s\n' 'Background work is running' 'Exit and stop tasks')"); rc=$?
   [ "$rc" -eq 1 ] || fail "two of the three strings must not match"
-  out=$(fm_composer_blocking_dialog "$(printf '%s\n' "$screen" '' '')"); rc=$?
+  out=$(fm_composer_blocking_dialog "$(printf '%s\n' "$screen" '')"); rc=$?
   [ "$rc" -eq 0 ] || fail "blank rows below the footer should still match"
   sink=$(mktemp)
   FM_COMPOSER_DIALOG_SINK=$sink
-  out=$(fm_composer_classify_screen 'styled=1' "$screen" 1)
-  [ "$out" = pending ] || fail "cursor on the selected row should stay pending, got '$out'"
-  [ "$(cat "$sink")" = 'Claude background-task exit picker' ] || fail "classify should note the dialog, got '$(cat "$sink")'"
   out=$(fm_composer_classify_screen 'styled=1' "$screen")
-  [ "$out" = pending ] || fail "a styled cursorless picker should stay pending, got '$out'"
+  [ "$out" = pending ] || fail "the selected row should stay pending, got '$out'"
+  [ "$(cat "$sink")" = 'Claude background-task exit picker' ] || fail "classify should note the dialog, got '$(cat "$sink")'"
   unset FM_COMPOSER_DIALOG_SINK
   rm -f "$sink"
   fm_composer_dialog_sink_prepare || fail "the dialog sink could not be prepared"
   sink=$FM_COMPOSER_DIALOG_SINK
-  fm_composer_classify_screen 'styled=1' "$screen" 1 >/dev/null
+  fm_composer_classify_screen 'styled=1' "$screen" >/dev/null
   out=$(fm_composer_blocking_dialog_noted) || fail "a prepared sink should report the noted picker"
   [ "$out" = 'Claude background-task exit picker' ] || fail "noted dialog was '$out'"
   fm_composer_dialog_sink_release
@@ -1198,7 +1113,7 @@ quoted_exit_picker_screen() {
     'Background work is running' \
     '❯ 1. Exit and stop tasks' \
     'Enter to confirm · Esc to cancel' \
-    '' \
+    \
     '╭──────────────╮' \
     '│ > next steer │' \
     '╰──────────────╯'
@@ -1231,7 +1146,7 @@ test_dialog_note_skips_the_match_when_no_sink_is_set() {
   [ "$rc" -eq 1 ] || fail "a note without a sink should return 1, got $rc"
   [ -z "$out" ] || fail "a note without a sink should print nothing, got '$out'"
   [ -z "${FM_COMPOSER_DIALOG_SINK:-}" ] || fail "a note without a sink must not create one"
-  out=$(fm_composer_classify_screen 'styled=1' "$screen" 1)
+  out=$(fm_composer_classify_screen 'styled=1' "$screen")
   [ "$out" = pending ] || fail "classify without a sink should stay pending, got '$out'"
   trap 'true' RETURN
   before=$(trap -p RETURN)
@@ -1261,7 +1176,7 @@ test_quoted_exit_picker_text_is_not_a_dialog() {
   [ "$rc" -eq 1 ] || fail "a selected row above the heading must not match"
   fm_composer_dialog_sink_prepare || fail "the dialog sink could not be prepared"
   sink=$FM_COMPOSER_DIALOG_SINK
-  out=$(fm_composer_classify_screen 'styled=1' "$screen" 1)
+  out=$(fm_composer_classify_screen 'styled=1' "$screen")
   [ ! -s "$sink" ] || fail "quoted picker text must not be noted as a dialog, got '$(cat "$sink")'"
   fm_composer_dialog_sink_release
   [ "$out" = pending ] || fail "quoted picker text must keep the ordinary pending verdict, got '$out'"

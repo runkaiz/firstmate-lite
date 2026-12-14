@@ -145,18 +145,19 @@
 #      `resolved` never become current state or detail.
 #   5. Missing meta or torn-down worktree: report unknown · none. If no run is
 #      attributed to this crew, a dead endpoint also reports unknown · none rather
-#      than trusting a stale status log. On tmux and herdr, which own a
+#      than trusting a stale status log. On herdr, which owns a
 #      recovery-grade classifier, only its positive death evidence reads as gone
 #      (the endpoint is authoritatively absent, or its pane holds no agent); an
 #      endpoint that merely failed to answer reports unknown · none as
 #      unreachable, and an alive endpoint whose scrollback read failed is still
 #      classified by step 4. Backends with no classifier keep reading a failed
 #      capture as gone. The fallback's own comment owns the per-verdict rules.
-#      On tmux/herdr, ship_landed may instead emit done · landed when local
+#      On herdr, ship_landed may instead emit done · landed when local
 #      evidence proves a finished ship landed with no tracked edits or open
-#      needs-decision/blocked declaration. This covers gone fallbacks, a
-#      readable tmux pane whose agent is positively dead, and done status-log
-#      or run-step readings whose endpoint is positively dead/missing.
+#      needs-decision/blocked declaration. This covers gone fallbacks and done
+#      status-log or run-step readings whose endpoint is positively dead/missing.
+#      A legacy record from a removed backend (including tmux) reports
+#      unknown · none naming the removed backend.
 #      Live or unreadable endpoints retain their original readings, as do
 #      non-done run-step readings. This display classification awaits cleanup;
 #      bin/fm-teardown.sh retains its own removal proof.
@@ -170,8 +171,6 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 
-# shellcheck source=bin/fm-tmux-lib.sh
-. "$SCRIPT_DIR/fm-tmux-lib.sh"
 # shellcheck source=bin/fm-backend.sh
 . "$SCRIPT_DIR/fm-backend.sh"
 # shellcheck source=bin/fm-classify-lib.sh
@@ -213,7 +212,7 @@ SEP=' · '
 # Emit the one canonical line and exit 0. Detail is optional.
 emit() {  # <state> <source> [detail]
   case "$1:$2:${TASK_BACKEND:-}" in
-    done:status-log:tmux|done:status-log:herdr|done:run-step:tmux|done:run-step:herdr)
+    done:status-log:herdr|done:run-step:herdr)
       if [ -n "$BACKEND_TARGET" ]; then
         case "$(fm_backend_agent_state "$TASK_BACKEND" "$BACKEND_TARGET")" in
           dead|missing)
@@ -290,15 +289,6 @@ LOG_VERB=$(status_line_verb "$LOG_LINE")
 # The attributed run path below takes precedence over backend activity.
 TASK_BACKEND=$(fm_backend_of_meta "$META")
 BACKEND_TARGET=$(fm_backend_target_of_meta "$META")
-EXPECTED_LABEL="fm-$ID"
-
-# tmux supplies the pane tail for harness-specific checks, including the
-# launch-prompt backstop in fm_busy_classify.
-crew_busy_verdict() {  # <target>
-  local tail40
-  tail40=$(fm_backend_capture "$TASK_BACKEND" "$1" 40 "$EXPECTED_LABEL" 2>/dev/null) || tail40=''
-  fm_busy_classify "$TASK_BACKEND" "$1" "$HARNESS" "$ID" "$STATE" "$tail40"
-}
 
 # --- no-mistakes run lookup (authoritative when a run matches this branch) --
 # trim, strip_quotes, the bounded nm_run call, nm_field's TOON parse, and the
@@ -1200,32 +1190,10 @@ if [ "$TASK_BACKEND" = herdr ]; then
       esac
       ;;
   esac
-elif [ "$TASK_BACKEND" != tmux ]; then
+elif fm_backend_list_contains "$FM_BACKEND_REMOVED" "$TASK_BACKEND"; then
+  emit unknown none "removed backend: $TASK_BACKEND (clean this task up by hand after switching to herdr)"
+else
   emit unknown none "unsupported backend: $TASK_BACKEND"
-elif ! tmux display-message -p -t "$BACKEND_TARGET" '#{pane_id}' >/dev/null 2>&1; then
-  # A failed display probe alone is ambiguous. Only tmux's recovery-grade
-  # classifier can prove that the recorded window or its agent is gone.
-  AGENT_STATE=$(fm_backend_agent_state "$TASK_BACKEND" "$BACKEND_TARGET")
-  case "$AGENT_STATE" in
-    alive) ;;
-    missing) emit_gone ;;
-    dead) emit_gone " (agent gone, pane shell remains)" ;;
-    *) emit unknown none "backend unreachable ($TASK_BACKEND endpoint state: $AGENT_STATE)" ;;
-  esac
-fi
-
-if [ "$TASK_BACKEND" = tmux ] && [ "$KIND" != secondmate ]; then
-  if [ "$KIND" = ship ] && [ "$LOG_VERB" = "done" ] \
-    && [ "$(fm_backend_agent_state "$TASK_BACKEND" "$BACKEND_TARGET")" = dead ] \
-    && ship_landed; then
-    emit_gone " (agent gone, pane shell remains)"
-  fi
-  BUSY_VERDICT=$(crew_busy_verdict "$BACKEND_TARGET")
-  case "${BUSY_VERDICT%% *}" in
-    busy) emit working pane "harness busy (${BUSY_VERDICT#* })" ;;
-    idle) ;;
-    *) emit unknown pane "harness state unavailable ($BUSY_VERDICT)" ;;
-  esac
 fi
 
 # Fall back to the resolved status declaration, but ONLY when its verb maps to a real

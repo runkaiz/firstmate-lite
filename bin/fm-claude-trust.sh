@@ -15,8 +15,8 @@
 #   <project>   the primary checkout that worktree belongs to
 #   <home>      the seeded secondmate home this spawn launches into
 #   <id>        the secondmate id that home must already be marked for
-#   --lab-home  the disposable lab home bin/fm-live-lab.sh launches a lab
-#               primary in
+#   --lab-home  a disposable lab home (bin/fm-lab-home.sh) a lab primary
+#               launches in
 # Prints one line naming what it registered; refuses loudly on anything else.
 #
 # WHY THIS EXISTS. Claude Code gates a folder it has never seen behind an
@@ -43,7 +43,7 @@
 # TWO PROJECT-CONFIG ENTRIES IN WORKTREE MODE, NOT ONE. Registering both flags
 # on the worktree entry alone (the original trust-only design) leaves the
 # external-imports dialog showing. Verified 2026-09-06 by disassembling the
-# installed `claude` binary and reproducing in an isolated three-way tmux
+# installed `claude` binary and reproducing in an isolated three-way
 # launch: Claude Code's own trust check (`Rde`) reads the canonical
 # project-root entry first and, failing that, falls back to an ancestor walk
 # from the worktree upward that DOES reach the worktree's own entry - which is
@@ -103,17 +103,16 @@
 # consent-gated external-imports flags land on that resolved canonical
 # checkout, never on the linked-worktree argument itself.
 #
-# The test is deliberately NOT a treehouse path prefix. Treehouse's
-# root is configurable (--root, TREEHOUSE_ROOT, config, and a relative
-# in-project pool), so a prefix check would refuse legitimate roots, accept
-# whatever a mutable env var names, and add exactly the policy surface this
-# registration must not grow. The structural test is verified for treehouse
-# worktrees, which are linked git worktrees.
+# The test is deliberately NOT a task-copy root path prefix. That root is
+# configurable (config/git-worktree-root), so a prefix check would refuse
+# legitimate roots and add exactly the policy surface this registration must
+# not grow. Native task copies are linked git worktrees, which the structural
+# test accepts.
 #
 # SECONDMATE-HOME MODE. A secondmate home is a whole firstmate instance rather
 # than a task worktree, and bin/fm-home-seed.sh produces it in two shapes: a
-# leased treehouse worktree (linked) and a standalone clone of the firstmate
-# repo (a primary checkout). The worktree test above therefore cannot decide
+# linked worktree and a standalone clone of the firstmate repo (a primary
+# checkout). The worktree test above therefore cannot decide
 # this case at all - it refuses the standalone clone as a primary checkout,
 # which is why a claude secondmate in an explicit ~/fm-homes/<id> home met the
 # dialog with nothing registered. Git shape is not the evidence here; THE SEED
@@ -137,15 +136,15 @@
 # argument to gate external-imports consent against, so the two import flags
 # are never written there.
 #
-# LAB-HOME MODE. A disposable lab primary (bin/fm-live-lab.sh) launches in a lab
+# LAB-HOME MODE. A disposable lab primary launches in a lab
 # home that is neither a task worktree nor a seeded secondmate home.
 # The evidence is structural: the home must carry bin/fm-lab-home.sh's marker
 # (a regular file this user owns, never a symlink, holding the token
 # bin/fm-gate-refuse-lib.sh owns), hold
 # AGENTS.md and bin/, and be a primary git checkout whose top level is exactly
 # the argument, because Claude Code keys the launch to that root. It is
-# trust-only for the same reason as a secondmate home, and bin/fm-live-lab.sh
-# removes the entry again when it tears the lab down.
+# trust-only for the same reason as a secondmate home, and whoever tears the
+# lab down removes the entry again.
 #
 # Only the launching user's own store is written. In worktree mode: the
 # projects entries for the worktree path and the resolved canonical project

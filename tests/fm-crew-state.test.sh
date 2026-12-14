@@ -7,7 +7,7 @@
 # reads the AUTHORITATIVE source (a matching no-mistakes run-step, else the
 # semantic busy-state contract) and reconciles the possibly-stale log against it. These
 # cases pin every branch of that logic, hermetically, over real throwaway git
-# repos with a fake `no-mistakes` (run-step source) and a fake `tmux` (pane
+# repos with a fake `no-mistakes` (run-step source) and a fake `herdr` (pane
 # source):
 #   (a) active run-step is authoritative                          -> run-step
 #   (b) needs-decision/blocked log + resumed run = SUPERSEDED     -> run-step
@@ -73,7 +73,7 @@ make_repo_on_branch() {  # <dir> <branch>
 }
 
 # A fakebin with a fake `no-mistakes` (serves the env-driven run output) and a
-# fake `tmux` (serves a busy or idle pane). The fake no-mistakes mirrors the real
+# fake `herdr` (serves a native agent state and pane). The fake no-mistakes mirrors the real
 # command surface the helper uses: `axi` (the identity overview), `axi status`,
 # and `axi status --run <id>` (the
 # `axi` surface - no runs-listing subcommand exists under it, verified against
@@ -216,39 +216,6 @@ case "${1:-}" in
 esac
 exit 1
 SH
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-# FM_FAKE_TMUX_MISSING: the window is authoritatively gone - every addressed
-# call fails, but the session inventory still answers successfully and simply
-# omits the window, which is what proves absence.
-# FM_FAKE_TMUX_UNREADABLE: tmux itself cannot answer - it fails to execute (a
-# trimmed PATH) or errors non-definitively - so even the inventory fails, with
-# a message that is NOT one of the definitive no-session/no-server/no-socket
-# responses that fm_backend_tmux_agent_state owns as death.
-[ "${FM_FAKE_TMUX_UNREADABLE:-0}" = 1 ] && { printf 'no current client\n' >&2; exit 1; }
-case "${1:-}" in
-  list-windows)
-    if [ "${FM_FAKE_TMUX_MISSING:-0}" != 1 ] && [ -n "${FM_FAKE_TMUX_WINDOW:-}" ]; then
-      printf '%s\n' "$FM_FAKE_TMUX_WINDOW"
-    fi
-    # A successful but empty inventory: it omits the crew's window, so absence
-    # is proved by the answer rather than by an addressed call failing. Only
-    # reached once display-message has already failed.
-    ;;
-  display-message)
-    [ "${FM_FAKE_TMUX_MISSING:-0}" = 1 ] && exit 1
-    case "${*: -1}" in
-      '#{pane_current_command}') printf '%s\n' "${FM_FAKE_TMUX_COMMAND:-%1}" ;;
-      *) printf '%%1\n' ;;
-    esac ;;
-  capture-pane)
-    [ "${FM_FAKE_TMUX_MISSING:-0}" = 1 ] && exit 1
-    if [ "${FM_FAKE_BUSY:-0}" = 1 ]; then printf 'work in progress\n%s\n' "${FM_FAKE_BUSY_TEXT:-esc to interrupt}"
-    else printf 'all quiet\n> \n'; fi ;;
-esac
-exit 0
-SH
   cat > "$fb/herdr" <<'SH'
 #!/usr/bin/env bash
 set -u
@@ -265,7 +232,8 @@ case "${1:-}" in
       read)
         [ "${FM_FAKE_HERDR_MISSING:-0}" = 1 ] && exit 1
         [ "${FM_FAKE_HERDR_READ_FAIL:-0}" = 1 ] && exit 1
-        if [ "${FM_FAKE_HERDR_BUSY:-0}" = 1 ]; then printf 'work in progress\nesc to interrupt\n'
+        if [ "${FM_FAKE_HERDR_BUSY:-0}" = 1 ] || [ "${FM_FAKE_BUSY:-0}" = 1 ]; then
+          printf 'work in progress\n%s\n' "${FM_FAKE_BUSY_TEXT:-esc to interrupt}"
         else printf 'all quiet\n> \n'; fi
         exit 0 ;;
       get)
@@ -302,14 +270,14 @@ case "${1:-}" in
 esac
 exit 0
 SH
-  chmod +x "$fb/no-mistakes" "$fb/gh" "$fb/gh-axi" "$fb/glab" "$fb/tea" "$fb/gerrit-axi" "$fb/tmux" "$fb/herdr"
+  chmod +x "$fb/no-mistakes" "$fb/gh" "$fb/gh-axi" "$fb/glab" "$fb/tea" "$fb/gerrit-axi" "$fb/herdr"
   printf '%s\n' "$fb"
 }
 
 make_no_timeout_toolbin() {  # <dir> -> echoes toolbin path
   local dir=$1 tb="$1/notimeoutbin" tool real
   mkdir -p "$tb"
-  for tool in bash git grep sed head cut tail dirname perl; do
+  for tool in bash git grep sed head cut tail dirname perl jq; do
     real=$(command -v "$tool" || true)
     [ -n "$real" ] || fail "missing tool for no-timeout path: $tool"
     ln -s "$real" "$tb/$tool"
@@ -351,15 +319,11 @@ reset_fakes() {
   FM_FAKE_RUNS_LIST=""
   FM_FAKE_BUSY=0
   FM_FAKE_BUSY_TEXT=
-  FM_FAKE_TMUX_MISSING=0
-  FM_FAKE_TMUX_UNREADABLE=0
-  FM_FAKE_TMUX_WINDOW=
-  FM_FAKE_TMUX_COMMAND=
   FM_FAKE_HERDR_BUSY=0
   FM_FAKE_HERDR_MISSING=0
   FM_FAKE_HERDR_READ_FAIL=0
   FM_FAKE_HERDR_HUSK=0
-  FM_FAKE_HERDR_AGENT_STATUS=""
+  FM_FAKE_HERDR_AGENT_STATUS=idle
   FM_FAKE_HERDR_PROCESS=agent
   FM_FAKE_HERDR_SHELL_PID=$$
   FM_FAKE_CI_LOGS=""
@@ -384,8 +348,7 @@ reset_fakes() {
   FM_FAKE_GERRIT_READ_FAIL=0
   FM_FAKE_GERRIT_READ_LOG=
   unset FM_FAKE_PR_47_STATE FM_FAKE_PR_47_MERGED FM_FAKE_PR_48_STATE FM_FAKE_PR_48_MERGED
-  export FM_FAKE_AXI_STATUS FM_FAKE_AXI_STATUS_RUN FM_FAKE_RUNS_LIST FM_FAKE_BUSY FM_FAKE_BUSY_TEXT FM_FAKE_TMUX_MISSING FM_FAKE_TMUX_UNREADABLE
-  export FM_FAKE_TMUX_WINDOW FM_FAKE_TMUX_COMMAND
+  export FM_FAKE_AXI_STATUS FM_FAKE_AXI_STATUS_RUN FM_FAKE_RUNS_LIST FM_FAKE_BUSY FM_FAKE_BUSY_TEXT
   export FM_FAKE_HERDR_BUSY FM_FAKE_HERDR_MISSING FM_FAKE_HERDR_READ_FAIL FM_FAKE_HERDR_HUSK FM_FAKE_HERDR_AGENT_STATUS FM_FAKE_HERDR_PROCESS FM_FAKE_HERDR_SHELL_PID FM_FAKE_CI_LOGS
   export FM_FAKE_DAEMON_DOWN FM_FAKE_DAEMON_TIMEOUT FM_FAKE_DAEMON_PROBE_LOG FM_FAKE_AXI_HOME
   export FM_FAKE_AXI_HOME_ERROR FM_FAKE_AXI_STATUS_RUN_ERROR FM_FAKE_AXI_STATUS_ERROR
@@ -838,7 +801,7 @@ test_active_run_is_authoritative() {
   local d; d=$(new_case active)
   make_repo_on_branch "$d/wt" fm/feat-a
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-a.meta" "window=fm:fm-feat-a" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-a.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-a)"
   local out; out=$(run_crew_state "$d" feat-a)
   assert_contains "$out" "state: working" "active run -> working"
@@ -853,7 +816,7 @@ test_stale_needs_decision_superseded() {
   local d; d=$(new_case superseded)
   make_repo_on_branch "$d/wt" fm/feat-b
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-b.meta" "window=fm:fm-feat-b" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-b.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'working: started\nneeds-decision: pick A or B\n' > "$d/state/feat-b.status"
   FM_FAKE_AXI_STATUS="$(run_fixing fm/feat-b)"
   local out; out=$(run_crew_state "$d" feat-b)
@@ -869,7 +832,7 @@ test_stale_blocked_superseded() {
   local d; d=$(new_case superseded-blocked)
   make_repo_on_branch "$d/wt" fm/feat-bb
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-bb.meta" "window=fm:fm-feat-bb" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-bb.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'blocked: waiting on review answer\n' > "$d/state/feat-bb.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-bb)"
   local out; out=$(run_crew_state "$d" feat-bb)
@@ -888,7 +851,7 @@ test_daemon_claim_over_live_run_reads_run_alive() {
   local d; d=$(new_case daemon-claim-live)
   make_repo_on_branch "$d/wt" fm/feat-dl
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dl.meta" "window=fm:fm-feat-dl" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-dl.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'blocked: no-mistakes daemon unreachable, drive run: read response: i/o timeout\n' \
     > "$d/state/feat-dl.status"
   FM_FAKE_AXI_STATUS="$(run_fixing_active_recent fm/feat-dl)"
@@ -909,7 +872,7 @@ test_socket_refusal_over_stale_fixing_run_reports_blocked() {
   local d; d=$(new_case daemon-socket-refused)
   make_repo_on_branch "$d/wt" fm/feat-dq
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dq.meta" "window=fm:fm-feat-dq" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-dq.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'blocked: no-mistakes daemon socket refused connections\n' \
     > "$d/state/feat-dq.status"
   FM_FAKE_AXI_STATUS="$(run_fixing_active_quiet fm/feat-dq)"
@@ -943,7 +906,7 @@ test_socket_refusal_over_terminal_run_reports_blocked() {
   local d; d=$(new_case daemon-socket-refused-terminal)
   make_repo_on_branch "$d/wt" fm/feat-dqt
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dqt.meta" "window=fm:fm-feat-dqt" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-dqt.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'blocked: no-mistakes daemon socket refused connections\n' \
     > "$d/state/feat-dqt.status"
   FM_FAKE_AXI_STATUS="$(run_failed fm/feat-dqt)"
@@ -962,7 +925,7 @@ test_socket_refusal_override_expires_when_the_crew_moves_on() {
   d=$(new_case daemon-socket-refused-superseded)
   make_repo_on_branch "$d/wt" fm/feat-ds
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ds.meta" "window=fm:fm-feat-ds" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ds.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'blocked: no-mistakes daemon socket is missing\n' > "$d/state/feat-ds.status"
   FM_FAKE_AXI_STATUS="$(run_fixing_active_recent fm/feat-ds)"
   out=$(run_crew_state "$d" feat-ds)
@@ -999,7 +962,7 @@ test_ordinary_blocked_over_live_run_keeps_plain_superseded() {
   local d; d=$(new_case ordinary-blocked-live)
   make_repo_on_branch "$d/wt" fm/feat-ob
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ob.meta" "window=fm:fm-feat-ob" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ob.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'blocked: database upload failed with broken pipe\n' > "$d/state/feat-ob.status"
   FM_FAKE_AXI_STATUS="$(run_fixing_active_recent fm/feat-ob)"
   local out; out=$(run_crew_state "$d" feat-ob)
@@ -1016,7 +979,7 @@ test_genuine_daemon_down_reports_blocked() {
   local d; d=$(new_case daemon-down)
   make_repo_on_branch "$d/wt" fm/feat-dd
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dd.meta" "window=fm:fm-feat-dd" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-dd.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'blocked: no-mistakes daemon socket refused connections\n' > "$d/state/feat-dd.status"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_BUSY=0
@@ -1034,7 +997,7 @@ test_genuine_parked_not_superseded() {
   local d; d=$(new_case parked)
   make_repo_on_branch "$d/wt" fm/feat-c
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-c.meta" "window=fm:fm-feat-c" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-c.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'needs-decision: review gate\n' > "$d/state/feat-c.status"
   FM_FAKE_AXI_STATUS="$(run_parked fm/feat-c)"
   local out; out=$(run_crew_state "$d" feat-c)
@@ -1056,7 +1019,7 @@ test_parked_human_decision_comes_from_the_action_column() {
   d=$(new_case parked-ask-user-action-column)
   make_repo_on_branch "$d/wt" fm/feat-au
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-au.meta" "window=fm:fm-feat-au" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-au.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'needs-decision: review gate\n' > "$d/state/feat-au.status"
   FM_FAKE_AXI_STATUS="$(run_parked fm/feat-au)"
   out=$(run_crew_state "$d" feat-au)
@@ -1072,7 +1035,7 @@ test_parked_human_decision_comes_from_the_action_column() {
   d=$(new_case parked-ask-user-prose-only)
   make_repo_on_branch "$d/wt" fm/ask-user-authority-fix
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ap.meta" "window=fm:fm-feat-ap" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ap.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'working: validation under way\n' > "$d/state/feat-ap.status"
   FM_FAKE_AXI_STATUS="$(run_parked_crewmate_gate_with_ask_user_prose fm/ask-user-authority-fix)"
   # Guard the counterexample against going vacuous: the payload this gate is read
@@ -1092,7 +1055,7 @@ test_parked_human_decision_comes_from_the_action_column() {
   d=$(new_case parked-ask-user-reordered)
   make_repo_on_branch "$d/wt" fm/feat-ar
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ar.meta" "window=fm:fm-feat-ar" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ar.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'needs-decision: review gate\n' > "$d/state/feat-ar.status"
   FM_FAKE_AXI_STATUS="$(run_parked_reordered_columns fm/feat-ar)"
   out=$(run_crew_state "$d" feat-ar)
@@ -1108,7 +1071,7 @@ test_parked_human_decision_comes_from_the_action_column() {
   d=$(new_case parked-free-text-before-action)
   make_repo_on_branch "$d/wt" fm/feat-af
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-af.meta" "window=fm:fm-feat-af" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-af.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'needs-decision: review gate\n' > "$d/state/feat-af.status"
   FM_FAKE_AXI_STATUS="$(run_parked_free_text_before_action fm/feat-af)"
   # Non-vacuity: the payload must really carry the token at the comma offset the
@@ -1133,7 +1096,7 @@ test_parked_human_decision_comes_from_the_action_column() {
   d=$(new_case parked-unbraced-findings-precursor)
   make_repo_on_branch "$d/wt" fm/feat-ub
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ub.meta" "window=fm:fm-feat-ub" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ub.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'needs-decision: review gate\n' > "$d/state/feat-ub.status"
   FM_FAKE_AXI_STATUS="$(run_parked_unbraced_findings_precursor fm/feat-ub)"
   # Non-vacuity: the payload must really carry an unbraced findings block ahead
@@ -1154,7 +1117,7 @@ test_scalar_gate_parked_not_superseded() {
   local d; d=$(new_case parked-scalar-gate)
   make_repo_on_branch "$d/wt" fm/feat-cs
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cs.meta" "window=fm:fm-feat-cs" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cs.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'needs-decision: review gate\n' > "$d/state/feat-cs.status"
   FM_FAKE_AXI_STATUS="$(run_parked_scalar_gate_running fm/feat-cs)"
   local out; out=$(run_crew_state "$d" feat-cs)
@@ -1171,7 +1134,7 @@ test_gate_block_parked_not_superseded() {
   local d; d=$(new_case parked-gate-block)
   make_repo_on_branch "$d/wt" fm/feat-cb
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cb.meta" "window=fm:fm-feat-cb" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cb.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'needs-decision: review gate\n' > "$d/state/feat-cb.status"
   FM_FAKE_AXI_STATUS="$(run_parked_in_gate_block fm/feat-cb)"
   local out; out=$(run_crew_state "$d" feat-cb)
@@ -1188,7 +1151,7 @@ test_ci_ready_done_log_beats_monitoring_run() {
   local d; d=$(new_case ci-ready)
   make_repo_on_branch "$d/wt" fm/feat-ci
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ci.meta" "window=fm:fm-feat-ci" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ci.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/2 checks green\n' > "$d/state/feat-ci.status"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-ci)"
   local out; out=$(run_crew_state "$d" feat-ci)
@@ -1209,7 +1172,7 @@ test_ci_monitoring_checks_green_surfaces_done() {
   local d; d=$(new_case ci-green)
   make_repo_on_branch "$d/wt" fm/feat-cigreen
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cigreen.meta" "window=fm:fm-feat-cigreen" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cigreen.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   # No status-log line at all: the crew never reported its own checks-green line.
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-cigreen)"
   FM_FAKE_CI_LOGS=$(cat <<'EOF'
@@ -1230,7 +1193,7 @@ test_top_level_ci_checks_green_surfaces_done() {
   local d; d=$(new_case top-level-ci-green)
   make_repo_on_branch "$d/wt" fm/feat-topcigreen
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-topcigreen.meta" "window=fm:fm-feat-topcigreen" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-topcigreen.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_top_level_ci fm/feat-topcigreen)"
   FM_FAKE_CI_LOGS="all CI checks passed - still monitoring until merged or closed"
   local out; out=$(run_crew_state "$d" feat-topcigreen)
@@ -1246,7 +1209,7 @@ test_ci_monitoring_no_checks_terminal_surfaces_done() {
   local d; d=$(new_case ci-nochecks)
   make_repo_on_branch "$d/wt" fm/feat-cinochecks
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cinochecks.meta" "window=fm:fm-feat-cinochecks" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cinochecks.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-cinochecks)"
   FM_FAKE_CI_LOGS="no CI checks reported - still monitoring until merged or closed"
   local out; out=$(run_crew_state "$d" feat-cinochecks)
@@ -1264,7 +1227,7 @@ test_ci_monitoring_green_then_rearm_stays_green() {
   local d; d=$(new_case ci-green-then-rearm)
   make_repo_on_branch "$d/wt" fm/feat-cirearm
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cirearm.meta" "window=fm:fm-feat-cirearm" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cirearm.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-cirearm)"
   FM_FAKE_CI_LOGS=$(cat <<'EOF'
 all CI checks passed - still monitoring until merged or closed
@@ -1290,7 +1253,7 @@ test_ci_monitoring_green_before_log_tail_stays_green() {
   local d; d=$(new_case ci-green-beyond-tail)
   make_repo_on_branch "$d/wt" fm/feat-citail
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-citail.meta" "window=fm:fm-feat-citail" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-citail.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-citail)"
   FM_FAKE_CI_LOGS=$({
     printf 'monitoring CI for PR #2 (timeout: 4h0m0s)...\n'
@@ -1313,7 +1276,7 @@ test_ci_monitoring_no_checks_yet_stays_working() {
   local d; d=$(new_case ci-nochecks-yet)
   make_repo_on_branch "$d/wt" fm/feat-cinochecksyet
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cinochecksyet.meta" "window=fm:fm-feat-cinochecksyet" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cinochecksyet.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-cinochecksyet)"
   FM_FAKE_CI_LOGS=$(cat <<'EOF'
 no CI checks reported - still monitoring until merged or closed
@@ -1333,7 +1296,7 @@ test_ci_monitoring_still_waiting_stays_working() {
   local d; d=$(new_case ci-waiting)
   make_repo_on_branch "$d/wt" fm/feat-ciwait
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ciwait.meta" "window=fm:fm-feat-ciwait" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ciwait.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-ciwait)"
   FM_FAKE_CI_LOGS="CI checks running, waiting for results..."
   local out; out=$(run_crew_state "$d" feat-ciwait)
@@ -1349,7 +1312,7 @@ test_ci_monitoring_green_then_new_issue_stays_working() {
   local d; d=$(new_case ci-green-then-issue)
   make_repo_on_branch "$d/wt" fm/feat-cirelapse
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cirelapse.meta" "window=fm:fm-feat-cirelapse" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cirelapse.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-cirelapse)"
   FM_FAKE_CI_LOGS=$(cat <<'EOF'
 all CI checks passed - still monitoring until merged or closed
@@ -1368,7 +1331,7 @@ test_ci_ready_done_log_relapse_stays_working() {
   local d; d=$(new_case ci-ready-then-relapse)
   make_repo_on_branch "$d/wt" fm/feat-cireadyrelapse
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cireadyrelapse.meta" "window=fm:fm-feat-cireadyrelapse" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cireadyrelapse.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/2 checks green\n' > "$d/state/feat-cireadyrelapse.status"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/feat-cireadyrelapse)"
   FM_FAKE_CI_LOGS=$(cat <<'EOF'
@@ -1389,7 +1352,7 @@ test_ci_fixing_after_green_stays_working() {
   local d; d=$(new_case ci-fixing-after-green)
   make_repo_on_branch "$d/wt" fm/feat-cifixing
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cifixing.meta" "window=fm:fm-feat-cifixing" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-cifixing.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/2 checks green\n' > "$d/state/feat-cifixing.status"
   FM_FAKE_AXI_STATUS="$(run_ci_fixing fm/feat-cifixing)"
   FM_FAKE_CI_LOGS="all CI checks passed - still monitoring until merged or closed"
@@ -1405,7 +1368,7 @@ test_top_level_fixing_ci_running_after_green_stays_working() {
   local d; d=$(new_case top-level-fixing-ci-running)
   make_repo_on_branch "$d/wt" fm/feat-topfixingci
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-topfixingci.meta" "window=fm:fm-feat-topfixingci" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-topfixingci.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_fixing_ci_running fm/feat-topfixingci)"
   FM_FAKE_CI_LOGS="all CI checks passed - still monitoring until merged or closed"
   local out; out=$(run_crew_state "$d" feat-topfixingci)
@@ -1421,7 +1384,7 @@ test_top_level_fixing_done_log_stays_working() {
   local d; d=$(new_case top-level-fixing-done-log)
   make_repo_on_branch "$d/wt" fm/feat-topfixing
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-topfixing.meta" "window=fm:fm-feat-topfixing" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-topfixing.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/2 checks green\n' > "$d/state/feat-topfixing.status"
   FM_FAKE_AXI_STATUS="$(run_fixing fm/feat-topfixing)"
   FM_FAKE_CI_LOGS="all CI checks passed - still monitoring until merged or closed"
@@ -1439,7 +1402,7 @@ test_terminal_passed() {
   local d; d=$(new_case passed)
   make_repo_on_branch "$d/wt" fm/feat-d
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-d.meta" "window=fm:fm-feat-d" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-d.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_passed fm/feat-d)"
   local out; out=$(run_crew_state "$d" feat-d)
   assert_contains "$out" "state: done" "passed run -> done"
@@ -1454,7 +1417,7 @@ test_terminal_passed_with_override() {
   local d; d=$(new_case passed-with-override)
   make_repo_on_branch "$d/wt" fm/feat-override
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-override.meta" "window=fm:fm-feat-override" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-override.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_passed_with_override fm/feat-override)"
   local out; out=$(run_crew_state "$d" feat-override)
   assert_contains "$out" "state: done" "passed-with-override run -> done, not unknown"
@@ -1470,7 +1433,7 @@ test_terminal_passed_with_skips() {
   local d; d=$(new_case passed-with-skips)
   make_repo_on_branch "$d/wt" fm/feat-skips
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-skips.meta" "window=fm:fm-feat-skips" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-skips.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_passed_with_skips fm/feat-skips)"
   local out; out=$(run_crew_state "$d" feat-skips)
   assert_contains "$out" "state: done" "passed-with-skips run -> done, not unknown"
@@ -1489,7 +1452,7 @@ test_terminal_passed_uses_matching_retirement_receipt_without_forge() {
   url=https://github.com/o/r/pull/1
   make_repo_on_branch "$d/wt" fm/feat-dreceipt
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dreceipt.meta" "window=fm:fm-feat-dreceipt" \
+  fm_write_meta "$d/state/feat-dreceipt.meta" "window=default:w1:p2" "backend=herdr" \
     "worktree=$d/wt" "kind=ship" "pr=$url"
   seed_retired_pr_receipt "$d/state" feat-dreceipt "$url"
   read_log="$d/pr-read.log"
@@ -1511,7 +1474,7 @@ test_terminal_passed_no_forge_switch_skips_read_but_keeps_receipt() {
   url=https://github.com/o/r/pull/1
   make_repo_on_branch "$d/wt" fm/feat-dnoforge
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dnoforge.meta" "window=fm:fm-feat-dnoforge" \
+  fm_write_meta "$d/state/feat-dnoforge.meta" "window=default:w1:p2" "backend=herdr" \
     "worktree=$d/wt" "kind=ship" "pr=$url"
   read_log="$d/pr-read.log"
   : > "$read_log"
@@ -1535,7 +1498,7 @@ test_terminal_passed_with_open_pr_does_not_claim_merged() {
   local d; d=$(new_case passed-open-pr)
   make_repo_on_branch "$d/wt" fm/feat-dopen
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dopen.meta" "window=fm:fm-feat-dopen" \
+  fm_write_meta "$d/state/feat-dopen.meta" "window=default:w1:p2" "backend=herdr" \
     "worktree=$d/wt" "kind=ship" "pr=https://github.com/o/r/pull/1"
   FM_FAKE_PR_STATE=OPEN
   FM_FAKE_PR_MERGED=false
@@ -1553,7 +1516,7 @@ test_terminal_passed_run_pr_overrides_stale_metadata() {
   local d; d=$(new_case passed-stale-meta)
   make_repo_on_branch "$d/wt" fm/feat-dstale
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dstale.meta" "window=fm:fm-feat-dstale" \
+  fm_write_meta "$d/state/feat-dstale.meta" "window=default:w1:p2" "backend=herdr" \
     "worktree=$d/wt" "kind=ship" "pr=https://github.com/o/r/pull/47"
   FM_FAKE_PR_47_STATE=MERGED
   FM_FAKE_PR_47_MERGED=true
@@ -1572,7 +1535,7 @@ test_terminal_passed_without_readable_pr_identity_reports_unknown() {
   local d; d=$(new_case passed-no-pr)
   make_repo_on_branch "$d/wt" fm/feat-dnopr
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dnopr.meta" "window=fm:fm-feat-dnopr" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-dnopr.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_passed_no_pr fm/feat-dnopr)"
   local out; out=$(run_crew_state "$d" feat-dnopr)
   assert_contains "$out" "state: done" "passed run without PR identity -> done"
@@ -1601,7 +1564,7 @@ test_terminal_failed() {
   local d; d=$(new_case failed)
   make_repo_on_branch "$d/wt" fm/feat-e
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-e.meta" "window=fm:fm-feat-e" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-e.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_failed fm/feat-e)"
   FM_FAKE_AXI_STATUS=${FM_FAKE_AXI_STATUS/status: completed/status: failed}
   local out; out=$(run_crew_state "$d" feat-e)
@@ -1621,7 +1584,7 @@ test_cancelled_delivery_and_skipped_rebase() {
       d=$(new_case "delivery-$scenario")
       make_repo_on_branch "$d/wt" fm/delivery
       make_fakebin "$d" >/dev/null
-      fm_write_meta "$d/state/delivery.meta" "window=fm:fm-delivery" "worktree=$d/wt" "kind=ship"
+      fm_write_meta "$d/state/delivery.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
       FM_FAKE_AXI_STATUS="$(run_failed_ci_orphan fm/delivery)"
       case "$scenario" in
         cancelled*) FM_FAKE_AXI_STATUS=${FM_FAKE_AXI_STATUS//failed/cancelled} ;;
@@ -1659,7 +1622,7 @@ test_terminal_green_delivery_disposition() {
           d=$(new_case "disposition-$route-$provider-$disposition")
           make_repo_on_branch "$d/wt" fm/disposition
           make_fakebin "$d" >/dev/null
-          fm_write_meta "$d/state/delivery.meta" "window=fm:fm-delivery" "worktree=$d/wt" "kind=ship"
+          fm_write_meta "$d/state/delivery.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
           FM_FAKE_AXI_STATUS="$(run_failed_ci_orphan fm/disposition)"
           case "$route" in
             cancelled-*) FM_FAKE_AXI_STATUS=${FM_FAKE_AXI_STATUS//failed/cancelled} ;;
@@ -1727,7 +1690,7 @@ test_cancelled_without_delivery_has_no_verdict() {
       d=$(new_case "no-verdict-$scenario")
       make_repo_on_branch "$d/wt" fm/cancelled
       make_fakebin "$d" >/dev/null
-      fm_write_meta "$d/state/cancelled.meta" "window=fm:fm-cancelled" "worktree=$d/wt" "kind=ship"
+      fm_write_meta "$d/state/cancelled.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
       FM_FAKE_AXI_STATUS="$(run_failed fm/cancelled)"
       FM_FAKE_AXI_STATUS=${FM_FAKE_AXI_STATUS//failed/cancelled}
       FM_FAKE_AXI_STATUS=${FM_FAKE_AXI_STATUS/status: completed/status: cancelled}
@@ -1776,7 +1739,7 @@ test_cancelled_fleet_inventory_is_unverified_not_contradictory() {
   make_repo_on_branch "$d/wt" fm/cancelled
   make_fakebin "$d" >/dev/null
   mkdir -p "$d/data" "$d/config" "$d/projects"
-  fm_write_meta "$d/state/cancelled.meta" "window=fm:fm-cancelled" "worktree=$d/wt" \
+  fm_write_meta "$d/state/cancelled.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" \
     "project=sample" "harness=claude" "kind=ship" "mode=no-mistakes"
   cat > "$d/data/backlog.md" <<'EOF'
 ## In flight
@@ -1853,7 +1816,7 @@ test_terminal_failed_ci_orphan_after_green_reads_done() {
   local d; d=$(new_case failed-ci-orphan)
   make_repo_on_branch "$d/wt" fm/feat-ci-orphan
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ci-orphan.meta" "window=fm:fm-feat-ci-orphan" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ci-orphan.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_failed_ci_orphan fm/feat-ci-orphan)"
   FM_FAKE_CI_LOGS="all CI checks passed - still monitoring until merged or closed
 daemon shutting down"
@@ -1870,7 +1833,7 @@ test_terminal_failed_ci_orphan_status_only_reads_done() {
   local d; d=$(new_case failed-ci-orphan-status-only)
   make_repo_on_branch "$d/wt" fm/feat-ci-orphan2
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ci-orphan2.meta" "window=fm:fm-feat-ci-orphan2" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ci-orphan2.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_failed_ci_orphan_status_only fm/feat-ci-orphan2)"
   FM_FAKE_CI_LOGS="all CI checks passed - still monitoring until merged or closed
 daemon shutting down"
@@ -1885,7 +1848,7 @@ test_terminal_failed_ci_genuine_red_stays_failed() {
   local d; d=$(new_case failed-ci-genuine-red)
   make_repo_on_branch "$d/wt" fm/feat-ci-red
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ci-red.meta" "window=fm:fm-feat-ci-red" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ci-red.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_failed_ci_orphan fm/feat-ci-red)"
   FM_FAKE_CI_LOGS="CI checks running
 checks failed: 1 of 2 checks red
@@ -1901,7 +1864,7 @@ test_terminal_failed_ci_orphan_second_failed_step_stays_failed() {
   local d; d=$(new_case failed-ci-second-failure)
   make_repo_on_branch "$d/wt" fm/feat-ci-2fail
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-ci-2fail.meta" "window=fm:fm-feat-ci-2fail" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-ci-2fail.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_failed_ci_orphan_second_failure fm/feat-ci-2fail)"
   FM_FAKE_CI_LOGS="all CI checks passed - still monitoring until merged or closed
 daemon shutting down"
@@ -1927,7 +1890,7 @@ test_cross_branch_attribution_via_runs_list() {
   make_repo_on_branch "$d/wt" fm/feat-f
   short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f.meta" "window=fm:fm-feat-f" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-f.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   # The repo-wide active/most-recent run belongs to a different crew's branch.
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   # Real `no-mistakes runs` shape: plain text, newest-first, no run id, no
@@ -1951,7 +1914,7 @@ test_coarse_socket_refusal_reports_blocked() {
   make_repo_on_branch "$d/wt" fm/feat-coarse-down
   short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-coarse-down.meta" "window=fm:fm-feat-coarse-down" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-coarse-down.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'blocked: no-mistakes daemon connection refused\n' > "$d/state/feat-coarse-down.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -1982,7 +1945,7 @@ test_coarse_failed_ledger_with_daemon_down_reports_unknown() {
   make_repo_on_branch "$d/wt" fm/feat-coarsedown
   short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-coarsedown.meta" "window=fm:fm-feat-coarsedown" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-coarsedown.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   # The primary `axi status` call answers (another crew's run - the shared
   # daemon serves the whole repo), so attribution falls to the coarse runs
   # ledger, whose newest row for this branch is terminal failed at this
@@ -2011,7 +1974,7 @@ test_cross_branch_attribution_picks_most_recent_row() {
   make_repo_on_branch "$d/wt" fm/feat-fq
   short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-fq.meta" "window=fm:fm-feat-fq" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-fq.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-07-02 22:10
@@ -2042,7 +2005,7 @@ test_terminal_run_keeps_newer_failure_over_live_sibling() {
   short_live=$(git -C "$d/wt" rev-parse --short=7 "$live_head")
   [ "$short_base" != "$short_live" ] || fail "live run head did not advance past the worktree"
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/corpse.meta" "window=fm:fm-corpse" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/corpse.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   # The newest run failed at this worktree's own commit.
   FM_FAKE_RUN_HEAD="$base_head"
   FM_FAKE_AXI_STATUS="$(run_failed fm/feat-corpse)"
@@ -2073,7 +2036,7 @@ test_runs_list_newer_failure_outranks_older_live_row() {
   short_base=$(git -C "$d/wt" rev-parse --short=7 "$base_head")
   short_live=$(git -C "$d/wt" rev-parse --short=7 "$live_head")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/liverow.meta" "window=fm:fm-liverow" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/liverow.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-08-05 11:30
@@ -2099,7 +2062,7 @@ test_unfetched_older_live_sibling_does_not_hide_failure() {
   git -C "$d/wt" rev-parse --verify --quiet "${unfetched}^{commit}" >/dev/null 2>&1 \
     && fail "the unfetched head must not resolve in the task copy"
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/unfetched.meta" "window=fm:fm-unfetched" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/unfetched.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_RUN_HEAD="$base_head"
   FM_FAKE_AXI_STATUS="$(run_failed fm/feat-unfetched)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -2127,7 +2090,7 @@ test_only_terminal_rows_keep_newest_first_precedence() {
   short_base=$(git -C "$d/wt" rev-parse --short=7 "$base_head")
   short_older=$(git -C "$d/wt" rev-parse --short=7 "$older_head")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/allterminal.meta" "window=fm:fm-allterminal" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/allterminal.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-08-05 11:30
@@ -2157,7 +2120,7 @@ test_unknown_status_row_keeps_newest_first_precedence() {
   short_base=$(git -C "$d/wt" rev-parse --short=7 "$base_head")
   short_live=$(git -C "$d/wt" rev-parse --short=7 "$live_head")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/unknownrow.meta" "window=fm:fm-unknownrow" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/unknownrow.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-08-05 11:30
@@ -2186,7 +2149,7 @@ test_terminal_run_without_live_sibling_is_unchanged() {
   short_base=$(git -C "$d/wt" rev-parse --short=7 "$base_head")
   short_other=$(git -C "$d/wt" rev-parse --short=7 "$other_head")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/nosibling.meta" "window=fm:fm-nosibling" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/nosibling.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_RUN_HEAD="$base_head"
   FM_FAKE_AXI_STATUS="$(run_failed fm/feat-nosibling)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -2207,7 +2170,7 @@ test_coarse_run_does_not_probe_other_branch_ci_log_for_ready_status() {
   make_repo_on_branch "$d/wt" fm/feat-coarseready
   short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-coarseready.meta" "window=fm:fm-feat-coarseready" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-coarseready.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/4 checks green\n' > "$d/state/feat-coarseready.status"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -2230,7 +2193,7 @@ test_other_branch_run_ignored() {
   local d; d=$(new_case otherbranch)
   make_repo_on_branch "$d/wt" fm/feat-g
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-g.meta" "window=fm:fm-feat-g" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-g.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'done: implemented, ready to validate\n' > "$d/state/feat-g.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/some-other)"
   FM_FAKE_RUNS_LIST="$(cat <<'EOF'
@@ -2258,7 +2221,7 @@ test_unpushed_ship_done_is_blocked() {
   sha=$(git -C "$d/wt" rev-parse HEAD)
   make_fakebin "$d" >/dev/null
   fm_write_meta "$d/state/unpushed.meta" \
-    "window=fm:fm-unpushed" "worktree=$d/wt" "project=$d/wt" \
+    "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "project=$d/wt" \
     "kind=ship" "mode=no-mistakes" "harness=claude"
   printf 'done: PR https://example.test/o/r/pull/9 checks green\n' \
     > "$d/state/unpushed.status"
@@ -2286,7 +2249,7 @@ test_merged_pr_reads_done_under_captured_meta() {
   git -C "$d/wt" commit -q --allow-empty -m 'squash-merged fix, branch pruned'
   make_fakebin "$d" >/dev/null
   fm_write_meta "$d/state/merged.meta" \
-    "window=fm:fm-merged" "worktree=$d/wt" "project=$d/wt" \
+    "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "project=$d/wt" \
     "kind=ship" "mode=direct-PR" "harness=claude" "pr=https://github.com/o/r/pull/7"
   printf '%s\n' fm-pr-poll-merge-notified-v1 github github.com o/r 7 \
     > "$d/state/merged.pr-poll-merge-notified"
@@ -2312,7 +2275,7 @@ test_no_mistakes_prevalidation_done_stays_done() {
   git -C "$d/wt" commit -q --allow-empty -m 'fix only in the worktree'
   make_fakebin "$d" >/dev/null
   fm_write_meta "$d/state/preval.meta" \
-    "window=fm:fm-preval" "worktree=$d/wt" "project=$d/wt" \
+    "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "project=$d/wt" \
     "kind=ship" "mode=no-mistakes" "harness=claude"
   printf 'done: implementation complete\n' > "$d/state/preval.status"
   FM_FAKE_AXI_STATUS=""
@@ -2336,7 +2299,7 @@ test_moved_remote_branch_without_named_head_is_blocked() {
   git -C "$d/wt" update-ref refs/remotes/origin/fm/moved "$main_sha"
   make_fakebin "$d" >/dev/null
   fm_write_meta "$d/state/moved.meta" \
-    "window=fm:fm-moved" "worktree=$d/wt" "project=$d/wt" \
+    "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "project=$d/wt" \
     "kind=ship" "mode=direct-PR" "harness=claude"
   printf 'done: PR https://example.test/o/r/pull/8\n' > "$d/state/moved.status"
   FM_FAKE_AXI_STATUS=""
@@ -2356,7 +2319,7 @@ test_no_run_busy_pane() {
   local d; d=$(new_case busy)
   make_repo_on_branch "$d/wt" fm/feat-h
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-h.meta" "window=fm:fm-feat-h" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-h.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   # No matching run anywhere. The busy verdict comes from the crew's own
   # semantic lifecycle record (bin/fm-busy-lib.sh), not from rendered text.
   FM_FAKE_AXI_STATUS=""
@@ -2372,22 +2335,16 @@ test_no_run_busy_pane() {
   pass "no run + a busy semantic record reads working, attributed to its source"
 }
 
-# A launch pinned at the fm-spawn seed (no hook has posted yet) whose pane
-# renders a recognized interactive prompt must read unknown, never working -
-# this is the load-bearing link the launch-prompt backstop depends on:
-# fm-watch.sh's pause_state_class absorbs a stale pane as "provably working"
-# whenever THIS script reports `state: working · source: pane`, so if this
-# authoritative read still said working, the watcher would silently swallow
-# the wake even though bin/fm-busy-lib.sh's own classifier had already flipped
-# to unknown launch-prompt. crew_busy_verdict must therefore capture a real
-# tail for every harness, not only grok, so the backstop's own tail-based
-# check ever runs here at all.
+# A launch pinned at the fm-spawn seed (no hook has posted yet) that Herdr
+# reports as waiting on an interactive prompt must never read working: the
+# watcher absorbs a stale pane as provably working whenever this script reports
+# `state: working · source: pane`, so a parked launch must surface instead.
 test_no_run_launch_prompt_parked_is_not_working() {
   reset_fakes
   local d; d=$(new_case launch-prompt)
   make_repo_on_branch "$d/wt" fm/feat-lp
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-lp.meta" "window=fm:fm-feat-lp" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-lp.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
   FM_FAKE_BUSY=1
@@ -2399,30 +2356,30 @@ Enter to confirm . Esc to cancel'
   # arm only, never apply: the launch turn has never advanced past the seed
   # fm-spawn.sh writes at spawn time.
   "$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-lp >/dev/null
+  FM_FAKE_HERDR_AGENT_STATUS=blocked
   local out; out=$(run_crew_state "$d" feat-lp)
   assert_not_contains "$out" "state: working" "a launch parked on its trust dialog must never read working"
-  assert_contains "$out" "state: unknown" "a parked launch reads unknown, not busy or idle"
-  assert_contains "$out" "launch-prompt" "the unknown verdict names the launch-prompt backstop as its source"
+  assert_contains "$out" "state: blocked" "a parked launch reads as waiting for input, not busy or idle"
+  assert_contains "$out" "waiting for input" "the verdict names Herdr's native waiting state as its source"
   pass "a launch parked on a recognized interactive prompt never reads working, closing the absorb path a stale watcher poll depends on"
 }
 
 # A converted adapter must NOT read working from rendered footer text: the
 # redesign removed that dependency, so a pane painting "esc to interrupt" with
-# no semantic record is unknown, never working and never silently idle.
+# no semantic record never reads working.
 test_no_run_footer_text_alone_is_not_working() {
   reset_fakes
   local d; d=$(new_case busy-footer-only)
   make_repo_on_branch "$d/wt" fm/feat-h2
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-h2.meta" "window=fm:fm-feat-h2" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-h2.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
   FM_FAKE_BUSY=1
   printf 'done: stale completion event\n' > "$d/state/feat-h2.status"
   local out; out=$(run_crew_state "$d" feat-h2)
   assert_not_contains "$out" "state: working" "a footer alone must not read working for a converted adapter"
-  assert_contains "$out" "state: unknown" "no semantic record -> unknown"
-  assert_not_contains "$out" "source: status-log" "unknown semantic state must not fall through to a stale log"
+  assert_contains "$out" "state: done" "native idle with no semantic record keeps the declared completion"
   pass "a converted adapter never reads working from rendered footer text"
 }
 
@@ -2436,7 +2393,6 @@ test_no_run_herdr_working_uses_native_state() {
     "backend=herdr" "harness=claude"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_MISSING=1
   FM_FAKE_HERDR_BUSY=1
   FM_FAKE_HERDR_AGENT_STATUS=working
   local out; out=$(run_crew_state "$d" feat-herdr)
@@ -2474,7 +2430,6 @@ SH
     "backend=herdr" "harness=claude"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_MISSING=1
   local out; out=$(run_crew_state "$d" feat-herdr-cli)
   assert_contains "$out" "state: unknown" "a failed herdr CLI must stay unknown"
   assert_contains "$out" "source: none" "a failed herdr CLI has no state source"
@@ -2496,7 +2451,6 @@ test_no_run_herdr_alive_with_failed_read_stays_live() {
     "backend=herdr" "harness=claude"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_MISSING=1
   # The 200-line scrollback read fails while the cheap pane get / agent get
   # pair answers: the pane is present and its agent is working.
   FM_FAKE_HERDR_READ_FAIL=1
@@ -2520,7 +2474,6 @@ test_no_run_herdr_stale_registration_over_shell_reads_agent_gone() {
   make_fakebin "$d" >/dev/null
   fm_write_meta "$d/state/feat-herdr-stale.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=ship" \
     "backend=herdr" "harness=pi"
-  FM_FAKE_TMUX_MISSING=1
   FM_FAKE_HERDR_READ_FAIL=1
   FM_FAKE_HERDR_AGENT_STATUS=idle
   FM_FAKE_HERDR_PROCESS=shell
@@ -2542,7 +2495,6 @@ test_no_run_herdr_stale_working_record_is_never_busy() {
   make_fakebin "$d" >/dev/null
   fm_write_meta "$d/state/feat-herdr-stale-working.meta" "window=default:w1:p2" "worktree=$d/wt" "kind=ship" \
     "backend=herdr" "harness=pi"
-  FM_FAKE_TMUX_MISSING=1
   FM_FAKE_HERDR_AGENT_STATUS=working
   FM_FAKE_HERDR_PROCESS=shell
   local out; out=$(run_crew_state "$d" feat-herdr-stale-working)
@@ -2568,7 +2520,6 @@ test_no_run_herdr_husk_dead_still_reads_gone() {
     "backend=herdr" "harness=claude"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_MISSING=1
   # The pane exists and answers pane get, but no agent is registered in it,
   # and the scrollback read fails besides.
   FM_FAKE_HERDR_READ_FAIL=1
@@ -2602,7 +2553,6 @@ test_no_run_herdr_idle_agent_status_outranked_by_record() {
   # busy state is the only remaining signal.
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_MISSING=1
   FM_FAKE_HERDR_AGENT_STATUS=idle
   FM_FAKE_HERDR_BUSY=0
   local gen; gen=$("$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-idle)
@@ -2627,7 +2577,6 @@ test_no_run_herdr_idle_agent_status_and_idle_record_stays_idle() {
   printf 'working: implementing\n' > "$d/state/feat-herdr-stopped.status"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_MISSING=1
   FM_FAKE_HERDR_AGENT_STATUS=idle
   FM_FAKE_HERDR_BUSY=0
   local gen; gen=$("$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-herdr-stopped)
@@ -2659,7 +2608,7 @@ test_no_run_idle_pane_uses_log() {
   local d; d=$(new_case idle)
   make_repo_on_branch "$d/wt" fm/feat-i
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-i.meta" "window=fm:fm-feat-i" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-i.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: which database?\n' > "$d/state/feat-i.status"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_BUSY=0
@@ -2675,7 +2624,7 @@ test_no_run_idle_pane_uses_keyed_log() {
   local d; d=$(new_case keyed-idle)
   make_repo_on_branch "$d/wt" fm/feat-keyed
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-keyed.meta" "window=fm:fm-feat-keyed" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-keyed.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision [key=q1]: which database?\n' > "$d/state/feat-keyed.status"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_BUSY=0
@@ -2694,7 +2643,7 @@ test_no_run_idle_pane_paused() {
   local d; d=$(new_case paused)
   make_repo_on_branch "$d/wt" fm/feat-pause
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-pause.meta" "window=fm:fm-feat-pause" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-pause.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'paused: holding for the upstream tool release\n' > "$d/state/feat-pause.status"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_BUSY=0
@@ -2715,7 +2664,7 @@ test_secondmate_open_block_survives_unrelated_append() {
   local d out suffix before
   d=$(new_case retired-buried-block)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/mate.meta" "window=fm:fm-mate" "kind=secondmate" "harness=claude"
+  fm_write_meta "$d/state/mate.meta" "window=default:w1:p2" "backend=herdr" "kind=secondmate" "harness=claude"
   for suffix in '' 'working: unrelated progress' 'done: unrelated task' 'resolved [key=other]: another answer'; do
     printf 'blocked [key=access]: need release access\n%s\n' "$suffix" > "$d/state/mate.status"
     before=$(cat "$d/state/mate.status")
@@ -2732,7 +2681,7 @@ test_newest_open_decision_supplies_the_reported_detail() {
   local d out before
   d=$(new_case retired-multiple-decisions)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/mate.meta" "window=fm:fm-mate" "kind=secondmate" "harness=claude"
+  fm_write_meta "$d/state/mate.meta" "window=default:w1:p2" "backend=herdr" "kind=secondmate" "harness=claude"
   printf 'blocked [key=a]: staging down\nneeds-decision [key=b]: choose release\nresolved [key=a]: staging restored\n' > "$d/state/mate.status"
   before=$(cat "$d/state/mate.status")
   out=$(run_crew_state "$d" mate)
@@ -2750,7 +2699,7 @@ test_single_owner_terminal_declaration_supersedes_stale_decision() {
   make_fakebin "$d" >/dev/null
   arm_idle_record "$d/state" task
   for kind in scout ship; do
-    fm_write_meta "$d/state/task.meta" "window=fm:fm-task" "worktree=$d/wt" "kind=$kind" "harness=claude"
+    fm_write_meta "$d/state/task.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=$kind" "harness=claude"
     for opener in needs-decision blocked; do
       for terminal in 'done' failed; do
         printf '%s [key=choice]: an earlier decision\n%s: final outcome\nContinuation prose.\n\n' \
@@ -2760,7 +2709,7 @@ test_single_owner_terminal_declaration_supersedes_stale_decision() {
         assert_contains "$out" "final outcome" "the terminal declaration supplies the detail"
         printf 'note: cleanup complete\n' >> "$d/state/task.status"
         out=$(run_crew_state "$d" task)
-        assert_contains "$out" "state: unknown" "$kind cleanup note does not revive a pre-terminal $opener"
+        assert_contains "$out" "state: idle" "$kind cleanup note does not revive a pre-terminal $opener"
         assert_not_contains "$out" "an earlier decision" "superseded decision detail stays absent after cleanup"
         expected=parked
         [ "$opener" != blocked ] || expected=blocked
@@ -2771,7 +2720,7 @@ test_single_owner_terminal_declaration_supersedes_stale_decision() {
           assert_contains "$out" "reopened after completion" "the reopened decision supplies the detail"
           printf 'resolved [key=%s]: answered\n' "$key" >> "$d/state/task.status"
           out=$(run_crew_state "$d" task)
-          assert_contains "$out" "state: unknown" "matching resolution clears the reopened decision"
+          assert_contains "$out" "state: idle" "matching resolution clears the reopened decision"
           assert_not_contains "$out" "an earlier decision" "closing a reopened decision cannot revive pre-terminal decisions"
         done
       done
@@ -2846,7 +2795,7 @@ test_no_run_idle_pane_custom_paused_verb() {
   local d; d=$(new_case custom-paused)
   make_repo_on_branch "$d/wt" fm/feat-custom-pause
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-custom-pause.meta" "window=fm:fm-feat-custom-pause" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-custom-pause.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'awaiting: vendor maintenance window\n' > "$d/state/feat-custom-pause.status"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_BUSY=0
@@ -2857,7 +2806,7 @@ test_no_run_idle_pane_custom_paused_verb() {
   assert_contains "$out" "vendor maintenance window" "custom pause preserves its reason"
   printf 'paused: default verb no longer selected\n' > "$d/state/feat-custom-pause.status"
   out=$(FM_CLASSIFY_PAUSED_VERB=awaiting run_crew_state "$d" feat-custom-pause)
-  assert_contains "$out" "state: unknown" "custom paused verb replaces the default"
+  assert_contains "$out" "state: idle" "custom paused verb replaces the default"
   pass "no run + idle pane honors the configured paused verb"
 }
 
@@ -2873,7 +2822,7 @@ test_retired_supervisor_events_do_not_revive_current_state() {
   local d; d=$(new_case resolved-idle)
   mkdir -p "$d/wt"
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/mate.meta" "window=fm:fm-mate" "worktree=$d/wt" "kind=secondmate" "home=$d/wt"
+  fm_write_meta "$d/state/mate.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=secondmate" "home=$d/wt"
   printf 'needs-decision [key=race]: pick subscribe order\n' > "$d/state/mate.status"
   printf 'resolved [key=race]: went with subscribe-before-write\n' >> "$d/state/mate.status"
   FM_FAKE_AXI_STATUS=""
@@ -2901,11 +2850,11 @@ test_dead_window_ignores_stale_status_log() {
   local d; d=$(new_case dead-window)
   make_repo_on_branch "$d/wt" fm/feat-dead
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dead.meta" "window=fm:fm-feat-dead" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-dead.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: old completion event\n' > "$d/state/feat-dead.status"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_MISSING=1
   local out; out=$(run_crew_state "$d" feat-dead)
   assert_contains "$out" "state: unknown" "dead window -> unknown"
   assert_contains "$out" "source: none" "dead window -> none source"
@@ -2919,7 +2868,7 @@ test_dead_window_ignores_stale_status_log() {
 # evidence does not cover keeps the gone reading.
 test_exited_worker_with_landed_branch_reads_landed() {
   reset_fakes
-  local d wt state url out backend
+  local d wt state url out
   d=$(new_case landed-exit); wt="$d/wt"; state="$d/state"
   make_repo_on_branch "$wt" fm/feat-landed
   make_fakebin "$d" >/dev/null
@@ -2928,59 +2877,47 @@ test_exited_worker_with_landed_branch_reads_landed() {
   printf 'work\n' > "$wt/work"
   git -C "$wt" add work
   git -C "$wt" commit -qm work
-  FM_FAKE_TMUX_MISSING=1
   FM_FAKE_HERDR_AGENT_STATUS=idle
   FM_FAKE_HERDR_PROCESS=shell
-  for backend in tmux herdr; do
-    [ "$backend" = tmux ] || command -v jq >/dev/null 2>&1 || continue
-    case "$backend" in tmux) out=fm:fm-feat-landed ;; *) out=default:w1:p2 ;; esac
-    fm_write_meta "$state/feat-landed.meta" "window=$out" "worktree=$wt" "kind=ship" \
-      "mode=local-only" "backend=$backend" "harness=claude"
-    git -C "$wt" update-ref refs/heads/main HEAD~1
-    printf 'done: branch ready\n' > "$state/feat-landed.status"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "backend target gone" "$backend: an unlanded branch lost its gone reading"
-    git -C "$wt" update-ref refs/heads/main HEAD
-    out=$(run_crew_state "$d" feat-landed)
-    assert_equals "state: done · source: landed · finished, landed on local main; awaiting cleanup" "$out" \
-      "$backend: a landed finished branch was not shown as landed"
-    printf 'tracked edit\n' >> "$wt/work"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "backend target gone" "$backend: tracked edits were shown as landed"
-    git -C "$wt" checkout -q -- work
-    printf 'working: more to do\n' >> "$state/feat-landed.status"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "backend target gone" "$backend: unfinished work was shown as landed"
-  done
-
-  FM_FAKE_TMUX_MISSING=0
-  FM_FAKE_TMUX_WINDOW=fm-feat-landed
-  FM_FAKE_TMUX_COMMAND=bash
-  fm_write_meta "$state/feat-landed.meta" "window=fm:fm-feat-landed" "worktree=$wt" "kind=ship" \
-    "mode=local-only" "harness=claude"
+  fm_write_meta "$state/feat-landed.meta" "window=default:w1:p2" "worktree=$wt" "kind=ship" \
+    "mode=local-only" "backend=herdr" "harness=claude"
+  git -C "$wt" update-ref refs/heads/main HEAD~1
   printf 'done: branch ready\n' > "$state/feat-landed.status"
-  out=$(PATH="$d/fakebin:$PATH" bash -c '. "$1"; fm_backend_agent_state tmux fm:fm-feat-landed' _ "$ROOT/bin/fm-backend.sh")
-  assert_equals dead "$out" "readable tmux pane must positively prove that only its shell remains"
   out=$(run_crew_state "$d" feat-landed)
-  assert_contains "$out" "state: done · source: landed" "a readable shell remaining after landing was not shown as landed"
+  assert_contains "$out" "backend target gone" "an unlanded branch lost its gone reading"
+  git -C "$wt" update-ref refs/heads/main HEAD
+  out=$(run_crew_state "$d" feat-landed)
+  assert_equals "state: done · source: landed · finished, landed on local main; awaiting cleanup" "$out" \
+    "a landed finished branch was not shown as landed"
+  printf 'tracked edit\n' >> "$wt/work"
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "backend target gone" "tracked edits were shown as landed"
+  git -C "$wt" checkout -q -- work
+  printf 'working: more to do\n' >> "$state/feat-landed.status"
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "backend target gone" "unfinished work was shown as landed"
+
+  printf 'done: branch ready\n' > "$state/feat-landed.status"
+  out=$(PATH="$d/fakebin:$PATH" bash -c '. "$1"; fm_backend_agent_state herdr default:w1:p2' _ "$ROOT/bin/fm-backend.sh")
+  assert_equals dead "$out" "a readable Herdr pane must positively prove that only its shell remains"
   git -C "$wt" update-ref refs/heads/main HEAD~1
   out=$(run_crew_state "$d" feat-landed)
   assert_not_contains "$out" "source: landed" "a readable shell with unlanded work was shown as landed"
-  assert_not_contains "$out" "backend target gone" "a readable unlanded shell lost its existing reading"
   git -C "$wt" update-ref refs/heads/main HEAD
   arm_idle_record "$state" feat-landed
-  FM_FAKE_TMUX_COMMAND=claude
+  FM_FAKE_HERDR_PROCESS=agent
   out=$(run_crew_state "$d" feat-landed)
-  assert_contains "$out" "source: status-log" "a live endpoint was reclassified as landed"
-  FM_FAKE_TMUX_UNREADABLE=1
+  assert_not_contains "$out" "source: landed" "a live endpoint was reclassified as landed"
+  FM_FAKE_HERDR_PROCESS=unknown
+  FM_FAKE_HERDR_AGENT_STATUS=idle
   out=$(run_crew_state "$d" feat-landed)
-  assert_contains "$out" "backend unreachable" "an unreadable endpoint lost its unreachable reading"
-  FM_FAKE_TMUX_UNREADABLE=0
-  FM_FAKE_TMUX_MISSING=1
+  assert_not_contains "$out" "source: landed" "an unreadable endpoint was reclassified as landed"
+  FM_FAKE_HERDR_AGENT_STATUS=idle
+  FM_FAKE_HERDR_PROCESS=shell
 
   # A rebased landing carries the same patch; the recorded base names the branch.
   printf 'done: branch ready\n' > "$state/feat-landed.status"
-  fm_write_meta "$state/feat-landed.meta" "window=fm:fm-feat-landed" "worktree=$wt" "kind=ship" \
+  fm_write_meta "$state/feat-landed.meta" "window=default:w1:p2" "backend=herdr" "worktree=$wt" "kind=ship" \
     "mode=local-only" "base_branch=release"
   git -C "$wt" update-ref refs/heads/main HEAD
   out=$(run_crew_state "$d" feat-landed)
@@ -2994,7 +2931,7 @@ test_exited_worker_with_landed_branch_reads_landed() {
 
   # A PR ship needs its retired merge and a head inside the recorded PR head.
   url=https://github.com/o/r/pull/1
-  fm_write_meta "$state/feat-landed.meta" "window=fm:fm-feat-landed" "worktree=$wt" "kind=ship" \
+  fm_write_meta "$state/feat-landed.meta" "window=default:w1:p2" "backend=herdr" "worktree=$wt" "kind=ship" \
     "mode=direct-PR" "pr=$url" "pr_head=$(git -C "$wt" rev-parse HEAD)"
   out=$(run_crew_state "$d" feat-landed)
   assert_contains "$out" "backend target gone" "an unmerged PR was shown as landed"
@@ -3008,91 +2945,54 @@ test_exited_worker_with_landed_branch_reads_landed() {
 }
 
 test_landed_run_preserves_endpoint_and_run_precedence() {
-  local d wt state out endpoint backend target
-  for backend in tmux herdr; do
-    [ "$backend" = tmux ] || command -v jq >/dev/null 2>&1 || continue
-    reset_fakes
-    d=$(new_case "landed-run-$backend"); wt="$d/wt"; state="$d/state"
-    make_repo_on_branch "$wt" fm/feat-landed
-    make_fakebin "$d" >/dev/null
-    FM_FAKE_TMUX_WINDOW=fm-feat-landed
-    case "$backend" in tmux) target=fm:fm-feat-landed ;; *) target=default:w1:p2 ;; esac
-    fm_write_meta "$state/feat-landed.meta" "window=$target" "worktree=$wt" "kind=ship" \
-      "mode=no-mistakes" "backend=$backend" "harness=claude" \
-      "pr=https://github.com/o/r/pull/1" "pr_head=$FM_FAKE_RUN_HEAD"
-    seed_retired_pr_receipt "$state" feat-landed https://github.com/o/r/pull/1
-    FM_FAKE_AXI_STATUS="$(run_passed_no_pr fm/feat-landed)"
-    : > "$state/feat-landed.status"
-    for endpoint in dead missing alive unreadable; do
-      FM_FAKE_TMUX_MISSING=0
-      FM_FAKE_TMUX_UNREADABLE=0
-      FM_FAKE_TMUX_COMMAND=bash
-      FM_FAKE_HERDR_MISSING=0
-      FM_FAKE_HERDR_READ_FAIL=0
-      FM_FAKE_HERDR_AGENT_STATUS=idle
-      FM_FAKE_HERDR_PROCESS=shell
-      case "$endpoint" in
-        missing) FM_FAKE_TMUX_MISSING=1; FM_FAKE_HERDR_MISSING=1 ;;
-        alive) FM_FAKE_TMUX_COMMAND=claude; FM_FAKE_HERDR_PROCESS=agent ;;
-        unreadable) FM_FAKE_TMUX_UNREADABLE=1; FM_FAKE_HERDR_PROCESS=unknown; FM_FAKE_HERDR_AGENT_STATUS= ;;
-      esac
-      out=$(run_crew_state "$d" feat-landed)
-      case "$endpoint" in
-        dead|missing) assert_contains "$out" "state: done · source: landed" "$backend $endpoint: merged run was not shown as landed" ;;
-        *) assert_contains "$out" "source: run-step" "$backend $endpoint: merged run lost its existing reading" ;;
-      esac
-    done
-    FM_FAKE_TMUX_UNREADABLE=0
-    FM_FAKE_HERDR_PROCESS=shell
-    FM_FAKE_HERDR_AGENT_STATUS=idle
-    printf 'done: branch ready\n' > "$state/feat-landed.status"
-    FM_FAKE_AXI_STATUS="$(run_passed_with_pr fm/feat-landed https://github.com/o/r/pull/2)"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "source: run-step" "$backend: another PR's receipt reclassified the completed run"
-    FM_FAKE_AXI_STATUS="$(run_running fm/feat-landed)"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "state: working · source: run-step" "$backend: landing proof masked an active run"
-    FM_FAKE_AXI_STATUS="$(run_parked fm/feat-landed)"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "state: parked · source: run-step" "$backend: landing proof masked a parked run"
-    FM_FAKE_AXI_STATUS="$(run_failed fm/feat-landed)"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "state: failed · source: run-step" "$backend: landing proof masked a failed run"
-    FM_FAKE_AXI_STATUS="$(run_passed_no_pr fm/feat-landed)"
-    printf 'needs-decision: review question\n' > "$state/feat-landed.status"
-    out=$(run_crew_state "$d" feat-landed)
-    assert_contains "$out" "source: run-step" "$backend: landing proof changed open-decision reconciliation"
-  done
-  pass "landed merged runs require positive endpoint death and preserve run precedence"
-}
-
-# Regression (2026-09 G7 stale-claim incident, tmux half): the default backend
-# reached the same false-death path as herdr. A tmux that cannot answer at all
-# - a trimmed PATH, or any non-definitive error - made every live crew report
-# "backend target gone", the text the stale sweep matches as positive death.
-# Absence must be proved by tmux's own answer: a window inventory that omits
-# the recorded window, or one of its definitive no-session/no-server/no-socket
-# responses. Anything else is a tmux that failed to answer: unknown, never
-# death. (A socket-connection error is deliberately NOT in this test's scope -
-# fm_backend_tmux_agent_state classifies it as `missing` so fm-bootstrap and
-# fm-session-start can respawn after a genuine server death.)
-test_no_run_tmux_unreadable_reads_unreachable_not_gone() {
+  local d wt state out endpoint target
   reset_fakes
-  local d; d=$(new_case tmux-unreadable)
-  make_repo_on_branch "$d/wt" fm/feat-tmux-unread
+  d=$(new_case landed-run-herdr); wt="$d/wt"; state="$d/state"
+  make_repo_on_branch "$wt" fm/feat-landed
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-tmux-unread.meta" "window=fm:fm-feat-tmux-unread" \
-    "worktree=$d/wt" "kind=ship"
-  printf 'done: old completion event\n' > "$d/state/feat-tmux-unread.status"
-  FM_FAKE_AXI_STATUS=""
-  FM_FAKE_RUNS_LIST=""
-  FM_FAKE_TMUX_UNREADABLE=1
-  local out; out=$(run_crew_state "$d" feat-tmux-unread)
-  assert_contains "$out" "state: unknown" "an unreadable tmux must stay unknown"
-  assert_contains "$out" "source: none" "an unreadable tmux has no state source"
-  assert_contains "$out" "backend unreachable" "an unreadable tmux reads as unreachable, not gone"
-  assert_not_contains "$out" "backend target gone" "an unreadable tmux is not positive death evidence"
-  pass "a tmux that fails to answer reads unknown/unreachable, never gone"
+  target=default:w1:p2
+  fm_write_meta "$state/feat-landed.meta" "window=$target" "worktree=$wt" "kind=ship" \
+    "mode=no-mistakes" "backend=herdr" "harness=claude" \
+    "pr=https://github.com/o/r/pull/1" "pr_head=$FM_FAKE_RUN_HEAD"
+  seed_retired_pr_receipt "$state" feat-landed https://github.com/o/r/pull/1
+  FM_FAKE_AXI_STATUS="$(run_passed_no_pr fm/feat-landed)"
+  : > "$state/feat-landed.status"
+  for endpoint in dead missing alive unreadable; do
+    FM_FAKE_HERDR_MISSING=0
+    FM_FAKE_HERDR_READ_FAIL=0
+    FM_FAKE_HERDR_AGENT_STATUS=idle
+    FM_FAKE_HERDR_PROCESS=shell
+    case "$endpoint" in
+      missing) FM_FAKE_HERDR_MISSING=1 ;;
+      alive) FM_FAKE_HERDR_PROCESS=agent ;;
+      unreadable) FM_FAKE_HERDR_PROCESS=unknown; FM_FAKE_HERDR_AGENT_STATUS= ;;
+    esac
+    out=$(run_crew_state "$d" feat-landed)
+    case "$endpoint" in
+      dead|missing) assert_contains "$out" "state: done · source: landed" "$endpoint: merged run was not shown as landed" ;;
+      *) assert_contains "$out" "source: run-step" "$endpoint: merged run lost its existing reading" ;;
+    esac
+  done
+  FM_FAKE_HERDR_PROCESS=shell
+  FM_FAKE_HERDR_AGENT_STATUS=idle
+  printf 'done: branch ready\n' > "$state/feat-landed.status"
+  FM_FAKE_AXI_STATUS="$(run_passed_with_pr fm/feat-landed https://github.com/o/r/pull/2)"
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "source: run-step" "another PR's receipt reclassified the completed run"
+  FM_FAKE_AXI_STATUS="$(run_running fm/feat-landed)"
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "state: working · source: run-step" "landing proof masked an active run"
+  FM_FAKE_AXI_STATUS="$(run_parked fm/feat-landed)"
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "state: parked · source: run-step" "landing proof masked a parked run"
+  FM_FAKE_AXI_STATUS="$(run_failed fm/feat-landed)"
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "state: failed · source: run-step" "landing proof masked a failed run"
+  FM_FAKE_AXI_STATUS="$(run_passed_no_pr fm/feat-landed)"
+  printf 'needs-decision: review question\n' > "$state/feat-landed.status"
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "source: run-step" "landing proof changed open-decision reconciliation"
+  pass "landed merged runs require positive endpoint death and preserve run precedence"
 }
 
 # A closed/unreadable pane must NOT mask an authoritative run-step: judge by the
@@ -3104,10 +3004,10 @@ test_dead_window_still_reports_terminal_run_step() {
   local d; d=$(new_case dead-window-done)
   make_repo_on_branch "$d/wt" fm/feat-dead-done
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dead-done.meta" "window=fm:fm-feat-dead-done" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-dead-done.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/3 checks green\n' > "$d/state/feat-dead-done.status"
   FM_FAKE_AXI_STATUS="$(run_passed fm/feat-dead-done)"
-  FM_FAKE_TMUX_MISSING=1   # the crew's window has closed
+  FM_FAKE_HERDR_MISSING=1   # the crew's pane has closed
   local out; out=$(run_crew_state "$d" feat-dead-done)
   assert_contains "$out" "state: done" "closed pane still reports terminal run-step done"
   assert_contains "$out" "source: run-step" "closed pane does not mask the run-step"
@@ -3122,9 +3022,9 @@ test_dead_window_still_reports_active_run_step() {
   local d; d=$(new_case dead-window-active)
   make_repo_on_branch "$d/wt" fm/feat-dead-act
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-dead-act.meta" "window=fm:fm-feat-dead-act" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-dead-act.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-dead-act)"
-  FM_FAKE_TMUX_MISSING=1
+  FM_FAKE_HERDR_MISSING=1
   local out; out=$(run_crew_state "$d" feat-dead-act)
   assert_contains "$out" "state: working" "closed pane still reports active run-step"
   assert_contains "$out" "source: run-step" "closed pane does not mask the active run-step"
@@ -3147,7 +3047,7 @@ while :; do :; done
 SH
   chmod +x "$d/fakebin/no-mistakes"
   toolbin=$(make_no_timeout_toolbin "$d")
-  fm_write_meta "$d/state/feat-timeout.meta" "window=fm:fm-feat-timeout" "worktree=$d/wt" "kind=ship" \
+  fm_write_meta "$d/state/feat-timeout.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" \
     "harness=claude"
   FM_FAKE_BUSY=1
   local gen; gen=$("$ROOT/bin/fm-busy-event.sh" arm "$d/state" feat-timeout)
@@ -3170,7 +3070,7 @@ test_scout_skips_run_lookup() {
   local d; d=$(new_case scout)
   make_repo_on_branch "$d/wt" fm/scout-j
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/scout-j.meta" "window=fm:fm-scout-j" "worktree=$d/wt" "kind=scout" \
+  fm_write_meta "$d/state/scout-j.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=scout" \
     "harness=claude"
   # Even if a run existed on this branch, a scout must not read it.
   FM_FAKE_AXI_STATUS="$(run_running fm/scout-j)"
@@ -3189,7 +3089,7 @@ test_torn_down_worktree() {
   reset_fakes
   local d; d=$(new_case torndown)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/gone-k.meta" "window=fm:fm-gone-k" "worktree=$d/no-such-worktree" "kind=ship"
+  fm_write_meta "$d/state/gone-k.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/no-such-worktree" "kind=ship"
   local out rc
   out=$(run_crew_state "$d" gone-k); rc=$?
   expect_code 0 "$rc" "torn-down worktree exits 0"
@@ -3280,7 +3180,7 @@ test_provably_working_via_runs_list_fallback() {
   make_repo_on_branch "$d/wt" fm/feat-provable
   short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-provable.meta" "window=fm:fm-feat-provable" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-provable.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-07-02 22:10
@@ -3297,7 +3197,7 @@ test_not_provably_working_when_stopped() {
   local d; d=$(new_case provably-working-stopped)
   make_repo_on_branch "$d/wt" fm/feat-stopped
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-stopped.meta" "window=fm:fm-feat-stopped" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-stopped.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   # Repo-wide run belongs to someone else, and this branch has no row in the
   # runs list either (it never validated, or genuinely finished/stopped) - the
   # only remaining signal is the pane, which is idle.
@@ -3336,7 +3236,7 @@ test_historical_same_branch_rewritten_head_not_current() {
   new_head=$(git -C "$d/wt" rev-parse HEAD)
   [ "$old_head" != "$new_head" ] || fail "rewrite did not produce a new head"
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/wishlist.meta" "window=fm:fm-wishlist" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/wishlist.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: stage 2 setup complete rebased onto merged #76\n' > "$d/state/wishlist.status"
   # Historical run still reports the pre-rewrite head on the reused branch.
   FM_FAKE_RUN_HEAD="$old_head"
@@ -3346,8 +3246,8 @@ test_historical_same_branch_rewritten_head_not_current() {
   out=$(run_crew_state "$d" wishlist)
   assert_not_contains "$out" "source: run-step" "historical rewritten head must not use run-step"
   assert_not_contains "$out" "parked at" "historical parked run must not mask current state"
-  assert_contains "$out" "source: status-log" "falls back to status-log after head mismatch"
-  assert_contains "$out" "state: working" "status-log working: remains current"
+  assert_contains "$out" "source: pane" "falls back to the native agent state after head mismatch"
+  assert_contains "$out" "state: idle" "the native idle answer outranks the stale working log"
   pass "historical same-branch rewritten head is not attributed as current"
 }
 
@@ -3364,7 +3264,7 @@ test_active_run_descendant_fix_head_remains_current() {
   # Worktree still at the pre-fix tip; run reports the pipeline fix head.
   git -C "$d/wt" reset -q --hard "$base_head"
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/pipe.meta" "window=fm:fm-pipe" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/pipe.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_RUN_HEAD="$fix_head"
   FM_FAKE_AXI_STATUS="$(run_fixing fm/feat-pipeline)"
   out=$(run_crew_state "$d" pipe)
@@ -3382,7 +3282,7 @@ test_local_advanced_past_run_head_invalidates() {
   run_head=$(git -C "$d/wt" rev-parse HEAD)
   git -C "$d/wt" commit -q --allow-empty -m 'local stage-2 work after prior run'
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/adv.meta" "window=fm:fm-adv" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/adv.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: stage 2 implementation in progress\n' > "$d/state/adv.status"
   FM_FAKE_RUN_HEAD="$run_head"
   FM_FAKE_AXI_STATUS="$(run_parked fm/feat-adv)"
@@ -3390,8 +3290,8 @@ test_local_advanced_past_run_head_invalidates() {
   arm_idle_record "$d/state" adv
   out=$(run_crew_state "$d" adv)
   assert_not_contains "$out" "source: run-step" "local-advanced tip must not use historical run"
-  assert_contains "$out" "source: status-log" "falls back after local advanced past run"
-  assert_contains "$out" "state: working" "status-log working: is current"
+  assert_contains "$out" "source: pane" "falls back after local advanced past run"
+  assert_contains "$out" "state: idle" "the native idle answer outranks a stale working log"
   pass "local work advanced past run head invalidates attribution"
 }
 
@@ -3434,7 +3334,7 @@ test_pipeline_owned_active_run_beats_superseded_failed_row() {
   make_repo_on_branch "$d/wt" fm/feat-f10
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10.meta" "window=fm:fm-feat-f10" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-f10.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running_pipeline_owned fm/feat-f10 f0f0f0f0)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/feat-f10 f0f0f0f0  2026-08-27 13:53
@@ -3456,7 +3356,7 @@ test_failed_run_with_no_later_run_still_surfaces() {
   make_repo_on_branch "$d/wt" fm/feat-f10b
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10b.meta" "window=fm:fm-feat-f10b" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-f10b.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_failed fm/feat-f10b)"
   FM_FAKE_RUNS_LIST="  failed     fm/feat-f10b ${short}  2026-08-27 12:09"
   local out; out=$(run_crew_state "$d" feat-f10b)
@@ -3477,7 +3377,7 @@ test_coarse_unresolvable_active_row_never_falls_to_older_row() {
   make_repo_on_branch "$d/wt" fm/feat-f10c
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10c.meta" "window=fm:fm-feat-f10c" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-f10c.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-08-27 14:00
@@ -3509,7 +3409,7 @@ test_coarse_mismatched_anchor_falls_to_pane_not_older_row() {
   git -C "$d/wt" commit -q --allow-empty -m 'second local commit'
   old_short=$(git -C "$d/wt" rev-parse --short=8 HEAD~1)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10g.meta" "window=fm:fm-feat-f10g" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-f10g.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-08-27 14:00
@@ -3536,7 +3436,7 @@ test_coarse_terminal_row_at_foreign_head_not_attributed() {
   local d; d=$(new_case f10-coarse-terminal)
   make_repo_on_branch "$d/wt" fm/feat-f10h
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10h.meta" "window=fm:fm-feat-f10h" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-f10h.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-f10h.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -3549,7 +3449,7 @@ EOF
   local out; out=$(run_crew_state "$d" feat-f10h)
   assert_not_contains "$out" "source: run-step" "a terminal row at an unresolvable head must not bind"
   assert_not_contains "$out" "state: failed" "an unattributed terminal row must not read as failure"
-  assert_contains "$out" "source: status-log" "the status log answers without an attributable run"
+  assert_contains "$out" "source: pane" "the native agent state answers without an attributable run"
   pass "coarse terminal row at a foreign head is not attributed"
 }
 
@@ -3561,7 +3461,7 @@ test_executing_run_binds_without_pipeline_owned_sync() {
   local d; d=$(new_case f10-not-owned)
   make_repo_on_branch "$d/wt" fm/feat-f10d
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10d.meta" "window=fm:fm-feat-f10d" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-f10d.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-f10d.status"
   FM_FAKE_AXI_STATUS="$(run_running_pipeline_owned fm/feat-f10d f0f0f0f0 synced)"
   FM_FAKE_RUNS_LIST=""
@@ -3583,7 +3483,7 @@ test_non_pipeline_owned_parked_unresolvable_head_not_attributed() {
   local d; d=$(new_case f10-parked-not-owned)
   make_repo_on_branch "$d/wt" fm/feat-f10p
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10p.meta" "window=fm:fm-feat-f10p" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-f10p.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-f10p.status"
   FM_FAKE_RUN_HEAD=f0f0f0f0
   FM_FAKE_AXI_STATUS="$(run_parked fm/feat-f10p)
@@ -3595,7 +3495,7 @@ branch_sync:
   local out; out=$(run_crew_state "$d" feat-f10p)
   assert_not_contains "$out" "source: run-step" "a non-pipeline-owned parked run at an unresolvable head must not bind"
   assert_not_contains "$out" "parked at" "a live ledger row must not revive the rejected run's gate detail"
-  assert_contains "$out" "source: status-log" "falls back to the status log for the unbound parked run"
+  assert_contains "$out" "source: pane" "falls back to the native agent state for the unbound parked run"
   pass "a parked run keeps the strict head rule without pipeline_owned"
 }
 
@@ -3611,7 +3511,7 @@ test_gate_parked_run_with_live_status_word_not_attributed() {
     d=$(new_case "f10-gate-parked-$fixture")
     make_repo_on_branch "$d/wt" fm/feat-f10q
     make_fakebin "$d" >/dev/null
-    fm_write_meta "$d/state/feat-f10q.meta" "window=fm:fm-feat-f10q" "worktree=$d/wt" "kind=ship" "harness=claude"
+    fm_write_meta "$d/state/feat-f10q.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
     printf 'working: implementing\n' > "$d/state/feat-f10q.status"
     FM_FAKE_RUN_HEAD=f0f0f0f0
     FM_FAKE_AXI_STATUS="$($fixture fm/feat-f10q)
@@ -3623,7 +3523,7 @@ branch_sync:
     out=$(run_crew_state "$d" feat-f10q)
     assert_not_contains "$out" "source: run-step" "$fixture: a gate-parked run at an unresolvable head must not bind"
     assert_not_contains "$out" "parked at" "$fixture: no gate detail may come from an unverified run"
-    assert_contains "$out" "source: status-log" "$fixture: the status log answers for the unbound parked run"
+    assert_contains "$out" "source: pane" "$fixture: the native agent state answers for the unbound parked run"
     pass "$fixture keeps the strict head rule despite its live status word"
   done
 }
@@ -3636,7 +3536,7 @@ test_pipeline_owned_terminal_run_not_exempt() {
   local d; d=$(new_case f10-terminal-not-exempt)
   make_repo_on_branch "$d/wt" fm/feat-f10e
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-f10e.meta" "window=fm:fm-feat-f10e" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-f10e.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: stage 2 in progress\n' > "$d/state/feat-f10e.status"
   FM_FAKE_AXI_STATUS="$(run_running_pipeline_owned fm/feat-f10e f0f0f0f0)
 outcome: failed"
@@ -3645,7 +3545,7 @@ outcome: failed"
   arm_idle_record "$d/state" feat-f10e
   local out; out=$(run_crew_state "$d" feat-f10e)
   assert_not_contains "$out" "source: run-step" "a terminal run must not bind through the exemption"
-  assert_contains "$out" "source: status-log" "falls back to the status log for a terminal unresolvable head"
+  assert_contains "$out" "source: pane" "falls back to the native agent state for a terminal unresolvable head"
   pass "the exemption never applies to a terminal run"
 }
 
@@ -3655,7 +3555,7 @@ test_missing_run_head_falls_back_to_current_state() {
   d=$(new_case missing-run-head)
   make_repo_on_branch "$d/wt" fm/feat-no-head
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/no-head.meta" "window=fm:fm-no-head" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/no-head.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: current stage still in progress\n' > "$d/state/no-head.status"
   FM_FAKE_AXI_STATUS=$(run_parked fm/feat-no-head | grep -v '^  head:')
   FM_FAKE_RUNS_LIST=""
@@ -3663,8 +3563,8 @@ test_missing_run_head_falls_back_to_current_state() {
   arm_idle_record "$d/state" no-head
   out=$(run_crew_state "$d" no-head)
   assert_not_contains "$out" "source: run-step" "missing run head must not permit branch-only attribution"
-  assert_contains "$out" "source: status-log" "missing run head falls back to current state sources"
-  assert_contains "$out" "state: working" "status-log remains current after missing run head"
+  assert_contains "$out" "source: pane" "missing run head falls back to current state sources"
+  assert_contains "$out" "state: idle" "the native idle answer stays current after missing run head"
   pass "missing run head falls back instead of matching by branch"
 }
 
@@ -3700,7 +3600,7 @@ test_active_fix_round_unfetched_pipeline_head_reports_current() {
   h2=$(mint_unfetched_fix_head "$d/wt")
   [ "$h1" != "$h2" ] || fail "fix head did not advance past the submitted head"
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/unfetched.meta" "window=fm:fm-unfetched" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/unfetched.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_RUN_HEAD="$h2"
   FM_FAKE_AXI_STATUS="$(run_fixing fm/feat-unfetched)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -3731,7 +3631,7 @@ test_unanchored_unfetched_active_row_still_binds() {
   git -C "$d/wt" commit -q --allow-empty -m 'second local commit'
   h2=$(mint_unfetched_fix_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/noanchor.meta" "window=fm:fm-noanchor" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/noanchor.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'failed: earlier stage run\n' > "$d/state/noanchor.status"
   FM_FAKE_RUN_HEAD="$h2"
   FM_FAKE_AXI_STATUS="$(run_fixing fm/feat-noanchor)"
@@ -3767,7 +3667,7 @@ test_unresolved_terminal_row_is_history_not_current() {
   git -C "$d/wt" commit -q --allow-empty -m 'rewritten tip'
   git -C "$d/wt" branch -q -M fm/feat-hist
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/hist.meta" "window=fm:fm-hist" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/hist.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: stage 2 in progress\n' > "$d/state/hist.status"
   FM_FAKE_RUN_HEAD="$h_old"
   FM_FAKE_AXI_STATUS="$(run_failed fm/feat-hist)"
@@ -3779,8 +3679,8 @@ EOF
   arm_idle_record "$d/state" hist
   out=$(run_crew_state "$d" hist)
   assert_not_contains "$out" "source: run-step" "an unresolvable terminal row is history, not current state"
-  assert_contains "$out" "source: status-log" "historical fallback answers after an unresolvable terminal row"
-  assert_contains "$out" "state: working" "the rewritten worktree's own log stays current"
+  assert_contains "$out" "source: pane" "historical fallback answers after an unresolvable terminal row"
+  assert_contains "$out" "state: idle" "the rewritten worktree's own native state stays current"
   pass "unresolvable terminal row never reads as current"
 }
 
@@ -3795,7 +3695,7 @@ test_runs_list_continuation_found_when_axi_answers_other_branch() {
   h1=$(git -C "$d/wt" rev-parse HEAD)
   h2=$(mint_unfetched_fix_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/coarsefix.meta" "window=fm:fm-coarsefix" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/coarsefix.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-07-30 22:10
@@ -3818,7 +3718,7 @@ make_competing_runs_case() {  # <name> <new-status> <old-status>
   mkdir -p "$d/state"
   make_repo_on_branch "$d/wt" fm/competing
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/competing.meta" "window=fm:fm-competing" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/competing.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   FM_FAKE_AXI_HOME="count: 2 of 2 total
 runs[2]{id,branch,status,head,pr}:
@@ -3897,7 +3797,7 @@ test_capped_overview_with_no_branch_runs_reports_absent() {
   mkdir -p "$d/state"
   make_repo_on_branch "$d/wt" fm/orphan-branch
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/orphan.meta" "window=fm:fm-orphan" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/orphan.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   NM_HOME="$d/nm"
   mkdir -p "$NM_HOME"
   local head; head=$(git -C "$d/wt" rev-parse --short=8 HEAD)
@@ -3949,7 +3849,7 @@ test_no_branch_run_beside_a_live_run_elsewhere_reads_absent() {
   mkdir -p "$d/state"
   make_repo_on_branch "$d/wt" fm/orphan-branch
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/orphan.meta" "window=fm:fm-orphan" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/orphan.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   NM_HOME="$d/nm"
   mkdir -p "$NM_HOME"
   local head; head=$(git -C "$d/wt" rev-parse HEAD)
@@ -4050,7 +3950,7 @@ test_linked_worktree_green_merge_monitoring_reads_held_for_merge() {
   FM_FAKE_RUN_HEAD=$(git -C "$d/wt" rev-parse HEAD)
   export FM_FAKE_RUN_HEAD
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-green.meta" "window=fm:fm-feat-green" "worktree=$d/wt" "kind=ship"
+  fm_write_meta "$d/state/feat-green.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   NM_HOME="$d/nm"
   mkdir -p "$NM_HOME"
   overview=$(python3 - "$NM_HOME/state.sqlite" "$d/clone" "$FM_FAKE_RUN_HEAD" <<'PY'
@@ -4356,7 +4256,7 @@ make_uninitialized_worker_case() {
   mkdir -p "$d/state"
   make_repo_on_branch "$d/wt" fm/no-gate
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/worker.meta" "window=fm:fm-worker" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/worker.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   FM_FAKE_AXI_STATUS=$(cat "$ROOT/tests/captures/no-mistakes-v1.70.1/uninitialized.toon")
   FM_FAKE_AXI_STATUS_ERROR=1
   FM_FAKE_AXI_HOME_ERROR=1
@@ -4383,10 +4283,10 @@ test_uninitialized_idle_worker_uses_status() {
   make_uninitialized_worker_case uninitialized-idle idle
   local d=$TMP_ROOT/uninitialized-idle out
   out=$(run_crew_state "$d" worker)
-  assert_contains "$out" 'state: working' 'R2 an uninitialized gate must preserve current worker status'
-  assert_contains "$out" 'source: status-log' 'an idle worker without a gate uses its current status'
-  assert_contains "$out" 'implementation continues' 'current worker detail remains available'
-  pass 'R2 uninitialized idle workers retain status reporting'
+  assert_contains "$out" 'state: idle' 'R2 an uninitialized gate must preserve the current native worker state'
+  assert_contains "$out" 'source: pane' 'an idle worker without a gate uses its native agent state'
+  assert_not_contains "$out" 'source: run-step' 'an initialization error is not a run'
+  pass 'R2 uninitialized idle workers retain current-state reporting'
 }
 
 make_historical_inventory_case() {
@@ -4395,7 +4295,7 @@ make_historical_inventory_case() {
   FM_FAKE_AXI_STATUS="$(run_passed fm/competing | sed 's/01RUN/01NEW/')"
   FM_FAKE_AXI_STATUS_RUN=$FM_FAKE_AXI_STATUS
   git -C "$d/wt" commit -q --allow-empty -m 'current work after completed validation'
-  fm_write_meta "$d/state/competing.meta" "window=fm:fm-competing" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/competing.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementation after validation\n' > "$d/state/competing.status"
   gen=$("$ROOT/bin/fm-busy-event.sh" arm "$d/state" competing)
   "$ROOT/bin/fm-busy-event.sh" apply "$d/state" competing "$2" --gen "$gen" \
@@ -4416,10 +4316,10 @@ test_historical_inventory_uses_current_status() {
   make_historical_inventory_case historical-inventory-idle idle
   local d=$TMP_ROOT/historical-inventory-idle out
   out=$(run_crew_state "$d" competing)
-  assert_contains "$out" 'state: working' 'R3 a proven historical run must preserve current worker status'
-  assert_contains "$out" 'source: status-log' 'historical inventory yields to the current status log'
-  assert_contains "$out" 'implementation after validation' 'the current work detail is preserved'
-  pass 'R3 historical inventory yields to current worker status'
+  assert_contains "$out" 'state: idle' 'R3 a proven historical run must preserve the current native worker state'
+  assert_contains "$out" 'source: pane' 'historical inventory yields to the current Herdr agent state'
+  assert_not_contains "$out" 'source: run-step' 'historical rows cannot be reattributed through the ledger'
+  pass 'R3 historical inventory yields to the current native worker state'
 }
 
 test_superseded_cancelled_run_preserves_replacement_gate() {
@@ -4508,7 +4408,7 @@ test_legacy_surface_binds_fixing_and_ci_at_a_rebased_head() {
     make_repo_on_branch "$d/wt" fm/feat-legacylive
     rebased=$(make_rebased_head "$d/wt")
     make_fakebin "$d" >/dev/null
-    fm_write_meta "$d/state/feat-legacylive.meta" "window=fm:fm-feat-legacylive" "worktree=$d/wt" "kind=ship" "harness=claude"
+    fm_write_meta "$d/state/feat-legacylive.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
     printf 'failed: earlier stage run\n' > "$d/state/feat-legacylive.status"
     FM_FAKE_RUN_HEAD=$rebased
     FM_FAKE_AXI_STATUS="$(run_running fm/feat-legacylive | sed "s/status: running/status: $status/")
@@ -4535,7 +4435,7 @@ test_legacy_live_rebased_run_is_authoritative() {
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-rebased.meta" "window=fm:fm-feat-rebased" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-rebased.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: validating\n' > "$d/state/feat-rebased.status"
   FM_FAKE_RUN_HEAD=$rebased
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-rebased)
@@ -4562,7 +4462,7 @@ test_live_record_at_diverged_head_does_not_bind_an_unproven_record() {
   make_repo_on_branch "$d/wt" fm/feat-zombie
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-zombie.meta" "window=fm:fm-feat-zombie" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-zombie.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: validating\n' > "$d/state/feat-zombie.status"
   FM_FAKE_RUN_HEAD=$rebased
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-zombie)
@@ -4574,7 +4474,7 @@ branch_sync:
   arm_idle_record "$d/state" feat-zombie
   out=$(run_crew_state "$d" feat-zombie)
   assert_not_contains "$out" "source: run-step" "a record with neither head nor anchor identity must not bind"
-  assert_contains "$out" "source: status-log" "the crew's own evidence answers instead"
+  assert_contains "$out" "source: pane" "the crew's own evidence answers instead"
   pass "an unproven record at a diverged head does not answer for the crew"
 }
 
@@ -4588,7 +4488,7 @@ test_parked_gate_survives_a_dead_daemon() {
   make_repo_on_branch "$d/wt" fm/feat-parkdd
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-parkdd.meta" "window=fm:fm-feat-parkdd" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-parkdd.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: approve the schema change\n' > "$d/state/feat-parkdd.status"
   FM_FAKE_RUN_HEAD=f0f0f0f0
   FM_FAKE_AXI_STATUS="$(run_parked fm/feat-parkdd)
@@ -4619,7 +4519,7 @@ test_selected_run_diverged_head_does_not_bind_an_unproven_record() {
   make_repo_on_branch "$d/wt" fm/feat-seldiv
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/seldiv.meta" "window=fm:fm-seldiv" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/seldiv.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: validating\n' > "$d/state/seldiv.status"
   FM_FAKE_RUN_HEAD=$rebased
   FM_FAKE_AXI_HOME="count: 1 of 1 total
@@ -4633,7 +4533,7 @@ runs[1]{id,branch,status,head,pr}:
   arm_idle_record "$d/state" seldiv
   out=$(run_crew_state "$d" seldiv)
   assert_not_contains "$out" "source: run-step" "an unproven record must not bind on the selected route either"
-  assert_contains "$out" "source: status-log" "the crew's own evidence answers instead"
+  assert_contains "$out" "source: pane" "the crew's own evidence answers instead"
   pass "an unproven record at a diverged head does not answer on the selected route"
 }
 
@@ -4646,7 +4546,7 @@ test_socket_refused_log_survives_the_dead_daemon_verdict() {
   make_repo_on_branch "$d/wt" fm/feat-sockdiv
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-sockdiv.meta" "window=fm:fm-feat-sockdiv" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-sockdiv.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'blocked: no-mistakes daemon socket refused connections\n' > "$d/state/feat-sockdiv.status"
   FM_FAKE_RUN_HEAD=f0f0f0f0
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-sockdiv)
@@ -4677,7 +4577,7 @@ test_ordinary_blocked_tip_survives_the_dead_daemon_verdict() {
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   h2=$(mint_unfetched_fix_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-obanch.meta" "window=fm:fm-feat-obanch" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-obanch.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'blocked: database upload failed with broken pipe\n' > "$d/state/feat-obanch.status"
   FM_FAKE_RUN_HEAD="$h2"
   FM_FAKE_AXI_HOME="count: 1 of 1 total
@@ -4711,7 +4611,7 @@ test_unproven_record_with_dead_daemon_does_not_override_a_busy_pane() {
   make_repo_on_branch "$d/wt" fm/feat-unproven
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-unproven.meta" "window=fm:fm-feat-unproven" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-unproven.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-unproven.status"
   FM_FAKE_RUN_HEAD=$rebased
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-unproven)
@@ -4738,7 +4638,7 @@ test_coarse_live_row_over_ordinary_blocked_keeps_superseded_reading() {
   make_repo_on_branch "$d/wt" fm/feat-cob
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cob.meta" "window=fm:fm-feat-cob" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-cob.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'blocked: database upload failed with broken pipe\n' > "$d/state/feat-cob.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -4763,7 +4663,7 @@ test_live_record_at_diverged_head_binds_while_daemon_answers() {
   make_repo_on_branch "$d/wt" fm/feat-livedaemon
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-livedaemon.meta" "window=fm:fm-feat-livedaemon" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-livedaemon.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: validating\n' > "$d/state/feat-livedaemon.status"
   FM_FAKE_RUN_HEAD=$rebased
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-livedaemon)
@@ -4788,7 +4688,7 @@ test_anchored_continuation_binds_while_daemon_answers() {
   make_repo_on_branch "$d/wt" fm/feat-anchorup
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-anchorup.meta" "window=fm:fm-feat-anchorup" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-anchorup.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: validating\n' > "$d/state/feat-anchorup.status"
   FM_FAKE_RUN_HEAD=f0f0f0f0
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-anchorup)
@@ -4816,7 +4716,7 @@ test_unverified_coarse_record_makes_no_supersede_claim() {
   make_repo_on_branch "$d/wt" fm/feat-cus
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cus.meta" "window=fm:fm-feat-cus" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-cus.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: approve the schema change\n' > "$d/state/feat-cus.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -4845,7 +4745,7 @@ test_selected_run_anchored_continuation_needs_a_live_daemon() {
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   h2=$(mint_unfetched_fix_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/selanchor.meta" "window=fm:fm-selanchor" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/selanchor.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/selanchor.status"
   FM_FAKE_RUN_HEAD="$h2"
   FM_FAKE_AXI_HOME="count: 1 of 1 total
@@ -4878,7 +4778,7 @@ test_selected_run_anchored_parked_keeps_its_gate_with_a_dead_daemon() {
   make_repo_on_branch "$d/wt" fm/feat-selpark
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/selpark.meta" "window=fm:fm-selpark" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/selpark.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: approve the schema change\n' > "$d/state/selpark.status"
   FM_FAKE_RUN_HEAD=f0f0f0f0
   FM_FAKE_AXI_HOME="count: 1 of 1 total
@@ -4914,7 +4814,7 @@ test_selected_run_dead_daemon_leaves_the_open_decision_open() {
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   h2=$(mint_unfetched_fix_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/seldec.meta" "window=fm:fm-seldec" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/seldec.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: approve the schema change\n' > "$d/state/seldec.status"
   FM_FAKE_RUN_HEAD="$h2"
   FM_FAKE_AXI_HOME="count: 1 of 1 total
@@ -4949,7 +4849,7 @@ test_unanswered_probe_does_not_turn_a_failed_coarse_record_into_a_gate() {
   make_repo_on_branch "$d/wt" fm/feat-cfpt
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cfpt.meta" "window=fm:fm-feat-cfpt" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-cfpt.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: approve the schema change\n' > "$d/state/feat-cfpt.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -4977,7 +4877,7 @@ test_selected_route_dead_daemon_names_the_run_once() {
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   h2=$(mint_unfetched_fix_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/selonce.meta" "window=fm:fm-selonce" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/selonce.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/selonce.status"
   FM_FAKE_RUN_HEAD="$h2"
   FM_FAKE_AXI_HOME="count: 1 of 1 total
@@ -5013,7 +4913,7 @@ test_head_tied_row_reads_the_same_whichever_run_axi_names() {
     make_repo_on_branch "$d/wt" fm/feat-htied
     local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
     make_fakebin "$d" >/dev/null
-    fm_write_meta "$d/state/feat-htied.meta" "window=fm:fm-feat-htied" "worktree=$d/wt" "kind=ship" "harness=claude"
+    fm_write_meta "$d/state/feat-htied.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
     printf 'working: implementing\n' > "$d/state/feat-htied.status"
     if [ "$who" = self ]; then
       FM_FAKE_AXI_STATUS="$(run_running fm/feat-htied)
@@ -5048,7 +4948,7 @@ test_coarse_head_tied_row_is_exempt_even_when_the_record_head_diverged() {
   make_repo_on_branch "$d/wt" fm/feat-chtd
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-chtd.meta" "window=fm:fm-feat-chtd" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-chtd.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-chtd.status"
   FM_FAKE_RUN_HEAD=f0f0f0f0
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-chtd)
@@ -5074,7 +4974,7 @@ test_unrecognised_ledger_word_keeps_the_ordinary_supersede_note() {
   make_repo_on_branch "$d/wt" fm/feat-uws
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-uws.meta" "window=fm:fm-feat-uws" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-uws.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: approve the schema change\n' > "$d/state/feat-uws.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -5100,7 +5000,7 @@ test_coarse_pending_ledger_word_reads_unknown() {
   make_repo_on_branch "$d/wt" fm/feat-cpend
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cpend.meta" "window=fm:fm-feat-cpend" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-cpend.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-cpend.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -5125,7 +5025,7 @@ test_selected_run_anchored_continuation_binds_while_daemon_answers() {
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   h2=$(mint_unfetched_fix_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/selanchorup.meta" "window=fm:fm-selanchorup" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/selanchorup.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/selanchorup.status"
   FM_FAKE_RUN_HEAD="$h2"
   FM_FAKE_AXI_HOME="count: 1 of 1 total
@@ -5158,7 +5058,7 @@ test_coarse_failed_record_with_dead_daemon_reads_unknown() {
   make_repo_on_branch "$d/wt" fm/feat-cfs
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cfs.meta" "window=fm:fm-feat-cfs" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-cfs.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: approve the schema change\n' > "$d/state/feat-cfs.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -5186,7 +5086,7 @@ test_unanswered_daemon_probe_does_not_suppress_live_run() {
   make_repo_on_branch "$d/wt" fm/feat-probeto
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-probeto.meta" "window=fm:fm-feat-probeto" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-probeto.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'failed: earlier run failed\n' > "$d/state/feat-probeto.status"
   FM_FAKE_RUN_HEAD=$rebased
   FM_FAKE_AXI_STATUS="$(run_running fm/feat-probeto)
@@ -5212,7 +5112,7 @@ test_coarse_live_row_is_exempt_from_the_dead_daemon_verdict() {
   make_repo_on_branch "$d/wt" fm/feat-cldd
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cldd.meta" "window=fm:fm-feat-cldd" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-cldd.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-cldd.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -5239,7 +5139,7 @@ test_coarse_live_row_keeps_the_original_supersede_note() {
   make_repo_on_branch "$d/wt" fm/feat-cg
   local_short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-cg.meta" "window=fm:fm-feat-cg" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-cg.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'needs-decision: review gate has an ask-user finding\n' > "$d/state/feat-cg.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -5266,7 +5166,7 @@ test_coarse_live_rebased_row_is_not_attributed() {
   short=$(git -C "$d/wt" rev-parse --short=8 HEAD)
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/feat-rebased2.meta" "window=fm:fm-feat-rebased2" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/feat-rebased2.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/feat-rebased2.status"
   FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
@@ -5280,7 +5180,7 @@ EOF
   out=$(run_crew_state "$d" feat-rebased2)
   assert_not_contains "$out" 'source: run-step' 'a branch-name-only live row must not bind'
   assert_not_contains "$out" 'state: failed' 'the older failed row must not answer either'
-  assert_contains "$out" 'source: status-log' 'the status log answers without an attributable run'
+  assert_contains "$out" 'source: pane' 'the native agent state answers without an attributable run'
   pass 'a coarse live row at a rebased head is not attributed'
 }
 
@@ -5295,13 +5195,13 @@ test_terminal_rebased_run_is_not_attributed() {
   FM_FAKE_RUN_HEAD=$rebased
   FM_FAKE_AXI_STATUS="$(run_failed fm/competing | sed 's/01RUN/01NEW/')"
   FM_FAKE_AXI_STATUS_RUN=$FM_FAKE_AXI_STATUS
-  fm_write_meta "$d/state/competing.meta" "window=fm:fm-competing" "worktree=$d/wt" "kind=ship" "harness=claude"
+  fm_write_meta "$d/state/competing.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship" "harness=claude"
   printf 'working: implementing\n' > "$d/state/competing.status"
   FM_FAKE_BUSY=0
   arm_idle_record "$d/state" competing
   out=$(run_crew_state "$d" competing)
   assert_not_contains "$out" 'source: run-step' 'a terminal run on a diverged head is not attributed'
-  assert_contains "$out" 'source: status-log' 'the status log answers when only a foreign terminal run exists'
+  assert_contains "$out" 'source: pane' 'the native agent state answers when only a foreign terminal run exists'
   pass 'a terminal run at a diverged head keeps the strict head rule'
 }
 
@@ -5479,16 +5379,18 @@ test_captured_authority_transition() {
 }
 
 test_captured_completed_history() {
-  local activity d out source
+  local activity d out state
   for activity in busy idle; do
     make_historical_inventory_case "captured-history-$activity" "$activity"
     d=$TMP_ROOT/captured-history-$activity
     FM_FAKE_AXI_STATUS=$(captured_axi_status completed)
     FM_FAKE_AXI_STATUS_RUN=$FM_FAKE_AXI_STATUS
-    source=pane; [ "$activity" = busy ] || source='status-log'
+    # Herdr's native idle answer outranks the stale working log; a busy hook
+    # record keeps an open turn working.
+    state=working; [ "$activity" = busy ] || state=idle
     out=$(run_crew_state "$d" competing)
-    assert_contains "$out" 'state: working' 'captured completion does not hide subsequent development'
-    assert_contains "$out" "source: $source" 'captured historical validation yields to current worker evidence'
+    assert_contains "$out" "state: $state" 'captured completion does not hide subsequent development'
+    assert_contains "$out" "source: pane" 'captured historical validation yields to current worker evidence'
   done
   pass 'captured completed status yields to synthetic subsequent development'
 }
@@ -5584,7 +5486,6 @@ test_retired_supervisor_events_do_not_revive_current_state
 test_dead_window_ignores_stale_status_log
 test_exited_worker_with_landed_branch_reads_landed
 test_landed_run_preserves_endpoint_and_run_precedence
-test_no_run_tmux_unreadable_reads_unreachable_not_gone
 test_dead_window_still_reports_terminal_run_step
 test_dead_window_still_reports_active_run_step
 test_no_timeout_uses_perl_bound

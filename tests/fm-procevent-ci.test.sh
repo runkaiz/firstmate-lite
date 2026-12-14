@@ -133,7 +133,7 @@ fi
 exec /bin/sleep "$@"
 SH
 # Any accidental model/backend dispatch in this exercised path is observable.
-for model in codex pi claude tmux herdr; do
+for model in codex pi claude herdr; do
   cat > "$LAB/fakebin/$model" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$0 $*" >> "$CI_TEST_LAB/model-dispatches"
@@ -334,15 +334,16 @@ TMP_ROOT="$LAB/watch-cases"
 case_dir=$(make_case ci-watch)
 state="$case_dir/state"
 export FM_STATE_OVERRIDE=$state
-printf 'kind=ship\nmode=no-mistakes\nbackend=tmux\nharness=grok\nwindow=test:fm-task\nworktree=%s\n' "$LAB/wt" > "$state/task.meta"
+fm_test_write_herdr_meta "$state/task.meta" task kind=ship mode=no-mistakes harness=grok "worktree=$LAB/wt"
+fm_test_fake_herdr "$case_dir/fakebin"
+fm_test_herdr_seed "$case_dir/fakebin" task grok
 chmod 600 "$state/task.meta"
 printf 'paused: CI wait delegated\n' > "$state/task.status"
 prime_status_seen "$state" "$state/task.status"
 printf 'idle prompt\n' > "$case_dir/pane"
 PATH="$case_dir/fakebin:$PATH" "$ADAPTER" arm task > "$case_dir/arm.out"
-PATH="$case_dir/fakebin:$PATH" FM_FAKE_TMUX_WINDOW=test:fm-task \
-  FM_FAKE_TMUX_CAPTURE="$case_dir/pane" FM_FAKE_TMUX_CURRENT_COMMAND=grok \
-  FM_FAKE_TMUX_CAPTURE_COUNT_FILE="$case_dir/captures" \
+PATH="$case_dir/fakebin:$PATH" FM_FAKE_HERDR_SCREEN="$case_dir/pane" \
+  FM_FAKE_HERDR_LOG="$case_dir/herdr.log" \
   FM_FAKE_CREW_STATE='state: paused · source: status-log · CI wait delegated' \
   FM_CREW_STATE_BIN="$case_dir/fakebin/fm-crew-state.sh" \
   FM_WATCH_HANDLING_SUCCESSOR=1 FM_PAUSE_RESURFACE_SECS=1 \
@@ -367,7 +368,7 @@ beacon_cycles() {
 beacon_cycles
 check 'real watcher completes repeated pending cycles' test "$cycles" -ge 4
 check 'unchanged CI produces zero pane-review/heartbeat dispatch events' test ! -s "$state/.wake-queue"
-check 'CI-owned task is never pane-captured for stale review' test ! -e "$case_dir/captures"
+check 'CI-owned task is never pane-read for stale review' not_grep 'pane read' "$case_dir/herdr.log"
 "$ROOT/bin/fm-procevent.sh" retire ci-run1 >/dev/null
 # Losing the durable owner restores the ordinary safety backstop.
 wait_for_exit "$watch_pid" 100 || { kill "$watch_pid" 2>/dev/null || true; exit 1; }

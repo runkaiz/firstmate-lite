@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exercise two homes installed from one local Git fixture, then run a task
-# from the installed entry points with native Git copies and a stubbed tmux.
+# from the installed entry points with native Git copies and a fake herdr.
 set -eu
 
 # shellcheck source=tests/fixtures.sh
@@ -75,39 +75,16 @@ diff -r "$tmp/home-state-before" "$home/state" || fail 'updating code changed th
 diff -r "$tmp/other-state-before" "$other/state" || fail 'updating code changed the second home'
 pass 'shared update leaves both homes and registered watch bindings untouched'
 
-fm_test_fake_tmux_spawn "$fakebin"
-mv "$fakebin/tmux" "$fakebin/tmux-spawn"
-cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$*" in
-  *'#{pane_current_command}'*) cat "$FM_SPLIT_PANE"; exit ;;
-  *'#{cursor_y}'*) printf '1\n'; exit ;;
-esac
-case "$1" in
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n' ;;
-  list-windows) cat "$FM_SPLIT_WINDOW" ;;
-  new-window)
-    printf 'fm-split-home-task\n' > "$FM_SPLIT_WINDOW"
-    printf '@1\n'
-    ;;
-  send-keys)
-    printf '%s\n' "$*" >> "$FM_SPLIT_KEYS"
-    exec "$(dirname "$0")/tmux-spawn" "$@"
-    ;;
-  *) exec "$(dirname "$0")/tmux-spawn" "$@" ;;
-esac
-SH
-chmod +x "$fakebin/tmux"
+fm_test_fake_herdr "$fakebin"
+printf '╭────╮\n│    │\n╰────╯\n' > "$tmp/screen"
 fm_test_fake_gh "$fakebin"
 fm_test_fake_gh_axi "$fakebin"
 fm_test_fake_no_mistakes "$fakebin"
 cp "$(command -v bash)" "$fakebin/codex"
-export PATH="$fakebin:$PATH" FM_BACKEND=tmux TMUX=fake,1,0
-export FM_FAKE_PANE_PATH="$copy" FM_SPLIT_PANE="$tmp/pane" FM_SPLIT_KEYS="$tmp/keys"
-export FM_SPLIT_WINDOW="$tmp/window"
+unset HERDR_ENV HERDR_PANE_ID HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SOCKET_PATH HERDR_BIN_PATH FM_BACKEND_HERDR_BIN
+export PATH="$fakebin:$PATH" FM_BACKEND=herdr HERDR_SESSION=fm-test
+export FM_FAKE_HERDR_LAUNCH_AGENT=1 FM_FAKE_HERDR_SCREEN="$tmp/screen" FM_FAKE_HERDR_LOG="$tmp/herdr.log"
 export FM_STARTUP_NETWORK_TIMEOUT=4
-: > "$FM_SPLIT_WINDOW"
-printf 'codex\n' > "$FM_SPLIT_PANE"
 
 out=$(in_home "$home" codex -c 'bin/fm-sessionstart-run.sh --source startup; exit $?')
 assert_contains "$out" "SESSION START - $home" 'session start did not run from the installed home'
@@ -125,13 +102,13 @@ in_home "$home" bin/fm-brief.sh "$task" sample --mode local-only >/dev/null
 brief="$home/data/$task/brief.md"
 sed -e 's/{TASK}/Exercise split-home delivery./' -e 's/{FIRSTMATE_SPEC}/Create a fixture file./' "$brief" > "$tmp/brief"
 mv "$tmp/brief" "$brief"
-out=$(in_home "$home" bin/fm-spawn.sh "$task" projects/sample codex --mode local-only --yolo off --backend tmux 2>&1) ||
+out=$(in_home "$home" bin/fm-spawn.sh "$task" projects/sample codex --mode local-only --yolo off --backend herdr 2>&1) ||
   fail "spawn from installed home failed: $out"
 assert_grep "worktree=$copy" "$home/state/$task.meta" 'spawn lost the isolated project copy'
 out=$(in_home "$home" bin/fm-send.sh "$task" 'split home steering' 2>&1) || fail "steering failed: $out"
 assert_grep 'split home steering' "$home/state/$task.inbox/001.msg" 'steer did not reach the private inbox'
 out=$(in_home "$home" bin/fm-control.sh "$task" interrupt 2>&1) || fail "interrupt failed: $out"
-assert_grep Escape "$FM_SPLIT_KEYS" 'control did not reach the recorded endpoint'
+grep 'send-keys' "$tmp/herdr.log" | grep -q escape || fail 'control did not reach the recorded endpoint'
 git -C "$copy" checkout -qb "fm/$task"
 printf 'delivery\n' > "$copy/delivery.txt"
 git -C "$copy" add delivery.txt
@@ -139,7 +116,6 @@ git -C "$copy" commit -qm delivery
 printf 'done: ready for local merge\n' >> "$home/state/$task.status"
 out=$(in_home "$home" bin/fm-merge-local.sh "$task" 2>&1) || fail "local merge failed: $out"
 assert_equals 'delivery' "$(cat "$project/delivery.txt")" 'local merge missed the selected project'
-: > "$FM_SPLIT_WINDOW"
 out=$(in_home "$home" bin/fm-teardown.sh "$task" 2>&1) || fail "teardown failed: $out"
 assert_absent "$copy" 'teardown left the isolated copy'
 assert_absent "$home/state/$task.meta" 'teardown left the active task record'

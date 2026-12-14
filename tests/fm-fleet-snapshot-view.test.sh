@@ -2,9 +2,9 @@
 # Behavior tests for the read-only fleet snapshot and its human renderer.
 set -u
 
-# shellcheck source=tests/lib.sh
+# shellcheck source=tests/fixtures.sh
 # shellcheck disable=SC1091
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 SNAPSHOT="$ROOT/bin/fm-fleet-snapshot.sh"
 VIEW="$ROOT/bin/fm-fleet-view.sh"
@@ -19,40 +19,11 @@ make_fakebin() {  # <dir>
 #!/usr/bin/env bash
 exit 0
 SH
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-target=""
-prev=""
-for arg in "$@"; do
-  if [ "$prev" = "-t" ]; then target=$arg; fi
-  prev=$arg
-done
-case "${1:-}" in
-  list-windows)
-    sed -n 's/^window=[^:]*://p' "${FM_HOME:?}"/state/*.meta
-    ;;
-  display-message)
-    case "$*" in
-      *pane_current_command*)
-        case "$target" in
-          *dead-secondmate*) printf 'zsh\n' ;;
-          *) printf 'codex\n' ;;
-        esac
-        ;;
-      *) printf '%%1\n' ;;
-    esac
-    ;;
-  capture-pane)
-    case "$target" in
-      *ship-task*|*active-secondmate*) printf 'work in progress\nesc to interrupt\n' ;;
-      *) printf 'all quiet\n> \n' ;;
-    esac
-    ;;
-esac
-exit 0
-SH
-  chmod +x "$fb/no-mistakes" "$fb/tmux"
+  # Every recorded task names a live pane running its harness as an idle
+  # agent, so lifecycle records and the status log decide current state.
+  fm_test_fake_herdr "$fb"
+  fm_test_fake_herdr_from_metas "$fb" "$1/state"
+  chmod +x "$fb/no-mistakes"
   printf '%s\n' "$fb"
 }
 
@@ -88,7 +59,8 @@ EOF
   mkdir -p "$home/data/scout-task"
   printf '# Scout\n' > "$home/data/scout-task/report.md"
   fm_write_meta "$home/state/ship-task.meta" \
-    "window=firstmate:fm-ship-task" \
+    "window=fm-test:wship-task:p1" "backend=herdr" "endpoint_task_id=ship-task" "herdr_session=fm-test" \
+    "herdr_workspace_id=wship-task" "herdr_tab_id=wship-task:t1" "herdr_pane_id=wship-task:p1" \
     "worktree=$home/projects/alpha-worktree" \
     "project=alpha" \
     "harness=claude" \
@@ -104,7 +76,8 @@ EOF
   "$ROOT/bin/fm-busy-event.sh" apply "$home/state" ship-task busy --gen "$fixture_gen" \
     --source claude-hook --event user-prompt-submit
   fm_write_meta "$home/state/scout-task.meta" \
-    "window=firstmate:fm-scout-task" \
+    "window=fm-test:wscout-task:p1" "backend=herdr" "endpoint_task_id=scout-task" "herdr_session=fm-test" \
+    "herdr_workspace_id=wscout-task" "herdr_tab_id=wscout-task:t1" "herdr_pane_id=wscout-task:p1" \
     "worktree=$home/projects/scout-worktree" \
     "project=alpha" \
     "harness=codex" \
@@ -113,7 +86,8 @@ EOF
     "yolo=off"
   printf 'done: report ready\n' > "$home/state/scout-task.status"
   fm_write_meta "$home/state/secondmate-task.meta" \
-    "window=firstmate:fm-secondmate-task" \
+    "window=fm-test:wsecondmate-task:p1" "backend=herdr" "endpoint_task_id=secondmate-task" "herdr_session=fm-test" \
+    "herdr_workspace_id=wsecondmate-task" "herdr_tab_id=wsecondmate-task:t1" "herdr_pane_id=wsecondmate-task:p1" \
     "worktree=$home/secondmate-home" \
     "project=$home/secondmate-home" \
     "harness=codex" \
@@ -292,7 +266,8 @@ another free-form queued note
 ## Done
 EOF
   fm_write_meta "$home/state/visible-ship.meta" \
-    "window=firstmate:fm-visible-ship" \
+    "window=fm-test:wvisible-ship:p1" "backend=herdr" "endpoint_task_id=visible-ship" "herdr_session=fm-test" \
+    "herdr_workspace_id=wvisible-ship" "herdr_tab_id=wvisible-ship:t1" "herdr_pane_id=wvisible-ship:p1" \
     "worktree=$home/projects/visible" \
     "project=alpha" \
     "harness=codex" \
@@ -320,7 +295,8 @@ EOF
 ## Done
 EOF
   fm_write_meta "$home/state/orphan-ship.meta" \
-    "window=firstmate:fm-orphan-ship" \
+    "window=fm-test:worphan-ship:p1" "backend=herdr" "endpoint_task_id=orphan-ship" "herdr_session=fm-test" \
+    "herdr_workspace_id=worphan-ship" "herdr_tab_id=worphan-ship:t1" "herdr_pane_id=worphan-ship:p1" \
     "worktree=$home/projects/visible" \
     "project=alpha" \
     "harness=codex" \
@@ -356,7 +332,8 @@ test_normalized_roles_and_plural_blocker_readiness() {
 ## Done
 EOF
   fm_write_meta "$home/state/worker.meta" \
-    "window=firstmate:fm-worker" "worktree=$home/projects/worker" "project=alpha" \
+    "window=fm-test:wworker:p1" "backend=herdr" "endpoint_task_id=worker" "herdr_session=fm-test" \
+    "herdr_workspace_id=wworker" "herdr_tab_id=wworker:t1" "herdr_pane_id=wworker:p1" "worktree=$home/projects/worker" "project=alpha" \
     "harness=codex" "kind=ship" "mode=ship"
   printf 'working: preparing canary\n' > "$home/state/worker.status"
   fakebin=$(make_fakebin "$home")
@@ -440,7 +417,8 @@ test_event_hints_follow_reconciled_current_state() {
     "$home/projects/stale-decision" \
     "$home/projects/stale-blocked"
   fm_write_meta "$home/state/active-decision.meta" \
-    "window=firstmate:fm-active-decision" \
+    "window=fm-test:wactive-decision:p1" "backend=herdr" "endpoint_task_id=active-decision" "herdr_session=fm-test" \
+    "herdr_workspace_id=wactive-decision" "herdr_tab_id=wactive-decision:t1" "herdr_pane_id=wactive-decision:p1" \
     "worktree=$home/projects/active-decision" \
     "project=alpha" \
     "harness=claude" \
@@ -449,7 +427,8 @@ test_event_hints_follow_reconciled_current_state() {
   record_claude_idle "$home/state" active-decision
   printf 'needs-decision: choose an API shape\n' > "$home/state/active-decision.status"
   fm_write_meta "$home/state/active-blocked.meta" \
-    "window=firstmate:fm-active-blocked" \
+    "window=fm-test:wactive-blocked:p1" "backend=herdr" "endpoint_task_id=active-blocked" "herdr_session=fm-test" \
+    "herdr_workspace_id=wactive-blocked" "herdr_tab_id=wactive-blocked:t1" "herdr_pane_id=wactive-blocked:p1" \
     "worktree=$home/projects/active-blocked" \
     "project=alpha" \
     "harness=claude" \
@@ -458,7 +437,8 @@ test_event_hints_follow_reconciled_current_state() {
   record_claude_idle "$home/state" active-blocked
   printf 'blocked: waiting on access\n' > "$home/state/active-blocked.status"
   fm_write_meta "$home/state/stale-decision.meta" \
-    "window=firstmate:fm-stale-decision-ship-task" \
+    "window=fm-test:wstale-decision-ship-task:p1" "backend=herdr" "endpoint_task_id=stale-decision" "herdr_session=fm-test" \
+    "herdr_workspace_id=wstale-decision-ship-task" "herdr_tab_id=wstale-decision-ship-task:t1" "herdr_pane_id=wstale-decision-ship-task:p1" \
     "worktree=$home/projects/stale-decision" \
     "project=alpha" \
     "harness=claude" \
@@ -469,7 +449,8 @@ test_event_hints_follow_reconciled_current_state() {
     --source claude-hook --event user-prompt-submit
   printf 'needs-decision: already answered\n' > "$home/state/stale-decision.status"
   fm_write_meta "$home/state/stale-blocked.meta" \
-    "window=firstmate:fm-stale-blocked-ship-task" \
+    "window=fm-test:wstale-blocked-ship-task:p1" "backend=herdr" "endpoint_task_id=stale-blocked" "herdr_session=fm-test" \
+    "herdr_workspace_id=wstale-blocked-ship-task" "herdr_tab_id=wstale-blocked-ship-task:t1" "herdr_pane_id=wstale-blocked-ship-task:p1" \
     "worktree=$home/projects/stale-blocked" \
     "project=alpha" \
     "harness=claude" \
@@ -491,7 +472,7 @@ test_event_hints_follow_reconciled_current_state() {
       and task("stale-decision").hints.pending_decision == false
       and task("stale-blocked").current_state.state == "working"
       and task("stale-blocked").hints.blocked_event == false
-  ' >/dev/null || fail "event hints must follow reconciled current state"
+  ' >/dev/null || fail "event hints must follow reconciled current state: $(printf "%s" "$out" | jq -c "[.tasks[] | {id, s: .current_state}]")"
   pass "snapshot event hints follow reconciled current state"
 }
 
@@ -544,7 +525,8 @@ test_backlog_tasks_axi_forms_and_overrides() {
 EOF
   printf '# Bold Scout\n' > "$data/bold-task/report.md"
   fm_write_meta "$home/state/bold-task.meta" \
-    "window=firstmate:fm-bold-task" \
+    "window=fm-test:wbold-task:p1" "backend=herdr" "endpoint_task_id=bold-task" "herdr_session=fm-test" \
+    "herdr_workspace_id=wbold-task" "herdr_tab_id=wbold-task:t1" "herdr_pane_id=wbold-task:p1" \
     "worktree=$projects/bold-worktree" \
     "project=alpha" \
     "harness=claude" \
@@ -647,7 +629,7 @@ EOF
       and .paths.report.present == true
   ' >/dev/null || fail "bold task did not join to override-backed backlog and report"
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_DATA_OVERRIDE="$data" FM_PROJECTS_OVERRIDE="$projects" "$VIEW")
-  assert_contains "$view" "| bold-task | done / status-log | scout | alpha | tmux | present | $data/bold-task/report.md" \
+  assert_contains "$view" "| bold-task | done / status-log | scout | alpha | herdr | present | $data/bold-task/report.md" \
     "view should render bold in-flight row from snapshot"
   assert_contains "$view" "| blocked-reason | Blocked Reason | beta | ship | queued-comma - waits on queued-comma | - |" \
     "view should render blocked reason without title metadata"
@@ -756,7 +738,7 @@ test_view_renders_snapshot() {
   write_fixture "$home"
   fakebin=$(make_fakebin "$home")
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$VIEW")
-  assert_contains "$view" "| ship-task | working / pane | ship | alpha | tmux | present | https://github.com/kunchenguid/firstmate/pull/9" \
+  assert_contains "$view" "| ship-task | working / pane | ship | alpha | herdr | present | https://github.com/kunchenguid/firstmate/pull/9" \
     "view should render ship row from snapshot"
   assert_contains "$view" "| queued-task | Queued Task | alpha | ship | ship-task | -" \
     "view should render queued backlog row"
@@ -777,7 +759,8 @@ test_open_decision_survives_later_unrelated_event() {
   home=$(make_home masking)
   mkdir -p "$home/secondmate-home"
   fm_write_meta "$home/state/masked-decision.meta" \
-    "window=firstmate:fm-masked-decision" \
+    "window=fm-test:wmasked-decision:p1" "backend=herdr" "endpoint_task_id=masked-decision" "herdr_session=fm-test" \
+    "herdr_workspace_id=wmasked-decision" "herdr_tab_id=wmasked-decision:t1" "herdr_pane_id=wmasked-decision:p1" \
     "worktree=$home/secondmate-home" \
     "project=$home/secondmate-home" \
     "harness=claude" \
@@ -811,7 +794,8 @@ test_open_decision_transfers_to_captain_hold() {
   home=$(make_home captain-held-transfer)
   mkdir -p "$home/secondmate-home"
   fm_write_meta "$home/state/transferred-decision.meta" \
-    "window=firstmate:fm-transferred-decision" \
+    "window=fm-test:wtransferred-decision:p1" "backend=herdr" "endpoint_task_id=transferred-decision" "herdr_session=fm-test" \
+    "herdr_workspace_id=wtransferred-decision" "herdr_tab_id=wtransferred-decision:t1" "herdr_pane_id=wtransferred-decision:p1" \
     "worktree=$home/secondmate-home" \
     "project=$home/secondmate-home" \
     "harness=codex" \
@@ -836,7 +820,8 @@ test_open_decision_clears_on_keyed_resolution() {
   home=$(make_home resolution)
   mkdir -p "$home/secondmate-home"
   fm_write_meta "$home/state/resolved-decision.meta" \
-    "window=firstmate:fm-resolved-decision" \
+    "window=fm-test:wresolved-decision:p1" "backend=herdr" "endpoint_task_id=resolved-decision" "herdr_session=fm-test" \
+    "herdr_workspace_id=wresolved-decision" "herdr_tab_id=wresolved-decision:t1" "herdr_pane_id=wresolved-decision:p1" \
     "worktree=$home/secondmate-home" \
     "project=$home/secondmate-home" \
     "harness=codex" \
@@ -870,7 +855,8 @@ test_completed_scout_report_is_pointer_not_pending() {
   home=$(make_home completed-scout)
   mkdir -p "$home/projects/scout-wt" "$home/data/lavish-103"
   fm_write_meta "$home/state/lavish-103.meta" \
-    "window=firstmate:fm-lavish-103" \
+    "window=fm-test:wlavish-103:p1" "backend=herdr" "endpoint_task_id=lavish-103" "herdr_session=fm-test" \
+    "herdr_workspace_id=wlavish-103" "herdr_tab_id=wlavish-103:t1" "herdr_pane_id=wlavish-103:p1" \
     "worktree=$home/projects/scout-wt" \
     "project=firstmate" \
     "harness=claude" \
@@ -901,7 +887,8 @@ test_completed_scout_report_is_pointer_not_pending() {
     for terminal in 'done' failed; do
       id="$kind-$terminal"
       fm_write_meta "$home/state/$id.meta" \
-        "window=firstmate:fm-$id" "worktree=$home/projects/task" \
+        "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" \
+        "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "worktree=$home/projects/task" \
         "kind=$kind" "harness=claude"
       record_claude_idle "$home/state" "$id"
       printf 'blocked [key=access]: waiting\nneeds-decision [key=choice]: choose a route\n%s: final outcome\nnote: cleanup complete\n' \
@@ -910,9 +897,9 @@ test_completed_scout_report_is_pointer_not_pending() {
   done
   for phase in terminal reopened resolved; do
     case "$phase" in
-      terminal) single='[]'; mate='["access","choice"]'; single_state=unknown; mate_state=parked ;;
+      terminal) single='[]'; mate='["access","choice"]'; single_state=idle; mate_state=parked ;;
       reopened) single='["access","new-choice"]'; mate='["access","choice","new-choice"]'; single_state=parked; mate_state=parked ;;
-      resolved) single='[]'; mate='["choice"]'; single_state=unknown; mate_state=parked ;;
+      resolved) single='[]'; mate='["choice"]'; single_state=idle; mate_state=parked ;;
     esac
     for kind in ship scout; do
       for terminal in 'done' failed; do
@@ -945,7 +932,8 @@ test_parked_scout_decision_stays_pending() {
   home=$(make_home parked-scout)
   mkdir -p "$home/projects/scout-wt2"
   fm_write_meta "$home/state/parked-scout.meta" \
-    "window=firstmate:fm-parked-scout" \
+    "window=fm-test:wparked-scout:p1" "backend=herdr" "endpoint_task_id=parked-scout" "herdr_session=fm-test" \
+    "herdr_workspace_id=wparked-scout" "herdr_tab_id=wparked-scout:t1" "herdr_pane_id=wparked-scout:p1" \
     "worktree=$home/projects/scout-wt2" \
     "project=firstmate" \
     "harness=claude" \

@@ -34,8 +34,8 @@
 #      and nothing short of that shared proof flips an agy pane to agent-free.
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 # bin/fm-harness.sh checks verified ENV markers before ancestry. A suite run
 # from inside another harness inherits those markers, which outrank the fake
@@ -363,26 +363,26 @@ test_agy_busy_signatures_are_harness_scoped() {
 test_agy_classify_reports_unknown_when_the_marker_scrolls_out() {
   local statedir busy idle
   statedir="$TMP_ROOT/classify"; mkdir -p "$statedir"
-  busy=$(fm_busy_classify tmux fake:win agy agy-case-1 "$statedir" 'turn running
+  busy=$(fm_busy_classify herdr fake:w1:p1 agy agy-case-1 "$statedir" 'turn running
 esc to cancel                                                           Gemini 3.8 Flash · low')
   [ "$busy" = "busy agy-regex" ] || fail "a busy tail must classify busy agy-regex, got '$busy'"
-  idle=$(fm_busy_classify tmux fake:win agy agy-case-2 "$statedir" 'reply landed
+  idle=$(fm_busy_classify herdr fake:w1:p1 agy agy-case-2 "$statedir" 'reply landed
 ? for shortcuts                                                         Gemini 3.8 Flash · low')
   [ "$idle" = "unknown agy-regex" ] || fail "a scrolled-out marker must classify unknown, got '$idle'"
   pass "fm-busy-lib: agy classifies busy on its marker and unknown without it"
 }
 
-test_agy_tmux_names_the_native_binary_an_agent() {
+test_agy_process_identity_names_the_native_binary_an_agent() {
   local got
   # shellcheck source=/dev/null
   . "$ROOT/bin/fm-backend.sh"
-  fm_backend_source tmux || fail "fm_backend_source tmux failed"
+  fm_backend_source herdr || fail "fm_backend_source herdr failed"
   got=$(fm_agent_process_classify_name agy)
-  [ "$got" = agent ] || fail "tmux liveness must read the agy binary as an agent, got '$got'"
+  [ "$got" = agent ] || fail "process liveness must read the agy binary as an agent, got '$got'"
   got=$(fm_agent_process_classify_name magyk)
-  [ "$got" = other ] || fail "tmux liveness must not read magyk as an agent, got '$got'"
+  [ "$got" = other ] || fail "process liveness must not read magyk as an agent, got '$got'"
   got=$(fm_agent_process_classify_name bash)
-  [ "$got" = shell ] || fail "tmux liveness must still read bash as a shell, got '$got'"
+  [ "$got" = shell ] || fail "process liveness must still read bash as a shell, got '$got'"
   pass "bin/fm-agent-process-lib.sh: agy is an agent, fragments are not"
 }
 
@@ -391,7 +391,7 @@ test_agy_tmux_names_the_native_binary_an_agent() {
 # trusting it (bin/backends/herdr.sh fm_backend_herdr_pane_process_state), so
 # every registered-status fixture pairs its `agent get` body with a process
 # view. The agy-shaped body names the foreground process exactly `agy`, which
-# is the same identity surface the tmux liveness probe and the ancestry
+# is the same identity surface the process liveness probe and the ancestry
 # detector use - no real agy process is needed because the foreground branch
 # answers before the descendant walk touches the process table.
 agy_herdr_process_info_body() {  # <shell-pid> <foreground-name> -> JSON
@@ -604,7 +604,7 @@ test_agy_trust_refuses_out_of_scope_paths() {
   pass "fm-agy-trust.sh: refuses every out-of-scope path and never rewrites a broken store"
 }
 
-# The fake tmux renders an agy-shaped screen that advances through
+# The fake herdr's hook renders an agy-shaped screen that advances through
 # launched -> (trust dialog ->) busy as the real spawn drives it, so the launch
 # command, the pre-registration, the single Enter that answers a dialog, and
 # the readiness gate are exercised through their real code paths. Whether the
@@ -616,19 +616,21 @@ test_agy_trust_refuses_out_of_scope_paths() {
 # of where the turn runs);
 # FM_FAKE_AGY_RACE=1 models Herdr's native busy verdict rendering one capture
 # before the dialog paints; FM_FAKE_AGY_ANSWER=stuck models a dialog whose
-# answer never turns into a busy turn.
+# answer never turns into a busy turn. Every herdr call is appended to
+# FM_FAKE_AGY_CALL_LOG.
 make_agy_fakebin() {
   local dir=$1 fakebin
   fakebin=$(fm_fakebin "$dir")
-  cat > "$fakebin/tmux" <<'SH'
+  fm_test_fake_herdr "$fakebin"
+  cat > "$fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
 set -u
-printf '%s\n' "$*" >> "$FM_FAKE_TMUX_CALL_LOG"
+printf '%s\n' "$*" >> "$FM_FAKE_AGY_CALL_LOG"
 state=$(cat "$FM_FAKE_AGY_STATE" 2>/dev/null || true)
 fake_screen() {
   case "$state" in
     dialog)
-      printf 'Accessing workspace:\n\n%s\n\nDo you trust the contents of this project?\n\nAntigravity CLI requires permission to read, edit, and execute files here.\n\n> Yes, I trust this folder\n  No, exit\n' "$FM_FAKE_PANE_PATH"
+      printf 'Accessing workspace:\n\n%s\n\nDo you trust the contents of this project?\n\nAntigravity CLI requires permission to read, edit, and execute files here.\n\n> Yes, I trust this folder\n  No, exit\n' "$FM_FAKE_AGY_PANE_PATH"
       ;;
     busy)
       printf 'Generating...\n└ Tip: press f to see the full diff.\n\nesc to cancel                                Gemini 3.8 Flash · low\n'
@@ -646,37 +648,25 @@ fake_path_trusted() {
   [ "${FM_FAKE_AGY_ASSUME_TRUSTED:-0}" = 1 ] && return 0
   [ "${FM_FAKE_AGY_IGNORE_TRUST:-0}" = 1 ] && return 1
   node -e 'const fs=require("node:fs");let j={};try{j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));}catch(e){process.exit(1);}process.exit(Array.isArray(j.trustedWorkspaces)&&j.trustedWorkspaces.includes(process.argv[2])?0:1);' \
-    "$FM_FAKE_AGY_SETTINGS" "$FM_FAKE_PANE_PATH"
+    "$FM_FAKE_AGY_SETTINGS" "$FM_FAKE_AGY_PANE_PATH"
 }
-case "$*" in
-  *"#{pane_current_path}"*) printf '%s\n' "$FM_FAKE_PANE_PATH"; exit 0 ;;
-  *"#{cursor_y}"*) printf '1\n'; exit 0 ;;
-esac
-case "${1:-}" in
-  display-message) printf 'firstmate\n'; exit 0 ;;
-  list-windows) exit 0 ;;
-  has-session|new-session|new-window|kill-window) exit 0 ;;
-  send-keys)
-    literal=
-    prev=
-    for arg in "$@"; do
-      if [ "$prev" = -l ]; then literal=$arg; break; fi
-      prev=$arg
-    done
-    if [ -n "$literal" ]; then
-      case "$literal" in
-        ". '"*"'") staged=${literal#". '"}; staged=${staged%"'"}; [ ! -f "$staged" ] || literal=$(cat "$staged") ;;
-      esac
-      case "$literal" in
-        *--prompt-interactive*)
-          printf '%s\n' "$literal" >> "$FM_FAKE_LAUNCH_LOG"
-          printf 'launched\n' > "$FM_FAKE_AGY_STATE"
-          ;;
-      esac
-      exit 0
-    fi
-    case " $* " in
-      *' Enter '*)
+case "${1:-} ${2:-}" in
+  "pane read") fake_screen > "$FM_FAKE_HERDR_SCREEN" ;;
+  "pane send-text")
+    text=${4:-}
+    case "$text" in
+      ". '"*"'") staged=${text#". '"}; staged=${staged%"'"}; [ ! -f "$staged" ] || text=$(cat "$staged") ;;
+    esac
+    case "$text" in
+      *--prompt-interactive*)
+        printf '%s\n' "$text" >> "$FM_FAKE_AGY_LAUNCH_LOG"
+        printf 'launched\n' > "$FM_FAKE_AGY_STATE"
+        ;;
+    esac
+    ;;
+  "pane send-keys")
+    case "${4:-}" in
+      enter|Enter)
         case "$state" in
           launched)
             if fake_path_trusted; then
@@ -695,13 +685,11 @@ case "${1:-}" in
         esac
         ;;
     esac
-    exit 0
     ;;
-  capture-pane) fake_screen; exit 0 ;;
 esac
 exit 0
 SH
-  chmod +x "$fakebin/tmux"
+  chmod +x "$fakebin/.herdr-hook"
   cat > "$fakebin/agy" <<'SH'
 #!/usr/bin/env bash
 set -u
@@ -717,7 +705,7 @@ echo "fake agy must never execute" >&2
 exit 9
 SH
   chmod +x "$fakebin/agy"
-  fm_fake_exit0 "$fakebin" treehouse gh-axi gh
+  fm_fake_exit0 "$fakebin" gh-axi gh
   printf '%s\n' "$fakebin"
 }
 
@@ -726,7 +714,7 @@ make_agy_spawn_case() {
   case_dir="$TMP_ROOT/$name"
   home="$case_dir/home"
   proj="$case_dir/project"
-  wt="$case_dir/wt"
+  wt=$(fm_test_native_wt "$home" "$id")
   fakebin=$(make_agy_fakebin "$case_dir/fake")
   mkdir -p "$home/data/$id" "$home/projects" "$home/state" "$home/config"
   cat > "$home/data/$id/brief.md" <<'EOF'
@@ -737,14 +725,14 @@ Exercise Antigravity dispatch.
 ## Firstmate spec
 Verify launch and delivery behavior.
 EOF
-  printf 'agy\n' > "$home/config/crew-harness"
+  fm_test_spawn_home "$home" agy
   mkdir -p "$home/.gemini/antigravity-cli"
   printf '%s\n' '{"model":"Gemini 3.8 Flash (High)","trustedWorkspaces":["/home/someone/elsewhere"]}' \
     > "$home/.gemini/antigravity-cli/settings.json"
-  fm_git_worktree "$proj" "$wt" "wt-$name"
+  fm_test_spawn_project "$proj"
   touch "$home/state/.last-watcher-beat"
   : > "$case_dir/launch.log"
-  : > "$case_dir/tmux-calls.log"
+  : > "$case_dir/herdr-calls.log"
   : > "$case_dir/agy.state"
   printf '%s\n' "$case_dir|$home|$proj|$wt|$fakebin"
 }
@@ -755,7 +743,7 @@ $1
 EOF
 }
 
-# The spawn drives the real bin/fm-agy-trust.sh and the fake tmux's trust
+# The spawn drives the real bin/fm-agy-trust.sh and the fake herdr's trust
 # lookup under this base PATH, and both read agy's settings store with node,
 # which runners do not keep in the system bin dirs. Carry the directory the
 # invoking environment resolves node from, the fm-kimi-harness shape.
@@ -769,9 +757,10 @@ run_agy_spawn() {
   HOME="$home" FM_ROOT_OVERRIDE='' FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROJECTS_OVERRIDE="$home/projects" FM_CONFIG_OVERRIDE="$home/config" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$wt" TMUX="fake,1,0" \
-    FM_FAKE_LAUNCH_LOG="$case_dir/launch.log" \
-    FM_FAKE_TMUX_CALL_LOG="$case_dir/tmux-calls.log" \
+    FM_SPAWN_NO_GUARD=1 FM_BACKEND=herdr HERDR_SESSION=fm-test \
+    FM_FAKE_AGY_LAUNCH_LOG="$case_dir/launch.log" \
+    FM_FAKE_AGY_CALL_LOG="$case_dir/herdr-calls.log" \
+    FM_FAKE_HERDR_SCREEN="$case_dir/screen" FM_FAKE_AGY_PANE_PATH="$wt" \
     FM_FAKE_AGY_STATE="$case_dir/agy.state" \
     FM_FAKE_AGY_SETTINGS="$home/.gemini/antigravity-cli/settings.json" \
     FM_FAKE_AGY_MODELS_FAIL="${FM_FAKE_AGY_MODELS_FAIL:-0}" \
@@ -793,7 +782,7 @@ test_agy_launch_carries_the_brief_with_model_effort_and_autonomy() {
   out=$(run_agy_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" \
     --model gemini-3.8-flash-low --effort low)
   rc=$?
-  expect_code 0 "$rc" "agy spawn with a listed model should succeed"
+  expect_code 0 "$rc" "agy spawn with a listed model should succeed: $out"
   launch=$(cat "$CASE_DIR/launch.log")
   assert_contains "$launch" "$FAKEBIN_DIR/agy" "agy launch did not pin the resolved absolute binary"
   assert_contains "$launch" "--prompt-interactive" "agy launch did not carry the brief via --prompt-interactive"
@@ -893,11 +882,16 @@ test_agy_zero_model_timeout_is_clamped_to_the_default_bound() {
   pass "fm-spawn: a zero FM_AGY_MODELS_TIMEOUT is clamped to the default bound"
 }
 
-# Bare Enter key presses only: shell setup rides its Enter on the typed text
-# (`send-keys -t <target> export X=Y Enter`), while the launch submit and the
-# trust-dialog answer are lone key sends (`send-keys -t <target> Enter`).
-count_enter_sends() {  # <tmux-call-log>
-  grep -c '^send-keys -t [^ ]* Enter$' "$1" || true
+# Enter key presses only: shell setup runs through `pane run`, while the
+# launch submit and the trust-dialog answer are lone `pane send-keys` Enters.
+count_enter_sends() {  # <herdr-call-log>
+  grep -c '^pane send-keys [^ ]* [Ee]nter\( \|$\)' "$1" || true
+}
+
+# Closing the launched endpoint: the task's own tab goes away. The workspace's
+# bootstrap pane (w1:p1) is closed by ordinary workspace setup, so it never counts.
+endpoint_closed() {  # <herdr-call-log>
+  grep -E '^(tab|pane) close ' "$1" | grep -vq '^pane close w1:p1 '
 }
 
 test_agy_fresh_worktree_is_pre_trusted_and_launches_without_a_dialog() {
@@ -918,11 +912,11 @@ test_agy_fresh_worktree_is_pre_trusted_and_launches_without_a_dialog() {
     || fail "the spawn did not preserve an unrelated agy setting"
   [ "$(cat "$CASE_DIR/agy.state")" = busy ] \
     || fail "the spawn reported success before the pane reached a busy turn (state: $(cat "$CASE_DIR/agy.state"))"
-  enters=$(count_enter_sends "$CASE_DIR/tmux-calls.log")
+  enters=$(count_enter_sends "$CASE_DIR/herdr-calls.log")
   [ "$enters" -eq 1 ] \
     || fail "a pre-trusted worktree must receive only the launch Enter, got $enters Enter sends"
-  assert_not_contains "$(cat "$CASE_DIR/tmux-calls.log")" "kill-window" \
-    "a successful agy spawn must never tear down the endpoint it just launched"
+  ! endpoint_closed "$CASE_DIR/herdr-calls.log" \
+    || fail "a successful agy spawn must never tear down the endpoint it just launched"
   pass "fm-spawn: agy pre-registers the worktree and launches straight into a busy turn"
 }
 
@@ -937,7 +931,7 @@ test_agy_dialog_despite_registration_is_answered_once() {
   expect_code 0 "$rc" "an agy spawn whose dialog renders despite registration should succeed"
   [ "$(cat "$CASE_DIR/agy.state")" = busy ] \
     || fail "the spawn reported success before the pane reached a busy turn (state: $(cat "$CASE_DIR/agy.state"))"
-  enters=$(count_enter_sends "$CASE_DIR/tmux-calls.log")
+  enters=$(count_enter_sends "$CASE_DIR/herdr-calls.log")
   [ "$enters" -eq 2 ] \
     || fail "expected exactly one launch Enter plus one trust-dialog Enter, got $enters Enter sends"
   pass "fm-spawn: agy answers a dialog that renders anyway exactly once, then confirms busy"
@@ -961,7 +955,7 @@ test_agy_unregistered_path_ignores_busy_until_the_dialog_is_answered() {
   [ "$before" = "$after" ] || fail "the spawn rewrote an unparseable agy store"
   [ "$(cat "$CASE_DIR/agy.state")" = busy ] \
     || fail "the spawn reported success before the answered dialog turned busy (state: $(cat "$CASE_DIR/agy.state"))"
-  enters=$(count_enter_sends "$CASE_DIR/tmux-calls.log")
+  enters=$(count_enter_sends "$CASE_DIR/herdr-calls.log")
   [ "$enters" -eq 2 ] \
     || fail "a busy verdict before the dialog must not count as ready on an unregistered path; expected the dialog Enter, got $enters Enter sends"
   pass "fm-spawn: on an unregistered path a premature busy verdict waits for the dialog to be answered"
@@ -981,10 +975,10 @@ test_agy_unregistered_path_without_a_dialog_fails_the_spawn() {
   assert_contains "$out" "never showed its folder-trust dialog on an unregistered worktree" \
     "the failure did not name the unconfirmed workspace"
   assert_not_contains "$out" "spawned $id" "an unconfirmed workspace still reported a successful spawn"
-  [ "$(count_enter_sends "$CASE_DIR/tmux-calls.log")" -eq 1 ] \
+  [ "$(count_enter_sends "$CASE_DIR/herdr-calls.log")" -eq 1 ] \
     || fail "the gate must not send Enter into a pane that shows no dialog"
-  assert_contains "$(cat "$CASE_DIR/tmux-calls.log")" "kill-window" \
-    "a failed agy readiness gate left its launched endpoint running"
+  endpoint_closed "$CASE_DIR/herdr-calls.log" \
+    || fail "a failed agy readiness gate left its launched endpoint running"
   assert_grep 'failed: agy never showed its folder-trust dialog' <(sed -E 's/ \[at=[0-9]+\]//' "$HOME_DIR/state/$id.status") \
     "a failed agy readiness gate did not record the failure in the task status"
   pass "fm-spawn: a busy verdict on an unregistered path without a dialog fails and closes the endpoint"
@@ -1001,10 +995,10 @@ test_agy_pre_trusted_path_that_never_turns_busy_fails_the_spawn() {
   [ "$rc" -ne 0 ] || fail "a dialog that never turns into a busy turn must fail the spawn"
   assert_contains "$out" "did not start processing its brief after the folder-trust dialog was answered" \
     "a stuck trust dialog failed without its concrete reason"
-  [ "$(count_enter_sends "$CASE_DIR/tmux-calls.log")" -eq 2 ] \
+  [ "$(count_enter_sends "$CASE_DIR/herdr-calls.log")" -eq 2 ] \
     || fail "the gate must answer the dialog exactly once and never hammer Enter"
-  assert_contains "$(cat "$CASE_DIR/tmux-calls.log")" "kill-window" \
-    "a failed agy readiness gate left its launched endpoint running"
+  endpoint_closed "$CASE_DIR/herdr-calls.log" \
+    || fail "a failed agy readiness gate left its launched endpoint running"
   pass "fm-spawn: an agy dialog that never turns busy fails the spawn and closes the endpoint"
 }
 
@@ -1066,7 +1060,7 @@ test_agy_control_mechanics_are_the_verified_ones
 test_agy_busy_tail_needs_the_pinned_status_row
 test_agy_busy_signatures_are_harness_scoped
 test_agy_classify_reports_unknown_when_the_marker_scrolls_out
-test_agy_tmux_names_the_native_binary_an_agent
+test_agy_process_identity_names_the_native_binary_an_agent
 test_herdr_done_with_live_registry_stays_live
 test_herdr_registered_status_over_a_shell_only_pane_is_stale_not_live
 test_herdr_shell_first_with_live_registry_stays_live

@@ -4,9 +4,7 @@
 # and keeps blocking; it queues and exits only for actionable wakes.
 # The no-verb signal and stale path is absorb-only-on-positive-evidence: a wake
 # is absorbed only when the crew shows it is still working through an actively
-# running no-mistakes step or a backend busy signal. A home that opts in with
-# config/turnend-churn-absorb lets a bare turn-end also use bounded pane churn
-# since the previous poll. Every other no-verb wake surfaces, so a crew
+# running no-mistakes step or a backend busy signal. Every other no-verb wake surfaces, so a crew
 # that finishes (or stops and waits) is never silently swallowed. A declared wait,
 # either a paused: external wait or a verified captain-held transfer, is the
 # separate idle absorb case and re-surfaces only on its long bounded cadence,
@@ -18,57 +16,16 @@
 #   signal: <file>...      status/turn-end signals, surfaced when a listed status
 #                          span has a captain-relevant event OR a no-verb signal lacks
 #                          positive execution evidence
-#   stale: <window>        a provably-working stale is ALWAYS absorbed (with a wedge
-#                          timer) regardless of what the status log says - an active
-#                          run-step or busy pane outranks even a captain-relevant log
-#                          line, since the crew's own log gets no new entry once
-#                          firstmate hands it to a no-mistakes validation. A declared
-#                          external-wait pause or verified captain-held transfer is
-#                          absorbed instead with its own long re-surface cadence,
-#                          never as a wedge, and that recheck reason names which
-#                          human the wait is on. Only when neither absorb class
-#                          applies does the log's latest recognized status event decide:
-#                          terminal (captain-relevant) or non-terminal (no verb),
-#                          both surfaced at once. A provably-working stale past the
-#                          wedge threshold also surfaces, with an "escalation N"
-#                          count in the reason; at FM_WEDGE_DEMAND_INSPECT_COUNT
-#                          consecutive escalations on the SAME pane, the reason
-#                          also carries a "demand-deep-inspection" marker so the
-#                          wake payload itself, not just repetition, forces a
-#                          closer look instead of another routine supervision
-#                          resume. A pane about to escalate
-#                          that can account for its quiet - a `paused:` external
-#                          wait or a verified `captain-held` transfer its worker
-#                          declared, or, where config/wedge-defer-parked-gate
-#                          arms it, a validation gate of its own awaiting a
-#                          supervisor decision nobody has answered yet - is
-#                          deferred to that same long recheck cadence instead
-#                          (wedge_wait_evidence), and a pane whose own task
-#                          worktree was written during the quiet window is
-#                          deferred rather than escalated (wedge_defer_writing),
-#                          because files appearing there are liveness the pane and
-#                          the run step cannot show; that deferral still
-#                          re-surfaces once per PAUSE_RESURFACE_SECS, and a pane
-#                          that writes nothing keeps the unchanged schedule.
-#                          A pane whose recorded endpoint holds no agent at all is
-#                          not a wedge and is reported ONCE instead of escalating
-#                          on that cadence forever (wedge_dead_record); only the
-#                          two recovery-grade verdicts license it, and every other
-#                          verdict escalates unchanged.
-#                          A genuinely busy pane
-#                          (window_is_busy true) is exempt from the above, but
-#                          only up to BUSY_TURN_MAX_SECS with no completed turn
-#                          (state/<id>.turn-ended, or the spawn record before any
-#                          turn completes). Past that bound, a declared external
-#                          wait or verified captain-held transfer uses the long
-#                          pause recheck cadence (busy_turn_bound_check);
-#                          every other pane goes through the same wedge timer,
-#                          the dead-record probe above included, and surfaces
-#                          with the identical "stale: ..." reason, escalation
-#                          count, and demand-deep-inspection marker for a live
-#                          agent, for human inspection only - never an automatic
-#                          interrupt, signal, or restart of the worker or its
-#                          tool process.
+#   stale: <window>        a Herdr endpoint whose native agent state shows no
+#                          agent (wedge_dead_record), reported once per agent
+#                          incarnation rather than re-escalated; a declared
+#                          external-wait pause or verified captain-held transfer
+#                          is absorbed instead with its own long re-surface
+#                          cadence, never as a wedge, and that recheck reason
+#                          names which human the wait is on; a Herdr blocked
+#                          transition is handled by handle_push_transition.
+#                          No automatic interrupt, signal, or restart of the
+#                          worker or its tool process ever follows.
 #   stale: <window> (unread firstmate instruction: ...)
 #   stale: <window> (steering-inbox ladder bookkeeping unwritable: ...)
 #   stale: <window> (steering-inbox busy bookkeeping unwritable: ...)
@@ -289,9 +246,6 @@ case "$CLEANUP_LOCK_BOUND" in
   *) CLEANUP_LOCK_BOUND=$((10#$CLEANUP_LOCK_BOUND)) ;;
 esac
 [ "$CLEANUP_LOCK_BOUND" -gt 0 ] || CLEANUP_LOCK_BOUND=2
-TURNEND_CHURN_ABSORB_SECS=${FM_TURNEND_CHURN_ABSORB_SECS:-900}  # longest a task's
-                                      # bare turn-ends may be deferred on pane-churn
-                                      # evidence alone (signal_turnend_panes_churned)
 # Busy state is decided by the semantic contract in bin/fm-busy-lib.sh, which
 # is the single owner of per-harness sources, source attribution, and the one
 # remaining rendered-text fallback (AGY only).
@@ -302,38 +256,19 @@ TURNEND_CHURN_ABSORB_SECS=${FM_TURNEND_CHURN_ABSORB_SECS:-900}  # longest a task
 # debug log, and keeps blocking WITHOUT enqueuing or exiting. The no-verb signal
 # / stale path is absorb-only-on-positive-evidence. The shared proof is an actively
 # running no-mistakes step or a busy pane via crew_is_provably_working over
-# fm-crew-state.sh; where config/turnend-churn-absorb opts in, a bare turn-end alone
-# may also use bounded pane churn since the previous poll.
+# fm-crew-state.sh.
 # Every other crew that stopped its turn is SURFACED, so a finish reported
 # only through interactive pane menus (no done: status) is never swallowed. An
-# ACTIONABLE wake (a captain-relevant signal, a no-verb signal without either
-# eligible proof, any check, a stale pane whose crew is not provably working, a
-# provably-working stale past the threshold, or anything unknown) is written to
+# ACTIONABLE wake (a captain-relevant signal, a no-verb signal without
+# working proof, any check, an endpoint with no agent, or anything unknown) is written to
 # the durable queue and exits. That wakes the LLM through the background-task
 # completion.
-STALE_ESCALATE_SECS=${FM_STALE_ESCALATE_SECS:-240}  # idle secs before a provably-working stale escalates as a possible wedge
-# A busy pane is unconditional proof of liveness with no built-in duration bound,
-# so a hung foreground call can remain hidden even while its rendered busy
-# footer changes every poll. BUSY_TURN_MAX_SECS bounds how long any busy pane
-# may go without a completed turn or explicit native-harness progress (the
-# marker-selection contract is in busy_turn_over_age below). Once this bound
-# is crossed, busy_turn_over_age routes the pane through
-# busy_turn_bound_check, which hands a crossed bound to the same
-# STALE_ESCALATE_SECS-paced wedge_timer_check used for a provably-working
-# non-busy stale - so it escalates via the existing stale reason, escalation
-# counter, and demand-deep-inspection marker for human inspection only, never an
-# automatic interrupt, signal, or restart - unless the crew declared the wait
-# itself, which takes the long pause cadence instead. Set generously above
-# any legitimate interval without observable progress, including silent long
-# tool calls, builds, or test runs.
-BUSY_TURN_MAX_SECS=${FM_BUSY_TURN_MAX_SECS:-3600}
 # A crew that declared a pause is idling on a known external wait, so its stale
 # pane is absorbed rather than wedge-escalated.
-# A captain-held or paused crew whose agent has confidently exited uses the same
-# bounded cadence, while a live or ambiguously read agent surfaces on first sight
-# and is then held to that same cadence.
-# These cases re-surface once for a recheck every PAUSE_RESURFACE_SECS - far
-# longer than the wedge threshold, but finite so a forgotten wait cannot rot
+# A declared wait uses this cadence while the endpoint remains live or ambiguous;
+# confirmed endpoint death takes the recovery path first.
+# These cases re-surface once for a recheck every PAUSE_RESURFACE_SECS -
+# bounded so a forgotten wait cannot rot
 # invisibly.
 PAUSE_RESURFACE_SECS=${FM_PAUSE_RESURFACE_SECS:-$FM_PAUSE_RESURFACE_SECS_DEFAULT}
 # A declared wait that names WHEN it clears (`paused: ... until <UTC ISO 8601>`,
@@ -353,16 +288,12 @@ _event_cap_key=""
 _event_cap_ok=0
 _event_cap_fails=0
 
-hash_pane() {
-  if command -v md5 >/dev/null 2>&1; then md5 -q; else md5sum | cut -d' ' -f1; fi
-}
-
 # window_is_busy: 0 (busy) iff the task's harness is PROVABLY working, through
 # the semantic busy-state contract (bin/fm-busy-lib.sh). Only an exact busy
 # verdict returns 0: idle, unknown, and dead all return 1, so a converted
 # adapter whose semantic state is missing, malformed, stale, or unverified is
 # treated as not-provably-working and surfaces rather than being absorbed.
-# <tail40> is the same bounded capture already read for hashing and is passed
+# <tail40> is the bounded capture supplied by the caller and is passed
 # into the contract's harness-scoped rendered-text checks: the AGY busy
 # fallback and the launch-prompt backstop that keeps a launch pinned at
 # its fm-spawn seed from reading as provably working.
@@ -391,9 +322,10 @@ window_kind() {
   echo unknown
 }
 
-# window_backend: the backend recorded in the meta whose window= matches <w>,
-# defaulting to tmux (absent backend= means tmux; the P1 compatibility
-# contract) when no matching meta carries the field, or none matches at all.
+# window_backend: the backend recorded in the meta whose window= matches <w>.
+# An absent backend= names a legacy tmux record (bin/fm-backend.sh's
+# legacy-record contract); tmux was removed, so no supervision path accepts it.
+# A window with no matching meta is a Herdr endpoint, the only backend.
 window_backend() {
   local w=$1 meta backend
   meta=$(fm_backend_meta_for_window "$w" "$STATE" 2>/dev/null || true)
@@ -403,7 +335,7 @@ window_backend() {
     echo "$backend"
     return 0
   fi
-  echo tmux
+  echo herdr
 }
 
 window_harness() {
@@ -421,8 +353,8 @@ window_label() {
 
 # The ONE derivation of a window's per-window marker key: `:`, `/` and `.` become
 # `_` so a window name is usable as a filename suffix. Every per-window file the
-# watcher keeps is named by it (.hash-, .count-, .stale-, .stale-since-,
-# .wedge-escalations-, .paused-*, .writing-*, .waiting-*), and live homes hold those markers on
+# watcher keeps is named by it (.stale-, .stale-since-, .dead-reported-,
+# .paused-*), and live homes hold those markers on
 # disk under the current format, so the format lives here alone: a second copy is
 # how a future change to it silently orphans a window's markers instead of clearing
 # them. The helpers below take the derived key rather than re-deriving it, so one
@@ -547,202 +479,6 @@ inbox_steer_check() {  # <window> <task>
   esac
 }
 
-# 0 (benign/absorb) if EVERY task in a no-verb "signal:" wake has positive work
-# evidence; 1 otherwise. Each task may satisfy the authoritative working proof,
-# or an eligible bare turn-end may use the opt-in pane-churn proof below.
-#
-# OFF unless the home creates config/turnend-churn-absorb. The first two proofs
-# read a verdict the harness itself vouches for; this one infers execution from
-# rendered bytes, which is weaker, so widening the absorb is a home's choice to
-# make rather than a default every fleet inherits. With the flag absent this
-# delegates to the unchanged all-tasks authoritative proof.
-#
-# It exists because the first two are unreachable for a harness whose semantic
-# busy state has no verified source: bin/fm-crew-state.sh can only answer unknown
-# for such an adapter, crew_is_provably_working is therefore never satisfiable,
-# and every worker turn boundary surfaced a wake with nothing to act on - the cost
-# scaling with the number of workers in flight. Pane churn needs no harness
-# cooperation, so it restores the absorb branch for those adapters without
-# fabricating a busy verdict any adapter has not earned.
-#
-# The evidence is the one the pane-staleness backbone below already trusts for
-# liveness: this compares a fresh capture against the .hash- marker that backbone
-# recorded on the previous poll, which is why the derivation lives here with the
-# marker format rather than in the shared classifier. Absorbing here DEFERS a wake
-# rather than swallowing it, and the deferral is BOUNDED: a task's turn-ends may
-# ride churn evidence for at most FM_TURNEND_CHURN_ABSORB_SECS, tracked per window
-# in .churn-since-, after which the wake surfaces and the window restarts. The
-# bound is what keeps churn from muting supervision outright. A pane that renders
-# continuously - a clock, a spinner, a shell heartbeat, a harness that leaves a
-# background renderer alive after its agent yields - never presents the two
-# identical consecutive hashes the staleness backbone needs either, so without the
-# bound a worker that had genuinely stopped behind such a renderer would be
-# deferred here forever with no fallback path left to surface it. Churn and
-# staleness read the same pane, so neither can be the other's only backstop.
-# Within the bound, an ordinary crew that stops renders nothing more, its pane
-# hash stops moving, and the staleness backbone surfaces it within a couple of
-# polls; any captain-relevant status verb still surfaces immediately through
-# signal_files_actionable. That is why this widens the proof instead of
-# bounding the wake rate, which would have suppressed genuinely stopped workers.
-#
-# Every negative outcome returns 1, so absence of evidence surfaces exactly as
-# before: any batch that references a secondmate, an unresolvable task, a task
-# with no uniquely attributable recorded endpoint, no previous hash to compare
-# against (nothing has been polled yet), a capture that fails or comes back empty,
-# an exhausted deferral bound, and of course an unchanged pane. Any .status file
-# also returns 1: an authored append is content the
-# supervisor may need to read, so only the mechanical turn-end marker gets the
-# fallback.
-#
-# NOT a pure read: one bounded pane capture per referenced task that lacks
-# authoritative proof. Once EVERY task passes, each churn-proven pane's prior
-# .stale- classification and wedge-escalation count are cleared because churn
-# begins a new quiet interval; retaining either would make the new interval
-# inherit the prior one. Reached only for a no-captain-verb signal, so
-# it never runs on the ordinary per-wake path.
-signal_turnend_panes_churned() {  # <file> ...
-  [ -e "$CONFIG/turnend-churn-absorb" ] || return 1
-  local f base task meta kind w key backend label prev now since now_s absorb_secs marker age
-  local rec_task task_index i j count hash_file hash_bytes created
-  local max_absorb_secs=9223372036854775807
-  local -a signal_tasks=() signal_statuses=() snapshot_tasks=() snapshot_kinds=()
-  local -a snapshot_windows=() snapshot_keys=() snapshot_backends=() snapshot_labels=()
-  local -a signal_indexes=() churn_indexes=() churned_keys=() missing_keys=() created_keys=()
-  [ "$#" -gt 0 ] || return 1
-  for f in "$@"; do
-    base=${f##*/}
-    case "$base" in
-      *.status)     return 1 ;;
-      *.turn-ended) task=${base%.turn-ended}; kind=turn-ended ;;
-      *)            return 1 ;;
-    esac
-    [ -n "$task" ] || return 1
-    task_index=-1
-    for ((i = 0; i < ${#signal_tasks[@]}; i++)); do
-      [ "${signal_tasks[$i]}" = "$task" ] && { task_index=$i; break; }
-    done
-    if [ "$task_index" -lt 0 ]; then
-      signal_tasks+=("$task")
-      [ "$kind" = status ] && signal_statuses+=(1) || signal_statuses+=(0)
-    elif [ "$kind" = status ]; then
-      signal_statuses[task_index]=1
-    fi
-  done
-  for meta in "$STATE"/*.meta; do
-    [ -e "$meta" ] || continue
-    rec_task=${meta##*/}
-    rec_task=${rec_task%.meta}
-    kind=$(fm_meta_get "$meta" kind)
-    backend=$(fm_backend_of_meta "$meta")
-    w=$(fm_meta_get "$meta" window)
-    key=
-    [ -n "$w" ] && key=$(window_key "$w")
-    label="fm-$rec_task"
-    snapshot_tasks+=("$rec_task")
-    snapshot_kinds+=("$kind")
-    snapshot_windows+=("$w")
-    snapshot_keys+=("$key")
-    snapshot_backends+=("$backend")
-    snapshot_labels+=("$label")
-  done
-  # These linear lookups deliberately support stock macOS Bash 3.2.57, enforced
-  # by macos-stock-bash, and this repository uses no associative arrays in bin/
-  # or tests/. A batch is normally one to three tasks and captures dominate its
-  # cost; indexed lookup is the upgrade path if coalesced batches grow large.
-  for task in "${signal_tasks[@]}"; do
-    task_index=-1
-    for ((i = 0; i < ${#snapshot_tasks[@]}; i++)); do
-      [ "${snapshot_tasks[$i]}" = "$task" ] && { task_index=$i; break; }
-    done
-    [ "$task_index" -ge 0 ] || return 1
-    w=${snapshot_windows[$task_index]}
-    key=${snapshot_keys[$task_index]}
-    [ -n "$w" ] && [ -n "$key" ] || return 1
-    count=0
-    for ((j = 0; j < ${#snapshot_keys[@]}; j++)); do
-      [ "${snapshot_keys[$j]}" = "$key" ] && count=$((count + 1))
-    done
-    [ "$count" -eq 1 ] || return 1
-    signal_indexes+=("$task_index")
-  done
-  for task_index in "${signal_indexes[@]}"; do
-    [ "${snapshot_kinds[$task_index]}" != secondmate ] || return 1
-  done
-  for ((i = 0; i < ${#signal_tasks[@]}; i++)); do
-    task=${signal_tasks[$i]}
-    crew_is_provably_working "$task" && continue
-    task_index=${signal_indexes[$i]}
-    churn_indexes+=("$task_index")
-  done
-  [ "${#churn_indexes[@]}" -gt 0 ] || return 0
-  [[ $TURNEND_CHURN_ABSORB_SECS =~ ^[1-9][0-9]*$ ]] || return 1
-  if [ "${#TURNEND_CHURN_ABSORB_SECS}" -gt "${#max_absorb_secs}" ] \
-    || { [ "${#TURNEND_CHURN_ABSORB_SECS}" -eq "${#max_absorb_secs}" ] \
-      && [[ $TURNEND_CHURN_ABSORB_SECS -gt $max_absorb_secs ]]; }; then
-    return 1
-  fi
-  absorb_secs=$((10#$TURNEND_CHURN_ABSORB_SECS))
-  for task_index in "${churn_indexes[@]}"; do
-    w=${snapshot_windows[$task_index]}
-    key=${snapshot_keys[$task_index]}
-    backend=${snapshot_backends[$task_index]}
-    [ "$backend" = tmux ] || return 1
-    label=${snapshot_labels[$task_index]}
-    hash_file="$STATE/.hash-$key"
-    hash_bytes=$(LC_ALL=C wc -c 2>/dev/null < "$hash_file") || return 1
-    hash_bytes=${hash_bytes//[[:space:]]/}
-    [ "$hash_bytes" = 32 ] || return 1
-    prev=$(cat "$hash_file" 2>/dev/null) || return 1
-    [[ $prev =~ ^[0-9a-f]{32}$ ]] || return 1
-    watcher_capture "$backend" "$w" 40 "$label" || return 1
-    now=$WATCHER_CAPTURE
-    [ -n "$now" ] || return 1
-    [ "$(printf '%s' "$now" | hash_pane)" != "$prev" ] || return 1
-    churned_keys+=("$key")
-  done
-  # Enforce the deferral bound BEFORE any .stale- state is touched, so a wake that
-  # surfaces here leaves the staleness backbone's own classification alone.
-  now_s=$(date +%s)
-  for key in "${churned_keys[@]}"; do
-    marker="$STATE/.churn-since-$key"
-    if [ ! -e "$marker" ]; then
-      [ ! -L "$marker" ] || return 1
-      missing_keys+=("$key")
-      continue
-    fi
-    since=$(cat "$marker" 2>/dev/null) || return 1
-    [[ $since =~ ^(0|[1-9][0-9]*)$ ]] || return 1
-    if [ "${#since}" -gt "${#now_s}" ] \
-      || { [ "${#since}" -eq "${#now_s}" ] && [[ $since > $now_s ]]; }; then
-      return 1
-    fi
-    age=$((10#$now_s - 10#$since))
-    if [ "$age" -ge "$absorb_secs" ]; then
-      rm -f "$marker"
-      return 1
-    fi
-  done
-  for key in "${missing_keys[@]+"${missing_keys[@]}"}"; do
-    marker="$STATE/.churn-since-$key"
-    if (set -C; printf '%s' "$now_s" > "$marker") 2>/dev/null; then
-      created_keys+=("$key")
-      continue
-    fi
-    for created in "${created_keys[@]+"${created_keys[@]}"}"; do
-      rm -f "$STATE/.churn-since-$created"
-    done
-    return 1
-  done
-  for key in "${churned_keys[@]}"; do
-    if ! rm -f "$STATE/.stale-$key" "$STATE/.wedge-escalations-$key"; then
-      for created in "${created_keys[@]+"${created_keys[@]}"}"; do
-        rm -f "$STATE/.churn-since-$created"
-      done
-      return 1
-    fi
-  done
-  return 0
-}
 
 recorded_windows() {
   local meta w seen=
@@ -759,26 +495,12 @@ recorded_windows() {
   done
 }
 
-# Consecutive wedge-escalation count for a window past FM_WEDGE_DEMAND_INSPECT_COUNT
-# (default 3): a pane that keeps re-wedging on the SAME stale hash - each
-# escalation gets absorbed again as "still validating" one poll later, since the
-# hash never changes - can otherwise repeat forever with no signal that this is
-# no longer a one-off. At the threshold, wedge_timer_check appends a
-# "demand-deep-inspection" marker to the wake payload so the wake reason itself
-# (not just repetition the supervisor has to notice on its own) forces a closer
-# look instead of another routine supervision resume. Reset wherever a window's
-# pane/hash state resets to genuinely active (see the two rm-on-reset call sites
-# below).
-FM_WEDGE_DEMAND_INSPECT_COUNT=${FM_WEDGE_DEMAND_INSPECT_COUNT:-3}
-
 # One bounded re-surface for a pane the watcher is deliberately absorbing, so no
 # absorb can rot invisibly. <age> is how long the current absorb has held and
 # <throttle> is the per-window marker whose mtime records the last re-surface, so
 # once past PAUSE_RESURFACE_SECS the pane wakes once per window rather than every
 # poll. An optional <scope> binds that cadence to its current declaration; callers
-# without a scoped declaration keep the timestamp body. Shared by the
-# declared-pause absorb and the worktree-write deferral so the two cadences cannot
-# drift apart; each caller owns its own marker and reason.
+# without a scoped declaration keep the timestamp body.
 # Returns without waking while either the absorb or the throttle is inside the
 # window; wake() itself exits the cycle, exactly as it does inline. An optional
 # <min-age> replaces the cadence as the absorb-age gate for one call (0 lets a
@@ -796,236 +518,6 @@ resurface_absorbed() {  # <window> <throttle-marker> <age> <reason> [scope] [min
   wake "$reason"
 }
 
-# Defer ONE wedge escalation for a pane that went quiet while its own task
-# worktree is demonstrably still being written (crew_worktree_written_since in
-# fm-classify-lib.sh). The pane and the run step both say nothing is happening;
-# the worktree says otherwise, and files appearing in it is the harder signal to
-# fake, so the escalation is deferred rather than fired. Deliberately a DEFERRAL,
-# not a cancellation: the idle timer restarts, so the next window probes again,
-# and a .writing-since-<key> marker ages the whole deferral chain so the pane
-# still re-surfaces once every PAUSE_RESURFACE_SECS through the shared
-# resurface_absorbed above - literally the same bounded cadence a declared pause
-# uses, throttled by its own .writing-resurfaced-<key> marker - and a crew whose
-# worktree churns without real progress cannot stay invisible. The escalation
-# counter is left alone: it is neither advanced (this is not an escalation) nor
-# reset (a later genuine escalation must still carry the demand-deep-inspection
-# history it had already earned).
-wedge_defer_writing() {  # <window> <since-file> <triage-label> <idle-age>
-  local win=$1 since_file=$2 label=$3 age=$4 key wsf wage
-  key=$(window_key "$win")
-  wsf="$STATE/.writing-since-$key"
-  [ -e "$wsf" ] || date +%s > "$wsf"
-  wage=$(age_of "$wsf")
-  date +%s > "$since_file"
-  resurface_absorbed "$win" "$STATE/.writing-resurfaced-$key" "$wage" \
-    "stale: $win (idle ${age}s, writing its worktree for ${wage}s, rechecked on a long cadence not a wedge; confirm the writes are real progress)"
-  triage_log "absorbed $label (worktree written since the idle window opened, idle ${age}s): $win"
-}
-
-# One wait record, carrying every field a recheck needs to be correct. Emitting
-# them together is the point: a recheck that names the wrong human, or asks for
-# an action that does not clear the lane, points the reader away from the only
-# person who can end the wait, so a new kind of evidence must not be able to
-# reach wedge_defer_wait without deciding all of them.
-#   <kind>       what the evidence IS, as the recheck names it.
-#   <subject>    WHO the wait is on, in the recheck's own words.
-#   <whom>       `captain` when that subject is the captain, `supervisor` when
-#                it is firstmate itself, `external` otherwise.
-#   <action>     the one thing that clears the lane.
-#   <age-record> the file whose mtime is when this wait started, or EMPTY when
-#                the wait has no written record. Empty is a real answer, not a
-#                degraded one: a gate the pipeline parked was never written down
-#                by the worker, so there is no honest age to publish and the
-#                deferral publishes none.
-# The fields are joined with US (\037) rather than TAB because TAB is an IFS
-# WHITESPACE character: consecutive tabs collapse under `read`, so a record with
-# an empty middle field would not fail to parse, it would SHIFT every later field
-# left into another field's position. US is not IFS whitespace, so consecutive
-# delimiters yield genuinely empty fields and the record either parses as written
-# or fails the deferral's guard.
-wait_record() {  # <kind> <subject> <whom> <action> <age-record>
-  printf '%s\037%s\037%s\037%s\037%s' "$1" "$2" "$3" "$4" "$5"
-}
-
-# The evidence that a quiet pane is a BOUNDED WAIT rather than a wedge suspect,
-# read at the one moment it decides anything: when an escalation is about to
-# fire. Two records answer it, and they are independent: the worker's own status
-# line - a declared `paused:` external wait, or a verified `captain-held`
-# transfer - and, when that line explains nothing, the crew's authoritative
-# current state.
-#
-# The generated brief promises that declaring one buys the long recheck cadence
-# instead of a wedge, and the wedge timer is reachable while that declaration
-# stands: a crew that declares a wait and then has an active run or busy pane
-# attributed to it is handed to the timer as provably-working, and the timer then
-# escalates on elapsed idle time alone. The declaration is what the worker said
-# about its OWN silence, so it outranks a liveness verdict that only says
-# something is running.
-#
-# A declared clearing time that has ALREADY passed (`paused: ... until <t>`) is
-# not evidence: the wait the worker described is over, so it no longer explains
-# the silence, and the pane keeps the unchanged schedule. The records are read in
-# this order rather than pooled because the routing already guarantees it is the
-# right one: a pane whose last line is `paused:` or `captain-held:` reaches this
-# timer only through pause_state_class answering `working`, so its crew state is
-# a running step, never a parked gate.
-#
-# The second record is OFF unless the home creates config/wedge-defer-parked-gate,
-# and that one guard is what makes an unconfigured home's behaviour identical to
-# having no second record at all: it is read before the fold, so no fold or
-# crew-state read is spent, no wait record exists to defer on, no recheck wording
-# is reachable, and the lane keeps the unchanged escalation schedule, reason and
-# demand-deep-inspection wording. Unlike the status line, which is the worker's
-# own declaration about its own silence, this record is derived from a pipeline's
-# gate state, so which lanes lose the ladder for it is a home's choice to make
-# rather than a default every fleet inherits - the same reason
-# config/turnend-churn-absorb gates its own widened absorb.
-#
-# The second record takes TWO signals, and needs both. The crew's authoritative
-# current state must be a no-mistakes gate whose answer is owed by a HUMAN
-# (crew_gate_awaits_human_decision in fm-classify-lib.sh, minted from the
-# findings table's `action` column by position), AND the task's own decision fold
-# must still hold an open `needs-decision` record whose key is `nm-<run>-<step>`
-# for the run that verdict reports. The gate's table alone says only that the
-# answer is owed by a human; the open decision bound to that run is the positive
-# evidence that firstmate was actually told about THIS gate and has not answered
-# yet, which is what makes the lane's quiet a wait rather than a suspected wedge.
-# An open decision under any other key - an unrelated question never closed - is
-# not that evidence, and neither is a verdict that names no run. The wait is owed
-# by firstmate, not the captain: ask-user findings are routed to firstmate, which
-# decides most of them itself, and one it escalates becomes a captain-held
-# transfer that the first record above already catches. It is rechecked on the
-# long cadence throughout.
-# The two signals come apart in both directions, and the ladder is kept in each:
-#   - the decision was ANSWERED and the crewmate has not yet relayed it with
-#     `axi respond`: the gate is still reported parked and still carries the
-#     ask-user row, but `fm-send --resolve-key` wrote the closing `resolved` line
-#     at answer time, so the fold is empty and what is outstanding is the
-#     crewmate's OWN next move;
-#   - the crewmate parked at a human-owed gate and went quiet before escalating
-#     it at all: nobody was ever told, so there is no wait to defer to.
-# A `blocked` record does not count: a blocker is not an unanswered gate decision
-# and a different action clears it. A gate awaiting the CREWMATE's own answer is
-# deliberately NOT evidence either: a crewmate that goes quiet before answering
-# its own gate is exactly the wedge this ladder exists to catch, so those keep
-# the unchanged schedule, reason and demand-deep-inspection wording.
-# Nothing here weakens detection for a pane with no wait at all - their
-# escalation schedule, reason and wording are untouched, and every way this
-# signal can come back empty (an unreadable status file, a fold with nothing
-# open, a key convention nobody followed) escalates on the unchanged schedule
-# rather than losing the ladder. The status-line and fold reads are file reads;
-# the crew-state read is the costly one (it may make a bounded no-mistakes call),
-# so it is taken only behind a first fold read that finds some open
-# `needs-decision` at all, and only in the at-threshold branch - at most once per
-# window per STALE_ESCALATE_SECS, never on an ordinary poll.
-wedge_wait_evidence() {  # <task> -> one wait_record on stdout
-  local task=$1 last until statusf run
-  [ -n "$task" ] || return 1
-  statusf="$STATE/$task.status"
-  last=$(status_declared_wait_line "$statusf")
-  if status_is_captain_held "$last"; then
-    wait_record 'captain-held' 'awaiting the captain - verified hold transfer' \
-      captain 'answer the held decision or release the hold' "$statusf"
-    return 0
-  fi
-  if status_is_paused "$last"; then
-    if until=$(status_paused_until "$last"); then
-      [ "$(date +%s)" -lt "$until" ] || return 1
-    fi
-    wait_record 'declared wait' 'awaiting external' \
-      external 'confirm the wait still holds' "$statusf"
-    return 0
-  fi
-  [ -e "$CONFIG/wedge-defer-parked-gate" ] || return 1
-  if status_has_open_needs_decision "$statusf" \
-    && run=$(crew_gate_awaits_human_decision "$task") \
-    && status_has_open_needs_decision "$statusf" "$run"; then
-    wait_record 'verified wait at a parked gate' "awaiting firstmate's ask-user decision" \
-      supervisor "decide the gate's ask-user finding and relay the decision to the crewmate" ''
-    return 0
-  fi
-  return 1
-}
-
-# Defer ONE wedge escalation for a pane whose wait record explains the quiet
-# (wedge_wait_evidence above). Deliberately the same shape as
-# wedge_defer_writing: a DEFERRAL, not a cancellation, so the idle timer restarts
-# and the next window probes the evidence again - a wait that ends is escalating
-# again within one STALE_ESCALATE_SECS, which is why the worst-case detection
-# time for a pane that stops waiting does not move.
-# Every word of the recheck that could be wrong per kind of evidence - the human
-# it names, the action it asks for, the age it publishes - is READ FROM THE
-# RECORD rather than re-derived here, so this function cannot word one kind of
-# wait as another.
-# A wait with a written record is aged from that file, which is when the worker
-# wrote the line - anchored there rather than on a per-window marker for the same
-# reason handle_paused_stale is: an idle pane churns its display (a clock, a
-# token counter), and a marker this deferral kept touching would let that churn
-# reset the cadence. A wait with NO written record publishes no age at all: the
-# quiet window is the only clock in hand and this deferral resets it on every
-# pass, so a number read from it would never grow and would tell a supervisor
-# that a day-old gate opened four minutes ago. The bounded re-surface still
-# fires, governed by its own throttle instead of by a wait age.
-# The escalation counter is left alone, exactly as the write deferral leaves it:
-# this is not an escalation, and a later genuine one must keep the
-# demand-inspection history it had already earned.
-wedge_defer_wait() {  # <window> <since-file> <triage-label> <idle-age> <wait-record>
-  local win=$1 since_file=$2 label=$3 age=$4 record=$5
-  local kind subject whom action anchor key mtime wage min_age waited us ok
-  us=$(printf '\037')
-  IFS=$us read -r kind subject whom action anchor <<EOF
-$record
-EOF
-  # Enforce the whole of the record's own contract here, which the US delimiter
-  # now makes checkable: `kind`, `subject`, `whom` and `action` are each a field
-  # the recheck prints and must be non-empty, `whom` is exactly one of the three
-  # values the record contract names, only `anchor` may legitimately
-  # be empty, and the record holds exactly four delimiters - a surplus one is
-  # visible because `read` puts everything past the last field into `anchor`.
-  # A record that fails any of these is refused rather than deferred: deferring
-  # is what takes the ladder away, so the unparseable case must fall back to the
-  # escalation the caller was about to make.
-  ok=1
-  case "$whom" in
-    captain|supervisor|external) ;;
-    *) ok=0 ;;
-  esac
-  case "$anchor" in
-    *"$us"*) ok=0 ;;
-  esac
-  if [ -z "$kind" ] || [ -z "$subject" ] || [ -z "$action" ]; then ok=0; fi
-  if [ "$ok" -eq 0 ]; then
-    triage_log "refused a malformed wait record for $label: $win"
-    return 1
-  fi
-  key=$(window_key "$win")
-  mtime=''
-  [ -n "$anchor" ] && mtime=$(stat_mtime "$anchor")
-  case "$mtime" in
-    ''|*[!0-9]*)
-      # No readable record of when the wait started - either none exists, or the
-      # status file could not be read. Age from the quiet window already in hand
-      # and publish nothing: anchoring on the current time instead would
-      # recompute the wait age as 0 at every threshold, and the bounded
-      # re-surface could then never fire at all - the one outcome this deferral
-      # must not produce.
-      wage=$age; min_age=0; waited=''
-      ;;
-    *)
-      wage=$(( $(date +%s) - mtime ))
-      [ "$wage" -ge 0 ] || wage=0
-      min_age=$PAUSE_RESURFACE_SECS; waited=", waiting ${wage}s"
-      ;;
-  esac
-  clear_write_tracking "$key"
-  date +%s > "$since_file"
-  resurface_absorbed "$win" "$STATE/.waiting-resurfaced-$key" "$wage" \
-    "stale: $win (idle ${age}s${waited} - $kind, $subject, rechecked on a long cadence not a wedge; $action)" \
-    '' "$min_age"
-  triage_log "absorbed $label ($kind explains the quiet, idle ${age}s): $win"
-  return 0
-}
-
 # Drop a window's write-deferral chain wherever its stale bookkeeping resets, so
 # the bounded re-surface cadence is measured from the CURRENT quiet stretch and a
 # long-finished one cannot make the next deferral resurface immediately.
@@ -1034,26 +526,15 @@ clear_write_tracking() {  # <window-key>
   rm -f "$STATE/.writing-since-$key" "$STATE/.writing-resurfaced-$key"
 }
 
-# The question the wedge timer never asked before it alarmed: is there still an
-# agent here to BE wedged? A wedge is something stuck that might recover, so
-# re-alarming it earns its cost; an agent that is gone never moves again, its pane
-# never churns, the idle timer never resets, and the escalate path below clears its
-# own timer and re-arms with nothing bounding the count.
-# docs/architecture.md owns that contract and why only these two verdicts license
-# it; what the code needs stated here is the rest.
+# Report an endpoint that holds no agent ONCE rather than on every poll: an
+# agent that is gone never moves again, so a repeat is exactly the noise this
+# exists to stop. docs/architecture.md owns that contract and why only the two
+# recovery-grade verdicts license it.
 #
 # fm_backend_agent_state (bin/fm-backend.sh) owns the vocabulary and the
 # process-level proof behind it. Every verdict short of proof - `alive`,
-# `ambiguous`, `unreadable`, `unverified`, or a read that failed outright - keeps
-# the unchanged escalation schedule, reason and count, so this narrows WHICH panes
-# escalate and never how loudly the ones that still do.
-#
-# Deliberately NOT a deferral like the two above it. They restart the idle timer
-# because the pane might still be working; this is terminal for as long as the
-# endpoint stays gone, because there is nothing left to re-probe on a cadence and a
-# repeat is exactly the noise it exists to stop. WHICH verdict fired is named for
-# the same reason wedge_wait_evidence names its kind of wait: the two ask the supervisor
-# for different things.
+# `ambiguous`, `unreadable`, `unverified`, or a read that failed outright -
+# returns 1 and reports nothing here.
 #
 # The marker records the verdict together
 # with the agent incarnation it was reported for: the task's per-incarnation busy
@@ -1063,13 +544,10 @@ clear_write_tracking() {  # <window-key>
 # file exists. The incarnation half re-arms a relaunch: a successor's own later
 # death is reported in full even when its dead display hashes identically to the
 # reported one. Only when no incarnation token is readable for the task does the
-# pane hash stand in as the discriminator - an unreadable token must never mean
-# re-report on every threshold, so that fallback keeps today's hash-keyed absorb,
-# with the residual that a record-less successor dying into a byte-identical dead
-# display stays absorbed. Under one unchanged incarnation a dead pane's static
-# display absorbs on every threshold either way.
-# Returns 0 when it has handled the window, 1 to escalate on the unchanged path.
-wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <pane-hash> <task>
+# <fallback-id> stand in as the discriminator, so an unreadable token never means
+# re-report on every poll.
+# Returns 0 when it has handled the window, 1 when there is nothing to report.
+wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallback-id> <task> [agent-state]
   local win=$1 since_file=$2 label=$3 age=$4 hash=$5 task=$6 key marker agent_state=${7:-} detail reason gen id verdict
   key=$(window_key "$win")
   marker="$STATE/.dead-reported-$key"
@@ -1081,8 +559,6 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <pane-h
     missing) detail='the recorded endpoint is gone' ;;
     *) rm -f "$marker"; return 1 ;;
   esac
-  # Re-arm the idle timer on BOTH paths below, so the backend probe above stays on
-  # its once-per-STALE_ESCALATE_SECS budget instead of running on every poll.
   date +%s > "$since_file"
   id=$hash
   if gen=$(fm_busy_current_gen "$STATE" "$task"); then
@@ -1095,7 +571,7 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <pane-h
     return 0
   fi
   reason="stale: $win (idle ${age}s, agent $agent_state - $detail, so this is not a wedge; reported once and not re-escalated while it stays that way - reconcile this record, and check for unlanded work before any cleanup)"
-  # Append before the marker, for the reason stale_wait_record gives: a marker
+  # Append before the marker: a marker
   # written ahead of a failed append outlives it, and the next sighting would then
   # absorb the retry - the one way this bound could swallow the report outright
   # rather than deliver it once.
@@ -1108,105 +584,25 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <pane-h
   wake "$reason"
 }
 
-# Repeat-poll wedge-timer bookkeeping for an already-classified stale hash
-# absorbed as provably-working - repairs a missing/corrupt timer (self-heals a
-# watcher restart between recording the hash and recording the timer), or
-# escalates once STALE_ESCALATE_SECS have elapsed. Shared by both places a hash
-# can be absorbed this way: the plain non-terminal path, and the
-# stale_is_terminal-overridden path (a captain-relevant status-log line that an
-# active run/busy pane outranked).
-# The wait-evidence consult (wedge_wait_evidence), the worktree write probe, and
-# the dead-record probe (wedge_dead_record) run ONLY here, inside the
-# at-threshold branch that is about to escalate: at most one each per window per
-# STALE_ESCALATE_SECS, never on an ordinary poll. The crew-state read
-# wedge_wait_evidence may take under config/wedge-defer-parked-gate keeps that
-# same bound however long the wait lasts, because the deferral it feeds restarts
-# the idle timer like every other deferral below; an unconfigured home never
-# reaches that read at all. The wait consult runs first, because a pane that can
-# account for its own quiet has nothing to prove through its worktree. The dead-record probe
-# runs last of the three, so the two cheaper deferrals keep the panes they
-# already own on their existing bounded cadences and only a pane that would
-# otherwise alarm pays for a backend read.
-wedge_timer_check() {  # <window> <since-file> <triage-label> <escalation-count-file> <task> <pane-hash>
-  local win=$1 since_file=$2 label=$3 escalation_file=$4 task=$5 hash=$6 since age n reason evidence
-  since=$(cat "$since_file" 2>/dev/null || true)
-  case "$since" in
-    ''|*[!0-9]*)
-      # Publish the repaired timer only after its old write-deferral chain is
-      # gone, so observers cannot mistake a new idle window for the old chain.
-      clear_write_tracking "$(window_key "$win")"
-      date +%s > "$since_file"
-      triage_log "absorbed $label timer reset: $win"
-      ;;
-    *)
-      fm_epoch_seconds_to age
-      age=$(( age - since ))
-      if [ "$age" -ge "$STALE_ESCALATE_SECS" ]; then
-        if evidence=$(wedge_wait_evidence "$task") &&
-           wedge_defer_wait "$win" "$since_file" "$label" "$age" "$evidence"; then
-          return 0
-        fi
-        if crew_worktree_written_since "$task" "$STATE" "$since_file"; then
-          wedge_defer_writing "$win" "$since_file" "$label" "$age"
-          return 0
-        fi
-        if wedge_dead_record "$win" "$since_file" "$label" "$age" "$hash" "$task"; then
-          return 0
-        fi
-        n=$(( $(cat "$escalation_file" 2>/dev/null || echo 0) + 1 ))
-        echo "$n" > "$escalation_file"
-        reason="stale: $win (idle ${age}s, possible wedge, escalation $n)"
-        if [ "$n" -ge "$FM_WEDGE_DEMAND_INSPECT_COUNT" ]; then
-          reason="stale: $win (idle ${age}s, possible wedge, escalation $n, demand-deep-inspection: same pane has wedge-escalated $n times in a row - do not re-absorb on the run-step/pane state alone)"
-        fi
-        fm_wake_append stale "$win" "$reason" || exit 1
-        rm -f "$since_file"
-        clear_write_tracking "$(window_key "$win")"
-        wake "$reason"
-      fi
-      ;;
-  esac
-}
-
-# busy_turn_over_age: 0 iff the last completed turn or explicit native-harness
-# progress is at least BUSY_TURN_MAX_SECS old. Progress is actual observed model
-# or tool activity, never a timer or a busy footer. It does not emit a wake or
-# change semantic busy state. Before either marker exists, age the spawn record.
-# The caller checks busy state and routes a crossed bound through inspection.
-busy_turn_over_age() {  # <task>
-  local task=$1 f progress
-  f="$STATE/$task.turn-ended"
-  [ -e "$f" ] || f="$STATE/$task.meta"
-  progress="$STATE/$task.progress"
-  if [ -f "$progress" ] && [ "$progress" -nt "$f" ]; then f="$progress"; fi
-  [ "$(age_of "$f")" -ge "$BUSY_TURN_MAX_SECS" ]
-}
-
 # Absorb a stale pane under a declared external-wait pause (paused:) or a
 # dead-agent captain-held transfer, and re-surface it once every
-# PAUSE_RESURFACE_SECS for a recheck so it cannot rot invisibly. Called on any
-# stale poll once pause_state_class permits the bounded cadence, so it must be
-# cheap: it NEVER re-reads crew state. The re-surface age is anchored on the
+# PAUSE_RESURFACE_SECS for a recheck so it cannot rot invisibly. Called on every
+# poll of a declared wait, so it must be cheap: it NEVER re-reads crew state. The re-surface age is anchored on the
 # status file mtime, not a per-hash marker, so a churny idle pane (a ticking
 # clock, a token counter) cannot keep resetting the cadence the way a hash-tied
 # timer would. The bounded re-surface itself is the shared resurface_absorbed
-# above, throttled by this window's own .paused-resurfaced-<key> marker. Advances
-# the tmux stale suppressor when given a hash and flags the key paused.
+# above, throttled by this window's own .paused-resurfaced-<key> marker. Flags
+# the key paused.
 #
 # The recheck distinguishes the declared dependency from a captain decision:
 # the legacy external-wait wording for paused: (bin/fm-classify-lib.sh), and the
 # captain themself for a verified hold. Only the captain-held verb takes the second
 # wording; a caller that reached the bounded cadence off pause tracking alone, with
 # no declaring verb left on the log, keeps the external-wait wording it always had.
-handle_paused_stale() {  # <window> <task> [tmux-hash]
-  local win=$1 task=$2 h=${3:-} key statusf mtime age detail reason declaration last until now min_age
+handle_paused_stale() {  # <window> <task>
+  local win=$1 task=$2 key statusf mtime age detail reason declaration last until now min_age
   key=$(window_key "$win")
   : > "$STATE/.paused-$key"
-  if [ -n "$h" ]; then
-    printf '%s' "$h" > "$STATE/.stale-$key"
-    rm -f "$STATE/.stale-since-$key" "$STATE/.wedge-escalations-$key"
-    clear_write_tracking "$key"
-  fi
   statusf="$STATE/$task.status"
   mtime=$(stat_mtime "$statusf")
   case "$mtime" in ''|*[!0-9]*) mtime=$(date +%s) ;; esac
@@ -1241,46 +637,13 @@ handle_paused_stale() {  # <window> <task> [tmux-hash]
   triage_log "absorbed stale ($detail, age ${age}s): $win"
 }
 
-# Apply the busy-pane completed-turn bound to a window whose bound has already
-# crossed, honoring the worker's OWN declared external wait. Prints/queues
-# nothing itself; it only chooses which absorber owns the crossed bound.
-# 0 when the declared-pause cadence took the pane, 1 when the wedge timer did.
-#
-# A busy pane past BUSY_TURN_MAX_SECS is normally a wedge suspect because a hung
-# foreground call can hide behind a busy signature. A `paused:` declaration or
-# verified captain-held transfer instead identifies that live foreground call as
-# the expected external wait. The caller has already confirmed liveness through
-# the busy verdict, so this exception does not suppress undeclared wedges or
-# alter the separate non-busy classification. handle_paused_stale keeps the
-# exception bounded by re-surfacing it once per PAUSE_RESURFACE_SECS.
-# A pane that declared nothing falls through to the shared wedge timer, which,
-# in a home that armed config/wedge-defer-parked-gate, applies the same rule to
-# the one wait a busy pane cannot declare: a validation gate of its own awaiting
-# a supervisor decision that is still open also takes the bounded recheck rather
-# than the ladder, because who owes that answer does not depend on what the pane
-# is rendering, and the recheck names that supervisor and the action that clears
-# it. An unconfigured home keeps the unchanged ladder there.
-busy_turn_bound_check() {  # <window> <task> <hash> <since-file> <escalation-file>
-  local win=$1 task=$2 h=$3 since_file=$4 escalation_file=$5 statusf
-  statusf="$STATE/$task.status"
-  if status_is_paused_or_captain_held "$(status_declared_wait_line "$statusf")"; then
-    handle_paused_stale "$win" "$task" "$h"
-    return 0
-  fi
-  wedge_timer_check "$win" "$since_file" "busy (no completed turn)" "$escalation_file" "$task" "$h"
-  return 1
-}
-
 clear_pause_state() {  # <window-key>
   local key=$1
   rm -f "$STATE/.paused-$key" "$STATE/.paused-rechecked-$key" "$STATE/.paused-resurfaced-$key"
 }
 
-# The hash-scoped half of clear_pause_tracking: the stale suppressor, its wedge
-# timer and escalation count, and both deferral chains the timer can take - the
-# write-deferral chain and the wait-deferral throttle. Split out so a caller
-# that must keep a window's DECLARATION-scoped pause state - its .paused-* flag,
-# recheck, and re-surface throttle - can still reset the per-hash half alone.
+# The per-window stale markers outside the DECLARATION-scoped pause state, which
+# clear_pause_tracking also drops.
 clear_stale_hash_tracking() {  # <window-key>
   local key=$1
   clear_write_tracking "$key"
@@ -1292,315 +655,6 @@ clear_pause_tracking() {  # <window-key>
   local key=$1
   clear_pause_state "$key"
   clear_stale_hash_tracking "$key"
-}
-
-# Reconcile a declared pause or captain-held status with authoritative crew state.
-# After fm-crew-state has fallen back to stopped or unknown, paused classification is
-# recovered only for a confidently dead ordinary crew, or for a secondmate, whose
-# endpoint liveness this function deliberately never reads.
-pause_state_class() {  # <window> <task>
-  local win=$1 task=$2 key last recheck_file class agent_alive kind
-  key=$(window_key "$win")
-  last=$(status_declared_wait_line "$STATE/$task.status")
-  recheck_file="$STATE/.paused-rechecked-$key"
-  if ! status_is_paused_or_captain_held "$last"; then
-    rm -f "$recheck_file"
-    crew_absorb_class "$task"
-    return
-  fi
-  # Read once past the declared-wait gate and reused by both liveness gates below,
-  # so a mate's stale poll costs one metadata scan rather than one per gate, and the
-  # far more common no-declaration path above still costs none.
-  kind=$(window_kind "$win")
-  if [ -e "$STATE/.paused-$key" ] && [ "$(age_of "$recheck_file")" -lt "$STALE_ESCALATE_SECS" ]; then
-    if [ "$kind" != secondmate ]; then
-      agent_alive=$(fm_backend_agent_alive "$(window_backend "$win")" "$win" 2>/dev/null) || agent_alive=unknown
-      if [ "$agent_alive" != dead ]; then
-        rm -f "$recheck_file"
-        printf 'none'
-        return
-      fi
-    fi
-    printf 'paused'
-    return
-  fi
-  class=$(crew_absorb_class "$task")
-  if [ "$class" = working ]; then
-    rm -f "$recheck_file"
-    printf 'working'
-    return
-  fi
-  if [ "$kind" != secondmate ]; then
-    agent_alive=$(fm_backend_agent_alive "$(window_backend "$win")" "$win" 2>/dev/null) || agent_alive=unknown
-    if [ "$agent_alive" != dead ]; then
-      rm -f "$recheck_file"
-      printf 'none'
-      return
-    fi
-  fi
-  # Recover paused classification for a declared wait that authoritative crew state
-  # could not name. Reaching here already proves the only two admissible cases: an
-  # ordinary crew whose agent the gate above confirmed dead, so no live decision gate
-  # is being silenced, or a secondmate, whose endpoint liveness is deliberately never
-  # read and so cannot supply that confirmation. Without the mate case a mate's
-  # status-declared `captain-held` transfer - which has no current-state mapping
-  # and so arrives as `none` - would be silenced by every caller rather than taking
-  # the bounded re-surface cadence, and a forgotten declaration would rot invisibly.
-  [ "$class" = none ] && class=paused
-  case "$class" in
-    paused) date +%s > "$recheck_file" ;;
-    *) rm -f "$recheck_file" ;;
-  esac
-  printf '%s' "$class"
-}
-
-# The two records of one ordinary crew wait, and why its stale alarm reads both.
-#
-# status_is_paused_or_captain_held reads the status LINE a worker wrote, which is
-# the only record when the worker itself is waiting. It is not the only record
-# there is: once firstmate hands work to the captain, the wait is written into the
-# BACKLOG by bin/fm-captain-hold.sh, and the worker's last line stays whatever it
-# was - routinely `done` after a PR delivery, which no line predicate can
-# read as a wait. An alarm bounded only by the line therefore re-fires for the
-# captain's whole thinking time, on exactly the work they already have in hand.
-#
-# `open` is that record's own read-only predicate and owns its semantics: exit 0
-# still an open captain call, 1 not, 2 could not be established. Only a 0 bounds
-# an alarm here, so an unreadable backlog, an unavailable native queue,
-# and a row this home does not carry all keep alarming exactly as they do today -
-# a wait this watcher cannot prove is not a wait.
-#
-# The read costs one subprocess and runs only where the watcher is about to
-# alarm, so at most once per distinct stale hash per window, beside the crew-state
-# read the same paths already pay. The secondmate stale gate deliberately runs
-# before this bound and admits only status-declared waits: a backlog-only hold
-# whose mate still says `working:` or `done:` does not reach this read. Reaching
-# it would put backlog reads into windows deliberately skipped on ordinary polls.
-STALE_WAIT_DECLARATION=
-
-CAPTAIN_CALL_IDENTITY=
-
-task_captain_call_open() {  # <task>
-  local task=$1
-  CAPTAIN_CALL_IDENTITY=
-  [ -n "$task" ] || return 1
-  CAPTAIN_CALL_IDENTITY=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-captain-hold.sh" \
-    open "$task" --identity 2>/dev/null) || return 1
-  return 0
-}
-
-# The identity a re-surface throttle is bound to: the task's whole status-log
-# signature. Any new status event - a replacement wait, a fresh delivery, a
-# blocker - changes it and so starts its own window instead of inheriting the
-# silence of the one before it.
-stale_wait_declaration() {  # <task>
-  printf 'declared:%s' "$(fm_wake_signal_sig "$STATE/$1.status" || true)"
-}
-
-# The same scope for a captain call, carrying the CALL's own lifecycle identity
-# beside the status signature. The status log is not enough on its own: a task
-# can be answered with `--release` and held again as a genuinely different call
-# without any status append, and binding the throttle to the signature alone let
-# the second call inherit the first one's silence and absorbed its first sight.
-# That first sight is the one alarm this bound must never swallow - a decision
-# waiting on the captain that is never surfaced is invisible, where a delivery
-# announced twice is merely noise.
-captain_call_declaration() {  # <task> <call-identity>
-  printf 'captain-hold:%s:%s' "$2" "$(fm_wake_signal_sig "$STATE/$1.status" || true)"
-}
-
-# 0 when <declaration> has already been alarmed for this window inside the
-# current PAUSE_RESURFACE_SECS. A pure read: recording an alarm is the caller's,
-# so the throttle is never advanced by a sighting it just absorbed.
-stale_wait_throttled() {  # <window-key> <declaration>
-  local throttle="$STATE/.paused-resurfaced-$1"
-  [ "$(cat "$throttle" 2>/dev/null || true)" = "$2" ] \
-    && [ "$(age_of "$throttle")" -lt "$PAUSE_RESURFACE_SECS" ]
-}
-
-# The same bound, for a stale window whose last line IS captain-relevant. That
-# line is real and its first sight must still reach the captain, but a delivery
-# they are already holding has nothing new to say on the next pane tick.
-# Sets STALE_WAIT_DECLARATION to the scope this sighting is bound to, and leaves
-# it EMPTY when no open captain call bounds it, so an unheld delivery, a blocker,
-# and a failure alarm exactly as they do today.
-# Returns 0 to absorb this sighting; 1 to alarm, after which the caller records
-# the throttle through stale_wait_record once its own wake append has succeeded.
-# Record a fired wake against the bounded cadence, and ONLY after that wake was
-# durably appended. A marker written ahead of the append outlives a failed one:
-# the watcher exits with no wake queued, and the next sighting reads the fresh
-# marker and absorbs the retry, which is the single way this bound could swallow
-# an alarm outright rather than delay it.
-stale_wait_record() {  # <window-key>
-  [ -n "$STALE_WAIT_DECLARATION" ] || return 0
-  printf '%s' "$STALE_WAIT_DECLARATION" > "$STATE/.paused-resurfaced-$1"
-}
-
-# A surfaced delivery is unchanged when only its idle display redraws.
-# Suppress those redraws until the delivery changes, independently
-# of pause tracking (which hash changes can clear). New status generations,
-# unsurfaced records, captain calls and authoritative activity remain eligible.
-TERMINAL_DELIVERY_DECLARATION=
-TERMINAL_DELIVERY_END=
-TERMINAL_DELIVERY_IDENT=
-terminal_delivery_old_busy() { # <task>; a stale busy record is not a new turn
-  local task=$1 record message harness source
-  [ "$(status_line_verb "$(last_status_line "$STATE/$task.status")")" = 'done' ] || return 1
-  record=$(fm_busy_record_read "$STATE" "$task") || return 1
-  case "$record" in busy\ *) ;; *) return 1 ;; esac
-  harness=$(fm_meta_get "$STATE/$task.meta" harness)
-  source=${record#* }; source=${source%% *}
-  fm_busy_source_trusted "$harness" "$source" || return 1
-  # Ambiguous timestamp ordering keeps activity eligible. The declaration
-  # below also binds the exact busy sequence, independently of the pane hash.
-  [ "$STATE/$task.status" -nt "$STATE/$task.busy-state" ] || return 1
-  if [ -e "$STATE/$task.progress" ]; then
-    [ "$STATE/$task.status" -nt "$STATE/$task.progress" ] || return 1
-  fi
-  for message in "$STATE/$task.inbox/"*.msg; do
-    [ ! -e "$message" ] || return 1
-  done
-  return 0
-}
-
-terminal_delivery_working() { # <task>; active pipeline always wins
-  local task=$1 line src
-  line=$("$FM_CREW_STATE_BIN" "$task" 2>/dev/null) || return 1
-  case "$line" in 'state: working '*) ;; *) return 1 ;; esac
-  src=${line#*source: }; src=${src%% *}
-  case "$src" in
-    run-step) return 0 ;;
-    pane) ! terminal_delivery_old_busy "$task" ;;
-    *) return 1 ;;
-  esac
-}
-
-terminal_delivery_stale_bound() {  # <window-key> <task>
-  local key=$1 task=$2 f="$STATE/$2.status" record rc throttle rest signature gen busy message
-  TERMINAL_DELIVERY_DECLARATION=
-  [ "$(status_line_verb "$(last_status_line "$f")")" = 'done' ] || return 1
-  [ -z "$STALE_WAIT_DECLARATION" ] || return 1
-  task_captain_call_open "$task" && return 1
-  for message in "$STATE/$task.inbox/"*.msg; do
-    if [ -e "$message" ]; then
-      rm -f "$STATE/.terminal-resurfaced-$key"
-      return 1
-    fi
-  done
-  if terminal_delivery_working "$task"; then
-    rm -f "$STATE/.terminal-resurfaced-$key"
-    return 1
-  fi
-  signature=$(fm_wake_signal_sig "$f") || return 1
-  record=$(status_span_first_actionable_record "$f" "$(hb_surfaced_offset "$task")")
-  rc=$?
-  case "$rc" in 0|1) ;; *) return 1 ;; esac
-  [ "$signature" = "$(fm_wake_signal_sig "$f")" ] || return 1
-  TERMINAL_DELIVERY_END=${record%%$'\t'*}
-  rest=${record#*$'\t'}
-  TERMINAL_DELIVERY_IDENT=${rest%%$'\t'*}
-  gen=$(fm_busy_current_gen "$STATE" "$task" || true)
-  busy=$(fm_busy_record_read "$STATE" "$task" || true)
-  TERMINAL_DELIVERY_DECLARATION="delivery:$gen:$busy:$signature:$TERMINAL_DELIVERY_END@$TERMINAL_DELIVERY_IDENT"
-  [ "$rc" -eq 1 ] || return 1
-  throttle="$STATE/.terminal-resurfaced-$key"
-  [ "$(cat "$throttle" 2>/dev/null || true)" = "$TERMINAL_DELIVERY_DECLARATION" ]
-}
-
-terminal_delivery_record() {  # <window-key> <task>
-  [ -n "$TERMINAL_DELIVERY_DECLARATION" ] || return 0
-  mark_surfaced "$STATE/$2.status" "$TERMINAL_DELIVERY_END" "$TERMINAL_DELIVERY_IDENT" || return 1
-  printf '%s' "$TERMINAL_DELIVERY_DECLARATION" > "$STATE/.terminal-resurfaced-$1"
-}
-
-# Bound a due stale alarm for an ordinary crew task held for the captain.
-# Backlog-only secondmate holds are outside this guard because the earlier gate
-# preserves their no-backlog-read hot path.
-captain_call_stale_bound() {  # <window-key> <task>
-  local key=$1 task=$2
-  STALE_WAIT_DECLARATION=
-  task_captain_call_open "$task" || return 1
-  STALE_WAIT_DECLARATION=$(captain_call_declaration "$task" "$CAPTAIN_CALL_IDENTITY")
-  stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION"
-}
-
-# Surface a stale pane no classifier could resolve, so firstmate inspects it: it
-# may have finished through an interactive menu that wrote no status, be waiting on
-# a decision, or be wedged. pause_state_class deliberately answers `none` for a
-# still-LIVE agent even under a declared wait, so a worker genuinely waiting on a
-# decision is never silenced - which routes every parked-but-live worker here, on
-# first sight of each distinct stale hash.
-#
-# So a legitimate wait bounds this path to the same once-per-PAUSE_RESURFACE_SECS
-# cadence resurface_absorbed owns for the absorbed paths, throttled by this
-# window's own .paused-resurfaced-<key> marker: an idle parked pane still churns
-# its hash (a clock, a token counter), and each new hash re-enters this path, so
-# without that bound one wait re-alarms firstmate for its whole duration.
-# The FIRST sight still wakes, keeping the inspect-an-inconclusive-state intent,
-# and the throttle is read BEFORE anything is queued and advanced only by a wake
-# that really fires - a throttle written by the wake it should have prevented, or
-# read after that wake was already appended, bounds nothing.
-# Both records of an ordinary crew wait bound it (see task_captain_call_open
-# above): the status line the worker declared, and the backlog hold firstmate
-# recorded once the captain took the work in hand.
-surface_nonterminal_stale() {  # <window> <hash>
-  local win=$1 h=$2 key task last declared=1 bounded=1 throttled=1 until now
-  key=$(window_key "$win")
-  task=$(window_to_task "$win" "$STATE")
-  last=$(status_declared_wait_line "$STATE/$task.status")
-  STALE_WAIT_DECLARATION=
-  if status_is_paused "$last"; then
-    declared=0
-    bounded=0
-    STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
-    if until=$(status_paused_until "$last"); then
-      now=$(date +%s)
-      if [ "$now" -lt "$until" ]; then
-        throttled=0
-      else
-        STALE_WAIT_DECLARATION="$STALE_WAIT_DECLARATION:due"
-        stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION" && throttled=0
-      fi
-    else
-      stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION" && throttled=0
-    fi
-  elif status_is_captain_held "$last"; then
-    declared=0
-    bounded=0
-    STALE_WAIT_DECLARATION=$(stale_wait_declaration "$task")
-    stale_wait_throttled "$key" "$STALE_WAIT_DECLARATION" && throttled=0
-  elif captain_call_stale_bound "$key" "$task"; then
-    bounded=0
-    throttled=0
-  elif [ -n "$STALE_WAIT_DECLARATION" ]; then
-    bounded=0
-  fi
-  if [ "$throttled" -ne 0 ]; then
-    fm_wake_append stale "$win" "stale: $win" || exit 1
-    stale_wait_record "$key"
-  fi
-  printf '%s' "$h" > "$STATE/.stale-$key"
-  rm -f "$STATE/.stale-since-$key"
-  clear_write_tracking "$key"
-  if [ "$declared" -eq 0 ]; then
-    : > "$STATE/.paused-$key"
-    date +%s > "$STATE/.paused-rechecked-$key"
-  elif [ "$bounded" -eq 0 ]; then
-    # A backlog hold is NOT a declared pause, and must not be dressed up as one:
-    # the loop-top reconciliation and pause_state_class both read the status LINE,
-    # so a .paused-* flag this line does not support would be cleared on the next
-    # poll - taking the throttle with it - and would hand the mate and dead-agent
-    # cadences a declaration they were never given. Only the shared re-surface
-    # marker is kept, which is the whole of what this bound needs.
-    rm -f "$STATE/.paused-$key" "$STATE/.paused-rechecked-$key"
-  else
-    clear_pause_state "$key"
-  fi
-  if [ "$throttled" -eq 0 ]; then
-    triage_log "absorbed non-terminal stale (declared wait or open captain call already re-surfaced this window): $win"
-    return 0
-  fi
-  wake "stale: $win"
 }
 
 # Check and heartbeat cadence must survive actionable exits and restarts: the
@@ -1932,7 +986,7 @@ EOF
 # here is never re-read. Non-.status arguments (.turn-ended markers, which carry
 # no verb) are skipped. A 1 here is NOT "benign" on its own: a no-verb signal,
 # including a newly declared captain hold, still needs the authoritative working
-# proof or the eligible opt-in bare turn-end pane-churn proof before it is benign.
+# proof before it is benign.
 # Also populates FM_SIGNAL_NEEDS_DECISION_FILES (space-separated status-file
 # paths) with exactly the files whose newly classified span carries one of the
 # decision-owned classes defined by the status-span contract. Stale and
@@ -2596,19 +1650,13 @@ EOF
     #     (even via an interactive menu that wrote no done: status), waiting on a
     #     decision, or wedged. Absorbing such a turn-end is exactly the
     #     swallowed-finish this change guards against.
-    # Positive evidence is either an authoritative provably-working verdict or, in a
-    # home that opts in with config/turnend-churn-absorb and for a BARE turn-end
-    # alone, a pane that rendered something since the previous poll
-    # (signal_turnend_panes_churned) - the only proof available to a harness whose
-    # busy state has no verified semantic source, bounded so it cannot defer that
-    # task's turn-ends forever. Absorb stays evidence-driven: with neither proof the
-    # wake surfaces exactly as before.
+    # Positive evidence is an authoritative provably-working verdict. Absorb stays
+    # evidence-driven: without it the wake surfaces.
     # Actionable -> enqueue, advance .seen-* markers, exit. Benign (a no-verb wake
     # whose crew is still executing) -> advance the markers so it
-    # will not re-fire, log, and keep blocking without enqueuing. Both evidence
-    # checks are costly (a bounded no-mistakes call, then a pane capture), so the ||
-    # ordering evaluates them ONLY for a signal with no captain-relevant
-    # status span, and the capture only once the authoritative verdict comes up short.
+    # will not re-fire, log, and keep blocking without enqueuing. The evidence
+    # check is costly (a bounded no-mistakes call), so the || ordering evaluates
+    # it ONLY for a signal with no captain-relevant status span.
     FM_SIGNAL_SURFACE_ENDPOINTS=''
     FM_SIGNAL_NEEDS_DECISION_FILES=''
     # shellcheck disable=SC2086  # $files is a space-separated status-path list (ids carry no spaces)
@@ -2621,7 +1669,7 @@ EOF
     # only the per-row payload changes.
     # shellcheck disable=SC2086  # same space-separated status-path list
     if [ "$signal_actionable" -eq 0 ] \
-      || { ! signal_crew_provably_working $files && ! signal_turnend_panes_churned $files; }; then
+      || ! signal_crew_provably_working $files; then
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         file_reason="$reason"
@@ -2685,10 +1733,6 @@ EOF
   fi
 
   # Herdr uses agent status and the native blocked transition handler.
-  # The tmux fallback uses pane staleness. Two consecutive identical hashes with no busy
-  # signature means the crewmate finished, is waiting, or is wedged. Each distinct
-  # stale hash is surfaced, absorbed, or timed toward escalation once (.stale-*
-  # remembers the hash already classified).
   while IFS= read -r w; do
     kind=$(window_kind "$w")
     task=$(window_to_task "$w" "$STATE")
@@ -2730,190 +1774,8 @@ EOF
       fi
       continue
     fi
-    watcher_capture "$backend" "$w" 40 "$(window_label "$w")" || continue
-    tail40=$WATCHER_CAPTURE
-    h=$(printf '%s' "$tail40" | hash_pane)
-    hf="$STATE/.hash-$key"
-    cf="$STATE/.count-$key"
-    sf="$STATE/.stale-$key"
-    ssf="$STATE/.stale-since-$key"
-    ewf="$STATE/.wedge-escalations-$key"
-    pf="$STATE/.paused-$key"   # flag: this key's stale is using the bounded pause cadence
-    prev=$(cat "$hf" 2>/dev/null || true)
-    # Read the tmux busy verdict once per poll and reuse it throughout triage.
-    if window_is_busy "$w" "$tail40"; then busy_now=0; else busy_now=1; fi
-    if [ "$busy_now" -eq 0 ] && terminal_delivery_old_busy "$task"; then busy_now=1; fi
-    if [ "$busy_now" -eq 0 ] && terminal_delivery_working "$task"; then
-      rm -f "$STATE/.terminal-resurfaced-$key"
-    fi
-    if [ "$h" = "$prev" ]; then
-      n=$(( $(cat "$cf" 2>/dev/null || echo 0) + 1 ))
-      echo "$n" > "$cf"
-      if [ "$n" -ge 2 ] && [ "$busy_now" -ne 0 ]; then
-        # The pane is idle/stale at hash $h. Triage decides whether this wakes
-        # firstmate. Detection itself is unchanged from above.
-        if [ "$kind" = secondmate ]; then
-          case "$(pause_state_class "$w" "$task")" in
-            paused) handle_paused_stale "$w" "$task" "$h" ;;
-            *)      clear_pause_tracking "$key" ;;
-          esac
-        elif stale_is_terminal "$w" "$STATE"; then
-          # The log's latest status event is captain-relevant - but that alone is not
-          # proof the crew is actually done: a crew's own status log gets no
-          # new entry once firstmate hands it to a no-mistakes validation
-          # (AGENTS.md's sparse status-reporting contract), so the log can
-          # keep showing a "done:"/needs-decision/blocked leftover from
-          # BEFORE that validation started for the run's entire (possibly
-          # many-minutes) duration. On a new hash, check for an active run or
-          # busy pane before trusting the older status.
-          if [ "$(cat "$sf" 2>/dev/null || true)" != "$h" ]; then
-            if terminal_delivery_working "$task"; then
-              rm -f "$STATE/.terminal-resurfaced-$key"
-              printf '%s' "$h" > "$sf"
-              date +%s > "$ssf"
-              clear_write_tracking "$key"
-              triage_log "absorbed stale (provably working, overriding a stale captain-relevant status): $w"
-            elif captain_call_stale_bound "$key" "$task"; then
-              # The line is captain-relevant and stays so, but the backlog says
-              # the captain already holds this work: further NEW pane hashes with
-              # the same status-log state have nothing to add while they are
-              # deciding. Only that new-hash repetition is bounded - the first
-              # sight already alarmed, a new hash inside the window is absorbed,
-              # and a new hash after it alarms again. A stable hash stays as inert
-              # here as it already was after a first terminal alarm.
-              printf '%s' "$h" > "$sf"
-              rm -f "$ssf"
-              clear_write_tracking "$key"
-              triage_log "absorbed stale (open captain call already surfaced for this status): $w"
-            elif terminal_delivery_stale_bound "$key" "$task"; then
-              printf '%s' "$h" > "$sf"
-              rm -f "$ssf"
-              clear_write_tracking "$key"
-              triage_log "absorbed stale (unchanged surfaced delivery): $w"
-            else
-              fm_wake_append stale "$w" "stale: $w" || exit 1
-              stale_wait_record "$key"
-              terminal_delivery_record "$key" "$task" || true
-              printf '%s' "$h" > "$sf"
-              rm -f "$ssf"
-              clear_write_tracking "$key"
-              stale_status="$STATE/$(window_to_task "$w" "$STATE").status"
-              stale_record=$(status_span_first_actionable_record "$stale_status" 0)
-              case $? in
-                0|1) stale_end=${stale_record%%$'\t'*}; stale_rest=${stale_record#*$'\t'}; stale_ident=${stale_rest%%$'\t'*} ;;
-                *) stale_end=''; stale_ident='' ;;
-              esac
-              mark_surfaced "$stale_status" "$stale_end" "$stale_ident"
-              wake "stale: $w"
-            fi
-          elif [ -e "$ssf" ]; then
-            # This exact hash was already overridden as provably-working (a
-            # wedge timer is running for it) - keep treating it that way
-            # without re-reading the crew state every poll, and without
-            # letting the still-captain-relevant log line re-surface it.
-            wedge_timer_check "$w" "$ssf" "stale (overridden terminal status)" "$ewf" "$task" "$h"
-          fi
-          # else: already surfaced as genuinely terminal on a prior poll of
-          # this same hash - nothing left to do (matches the original,
-          # unmodified terminal-status behavior).
-        else
-          # Non-terminal stale: a crew gone quiet without a captain-relevant status.
-          # Decided once per distinct stale hash (the costly state reads run only
-          # on first sight, never every poll) via pause_state_class, which returns:
-          #   - working: an actively-running pipeline legitimately sits on a static
-          #     pane (e.g. waiting on CI), so absorb and start the wedge timer so a
-          #     genuinely frozen run still escalates past STALE_ESCALATE_SECS;
-          #   - paused: a declared wait pause_state_class admits (its header owns which
-          #     liveness evidence each kind of crew must supply), so absorb on the long
-          #     PAUSE_RESURFACE_SECS cadence instead of wedge-escalating;
-          #   - none: no running pipeline, no exact busy verdict, no admitted declared wait.
-          #     Surface immediately so firstmate inspects the inconclusive state
-          #     (it may be done via an interactive menu that wrote no done: status,
-          #     waiting on a decision, or wedged) instead of leaving the finish to
-          #     wait out the timer.
-          if [ "$(cat "$sf" 2>/dev/null || true)" != "$h" ]; then
-            task=$(window_to_task "$w" "$STATE")
-            case "$(pause_state_class "$w" "$task")" in
-              working)
-                clear_pause_tracking "$key"
-                printf '%s' "$h" > "$sf"
-                date +%s > "$ssf"
-                triage_log "absorbed non-terminal stale (provably working): $w"
-                ;;
-              paused)
-                handle_paused_stale "$w" "$task" "$h"
-                ;;
-              *)
-                surface_nonterminal_stale "$w" "$h"
-                ;;
-            esac
-          else
-            task=$(window_to_task "$w" "$STATE")
-            if [ -e "$pf" ] || status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")"; then
-              case "$(pause_state_class "$w" "$task")" in
-                paused)  handle_paused_stale "$w" "$task" "$h" ;;
-                working) clear_pause_state "$key"
-                         printf '%s' "$h" > "$sf"
-                         wedge_timer_check "$w" "$ssf" "non-terminal stale (provably working after a declared pause)" "$ewf" "$task" "$h"
-                         triage_log "absorbed non-terminal stale (provably working): $w" ;;
-                *)       handle_paused_stale "$w" "$task" "$h" ;;
-              esac
-            else
-              wedge_timer_check "$w" "$ssf" "non-terminal stale" "$ewf" "$task" "$h"
-            fi
-          fi
-        fi
-      else
-        # Pane busy or not yet stably stale: reset pending escalation bookkeeping,
-        # unless a genuinely busy pane has gone too long with no completed turn -
-        # then route it through busy_turn_bound_check, which hands the crossed
-        # bound to the same wedge timer unless the crew declared the wait itself.
-        paused_bound=1
-        if [ "$busy_now" -eq 0 ] && busy_turn_over_age "$task"; then
-          busy_turn_bound_check "$w" "$task" "$h" "$ssf" "$ewf" && paused_bound=0
-        else
-          rm -f "$ssf" "$ewf"
-          clear_write_tracking "$key"
-        fi
-        # A busy pane normally means real work resumed, so stale pause bookkeeping
-        # is cleared - but not in the same poll the declared-pause cadence just
-        # recorded it, or the re-surface throttle it depends on would be erased and
-        # the pause would re-surface every poll instead of once per long cadence.
-        if [ "$paused_bound" -ne 0 ] && [ -e "$pf" ] && { [ "$n" -ge 2 ] || ! status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$(window_to_task "$w" "$STATE").status")"; }; then
-          clear_pause_tracking "$key"
-        fi
-      fi
-    else
-      printf '%s' "$h" > "$hf"
-      echo 0 > "$cf"
-      paused_bound=1
-      if [ "$busy_now" -eq 0 ] && busy_turn_over_age "$task"; then
-        busy_turn_bound_check "$w" "$task" "$h" "$ssf" "$ewf" && paused_bound=0
-      else
-        rm -f "$ssf" "$ewf"
-        clear_write_tracking "$key"
-      fi
-      task=$(window_to_task "$w" "$STATE")
-      if status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" && [ "$busy_now" -ne 0 ]; then
-        case "$(pause_state_class "$w" "$task")" in
-          paused) handle_paused_stale "$w" "$task" "$h" ;;
-          # Inconclusive, but the declared wait itself still stands, so only the
-          # per-hash bookkeeping resets. The re-surface throttle bounds the
-          # DECLARATION, not the pane hash: an idle parked pane whose display
-          # ticks (a clock, a token counter) changes hash without changing what
-          # is being waited on, and clearing the throttle here would hand that
-          # same wait a fresh window on every tick - the first sight of each new
-          # hash reaches surface_nonterminal_stale below, so the whole declared
-          # wait would re-alarm far inside PAUSE_RESURFACE_SECS.
-          none)   clear_stale_hash_tracking "$key" ;;
-          *)      clear_pause_tracking "$key" ;;
-        esac
-      elif [ "$paused_bound" -ne 0 ] && [ -e "$pf" ]; then
-        # Same rule as the stable-hash branch: never clear pause bookkeeping the
-        # declared-pause cadence recorded on this very poll.
-        clear_pause_tracking "$key"
-      fi
-    fi
+    # A legacy record from a removed backend (including tmux) has no supported
+    # staleness source; crew state reports it and teardown refuses it.
   done < <(recorded_windows)
 
   # Heartbeat: the watcher runs a cheap fleet-scan at a regular cadence no matter

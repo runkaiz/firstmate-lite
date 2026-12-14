@@ -14,7 +14,7 @@
 #                                        process), or nothing when the walk finds none.
 #                                        Ancestry evidence only, with no marker layer, so
 #                                        a real harness process can be asked what the walk
-#                                        makes of it (tests/fm-harness-liveness-drift-live-e2e.test.sh).
+#                                        makes of it.
 #        fm-harness.sh ancestry-descent [<pid>] [<leaf-pid>...]
 #                                        print each DISTINCT "<strength> <harness>" the walk
 #                                        reaches from the vantages on the UPWARD path
@@ -236,8 +236,7 @@ EOF
 # args-strength verdict straight back to the marker; the native child is comm
 # strength and outranks it. Asking from below is what puts the question at the
 # vantage point a real session uses, so a guard built on this can assert the
-# strength the shipped guarantee actually depends on
-# (tests/fm-harness-liveness-drift-live-e2e.test.sh).
+# strength the shipped guarantee actually depends on.
 #
 # Why the upward path and not the whole subtree: harness_ancestry only ever climbs,
 # so a SIBLING branch is a vantage firstmate's own detection can never occupy. A

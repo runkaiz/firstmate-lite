@@ -36,9 +36,6 @@
 # log every time. status_home_appends_record writes the per-task home-owned
 # append ledger (see "home-owned status-append ledger" below) so the wake scan
 # can treat this home's own bookkeeping bytes as already owned.
-# crew_worktree_written_since reads the task's meta file and walks a bounded slice
-# of its worktree instead of a status file, so callers run it only at the moment
-# they would otherwise escalate.
 
 # Directory of this library, used to locate the sibling fm-crew-state.sh reader.
 # Resolved at source time from BASH_SOURCE so it works whether sourced by a
@@ -104,8 +101,7 @@ FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|
 FM_CLASSIFY_PAUSED_VERB_DEFAULT='paused'
 
 # Bounded re-surface cadence for a declared external-wait pause.
-# Far longer than the wedge threshold (FM_STALE_ESCALATE_SECS, default 240s), it
-# avoids nagging a deliberate wait while ensuring a forgotten wait cannot rot
+# Long on purpose, it avoids nagging a deliberate wait while ensuring a forgotten wait cannot rot
 # invisibly - it re-surfaces once for a recheck every window. Four hours by
 # default: a declared wait is by definition expected to clear on its own, so a
 # recheck is a backstop, not progress, and an hourly one only produced nagging
@@ -2113,7 +2109,7 @@ status_open_activities() {  # <status-file-or-dash>
   _fm_status_open_activities_stream < "$f"
 }
 
-# task id from a recorded window target, falling back to the tmux-shaped
+# task id from a recorded window target, falling back to the label-shaped
 # "<session>:fm-<id>" form when no metadata state is available.
 window_to_task() {
   local w=$1 state=${2:-${STATE:-${FM_STATE_OVERRIDE:-}}} meta mw mt t line
@@ -2513,140 +2509,10 @@ crew_is_paused() {  # <id>
 
 # The one spelling of the verdict component that says a parked gate's answer is
 # owed by a HUMAN. bin/fm-crew-state.sh mints it (nm_gate_awaits_human_decision
-# owns the derivation: the findings table's `action` column, read by position);
-# crew_gate_awaits_human_decision below is its only consumer.
+# owns the derivation: the findings table's `action` column, read by position)
+# and appends it to the reported state line.
+# shellcheck disable=SC2034  # consumed by bin/fm-crew-state.sh
 FM_GATE_HUMAN_DECISION='ask-user: authority decision'
-
-# 0 if crew <id>'s authoritative current state is a no-mistakes gate whose answer
-# is owed by a human rather than by the crewmate itself.
-#
-# `parked` alone cannot answer this: the gate's shape (awaiting_approval,
-# fix_review, awaiting_agent) is reported parked in every case and does not by
-# itself say who owes the answer; only a findings row whose `action` column is
-# exactly `ask-user` does. A crewmate that goes quiet before answering its OWN
-# gate is precisely the wedge the escalation ladder exists to catch, so only the
-# minted component above - never the parked verdict, the gate name, or the
-# finding text - admits a lane here.
-#
-# The whole component is compared for equality rather than searched for, so a
-# gate name or a reconciliation note that happens to contain the words cannot
-# mint it downstream either.
-# On success it prints the reported run id, read from the line's whole
-# `run: <id>` component, so the caller can bind the gate to the decision that
-# names that run; a line carrying no run id is not evidence, since nothing could
-# then tie a decision to this gate.
-# Same cost and the same caveat as crew_absorb_class: one fm-crew-state.sh read,
-# which may make a bounded no-mistakes call, so callers take it only where they
-# already accept that cost.
-crew_gate_awaits_human_decision() {  # <id> -> <run-id> on stdout
-  local id=$1 line state src rest part human='' run=''
-  [ -n "$id" ] || return 1
-  line=$("$FM_CREW_STATE_BIN" "$id" 2>/dev/null) || true
-  case "$line" in state:*) ;; *) return 1 ;; esac
-  state=${line#state: }; state=${state%% *}
-  [ "$state" = parked ] || return 1
-  src=${line#*source: }; src=${src%% *}
-  [ "$src" = run-step ] || return 1
-  rest="$line · "
-  while [ -n "$rest" ]; do
-    part=${rest%% · *}
-    rest=${rest#* · }
-    [ "$part" = "$FM_GATE_HUMAN_DECISION" ] && human=1
-    case "$part" in "run: "?*) run=${part#run: } ;; esac
-  done
-  [ -n "$human" ] && [ -n "$run" ] || return 1
-  case "$run" in *[[:space:]]*) return 1 ;; esac
-  printf '%s\n' "$run"
-}
-
-# Directories excluded from the worktree write probe below, and the depth it walks.
-# The excluded set is everything a supervisor read or a package manager can write
-# without the crew doing any work - .git first, so firstmate's own read-only git
-# commands against the worktree can never make the probe self-fulfilling - plus the
-# large generated trees that would make the walk expensive. Both are overridable so
-# a home with an unusual layout can widen or narrow the probe. The list is a skip
-# list, so clearing it skips nothing and widens the walk to the whole depth-bounded
-# tree; it never disables the probe, which would quietly cost the wedge detector a
-# liveness input on a home that meant to widen it. Defaulted with the plain form so
-# an explicitly empty value stays empty: clearing the knob in the environment is the
-# documented way to ask for that wider walk, and treating empty as unset would hand
-# the default skip list back to exactly the home that asked for more coverage.
-FM_WORKTREE_WRITE_PRUNE=${FM_WORKTREE_WRITE_PRUNE-'.git node_modules .venv venv __pycache__ .mypy_cache .pytest_cache .ruff_cache .tox target dist build .next .cache vendor'}
-FM_WORKTREE_WRITE_MAXDEPTH=${FM_WORKTREE_WRITE_MAXDEPTH:-6}
-
-# Wall-clock seconds the probe's single walk may take. The walk runs synchronously
-# inside the caller's poll loop at the exact moment an escalation would otherwise
-# fire, and -xdev keeps it out of a nested mount but cannot help when the worktree
-# root ITSELF sits on a hung network or container mount; unbounded, such a walk
-# would wedge the very supervisor that exists to notice a wedge, stalling its
-# heartbeat instead of escalating. Hitting the bound is a negative outcome like
-# every other: it reads as no evidence, so the caller's escalation schedule is
-# untouched and a stall that writes nothing still escalates on the existing
-# schedule. A value that is not a positive integer is not a bound at all (`timeout
-# 0` and the perl fallback's `alarm 0` both disable the deadline), so the default
-# applies instead; the check lives at the point of use so an in-process override
-# gets it too.
-FM_WORKTREE_WRITE_TIMEOUT=${FM_WORKTREE_WRITE_TIMEOUT:-10}
-
-# 0 when some regular file under <id>'s recorded worktree is newer than
-# <anchor-file>: positive evidence the crew is still producing work even though its
-# rendered pane has gone quiet. This is the third liveness input the wedge detector
-# has, after pane quietness and the run step, and it exists because neither of
-# those can see a crew that is writing source, then tests, then documentation
-# behind a static pane - the 2026-08-14 case of eight consecutive possible-wedge
-# escalations against a crew that was demonstrably working the whole time.
-#
-# 1 for every other outcome, including an id with no recorded worktree, a worktree
-# that is gone, a missing anchor, and a walk that fails or finds nothing. Absence of
-# evidence therefore always leaves the caller's existing escalation schedule
-# untouched, so a crew that writes nothing still escalates exactly as before.
-#
-# A kind=secondmate task records a provisioned firstmate home, not a code tree, and
-# such a home runs its OWN supervision inside it: its state/ directory churns a
-# watcher beacon, pane hashes, and heartbeats whether or not the mate is producing
-# anything, so a walk there would report liveness for a mate that has done nothing.
-# Those homes are excluded outright rather than by pruning "state", which would also
-# hide a legitimate source directory of that name in an ordinary worktree. The
-# exclusion is a negative outcome like any other, so an unproductive mate keeps
-# escalating on the caller's unchanged schedule.
-#
-# The anchor is the caller's own idle-window timer file, whose mtime already marks
-# when the quiet window opened, so `-newer` needs no clock arithmetic, no temp
-# file, and no portable mtime-setting. Not a pure status-file read (see the header):
-# one pruned, depth-bounded, wall-clock-bounded walk per call, which callers must
-# reach only when they are otherwise about to escalate, never on every poll. A walk
-# that outlives FM_WORKTREE_WRITE_TIMEOUT is killed and reported as no evidence, so
-# a hung mount costs the escalation nothing but the bound. -xdev holds that walk to the
-# worktree's own filesystem rather than descending into a nested network or container
-# mount, so a write that lands only under such a mount is one more negative outcome.
-crew_worktree_written_since() {  # <id> <state> <anchor-file>
-  local id=$1 state=$2 anchor=$3 wt kind name hit bound
-  local -a names=() prune=()
-  [ -n "$id" ] || return 1
-  [ -f "$anchor" ] || return 1
-  wt=$(grep '^worktree=' "$state/$id.meta" 2>/dev/null | tail -1 | cut -d= -f2- || true)
-  [ -n "$wt" ] && [ -d "$wt" ] || return 1
-  kind=$(grep '^kind=' "$state/$id.meta" 2>/dev/null | tail -1 | cut -d= -f2- || true)
-  [ "$kind" != secondmate ] || return 1
-  if [ -e "$wt/.fm-secondmate-home" ] || [ -L "$wt/.fm-secondmate-home" ]; then
-    return 1
-  fi
-  read -r -a names <<< "$FM_WORKTREE_WRITE_PRUNE"
-  for name in ${names[@]+"${names[@]}"}; do
-    [ "${#prune[@]}" -eq 0 ] || prune+=( -o )
-    prune+=( -name "$name" )
-  done
-  bound=$FM_WORKTREE_WRITE_TIMEOUT
-  case "$bound" in ''|*[!0-9]*|0) bound=10 ;; esac
-  if [ "${#prune[@]}" -gt 0 ]; then
-    hit=$(fm_run_timed "$bound" find "$wt" -xdev -maxdepth "$FM_WORKTREE_WRITE_MAXDEPTH" \
-      \( "${prune[@]}" \) -prune -o -type f -newer "$anchor" -print -quit 2>/dev/null || true)
-  else
-    hit=$(fm_run_timed "$bound" find "$wt" -xdev -maxdepth "$FM_WORKTREE_WRITE_MAXDEPTH" \
-      -type f -newer "$anchor" -print -quit 2>/dev/null || true)
-  fi
-  [ -n "$hit" ]
-}
 
 # 0 (benign/absorb) if EVERY task referenced by a no-verb "signal:" wake is provably
 # working; 1 (actionable/surface) if any is not, or no task can be resolved. Pass the
@@ -2720,11 +2586,3 @@ signal_crew_provably_working() {  # <file> ...
   return 0
 }
 
-# 0 (terminal/actionable) if a stale window's latest recognized status event is
-# captain-relevant; 1 otherwise, including the no-status case. A 1 only means
-# "non-terminal"; the watcher then applies crew_is_provably_working.
-stale_is_terminal() {  # <window> <state>
-  local win=$1 state=$2 last
-  last=$(last_status_line "$state/$(window_to_task "$win" "$state").status")
-  [ -n "$last" ] && status_is_captain_relevant "$last"
-}

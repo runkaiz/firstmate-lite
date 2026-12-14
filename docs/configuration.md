@@ -188,19 +188,20 @@ Neither a configuration compatibility check nor merging this code authorizes rew
 
 ## Task worktree allocator (config/worktree-allocator)
 
-The default remains Treehouse for new task copies.
-Set `config/worktree-allocator` to `git` only after reviewing a native candidate and approving activation for that home.
-The native allocator supports local tmux and Herdr tasks.
-Native reservation recovery and cleanup require `lsof`; tmux additionally uses `pgrep` to refuse a shell with child processes.
+Native `git worktree` is the only task-copy allocator.
+The optional `config/worktree-allocator` may be absent or hold `git`; the removed `treehouse` value, or any other value, makes spawn refuse and bootstrap report `WORKTREE_ALLOCATOR:`.
+A task record pinned to the removed Treehouse allocator (metadata `allocator=treehouse`, or no `allocator=` line and no `state/<id>.git-worktree` reservation) is preserved and refused by relaunch and teardown; inspect its copy, land or preserve any unlanded work by hand, then retire its records.
+Native reservation recovery and cleanup require `lsof`.
 
-Native allocation also requires `config/git-worktree-root`, containing one absolute directory path outside the project, its primary checkout and the active Firstmate home.
-Its parent must already exist; the root must be owned by the current user and not writable by group or others.
+The optional `config/git-worktree-root` holds one absolute directory path outside the project, its primary checkout and the active Firstmate home.
+When it is absent, task copies go under `${XDG_DATA_HOME:-$HOME/.local/share}/firstmate-task-copies`.
+The root's parent must exist (spawn creates the default root's parent privately); the root must be owned by the current user and not writable by group or others.
+Bootstrap reports `WORKTREE_ALLOCATOR:` for a configured root that is not one absolute path.
 Each task receives its own new copy without pooling or reuse across task identities.
 `bin/fm-git-worktree-lib.sh` owns the path, reservation schema and recovery/removal mechanics.
 
 Local-only ships and scouts of registered local-only projects select accepted local history, including when origin has diverged.
 Other fresh allocations select current origin history when origin is configured, otherwise the local default branch; interrupted allocations and relaunch retain their recorded copy.
-Existing task metadata selects cleanup and recovery independently of the current allocator setting, so changing the setting never migrates or releases pooled tasks.
 Startup reports orphan native reservations through the existing bootstrap diagnostics; [`fm-task-record-restore.sh`](../bin/fm-task-record-restore.sh) owns explicit restoration of byte-verified archived metadata without changing its original contract.
 [`fm-teardown.sh`](../bin/fm-teardown.sh) owns the remaining retirement proofs - an explicitly identified sibling PR, patch-equivalent local-only delivery, a pipeline-bound merged PR, and an explicit `--retain-branch` retirement of branch-kept work - and keeps the ordinary clean-copy and ownership gates for each.
 After branch-retaining cleanup, [`fm-merge-local.sh`](../bin/fm-merge-local.sh) can still land a local-only branch after authority is evaluated under [`ship-landing`](../.agents/skills/ship-landing/SKILL.md), retaining its clean fast-forward guards.
@@ -223,10 +224,9 @@ For spawn-capable adapters, the runtime session-provider backend controls where 
 
 | Runtime backend | Role | Reference |
 | --- | --- | --- |
-| `herdr` | Default and recommended; has its own required CI lane | [`docs/herdr-backend.md`](herdr-backend.md) |
-| `tmux` | Simple fallback; verified reference backend | [`docs/tmux-backend.md`](tmux-backend.md) |
+| `herdr` | The only runtime backend; has its own required CI lane | [`docs/herdr-backend.md`](herdr-backend.md) |
 
-Worktree providers are selected separately as described in [Task worktree allocator](#task-worktree-allocator-configworktree-allocator).
+Task copies come from the native allocator described in [Task worktree allocator](#task-worktree-allocator-configworktree-allocator).
 
 ### Backend selection order
 
@@ -236,16 +236,14 @@ Local spawns choose the backend in this order:
    A later task cannot inherit that authority by analogy.
 2. `FM_BACKEND`.
 3. The first non-empty line of local, gitignored `config/backend`.
-4. The multiplexer Firstmate itself runs inside, innermost first: `$TMUX` selects tmux, otherwise `HERDR_ENV=1` selects Herdr, so a tmux pane nested inside Herdr stays on tmux.
-5. Herdr, when the `herdr` CLI is installed.
-6. tmux.
+4. Herdr.
 
-Every step is silent; select a backend by putting its name in a local `config/backend` file, by exporting `FM_BACKEND=<name>`, or by telling the first mate in chat.
+Every step is silent; an explicit setting exists only so a stale removed value is reported rather than ignored.
 
 ### Accepted backends
 
-The backend selector accepts `herdr` and `tmux`; any other value is rejected.
-The Zellij, Orca, and cmux backends were removed; a home still configured for one gets a message to switch to `herdr` or `tmux`, and a task record left on one is preserved and refused rather than cleaned up, so close its endpoint by hand before removing the record.
+The backend selector accepts only `herdr`; any other value is rejected.
+The tmux, Zellij, Orca, and cmux backends were removed; a home still configured for one gets a message to switch to `herdr`, and a task record left on one is preserved and refused rather than cleaned up, so close its endpoint by hand before removing the record.
 
 ### Liveness classification
 
@@ -262,7 +260,8 @@ A backend spawn refusal from a missing dependency or version gate is terminal fo
 
 ### Task metadata
 
-Task meta records `backend=` only for a non-tmux backend; an absent `backend=` means `tmux`, preserving existing tmux meta files.
+Every new task meta records `backend=herdr`.
+An absent `backend=` names a legacy tmux task, which every consumer refuses as a removed backend while preserving its records.
 
 - Every new task records `endpoint_task_id=` as the cleanup binding between the metadata filename and its opaque runtime endpoint.
 
@@ -285,7 +284,7 @@ Backend guides and other documents refer here instead of restating the resolutio
 `fm-teardown.sh <id>` takes a task id directly and validates the complete metadata-only endpoint identity before any runtime dispatch or cleanup mutation.
 Missing, empty, duplicate, malformed, backend-inconsistent, or task-mismatched endpoint records are preserved and refused.
 
-Legacy tmux metadata remains cleanup-compatible when its exact window name is `fm-<id>`; opaque non-tmux endpoints require their recorded `endpoint_task_id=` binding.
+Opaque endpoints require their recorded `endpoint_task_id=` binding.
 
 ### Herdr homes and presentation
 
@@ -354,36 +353,6 @@ The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
 The optional local, gitignored `config/pipeline-spend` presence flag opts this home into recording per-task no-mistakes pipeline spend in `data/pipeline-spend.jsonl` during teardown.
 When the flag is absent, teardown skips recording and the recorder exits before reading task metadata, no-mistakes state, or the spend ledger.
 An existing ledger is left untouched while recording is disabled.
-
-## Turn-end pane-churn absorb (config/turnend-churn-absorb)
-
-The optional local, gitignored `config/turnend-churn-absorb` presence flag opts this home into a default-off third form of positive work evidence in watcher triage.
-With it present, every referenced task must independently show positive work evidence, and an eligible bare turn-ended task that lacks authoritative proof may satisfy that requirement when its pane content changed since the previous poll.
-
-### Evidence and time limit
-
-It stays opt-in because the other two proofs read a verdict the harness itself vouches for while this one infers execution from rendered bytes; with the flag absent triage behaves exactly as it did before.
-`FM_TURNEND_CHURN_ABSORB_SECS` is a positive integer number of seconds, defaults to `900`, and bounds how long one endpoint's turn-ends may ride that evidence before surfacing anyway.
-
-An invalid value fails closed and surfaces the wake.
-The bound is required rather than cosmetic because churn and pane staleness read the same pane.
-
-The flag is a home-local supervision-noise preference, which run their own crew mix.
-[`architecture.md`](architecture.md) owns the triage contract and `bin/fm-watch.sh`'s `signal_turnend_panes_churned` owns the exact evidence and fail-closed boundaries.
-
-## Parked-gate wait deferral (config/wedge-defer-parked-gate)
-
-The optional local, gitignored `config/wedge-defer-parked-gate` presence flag opts this home into a default-off second form of wait evidence in the watcher's wedge timer.
-
-### When a waiting gate defers an alarm
-
-With it present, a provably-working pane about to escalate is also deferred to the `FM_PAUSE_RESURFACE_SECS` recheck cadence when its crew's own current state is a validation gate whose answer is owed to the supervisor and whose decision for that run is still open, and the recheck names the supervisor and the action that clears the lane instead of reporting a suspected wedge.
-It stays opt-in because the other evidence is the worker's own declaration about its own silence, while this is derived from a pipeline's gate state, so which lanes give up the escalation ladder for it is a home's choice.
-
-With the flag absent the wedge timer spends no fold or current-state read for it, writes no record, and keeps the unchanged escalation schedule, reasons, and `demand-deep-inspection` wording.
-The flag is a home-local supervision-noise preference, which supervise their own crew and own that trade separately.
-
-[`architecture.md`](architecture.md) owns the wait-evidence contract and which records may take the ladder away; `bin/fm-watch.sh`'s `wedge_wait_evidence` owns the exact derivation and its fail-closed boundaries.
 
 ## Gate defaults (.no-mistakes.yaml)
 
@@ -921,7 +890,7 @@ Required tools come in two parts: a universal toolchain every home needs regardl
 
 **Core and selected workflow requirements**
 
-Every home needs Node and Git plus the CLI and dependencies of its selected runtime backend.
+Every home needs Node, Git and `lsof` plus the CLI and dependencies of its selected runtime backend.
 Bootstrap selects delivery prerequisites from the project registry and recorded task modes so changing the registry cannot hide an existing task's requirements:
 
 | Selected workflow | Additional prerequisites |
@@ -949,14 +918,11 @@ The per-backend delta is required only for the backend resolved by [Backend sele
 
 | Resolved backend | Additional tools |
 | --- | --- |
-| `herdr` | `herdr`, `jq`, `treehouse` |
-| `tmux` | `tmux`, `treehouse` |
+| `herdr` | `herdr`, `jq` |
 
 Herdr needs `jq` because its spawn and liveness paths parse backend JSON.
-These backend prerequisite checks still require `treehouse` even when [native task allocation](#task-worktree-allocator-configworktree-allocator) is selected.
 
-An unknown or removed resolved backend emits `BACKEND_INVALID` and blocks dispatch instead of silently dropping its dependency delta or falling back to tmux.
-A herdr home is therefore never told `tmux` is missing, and the `treehouse` durable-lease upgrade check follows the backend prerequisites above.
+An unknown or removed resolved backend emits `BACKEND_INVALID` and blocks dispatch instead of silently dropping its dependency delta.
 
 **Feature-specific requirements**
 
@@ -1407,7 +1373,7 @@ FM_DATA_OVERRIDE=        # alternate data dir, mainly for tests
 FM_PROJECTS_OVERRIDE=    # alternate projects dir, mainly for tests
 FM_CONFIG_OVERRIDE=      # alternate config dir, mainly for tests
 FM_PROC_ROOT_OVERRIDE=   # alternate /proc root for Linux process-identity reads in fm-wake-lib.sh and fm-teardown.sh, mainly for tests
-FM_BACKEND=             # optional runtime backend override for new spawns: herdr or tmux
+FM_BACKEND=             # optional runtime backend override for new spawns: herdr (the only backend)
 FM_TRACE_CONTEXT=       # optional trace-context override; see "Trace context propagation"
 FM_TASK_ID=             # internal task-worker marker fm-spawn.sh exports into ship and scout panes, never set by hand; bin/fm-test-run.sh refuses to execute in the repository primary checkout while it is set
 FM_TASK_INBOX=          # internal: absolute path of the task's steering inbox (state/<id>.inbox) that fm-spawn.sh exports into every ship and scout launch, never set by hand; the steering doorbell names "$FM_TASK_INBOX"
@@ -1450,10 +1416,9 @@ FM_PROCEVENT_LAUNCH_CONFIRM_SECONDS=3   # how long reconcile waits for the runne
 FM_WHEN_OUTPUT_TAIL_BYTES=8192          # bound on the command-output tail inside one condition->action outcome document
 FM_CODEX_WATCH_CHECKPOINT=180   # seconds per foreground watcher checkpoint in Codex primary supervision
 FM_CREW_STATE_NM_TIMEOUT=10   # seconds allowed per no-mistakes query inside fm-crew-state.sh, and per state-database run-inventory read behind a capped AXI overview
-FM_TEARDOWN_NM_TIMEOUT=10    # seconds allowed per no-mistakes query or abort inside fm-teardown.sh
+FM_TEARDOWN_NM_TIMEOUT=10    # seconds allowed for the no-mistakes custody query inside fm-teardown.sh
 FM_CREW_STATE_RUNS_LIMIT=200  # plain runs-ledger rows scanned for fallback attribution; does not change the CLI's AXI overview window (selection owner: bin/fm-nm-run-lib.sh)
-FM_TEARDOWN_NM_RUNS_LIMIT=200  # recent no-mistakes run rows scanned to prove an unresolved-head parked run belongs to teardown's task
-FM_CREW_STATE_BIN=bin/fm-crew-state.sh   # test override for the current-state reader used by watcher triage: the working/paused classification, and the wedge timer's parked-gate wait evidence
+FM_CREW_STATE_BIN=bin/fm-crew-state.sh   # test override for the current-state reader used by watcher triage's working/paused classification
 FM_PF_RETRY_BACKOFF_SECS=900   # seconds before the next attempt after a retryable promised-public-reply delivery error
 FM_LOCK_STALE_AFTER=2   # grace seconds for missing or nonnumeric lock-owner PIDs (minimum 2s); dead numeric PIDs have no age grace
 FM_GUARD_GRACE=300      # beacon freshness threshold for guard verdicts, arm health checks, and the primary turn-end guard; see docs/turnend-guard.md for model-aware exceptions
@@ -1473,29 +1438,20 @@ FM_WATCHER_STALE_GRACE=300   # defaults to FM_GUARD_GRACE if set, else the poll-
 FM_WATCHER_STALL_BOUND=       # live-holder stall bound; default and arm/re-arm behavior: docs/turnend-guard.md "Guard grace and the poll cadence"
 FM_SIGNAL_GRACE=30      # seconds to coalesce nearby status and turn-end signals into one wake
 FM_WATCHER_CLEANUP_LOCK_BOUND=   # optional watcher EXIT marker-lock wait; default and validation: docs/watcher-continuity.md
-FM_TURNEND_CHURN_ABSORB_SECS=900   # longest one endpoint's bare turn-ends may be deferred on pane-churn evidence alone; only consulted when config/turnend-churn-absorb is present
 FM_CAPTAIN_RE='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'   # captain-relevant status regex; nonterminal progress verbs remain excluded even when their prose matches
 FM_CLASSIFY_PAUSED_VERB=paused     # leading declared-wait status verb; bin/fm-classify-lib.sh owns its meaning and legacy external-wait label; excluded from FM_CAPTAIN_RE and distinct from blocked
-FM_STALE_ESCALATE_SECS=240         # idle seconds before a provably-working stale pane escalates, unless that pane's own worker declared a wait that has not elapsed, or, where config/wedge-defer-parked-gate arms it, that pane's crew is parked at a validation gate awaiting the supervisor's decision on it that the crew raised under that run's key and nobody has answered yet, either of which takes the FM_PAUSE_RESURFACE_SECS recheck below instead; stale panes whose crew is not provably working surface immediately unless admitted directly to the declared-wait cadence, while a live idle declared wait still surfaces once before that cadence bounds repeats; at that same escalation moment a recovery-grade agent-state probe (docs/architecture.md owns that dead-record contract) reports a pane whose endpoint is proven `dead` or `missing` once and stops re-escalating it while it stays that way
-FM_BUSY_TURN_MAX_SECS=3600         # maximum age without a completed turn or explicit native-harness progress (bin/fm-watch.sh owns marker selection), before the same wedge escalation used for a provably-working non-busy stale takes over; inspection-only, never an automatic interrupt or restart; a declared external wait, a verified captain-held transfer, or - where config/wedge-defer-parked-gate arms it - a validation gate of the crew's own awaiting the supervisor's still-unanswered decision takes the FM_PAUSE_RESURFACE_SECS recheck below instead
-FM_PAUSE_RESURFACE_SECS=14400      # four hours between bounded rechecks of a declared external wait or verified captain-held transfer, and between repeated new-hash stale alarms for an ordinary crew task with an open backlog captain call; a structured until time can make an external-wait recheck occur sooner but cannot extend this bound; this includes a live idle pane after its first inconclusive stale wake, a provably-working pane whose own unelapsed declared wait or, where config/wedge-defer-parked-gate arms it, unanswered supervisor-owed validation gate defers its FM_STALE_ESCALATE_SECS escalation, and a live busy pane past FM_BUSY_TURN_MAX_SECS
-FM_WEDGE_DEMAND_INSPECT_COUNT=3    # consecutive provably-working stale escalations on the same unchanged pane before demand-deep-inspection is added
-FM_WORKTREE_WRITE_PRUNE='.git node_modules .venv venv __pycache__ .mypy_cache .pytest_cache .ruff_cache .tox target dist build .next .cache vendor'   # directory names the wedge detector's task-worktree write probe skips; the default keeps .git out so a supervisor's own read-only git command can never look like crew progress; set it to the empty string to prune nothing, which widens the probe to the whole depth-bounded tree rather than disabling it
-FM_WORKTREE_WRITE_MAXDEPTH=6       # depth that same probe walks below the recorded worktree; it runs only at the moment a wedge escalation would otherwise fire, never on every poll; no probe knob applies to a secondmate, whose recorded worktree is a provisioned home the probe skips entirely
-FM_WORKTREE_WRITE_TIMEOUT=10       # wall-clock seconds that one walk may take, so a worktree on a hung mount cannot stall the watcher poll that started it; hitting the bound reads as no write evidence, which leaves the escalation schedule exactly as it was; a value that is not a positive integer falls back to the default
+FM_PAUSE_RESURFACE_SECS=14400      # four hours between bounded rechecks of a declared external wait or verified captain-held transfer; a structured until time can make an external-wait recheck occur sooner but cannot extend this bound
 FM_WATCH_TRIAGE_LOG_MAX_BYTES=262144   # size cap for the watcher's absorbed-wake debug log
 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=     # optional seconds allowed for bootstrap's best-effort clone refresh; unset/blank defaults to max(20, 5 + 3 * origin-backed-project-count)
 FM_FLEET_PRUNE=1        # set to 0 to skip pruning local branches whose upstream is gone
 FM_STALE_WORKTREE_LOCK_AGE_SECS=30       # min mtime age before fm-teardown.sh treats a leftover worktree git index.lock as provably stale
-FM_TREEHOUSE_RETURN_LOCK_RETRIES=3        # retries after a treehouse return fails on the transient git index.lock signature
-FM_TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS=1 # seconds fm-teardown.sh waits before each retry after that signature
-FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS=   # legacy alias for FM_TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS when the new variable is unset
+FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS=1  # seconds fm-teardown.sh waits after a git lock blocks its worktree safety check, before the stale-lock check
 FM_FLEET_SYNC_PACKED_REFS_LOCK_RETRIES=3        # fetch retries after fm-fleet-sync.sh hits the orphaned .git/packed-refs.lock signature
 FM_FLEET_SYNC_PACKED_REFS_LOCK_RETRY_WAIT_SECS=1 # seconds fm-fleet-sync.sh waits before each of those retries
 FM_FLEET_SYNC_PACKED_REFS_LOCK_AGE_SECS=30       # min mtime age before fm-fleet-sync.sh treats a leftover packed-refs.lock as provably stale
 FM_BUSY_REGEX=          # optional override for rendered delivery guards; converted worker state ignores it
 FM_COMPOSER_IDLE_RE=    # optional fleet-wide idle-placeholder regex override (bin/fm-composer-lib.sh); a match alone does not prove emptiness because shape-specific position and ANSI de-emphasis safety gates still apply
-FM_COMPOSER_CAPTURE_LINES=20   # fleet-wide bound for tail-capture composer reads; it no longer bounds the adapter composer state/content reads on tmux or herdr, which supply their bounded visible pane instead; it still bounds the shared inbox composer read (bin/fm-task-inbox-lib.sh) on every backend, and on herdr it also floors how many Ctrl+U presses a refused leftover may take
+FM_COMPOSER_CAPTURE_LINES=20   # fleet-wide bound for tail-capture composer reads; it no longer bounds the adapter composer state/content reads on herdr, which supply their bounded visible pane instead; it still bounds the shared inbox composer read (bin/fm-task-inbox-lib.sh) on every backend, and on herdr it also floors how many Ctrl+U presses a refused leftover may take
 FM_COMPOSER_PI_MAX_LINES=8     # fleet-wide: maximum rows admitted between Pi's or agy's identity-corroborated separator pair; taller or ambiguous candidates stay unknown
 FM_COMPOSER_GHOST_LUMA_MAX=128   # fleet-wide dark-truecolor luminance ceiling; bin/fm-composer-lib.sh's fm_composer_strip_ghost owns the muted-grey tier, disable semantics, other styles, and dark-theme safety constraints
 FM_SEND_RETRIES=3       # fm-send typed-plane Enter-retry attempts after typing the line once; agy typed targets use a longer per-harness default owned by bin/fm-send.sh
@@ -1508,14 +1464,8 @@ FM_INBOX_ASK_MODEL=     # overrides config/inbox-ask-model for fm-inbox.sh ask
 FM_INBOX_PROFILE=       # overrides config/inbox-profile; explicitly empty forces ambient credentials
 ```
 
-`fm-teardown.sh` retries only Git's `Unable to create '...index.lock': File exists` return failure up to `FM_TREEHOUSE_RETURN_LOCK_RETRIES` times.
-`FM_TREEHOUSE_RETURN_LOCK_RETRIES` accepts a nonnegative integer, and an unset, blank, or invalid value uses the default of 3.
-
-`FM_TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS` accepts nonnegative whole or fractional seconds between attempts.
-When it is unset or blank, `FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS` remains a compatible fallback, and a blank fallback uses the 1-second default.
-
-An invalid nonblank wait falls back to 1 second rather than interrupting teardown.
-Teardown never removes a lock during the retry window, and after that window it attempts stale-lock cleanup only for a still-present lock that passes the configured age and live-holder checks.
+When a git lock blocks `fm-teardown.sh`'s worktree safety check, it waits `FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS` (nonnegative whole or fractional seconds; an invalid value falls back to 1 second) and retries once.
+Teardown never removes a lock during that wait, and afterwards it attempts stale-lock cleanup only for a still-present lock that passes the configured age and live-holder checks.
 
 `fm-fleet-sync.sh` applies the same shape to an orphaned `.git/packed-refs.lock`: it retries only Git's `Unable to create '...packed-refs.lock': File exists` fetch failure up to `FM_FLEET_SYNC_PACKED_REFS_LOCK_RETRIES` times (nonnegative integer; unset, blank, or invalid uses the default of 3), waiting `FM_FLEET_SYNC_PACKED_REFS_LOCK_RETRY_WAIT_SECS` seconds (nonnegative whole or fractional; invalid falls back to 1 second) before each.
 Only after those retries exhaust does it remove the lock, and only when it is provably stale - still present, mtime age at least `FM_FLEET_SYNC_PACKED_REFS_LOCK_AGE_SECS` (default 30), and no `lsof` holder of the lock file or of the clone worktree itself (a live `git` keeps that as its cwd even in the window after it closes the lock and before it exits).

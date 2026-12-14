@@ -29,7 +29,7 @@ config/crew-dispatch.json  optional crewmate dispatch profiles; LOCAL, gitignore
 config/resource-locks  optional per-machine declaration of the resources heavy commands hold and how many jobs each serves at once, read from the root home by every local home; LOCAL, gitignored; see docs/configuration.md "Resource locks"
 config/backlog-backend  backlog mode override; LOCAL, gitignored; see docs/configuration.md "Backlog backend"
 config/backend  runtime session-provider backend override for new tasks; LOCAL, gitignored; see docs/configuration.md "Runtime backend" for selection and supported values
-config/worktree-allocator config/git-worktree-root  optional native task-copy opt-in and root; LOCAL, gitignored, not inherited; see docs/configuration.md "Task worktree allocator"
+config/worktree-allocator config/git-worktree-root  optional native task-copy configuration; LOCAL, gitignored, not inherited; see docs/configuration.md "Task worktree allocator"
 config/keep-ai-trailers  optional presence flag to keep AI co-author trailers in this home's fleet commits; LOCAL, gitignored; see docs/configuration.md "Commit attribution"
 config/startup-memory-budget     primary-authoritative per-home startup-memory budget; LOCAL, gitignored, materialized as 7,500 estimated tokens by locked primary bootstrap; see docs/configuration.md "Startup memory budget"
 config/stow-pass-horizon  optional presence flag opting this home in to /stow's default-off pass-count decay horizon; LOCAL, gitignored, and not inherited; see docs/configuration.md "Stow pass horizon"
@@ -41,8 +41,6 @@ config/fleet-ledger  optional presence flag opting this home in to the default-o
 config/firstmate-role  optional LOCAL, gitignored firstmate-repository publication role; see docs/configuration.md "Firstmate role" for operator opt-in
 config/wait-no-turns  optional waiting-worker presence flag; LOCAL, gitignored, and not inherited; docs/configuration.md "Waiting worker spends no turns" owns its behavior and harness exceptions
 config/pipeline-spend  optional presence flag opting this home in to default-off per-task no-mistakes spend recording in data/pipeline-spend.jsonl; LOCAL, gitignored, and not inherited; see docs/configuration.md "No-mistakes pipeline spend"
-config/turnend-churn-absorb  optional presence flag opting this home into the default-off absorb of bare turn-end wakes on pane churn; LOCAL, gitignored, and not inherited; see docs/configuration.md "Turn-end pane-churn absorb"
-config/wedge-defer-parked-gate  optional presence flag opting this home into the default-off deferral of a wedge escalation for a lane parked at a validation gate awaiting the supervisor's own still-open decision; LOCAL, gitignored, and not inherited; see docs/configuration.md "Parked-gate wait deferral"
 config/watched-tools.json  optional list of the tools this home depends on, read by the update check armed with bin/fm-tool-update-check.sh; LOCAL, gitignored, firstmate-maintained but human-editable; see docs/configuration.md "Watched tool updates"
 data/                personal fleet records; LOCAL, gitignored as a whole
   backlog.md         task queue, dependencies, history
@@ -58,7 +56,7 @@ projects/            cloned repos; gitignored; read-only except under hard rule 
 state/               runtime records and signals; gitignored
   <id>.status        append-only wake events, not current-state truth; bin/fm-classify-lib.sh owns their syntax
   <id>.turn-ended    touched by turn-end hooks
-  <id>.progress      touched for observed native-harness activity inside one Pi turn; bin/fm-busy-event.sh owns its generation binding and bin/fm-watch.sh reads it beside turn-ended for the busy-age bound only, never as a completed turn
+  <id>.progress      native-harness activity marker; bin/fm-busy-event.sh owns its generation binding and lifecycle
   <id>.busy-state <id>.busy-gen   semantic busy-state record (one line, atomically replaced) and its per-incarnation gen sidecar; bin/fm-busy-event.sh is the only writer and bin/fm-busy-lib.sh owns the record format and classification; arming again replaces the previous incarnation so late events carrying its gen are rejected as stale; removed by retire and teardown
   <id>.claude-settings.json  firstmate-owned per-task Claude settings (busy-state hooks plus the session keys), passed through --settings so a worktree's own .claude/settings.local.json is never edited; written by fm-spawn; removed by relaunch retirement and teardown
   <id>.git-hooks/    per-task git hooksPath that strips AI commit trailers at the commit object unless config/keep-ai-trailers is present; written by fm-spawn, removed by teardown (bin/fm-git-strip-ai-trailers.sh)

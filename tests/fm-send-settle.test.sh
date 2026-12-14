@@ -7,7 +7,7 @@
 # would see the stale idle pane. fm-send therefore pauses FM_SEND_SETTLE seconds
 # (default 1, 0 disables) after a successful typed submit, so the receiving turn
 # has time to visibly start. These tests use an explicit backend target to stay on
-# that plane and pin the behavior hermetically (stubbed tmux + sleep, no real
+# that plane and pin the behavior hermetically (fake herdr + sleep, no real
 # agent):
 #   1. A successful typed text send pauses for the FM_SEND_SETTLE value (default 1).
 #   2. FM_SEND_SETTLE=0 produces no pause at all (sleep is never invoked for it).
@@ -15,8 +15,8 @@
 #   4. The --key path never pauses (it bypasses the submit/settle path entirely).
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-busy-lib.sh"
 
@@ -24,29 +24,17 @@ SEND="$ROOT/bin/fm-send.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-send-settle)
 
-# A fake tmux that lets fm-send's submit path reach a clean "empty" verdict, plus a
-# fake sleep that records every requested duration (one per line) instead of
-# sleeping. send-keys always succeeds; display-message yields a numeric cursor_y;
-# capture-pane returns an empty bordered composer so fm_tmux_composer_state reads
-# "empty" (submit landed) on the first Enter. The sleep log path comes from
-# FM_SLEEP_LOG.
+# A fake herdr holding one live pane (fm-test:w1:p1) whose registered agent is
+# idle and whose screen shows an empty bordered composer, so fm-send's submit
+# path reads "empty" (submit landed) on the first Enter, plus a fake sleep
+# that records every requested duration (one per line) instead of sleeping. The
+# sleep log path comes from FM_SLEEP_LOG.
 make_stubs() {  # <dir> -> echoes fakebin dir
   local dir=$1 fb="$1/fakebin"
   mkdir -p "$fb"
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-case "${1:-}" in
-  send-keys) exit 0 ;;
-  display-message)
-    for a in "$@"; do case "$a" in *pane_current_command*) printf 'claude\n'; exit 0 ;; *cursor_y*) printf '1\n'; exit 0 ;; esac; done
-    printf 'fakepane\n'; exit 0 ;;
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n'; exit 0 ;;
-  list-windows) printf 'win\n'; exit 0 ;;
-esac
-exit 0
-SH
-  chmod +x "$fb/tmux"
+  fm_test_fake_herdr "$fb"
+  fm_test_fake_herdr_pane "$fb" w1 w1:t1 w1:p1
+  printf '╭────╮\n│    │\n╰────╯\n' > "$dir/screen"
   cat > "$fb/sleep" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "${1:-}" >> "$FM_SLEEP_LOG"
@@ -65,9 +53,9 @@ run_send() {
   local fb=$1 log=$2 home; shift 2
   home="$TMP_ROOT/home-$RANDOM"; mkdir -p "$home/state"
   : > "$log"
-  env "$@" PATH="$fb:$PATH" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="${fb%/*}/screen" "$@" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SLEEP_LOG="$log" \
-    "$SEND" "sess:win" "hello captain" 2>/dev/null
+    "$SEND" "fm-test:w1:p1" "hello captain" 2>/dev/null
 }
 
 test_default_send_pauses_one_second() {
@@ -112,8 +100,9 @@ test_key_path_never_pauses() {
   fb=$(make_stubs "$dir"); log="$dir/sleep.log"
   home="$dir/home"; mkdir -p "$home/state"
   : > "$log"
-  env PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SLEEP_LOG="$log" \
-    "$SEND" "sess:win" --key Escape 2>/dev/null; rc=$?
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle PATH="$fb:$PATH" \
+    FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SLEEP_LOG="$log" \
+    "$SEND" "fm-test:w1:p1" --key Escape 2>/dev/null; rc=$?
   expect_code 0 "$rc" "--key send should succeed"
   [ ! -s "$log" ] || fail "--key path paused but must not"$'\n'"--- sleeps ---"$'\n'"$(cat "$log")"
   pass "fm-send: the --key path never pauses (settle scoped to text submit)"
@@ -125,16 +114,19 @@ test_claude_escape_records_interrupt_idle() {
   fb=$(make_stubs "$dir"); log="$dir/sleep.log"
   home="$dir/home"; mkdir -p "$home/state"
   fm_write_meta "$home/state/task.meta" \
-    "window=sess:win" "worktree=$home/wt" "project=$home/project" \
+    "window=fm-test:w1:p1" "backend=herdr" "herdr_session=fm-test" \
+    "herdr_workspace_id=w1" "herdr_tab_id=w1:t1" "herdr_pane_id=w1:p1" \
+    "worktree=$home/wt" "project=$home/project" \
     "harness=claude" "kind=ship" "mode=no-mistakes" "yolo=off"
   gen=$("$ROOT/bin/fm-busy-event.sh" arm "$home/state" task)
   printf 'busy_gen=%s\n' "$gen" >> "$home/state/task.meta"
   : > "$log"
 
-  env PATH="$fb:$PATH" FM_HOME="$home" FM_SLEEP_LOG="$log" \
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=working PATH="$fb:$PATH" \
+    FM_HOME="$home" FM_SLEEP_LOG="$log" \
     "$SEND" task --key Escape 2>/dev/null; rc=$?
   expect_code 0 "$rc" "Claude Escape send should succeed"
-  out=$(fm_busy_classify tmux sess:win claude task "$home/state")
+  out=$(fm_busy_classify herdr fm-test:w1:p1 claude task "$home/state")
   [ "$out" = "idle fm-interrupt" ] \
     || fail "Claude Escape must classify idle/fm-interrupt, got '$out'"
   pass "fm-send: a successful Claude Escape records the interrupt lifecycle edge"

@@ -20,27 +20,13 @@ set -u
 TMP_ROOT=$(fm_test_tmproot fm-test-fixtures)
 
 test_git_config_isolation() (
-  local dir="$TMP_ROOT/git-config" helper jobs timeout fakebin rc
+  local dir="$TMP_ROOT/git-config" helper jobs timeout
   mkdir -p "$dir/runner/bin" "$dir/runner/tests"
   git init -q "$dir/caller"
   git -C "$dir/caller" config commit.gpgsign false
   cd "$dir/caller" || exit 1
   cp "$ROOT/bin/fm-test-run.sh" "$ROOT/bin/fm-timeout-lib.sh" "$dir/runner/bin/"
   cp "$ROOT/tests/git-config-helpers.sh" "$dir/runner/tests/"
-  fakebin=$(fm_fakebin "$dir/standalone")
-  fm_fake_exit0 "$fakebin" pi
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-set -eu
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = -c ]; then
-    git -C "$2" log -1 --format=%s > "${FM_TEST_STANDALONE_COMMIT:?}"
-    exit 1
-  fi
-  shift
-done
-SH
-  chmod +x "$fakebin/tmux"
   cat > "$dir/runner/tests/fm-test-run.test.sh" <<'SH'
 #!/usr/bin/env bash
 set -eu
@@ -214,47 +200,59 @@ test_fake_gh_and_gh_axi() {
   pass "fake gh authenticates and fake gh-axi reports the shared version"
 }
 
-test_spawn_tmux_and_fakebin() {
-  local fakebin out log
+test_spawn_herdr_and_fakebin() {
+  local fakebin out log ws tab pane
   fakebin=$(make_spawn_fakebin "$TMP_ROOT/spawn" gh-axi)
   log="$TMP_ROOT/spawn/launch.log"
   : > "$log"
-  out=$(FM_FAKE_PANE_PATH=/tmp/wt "$fakebin/tmux" display-message -p '#{pane_current_path}')
-  [ "$out" = /tmp/wt ] || fail "spawn tmux pane path should be FM_FAKE_PANE_PATH, got '$out'"
-  out=$(unset FM_FAKE_PANE_PATH; "$fakebin/tmux" display-message -p '#{pane_current_path}')
-  [ -z "$out" ] || fail "spawn tmux pane path should default to empty, got '$out'"
-  out=$("$fakebin/tmux" display-message -p '#S')
-  [ "$out" = firstmate ] || fail "spawn tmux session name should be firstmate, got '$out'"
-  FM_FAKE_LAUNCH_LOG="$log" "$fakebin/tmux" send-keys -t @w -l 'codex --yolo'
-  assert_grep 'codex --yolo' "$log" "send-keys -l payload was not logged"
-  [ -x "$fakebin/treehouse" ] || fail "spawn fakebin should include treehouse"
+  ws=$("$fakebin/herdr" workspace create --label fm-test --session fm-test | jq -r '.result.workspace.workspace_id')
+  [ -n "$ws" ] || fail "fake herdr workspace create returned no workspace id"
+  out=$("$fakebin/herdr" tab create --workspace "$ws" --cwd /tmp/wt --label fm-x --session fm-test)
+  tab=$(printf '%s' "$out" | jq -r '.result.tab.tab_id')
+  pane=$(printf '%s' "$out" | jq -r '.result.root_pane.pane_id')
+  [ -n "$tab" ] && [ -n "$pane" ] || fail "fake herdr tab create returned no tab or pane: $out"
+  out=$("$fakebin/herdr" pane get "$pane" --session fm-test | jq -r '.result.pane.foreground_cwd')
+  [ "$out" = /tmp/wt ] || fail "a new pane should report its creation cwd, got '$out'"
+  "$fakebin/herdr" pane run "$pane" "cd -- '/tmp/elsewhere'" --session fm-test
+  out=$("$fakebin/herdr" pane get "$pane" --session fm-test | jq -r '.result.pane.foreground_cwd')
+  [ "$out" = /tmp/elsewhere ] || fail "a run cd should move the pane cwd, got '$out'"
+  out=$(FM_FAKE_PANE_PATH=/tmp/override "$fakebin/herdr" pane get "$pane" --session fm-test | jq -r '.result.pane.foreground_cwd')
+  [ "$out" = /tmp/override ] || fail "FM_FAKE_PANE_PATH should override the pane cwd, got '$out'"
+  FM_FAKE_LAUNCH_LOG="$log" "$fakebin/herdr" pane send-text "$pane" 'codex --yolo' --session fm-test
+  assert_grep 'codex --yolo' "$log" "send-text payload was not logged"
+  out=$("$fakebin/herdr" pane process-info --pane "$pane" --session fm-test | jq -r '.result.process_info.foreground_processes[0].name')
+  [ "$out" = bash ] || fail "an idle fake pane should report a shell in the foreground, got '$out'"
   [ -x "$fakebin/gh-axi" ] || fail "extra exit-0 tools should land in the spawn fakebin"
-  "$fakebin/treehouse" get
-  expect_code 0 $? "fake treehouse should exit 0"
-  pass "spawn fakebin answers pane path, logs -l payloads, and installs extra tools"
+  "$fakebin/herdr" tab close "$tab" --session fm-test
+  out=$("$fakebin/herdr" pane get "$pane" --session fm-test 2>/dev/null) \
+    && fail "a closed tab's pane should be gone, got '$out'"
+  pass "spawn fakebin models herdr workspaces, tabs, pane cwd, typed payloads, and extra tools"
 }
 
 test_send_stubs_and_ssh() {
-  local fakebin log ssh_log out
+  local fakebin log ssh_log out screen
   fakebin=$(make_stubs "$TMP_ROOT/send")
+  fm_test_fake_herdr_pane "$fakebin" wx tx wx:p1
   log="$TMP_ROOT/send/send.log"
   ssh_log="$TMP_ROOT/send/ssh.log"
+  screen="$TMP_ROOT/send/screen"
+  printf '╭────╮\n│    │\n╰────╯\n' > "$screen"
   : > "$log"
   fm_test_fake_ssh "$fakebin"
-  FM_SEND_LOG="$log" "$fakebin/tmux" send-keys -t sess:w -l 'hello steer'
-  assert_grep 'hello steer' "$log" "send stubs did not log the -l payload"
-  out=$("$fakebin/tmux" display-message -p '#{cursor_y}')
-  [ "$out" = 1 ] || fail "send tmux cursor_y should be 1, got '$out'"
-  out=$("$fakebin/tmux" capture-pane -p)
+  FM_SEND_LOG="$log" "$fakebin/herdr" pane send-text wx:p1 'hello steer' --session fm-test
+  assert_grep 'hello steer' "$log" "send stubs did not log the typed payload"
+  out=$(FM_FAKE_HERDR_SCREEN="$screen" "$fakebin/herdr" pane read wx:p1 --session fm-test)
   case "$out" in
     *'╭────╮'*) ;;
-    *) fail "send tmux capture-pane should render an empty composer, got '$out'" ;;
+    *) fail "send stubs pane read should render the supplied composer screen, got '$out'" ;;
   esac
+  out=$(FM_FAKE_HERDR_AGENT_STATUS=idle "$fakebin/herdr" agent get wx:p1 --session fm-test | jq -r '.result.agent.agent_status')
+  [ "$out" = idle ] || fail "fake herdr agent get should report the configured status, got '$out'"
   printf 'ignored\n' | FM_SSH_LOG="$ssh_log" "$fakebin/fake-ssh" host -- cmd
   assert_grep 'host -- cmd' "$ssh_log" "fake ssh did not record argv"
   FM_FAKE_SSH_RC=7 "$fakebin/fake-ssh" x < /dev/null
   expect_code 7 $? "fake ssh should honor FM_FAKE_SSH_RC"
-  pass "send stubs log typed text and fake ssh records argv with a controllable exit"
+  pass "send stubs log typed text, render a supplied screen, and fake ssh records argv with a controllable exit"
 }
 
 test_spawn_home_layout() {
@@ -379,6 +377,71 @@ SH
   pass "shared helpers and runner keep fixture Git off an inherited repository location"
 )
 
+test_fixture_process_cleanup_on_every_exit() {
+  local mode expected dir rc pid identity current foreign
+  sleep 600 >/dev/null 2>&1 &
+  foreign=$!
+  fm_test_track_process "$foreign"
+  for mode in success failure INT TERM HUP QUIT; do
+    dir="$TMP_ROOT/process-cleanup-$mode"
+    mkdir -p "$dir"
+    case "$mode" in
+      success) expected=0 ;;
+      failure) expected=7 ;;
+      INT) expected=130 ;;
+      TERM) expected=143 ;;
+      HUP) expected=129 ;;
+      QUIT) expected=131 ;;
+    esac
+    rc=0
+    FM_TEST_SKIP_ORPHAN_REAP=1 bash -eu -s -- "$ROOT" "$dir" "$mode" "$foreign" <<'SH' || rc=$?
+. "$1/tests/fixtures.sh"
+dir=$2
+mode=$3
+foreign=$4
+fixture=$(fm_test_tmproot fm-owned-processes)
+printf '%s\n' "$fixture" > "$dir/fixture.path"
+printf '%s\n' "$FM_TEST_PROCESS_REGISTRY" > "$dir/registry.path"
+fakebin=$(fm_test_make_spawn_fakebin "$fixture")
+"$fakebin/herdr" workspace create --label test --session test > "$fixture/workspace.json"
+ws=$(jq -r '.result.workspace.workspace_id' "$fixture/workspace.json")
+"$fakebin/herdr" tab create --workspace "$ws" --label worker --session test > "$fixture/tab.json"
+fm_test_fake_herdr_pane "$fakebin" wseed wseed:t1 wseed:p1
+mkdir "$fixture/state"
+fm_test_write_herdr_meta "$fixture/state/seeded.meta" seeded harness=codex
+fm_test_fake_herdr_from_metas "$fakebin" "$fixture/state"
+"$fakebin/herdr" status --json > /dev/null
+sleep 600 >/dev/null 2>&1 &
+fm_test_track_process "$!"
+[ "$(wc -l < "$FM_TEST_PROCESS_REGISTRY" | tr -d ' ')" = 5 ]
+while IFS=$'\t' read -r pid identity; do
+  kill -0 "$pid"
+done < "$FM_TEST_PROCESS_REGISTRY"
+cp "$FM_TEST_PROCESS_REGISTRY" "$dir/processes"
+printf '%s\t%s\n' "$foreign" 'stale identity' >> "$FM_TEST_PROCESS_REGISTRY"
+tab=$(jq -r '.result.tab.tab_id' "$fixture/tab.json")
+"$fakebin/herdr" tab close "$tab" --session test
+case "$mode" in
+  success) exit 0 ;;
+  failure) exit 7 ;;
+  *) kill -s "$mode" "$$" ;;
+esac
+SH
+    expect_code "$expected" "$rc" "fixture child did not exit through $mode cleanup"
+    assert_absent "$(cat "$dir/fixture.path")" "$mode cleanup retained the fixture directory"
+    assert_absent "$(cat "$dir/registry.path")" "$mode cleanup retained the process registry"
+    while IFS=$'\t' read -r pid identity; do
+      current=$(fm_test_pid_identity "$pid" 2>/dev/null) || current=
+      [ "$current" != "$identity" ] || fail "$mode cleanup left owned process $pid running"
+    done < "$dir/processes"
+    kill -0 "$foreign" 2>/dev/null || fail "$mode cleanup stopped an unrelated process"
+  done
+  kill "$foreign"
+  wait "$foreign" 2>/dev/null || true
+  pass "fixture cleanup stops every pane seeding path on normal, failed and signal exits without stopping unrelated processes"
+}
+
+test_fixture_process_cleanup_on_every_exit
 test_git_config_isolation || fail "Git fixture config isolation"
 test_inherited_git_location_isolation || fail "Git fixture location isolation"
 test_agent_standin_survives_a_multicall_sleep || fail "agent stand-in multicall case"
@@ -386,6 +449,6 @@ test_touch_epoch_preserves_repeated_dst_hour
 test_no_mistakes_version_constant
 test_no_mistakes_init_doctor_markers
 test_fake_gh_and_gh_axi
-test_spawn_tmux_and_fakebin
+test_spawn_herdr_and_fakebin
 test_send_stubs_and_ssh
 test_spawn_home_layout

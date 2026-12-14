@@ -314,9 +314,8 @@ It uses a TERM-resistant digest that exceeds its budget and proves that the dige
 
 ### Live run-tier guards
 
-`tests/fm-sessionstart-hook-live-e2e.test.sh` is the opt-in live guard for the Claude and Codex exec run-tier adapters.
-It confirms each installed adapter in that suite invokes the run wrapper and delivers its output into context.
-It verifies context-preserving reopen sources for those adapters, and context-reset delivery wherever their tracked TUI surface is reachable.
+The tmux-hosted live guard for the Claude and Codex exec run-tier adapters was retired with the tmux backend.
+Until a Herdr-hosted replacement exists, re-prove after a harness upgrade, by hand in an isolated lab session from `bin/fm-herdr-lab.sh`, that each adapter invokes the run wrapper, delivers its output into context, and reports context-preserving reopen sources.
 
 ### Guard and monitoring tests
 

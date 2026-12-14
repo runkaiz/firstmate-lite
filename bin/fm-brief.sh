@@ -90,8 +90,8 @@
 # The generated ship brief records a machine-readable Delivery contract: mode=<mode>.
 # bin/fm-spawn.sh refuses a mismatch between that contract and its explicit mode.
 # Both crewmate scaffolds carry one shared rule against administering the
-# infrastructure every lane shares - the no-mistakes daemon and the worktree pool
-# their own slot came from - so ship and scout cannot drift apart.
+# infrastructure every lane shares - the no-mistakes daemon and the task-copy root
+# their own copy came from - so ship and scout cannot drift apart.
 # --mode, --forge, and --shape are refused on scout scaffolds, whose
 # deliverable is a report.
 # There is no --yolo flag here. The worker never owns merge decisions, so yolo is
@@ -555,9 +555,7 @@ HERDR_SECTION=$(printf '%s\n' \
 'On Herdr 0.7.3 the API socket is not relocatable by `HERDR_CONFIG_PATH`, `XDG_CONFIG_HOME`, or `HOME`.' \
 'A named non-`default` session plus an explicit `--session <name>` Herdr option on every call is the only viable local isolation.' \
 '' \
-'For tmux-based lab primaries, `bin/fm-lab-home.sh` owns the short private socket directory; do not place `TMUX_TMPDIR` under the lab home or worktree.' \
-'Use `LAB_HOME_HELPER='"$(shell_quote "$FM_ROOT/bin/fm-lab-home.sh")"'`, then `LAB_TMUX_DIR=$("$LAB_HOME_HELPER" tmux-dir "$FM_HOME")` and launch tmux with `TMUX_TMPDIR="$LAB_TMUX_DIR"`.' \
-'Your single EXIT cleanup trap must kill only the server addressed through that `TMUX_TMPDIR`, call `"$LAB_HOME_HELPER" teardown "$FM_HOME"`, and call the Herdr teardown below; do not install a second trap that replaces either cleanup.' \
+'Install a single EXIT cleanup trap that calls the Herdr teardown below; do not install a second trap that replaces it.' \
 '' \
 '1. Set `HERDR_LAB_HELPER='"$HERDR_LAB_HELPER"'` and generate the session name with `HERDR_LAB_SESSION=$("$HERDR_LAB_HELPER" name '"$ID"')`.' \
 '   Install the combined EXIT cleanup before provisioning, then provision only with `"$HERDR_LAB_HELPER" provision "$HERDR_LAB_SESSION"`.' \
@@ -584,7 +582,7 @@ fi
 
 
 # One shared string keeps the ship and scout infrastructure rule identical.
-# Rule 2 governs file edits, so it does not prohibit pool administration.
+# Rule 2 governs file edits, so it does not prohibit worktree administration.
 IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
 7. Never administer infrastructure that every lane shares. Two things are shared:
    - The `no-mistakes` daemon - one instance serving every lane/home, so stopping, restarting, or
@@ -598,15 +596,15 @@ IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
      going. A drive-call error, timeout, slow read, or generic unreachability is NOT a daemon error:
      the daemon accepts `respond` immediately and runs the round in the background, so a killed or
      timed-out call was only waiting for a read while the run kept working.
-   - The worktree pool your own worktree came from, and the repository every lane's worktree
-     shares. Never create, remove, return, prune, move, or reassign a worktree or pool slot, and
-     never write into a sibling slot's directory. Rule 2 does not cover this: removing a worktree
+   - The task-copy root your own worktree came from, and the repository every lane's worktree
+     shares. Never create, remove, prune, move, or reassign a worktree, and
+     never write into a sibling worktree's directory. Rule 2 does not cover this: removing a worktree
      is administration rather than an edit outside your directory, and it lands on lanes that are
-     running right now. The act is the rule and commands are only examples of it - `treehouse`
-     get/return/remove/prune, the equivalent operations on any other worktree provider or runtime
-     backend, and `git worktree add|remove|move|prune`. A slot that looks unused is not evidence
-     that it is free, and returning your own worktree is firstmate's job at cleanup, not yours.
-   If you genuinely need a second checkout, another slot, or the daemon touched, append
+     running right now. The act is the rule and commands are only examples of it -
+     `git worktree add|remove|move|prune` and the equivalent runtime-backend operations. A
+     worktree that looks unused is not evidence that it is free, and removing your own worktree is
+     firstmate's job at cleanup, not yours.
+   If you genuinely need a second checkout or the daemon touched, append
    `blocked [at=<epoch>]: {what you need}` and stop; firstmate arranges it.
 EOF
 SHARED_INFRA_RULE=${SHARED_INFRA_RULE%$'\n'}
@@ -707,7 +705,7 @@ $HERDR_SECTION
 # Setup
 $SETUP_BASE
 
-**Verify isolation before anything else.** Run \`pwd -P\` and \`git rev-parse --show-toplevel\`; both must resolve to the disposable task worktree you were launched in, such as a treehouse pool path, not the primary checkout firstmate operates from.
+**Verify isolation before anything else.** Run \`pwd -P\` and \`git rev-parse --show-toplevel\`; both must resolve to the disposable task worktree you were launched in, such as a native task-copy path, not the primary checkout firstmate operates from.
 The path check is authoritative: \`git rev-parse --git-dir\` and \`git rev-parse --git-common-dir\` can help inspect the repo, but they do not prove you are outside the primary checkout.
 If the top-level path is the primary checkout or not the worktree you were launched in, STOP - do not branch or commit here - append \`blocked [at=<epoch>]: launched in primary checkout, not an isolated worktree\` to the status file and stop.
 

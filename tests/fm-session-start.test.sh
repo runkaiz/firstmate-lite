@@ -20,7 +20,7 @@
 #     exact disclosed remainder
 #   - orphan status logs whose task meta has already disappeared
 #   - per-task endpoint-liveness lines for a live and a dead recorded target,
-#     tmux and herdr both
+#     on Herdr
 #   - composition: the script invokes the real fm-lock.sh/fm-bootstrap.sh/
 #     fm-wake-drain.sh (their real, distinctive output appears verbatim), it
 #     does not reimplement their logic
@@ -71,7 +71,7 @@ new_world() {
 # test deliberately breaks one. Mirrors fm-bootstrap.test.sh's fixture.
 make_fake_toolchain() {
   local fakebin=$1
-  fm_fake_exit0 "$fakebin" tmux node
+  fm_fake_exit0 "$fakebin" node
   cat > "$fakebin/gh-axi" <<'SH'
 #!/usr/bin/env bash
 if [ "${1:-}" = --version ]; then
@@ -86,15 +86,6 @@ SH
 exit 0
 SH
   chmod +x "$fakebin/gh"
-  cat > "$fakebin/treehouse" <<'SH'
-#!/usr/bin/env bash
-if [ "${1:-}" = get ] && [ "${2:-}" = --help ]; then
-  printf '%s\n' 'Usage: treehouse get [--lease]'
-  exit 0
-fi
-exit 0
-SH
-  chmod +x "$fakebin/treehouse"
   cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
 if [ "${1:-}" = --version ]; then
@@ -294,120 +285,6 @@ SH
   chmod +x "$fakebin/ps"
 }
 
-# make_fake_tmux <fakebin> <live-target>: display-message succeeds only for
-# the given "session:window" target - the exact primitive
-# fm_backend_target_exists uses for a tmux endpoint liveness read.
-make_fake_tmux() {
-  local fakebin=$1 live=$2
-  cat > "$fakebin/tmux" <<SH
-#!/usr/bin/env bash
-set -u
-case "\${1:-}" in
-  display-message)
-    target=""
-    prev=""
-    for a in "\$@"; do
-      [ "\$prev" = "-t" ] && target="\$a"
-      prev="\$a"
-    done
-    [ "\$target" = "$live" ] && { printf '%%1\n'; exit 0; }
-    exit 1
-    ;;
-esac
-exit 1
-SH
-  chmod +x "$fakebin/tmux"
-}
-
-# make_fake_tmux_secondmate_recovery <fakebin>: a stateful tmux boundary
-# fixture for the real session-start -> bootstrap -> spawn path.
-# FM_FAKE_TMUX_MODE selects missing, ambiguous, unreadable, or shell; missing
-# reproduces real tmux's active-window fallback while inventory omits the mate.
-make_fake_tmux_secondmate_recovery() {
-  local fakebin=$1
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-mode=${FM_FAKE_TMUX_MODE:?}
-log=${FM_FAKE_TMUX_LOG:?}
-spawned=${FM_FAKE_TMUX_SPAWNED:?}
-killed=${spawned}.killed
-mate_home=${FM_FAKE_SECOND_MATE_HOME:?}
-mate_id=${FM_FAKE_SECOND_MATE_ID:?}
-mate_window="fm-$mate_id"
-case "${1:-}" in
-  display-message)
-    target=
-    format=
-    prev=
-    for arg in "$@"; do
-      [ "$prev" = -t ] && target=$arg
-      prev=$arg
-      case "$arg" in '#{'*) format=$arg ;; esac
-    done
-    if [ "${target#%}" != "$target" ]; then
-      case "$format" in
-        *pane_current_path*) printf '%s\n' "$mate_home" ;;
-        *pane_current_command*) printf '%s\n' node ;;
-        *) printf '%s\n' "$target" ;;
-      esac
-      exit 0
-    fi
-    if [ -e "$spawned" ]; then
-      case "$format" in
-        *pane_current_command*) printf '%s\n' node ;;
-        *) printf '%%1\n' ;;
-      esac
-      exit 0
-    fi
-    case "$mode" in
-      ambiguous)
-        case "$format" in *pane_current_command*) printf '%s\n' node ;; *) printf '%%1\n' ;; esac
-        exit 0
-        ;;
-      shell)
-        case "$format" in *pane_current_command*) printf '%s\n' zsh ;; *) printf '%%1\n' ;; esac
-        exit 0
-        ;;
-      missing)
-        case "$format" in *pane_current_command*) printf '%s\n' node ;; *) printf '%%fallback\n' ;; esac
-        exit 0
-        ;;
-      unreadable) exit 1 ;;
-    esac
-    ;;
-  list-windows)
-    if [ "$mode" = unreadable ] && [ ! -e "$spawned" ] && [ ! -e "$killed" ]; then
-      exit 1
-    fi
-    if [ -e "$spawned" ]; then
-      printf '%s\n' "$mate_window"
-    elif [ ! -e "$killed" ] && { [ "$mode" = ambiguous ] || [ "$mode" = shell ]; }; then
-      printf '%s\n' "$mate_window"
-    else
-      printf '%s\n' main
-    fi
-    exit 0
-    ;;
-  has-session) exit 0 ;;
-  kill-window)
-    printf '%s\n' "$*" >> "$log"
-    : > "$killed"
-    exit 0
-    ;;
-  new-window)
-    printf '%s\n' "$*" >> "$log"
-    : > "$spawned"
-    printf '%%1\n'
-    exit 0
-    ;;
-  set-window-option|send-keys) exit 0 ;;
-esac
-exit 0
-SH
-  chmod +x "$fakebin/tmux"
-}
-
 make_fake_herdr_secondmate_recovery() {
   local fakebin=$1
   # The recovery kill now requires the shared named-session lock and an exact
@@ -492,7 +369,7 @@ SH
 # fm_backend_target_exists uses for a herdr endpoint liveness read. An
 # optional second pane id answers with exit 4, the shape backend probes
 # produce for a gone surface without normalising to 1 (jq -e on empty input,
-# a missing tmux binary). No version/server-start calls: a
+# a missing binary). No version/server-start calls: a
 # liveness check must never auto-start a server (fm-backend.sh's contract).
 make_fake_herdr() {
   local fakebin=$1 live=$2 odd=${3:-}
@@ -583,52 +460,6 @@ run_named_harness_session_start() {  # <harness> <home> <root> <path> [fm-sessio
     FM_FAKE_HARNESS="$harness" FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" \
     FM_HOME="$home" FM_ROOT_OVERRIDE="$root" PATH="$path" \
     "$SESSION_START" "$@"
-}
-
-# prepare_session_start_secondmate <name>: a throwaway main home and Pi
-# secondmate home wired to the real spawn implementation through the fixture
-# root. Echoes root|home|fakebin|mate|log|spawned.
-prepare_session_start_secondmate() {
-  local name=$1 rec root home fakebin w mate log spawned id=$SESSION_START_SECOND_MATE_ID
-  rec=$(new_world "$name")
-  IFS='|' read -r root home fakebin <<EOF
-$rec
-EOF
-  w=${root%/root}
-  mate="$w/secondmate-$id"
-  log="$w/tmux.log"
-  spawned="$w/tmux.spawned"
-  mkdir -p "$mate/bin" "$mate/data" "$mate/state" "$mate/config" "$mate/projects"
-  printf '%s\n' "$id" > "$mate/.fm-secondmate-home"
-  printf '# Firstmate\n' > "$mate/AGENTS.md"
-  printf 'Second mate charter.\n' > "$mate/data/charter.md"
-  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$mate/.gitignore"
-  git -C "$mate" init -q -b main
-  printf '%s\n' pi > "$home/config/secondmate-harness"
-  printf '%s\n' manual > "$home/config/backlog-backend"
-  touch "$home/state/.last-watcher-beat"
-  {
-    printf 'window=firstmate:fm-%s\n' "$id"
-    printf 'kind=secondmate\n'
-    printf 'harness=pi\n'
-    printf 'home=%s\n' "$mate"
-  } > "$home/state/$id.meta"
-  ln -s "$ROOT/bin" "$root/bin"
-  make_fake_toolchain "$fakebin"
-  make_fake_ps_claude "$fakebin"
-  fm_fake_exit0 "$fakebin" pi
-  make_fake_tmux_secondmate_recovery "$fakebin"
-  : > "$log"
-  printf '%s|%s|%s|%s|%s|%s\n' "$root" "$home" "$fakebin" "$mate" "$log" "$spawned"
-}
-
-run_session_start_secondmate() {
-  local root=$1 home=$2 fakebin=$3 mate=$4 log=$5 spawned=$6 mode=$7
-  TMUX='' FM_BACKEND=tmux FM_FAKE_TMUX_MODE="$mode" FM_FAKE_TMUX_LOG="$log" \
-    FM_FAKE_TMUX_SPAWNED="$spawned" FM_FAKE_SECOND_MATE_HOME="$mate" \
-    FM_FAKE_SECOND_MATE_ID="$SESSION_START_SECOND_MATE_ID" \
-    FM_FAKE_HARNESS_PID=$$ \
-    run_session_start "$home" "$root" "$fakebin:$BASE_PATH"
 }
 
 prepare_session_start_herdr_secondmate() {
@@ -747,7 +578,6 @@ EOF
   # captain-shared.md and learnings.md deliberately absent
 
   out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-
 
   assert_contains "$out" "data/projects.md" "digest did not label the projects.md section"
   assert_contains "$out" "- demo [no-mistakes] - a demo project (added 2026-07-01)" "digest did not print projects.md content"
@@ -1054,7 +884,7 @@ EOF
 }
 
 test_herdr_backend_diagnostics_follow_real_session_start() {
-  local mode rec root home fakebin mask out
+  local mode rec root home fakebin out
   for mode in configured autodetected; do
     rec=$(new_world "herdr-$mode")
     IFS='|' read -r root home fakebin <<EOF
@@ -1062,33 +892,23 @@ $rec
 EOF
     make_fake_toolchain "$fakebin"
     make_fake_ps_claude "$fakebin"
-    rm -f "$fakebin/tmux"
     fm_fake_exit0 "$fakebin" herdr jq
     printf '%s\n' manual > "$home/config/backlog-backend"
-    mask="$home/mask-tmux.bash"
-    cat > "$mask" <<'SH'
-command() {
-  if [ "${1:-}" = -v ] && [ "${2:-}" = tmux ]; then
-    return 1
-  fi
-  builtin command "$@"
-}
-SH
     if [ "$mode" = configured ]; then
       printf '%s\n' herdr > "$home/config/backend"
-      out=$(TMUX='' HERDR_ENV='' BASH_ENV="$mask" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+      out=$(HERDR_ENV='' run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
       assert_not_contains "$out" "NOTICE: auto-detected herdr runtime" \
         "an explicit Herdr home should not be reported as auto-detected"
     else
-      out=$(TMUX='' HERDR_ENV=1 BASH_ENV="$mask" run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
+      out=$(HERDR_ENV=1 run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
       assert_not_contains "$out" "NOTICE: auto-detected herdr runtime" \
         "session start should keep verified Herdr runtime auto-detection silent"
     fi
     assert_contains "$out" "SESSION START - $home" "the real session-start path did not run in the throwaway home"
-    assert_not_contains "$out" "MISSING: tmux" "Herdr session start falsely required masked tmux"
+    assert_not_contains "$out" "MISSING: tmux" "Herdr session start required the removed tmux backend"
     assert_not_contains "$out" "MISSING: herdr" "Herdr session start missed its available session CLI"
     assert_not_contains "$out" "MISSING: jq" "Herdr session start missed its available JSON dependency"
-    assert_not_contains "$out" "MISSING: treehouse" "Herdr session start missed its available worktree provider"
+    assert_not_contains "$out" "MISSING: treehouse" "Herdr session start required the removed Treehouse allocator"
   done
   pass "session start: configured and auto-detected Herdr homes never require tmux"
 }
@@ -1103,9 +923,9 @@ $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  make_fake_tmux "$fakebin" "fm-sess:live"
+  make_fake_herdr "$fakebin" p-live
 
-  printf 'window=fm-sess:live\nkind=ship\n' > "$home/state/task-a.meta"
+  printf 'window=sess:p-live\nkind=ship\nbackend=herdr\n' > "$home/state/task-a.meta"
   printf 'working: step 1\nworking: step 2\nworking: step 3\nworking: step 4\nworking: step 5\nworking: step 6\nworking: step 7\n' \
     > "$home/state/task-a.status"
 
@@ -1135,10 +955,10 @@ $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  make_fake_tmux "$fakebin" "fm-sess:live"
+  make_fake_herdr "$fakebin" p-live
 
   lede='needs-decision: [key=cap] pick the rendering strategy'
-  printf 'window=fm-sess:live\nkind=ship\n' > "$home/state/task-cap.meta"
+  printf 'window=sess:p-live\nkind=ship\nbackend=herdr\n' > "$home/state/task-cap.meta"
   {
     printf '%s' "$lede"
     awk 'BEGIN { while (i++ < 400) printf " padding" }'
@@ -1197,43 +1017,12 @@ EOF
 
 # --- session-start secondmate recovery boundary -----------------------------
 
-
-
 # The relaunch is the sharpest deferral: it mutates the very endpoint record the
 # digest printed moments earlier. Silence would leave that stale record looking
 # authoritative, so the deferred pass reports it whether or not verbose facts are
 # on, and the report says the digest's records are now behind.
 
-
-
-
-
-
-
-
-
-
-# --- endpoint liveness: tmux and herdr, live and dead ------------------------
-
-test_endpoint_liveness_tmux() {
-  local rec root home fakebin out
-  rec=$(new_world liveness-tmux)
-  IFS='|' read -r root home fakebin <<EOF
-$rec
-EOF
-  make_fake_toolchain "$fakebin"
-  make_fake_ps_claude "$fakebin"
-  make_fake_tmux "$fakebin" "fm-sess:live-window"
-
-  printf 'window=fm-sess:live-window\nkind=ship\n' > "$home/state/task-live.meta"
-  printf 'window=fm-sess:dead-window\nkind=ship\n' > "$home/state/task-dead.meta"
-
-  out=$(run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
-  assert_contains "$out" "endpoint: alive (backend=tmux window=fm-sess:live-window)" "live tmux endpoint not reported alive"
-  assert_contains "$out" "endpoint: dead (backend=tmux window=fm-sess:dead-window)" "dead tmux endpoint not reported dead"
-
-  pass "tmux endpoint liveness is reported per task: alive for a live window, dead for a gone one"
-}
+# --- endpoint liveness: Herdr, live and dead ---------------------------------
 
 test_endpoint_liveness_herdr() {
   local rec root home fakebin out
@@ -1574,7 +1363,7 @@ SH
   touch -t 202001010000 "$home/state/slow-child.meta" \
     "$home/state/slow-child.status" "$home/state/slow-child.turn-ended"
 
-  out=$(FM_BACKEND=tmux FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" \
+  out=$(FM_FAKE_HARNESS_PID="$SESSION_START_TEST_HARNESS_PID" \
     FM_FAKE_NM_CALLS="$calls" FM_FAKE_NM_RELEASE="$release_gate" \
     FM_FAKE_NM_READ_FINISHED="$read_finished" FM_INACTIVE_RECONCILE_SECS=60 \
     FM_INACTIVE_RECONCILE_BUDGET_SECS=30 FM_INACTIVE_CREW_STATE_BIN="$crew_state" \
@@ -1604,16 +1393,16 @@ SH
 # must say so rather than implying the checks passed, and the sweeps must still
 # run and land afterwards.
 test_unreachable_network_never_blocks_the_digest() {
-  local rec root home fakebin mate log spawned network_finished out started elapsed
-  rec=$(prepare_session_start_secondmate secondmate-slow-network)
-  IFS='|' read -r root home fakebin mate log spawned <<EOF
+  local rec root home fakebin mate log hstate network_finished out started elapsed
+  rec=$(prepare_session_start_herdr_secondmate secondmate-slow-network)
+  IFS='|' read -r root home fakebin mate log hstate <<EOF
 $rec
 EOF
   network_finished="${root%/root}/network-finished"
   install_slow_gh "$fakebin" 12 "$network_finished"
 
   started=$(date +%s)
-  out=$(run_session_start_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$spawned" missing)
+  out=$(run_session_start_herdr_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$hstate")
   elapsed=$(( $(date +%s) - started ))
 
   [ ! -e "$network_finished" ] \
@@ -1631,7 +1420,7 @@ EOF
     || fail "the deferred stage never finished: $(network_stage_report "$home" "$root")"
   assert_contains "$(network_stage_report "$home" "$root")" "NEEDS_GH_AUTH" \
     "the deferred stage lost the GitHub-auth verdict it was deferring"
-  assert_not_contains "$(cat "$log")" "new-window" \
+  assert_not_contains "$(cat "$log")" "tab create" \
     "the deferred stage relaunched a retired supervisor"
   pass "session start: an unreachable host delays a reported check, not the digest"
 }
@@ -1641,15 +1430,15 @@ EOF
 # is asserted deterministically in tests/fm-startup-network.test.sh, where the
 # claim can be set up directly instead of raced against digest composition.
 test_deferred_result_reaches_the_agent_when_the_digest_cannot_print_it() {
-  local rec root home fakebin mate log spawned queue
-  rec=$(prepare_session_start_secondmate secondmate-wake-once)
-  IFS='|' read -r root home fakebin mate log spawned <<EOF
+  local rec root home fakebin mate log hstate queue
+  rec=$(prepare_session_start_herdr_secondmate secondmate-wake-once)
+  IFS='|' read -r root home fakebin mate log hstate <<EOF
 $rec
 EOF
   install_slow_gh "$fakebin" 8
   queue="$home/state/.wake-queue"
 
-  run_session_start_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$spawned" missing >/dev/null
+  run_session_start_herdr_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$hstate" >/dev/null
   wait_for_network_stage "$home" "$root" 60 || fail "the deferred stage never finished"
   wait_for_network_wake "$home" 60 || fail "the deferred stage never settled wake delivery"
   assert_grep 'check	startup-network' "$queue" \
@@ -2498,7 +2287,6 @@ test_tasks_axi_compatibility_is_probed_once
 test_status_tail_bounding
 test_status_tail_line_cap
 test_orphan_status_logs_are_printed
-test_endpoint_liveness_tmux
 test_endpoint_liveness_herdr
 test_endpoint_read_death_is_isolated_and_reported
 test_endpoint_read_hang_is_bounded_and_reported

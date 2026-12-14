@@ -26,8 +26,8 @@ herdr_forget_inherited_pane
 
 TMP_ROOT=$(fm_test_tmproot fm-backend-herdr-tests)
 # Pin the ambient-home default to a marker-free fixture: FM_HOME resolves to
-# the suite's own root when unset, and a secondmate-marked checkout (any
-# treehouse crew home carries .fm-secondmate-home) would flip the default
+# the suite's own root when unset, and a secondmate-marked checkout (one
+# carrying .fm-secondmate-home) would flip the default
 # workspace label to 2ndmate-*, silently changing placement behavior for
 # every test that does not set FM_HOME itself. Per-test FM_HOME prefixes
 # still override this default.
@@ -67,7 +67,7 @@ if [ "${1:-}" = terminal ] && [ "${2:-}" = title ] && [ "${3:-}" = clear ]; then
   exit 0
 fi
 if [ -n "${FM_HERDR_READY_MODE:-}" ] && [ "${1:-} ${2:-}" = 'pane run' ]; then
-  if [ "$4" = 'treehouse get' ]; then
+  if [ "$4" = 'cd -- /tmp/task-copy' ]; then
     printf 'allocation\n' >> "$RESP/allocations"
     [ "$FM_HERDR_READY_MODE" != allocation-fail ]
     exit $?
@@ -502,12 +502,11 @@ test_recovery_grade_read_widens_only_at_its_own_boundary() {
 #
 # Herdr keeps a Pi registration (`agent get` -> agent=pi, agent_status=idle)
 # after the Pi process has exited to a plain shell whenever a nested interactive
-# shell sits under the pane's top shell (the `treehouse get` crew shape;
-# reproduced on Herdr 0.9.0 - docs/verification/runtime-backends.md "Stale agent
+# shell sits under the pane's top shell (reproduced on Herdr 0.9.0 - docs/verification/runtime-backends.md "Stale agent
 # registration"). Trusting that registration alone classified the pane `live`,
 # so every relaunch and recovery was refused forever. The classifier must now
-# prove an agent at process level before reporting one, exactly as the tmux
-# adapter does, and a registration with no live agent process is agent-free
+# prove an agent at process level before reporting one, and a registration
+# with no live agent process is agent-free
 # with an explicit reason.
 #
 # The fixture pairs a canned `pane process-info` body with REAL processes:
@@ -3820,7 +3819,7 @@ test_current_path_reads_cwd() {
   dir="$TMP_ROOT/cwd"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
   # Verified pitfall (herdr-verification-p2.md): .result.pane.cwd is frozen at
   # pane-creation time and never updates; .foreground_cwd tracks the live
-  # running process (e.g. a treehouse get subshell) and is what must be read.
+  # running process (e.g. after the shell enters its task copy) and is what must be read.
   printf '{"result":{"pane":{"cwd":"/tmp/pane-creation-dir","foreground_cwd":"/tmp/fake-worktree"}}}\n' > "$resp/1.out"
   fb=$(make_herdr_fakebin "$dir")
   out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
@@ -3844,7 +3843,7 @@ test_shell_preparation_requires_execution_and_never_retries_allocation() {
       FM_HERDR_READY_CWD="$dir/pane" TMPDIR="$tmp_dir" bash -c '
         . "$0/bin/backends/herdr.sh"
         cd -- "$1" || exit 1
-        fm_backend_herdr_prepare_shell default:w1:p2 "treehouse get"
+        fm_backend_herdr_prepare_shell default:w1:p2 "cd -- /tmp/task-copy"
       ' "$ROOT" "$dir" 2>&1)
     rc=$?
     probes=$(wc -l < "$resp/probes" | tr -d ' ')
@@ -5302,34 +5301,31 @@ test_dispatch_routes_herdr_backend() {
   pass "fm_backend_validate: herdr is a known backend (P2)"
 }
 
-test_dispatch_busy_state_unknown_for_tmux() {
+test_dispatch_busy_state_unknown_for_removed_backend() {
   # shellcheck source=bin/fm-backend.sh
   . "$ROOT/bin/fm-backend.sh"
-  [ "$(fm_backend_busy_state tmux 'sess:win')" = unknown ] \
-    || fail "fm_backend_busy_state should report unknown for tmux (no native agent-state primitive; watcher falls back to regex)"
-  pass "fm_backend_busy_state: tmux (no native primitive) always reports unknown, preserving the P1 regex-only path"
+  [ "$(fm_backend_busy_state tmux 'sess:win' 2>/dev/null)" = unknown ] \
+    || fail "fm_backend_busy_state should report unknown for the removed tmux backend"
+  pass "fm_backend_busy_state: a removed backend reports unknown rather than a verdict"
 }
 
 test_dispatch_composer_state_routes_by_backend() {
-  # fm_backend_composer_state (the generic per-backend composer/pending-input
-  # classifier) must route to each backend's OWN named classifier with
-  # the target passed through unchanged - every backend has one now, all thin
-  # wrappers over the shared fm_composer_classify_screen - and report unknown
-  # for an unrecognized backend name.
-  # Sourced-guards are pre-set so fm_backend_source no-ops and these stubs are
-  # never clobbered by the real per-backend files trying (and failing) a live call.
+  # fm_backend_composer_state (the generic composer/pending-input classifier)
+  # must route herdr to its own thin classifier with the target passed through
+  # unchanged, and report unknown for the removed tmux backend and for an
+  # unrecognized backend name.
+  # The sourced-guard is pre-set so fm_backend_source no-ops and the stub is
+  # never clobbered by the real backend file trying (and failing) a live call.
   (
     # shellcheck source=bin/fm-backend.sh
     . "$ROOT/bin/fm-backend.sh"
-    _FM_BACKEND_TMUX_SOURCED=1
     _FM_BACKEND_HERDR_SOURCED=1
-    fm_tmux_composer_state() { [ "$1" = "sess:win" ] || fail "tmux composer_state got wrong target: $1"; printf 'pending'; }
     fm_backend_herdr_composer_state() { [ "$1" = "default:w1:p2" ] || fail "herdr composer_state got wrong target: $1"; printf 'empty'; }
-    [ "$(fm_backend_composer_state tmux sess:win)" = pending ] || fail "composer_state did not dispatch to the tmux classifier"
     [ "$(fm_backend_composer_state herdr default:w1:p2)" = empty ] || fail "composer_state did not dispatch to the herdr classifier"
-    [ "$(fm_backend_composer_state bogus x)" = unknown ] || fail "composer_state should report unknown for an unrecognized backend"
+    [ "$(fm_backend_composer_state tmux sess:win 2>/dev/null)" = unknown ] || fail "composer_state should report unknown for the removed tmux backend"
+    [ "$(fm_backend_composer_state bogus x 2>/dev/null)" = unknown ] || fail "composer_state should report unknown for an unrecognized backend"
   ) || fail "composer_state dispatch subshell failed"
-  pass "fm_backend_composer_state dispatches every backend to its named thin classifier, unknown for unrecognized backends"
+  pass "fm_backend_composer_state dispatches herdr to its thin classifier, unknown for removed or unrecognized backends"
 }
 
 test_scripts_route_explicit_target_through_meta_backend() {
@@ -5341,13 +5337,6 @@ test_scripts_route_explicit_target_through_meta_backend() {
   touch "$state/.last-watcher-beat"
   printf 'captured herdr pane\n' > "$resp/1.out"
   fb=$(make_herdr_fakebin "$dir")
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-printf 'tmux should not be used for a metadata-matched herdr target\n' >&2
-exit 42
-SH
-  chmod +x "$fb/tmux"
 
   out=$( PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$neutral" FM_STATE_OVERRIDE="$state" \
     FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
@@ -6110,7 +6099,7 @@ test_send_text_submit_refuses_placeholder_followed_by_a_literal_remainder
 test_send_text_submit_three_paste_placeholders_submit_the_long_payload
 test_send_text_submit_non_claude_skips_the_payload_proof
 test_dispatch_routes_herdr_backend
-test_dispatch_busy_state_unknown_for_tmux
+test_dispatch_busy_state_unknown_for_removed_backend
 test_dispatch_composer_state_routes_by_backend
 test_scripts_route_explicit_target_through_meta_backend
 test_normalize_event_leaves_from_empty

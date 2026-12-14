@@ -20,7 +20,7 @@
 set -u
 
 # shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-control-lib.sh"
 # shellcheck source=/dev/null
@@ -69,136 +69,103 @@ relaunch_cleanup() {
 }
 trap relaunch_cleanup EXIT
 
-# The same lifecycle-modelling tmux stub as tests/fm-control.test.sh: the
-# harness's exit command stops the agent, and a launch-brief literal starts the
-# harness named in `becomes`.
-make_tmux_stub() {  # <dir>
+# The same lifecycle-modelling fake Herdr provider as tests/fm-control.test.sh:
+# the stateful fake (tests/fixtures.sh) plus a hook whose model is files under
+# $FM_FAKE_DIR. The harness's exit command stops the agent, a launch-brief
+# literal starts the harness named in `becomes`, an empty `windows` file closes
+# the task's pane, `cwd` is the pane's current directory, and `agent-unreadable`
+# makes the agent read fail without a definitive answer.
+make_provider_stub() {  # <dir>
   local fb="$1/fakebin"
   mkdir -p "$fb"
-  cat > "$fb/tmux" <<'SH'
+  fm_test_fake_herdr "$fb"
+  cat > "$fb/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
 set -u
 D=$FM_FAKE_DIR
-case "${1:-}" in
-  send-keys)
-    shift
-    literal=0
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -t) shift 2 ;;
-        -l) literal=1; shift ;;
-        *) break ;;
-      esac
-    done
-    payload=${1:-}
-    if [ "$literal" = 1 ]; then
-      case "$payload" in
-        ". '"*"'") staged=${payload#". '"}; staged=${staged%"'"}; [ ! -f "$staged" ] || payload=$(cat "$staged") ;;
-      esac
-      printf '%s\n' "$payload" >> "$D/literal"
-      case "$payload" in
-        /exit|/quit)
-          printf 'zsh' > "$D/command"
-          [ -z "${FM_FAKE_EXIT_TRANSPORT_FAIL_AFTER_STOP:-}" ] || exit 1
-          ;;
-        *'encode launch-brief'* | *'Firstmate operational input waiting: read'*)
-          cat "$D/becomes" > "$D/command"
-          [ -z "${FM_FAKE_LAUNCH_TRANSPORT_FAIL_AFTER_START:-}" ] || exit 1
-          ;;
-      esac
-    else
-      if [ -n "${FM_FAKE_PANE_RUNNER:-}" ]; then
-        case "$payload" in
-          ". '"*"'") "$FM_FAKE_PANE_RUNNER" -c "$payload" || exit 1 ;;
-        esac
-      fi
-      printf '%s\n' "$payload" >> "$D/keys"
-      case "$payload" in
-        'export GOTMPDIR='*)
-          if [ -n "${FM_FAKE_TRACE_PREPARE:-}" ]; then
-            : > "$FM_FAKE_TRACE_PREPARE"
-            while [ ! -e "$FM_FAKE_TRACE_RELEASE" ]; do /bin/sleep 0.01; done
-          fi
-          ;;
-        'export TRACEPARENT='*)
-          [ -z "${FM_FAKE_TRACE_EXPORTED:-}" ] || : > "$FM_FAKE_TRACE_EXPORTED"
-          ;;
-      esac
-    fi
-    exit 0 ;;
-  display-message)
-    for a in "$@"; do
-      case "$a" in
-        *cursor_y*) printf '1\n'; exit 0 ;;
-        *pane_current_command*) cat "$D/command"; printf '\n'; exit 0 ;;
-        *pane_current_path*)
-          if [ -n "${FM_FAKE_CWD_RACE_READY:-}" ]; then
-            : > "$FM_FAKE_CWD_RACE_READY"
-            /bin/sleep 1
-          fi
-          cat "$D/cwd"; printf '\n'; exit 0 ;;
-      esac
-    done
-    printf 'fakepane\n'; exit 0 ;;
-  capture-pane)
-    [ -z "${FM_FAKE_COMPOSER_READ_FAIL:-}" ] || exit 1
-    if [ -s "$D/composer" ]; then
-      printf '╭────╮\n│ %s  │\n╰────╯\n' "$(cat "$D/composer")"
-    else
-      printf '╭────╮\n│    │\n╰────╯\n'
-    fi
-    exit 0 ;;
-  list-windows)
-    # The three shapes real tmux answers a per-session inventory with. The
-    # first two are DEFINITIVE and classify `missing`; the third is not and
-    # classifies `unreadable`.
-    if [ -f "$D/server-dead" ]; then
-      echo 'no server running on /tmp/tmux-1000/default' >&2
-      exit 1
-    fi
-    if [ -f "$D/session-missing" ]; then
-      echo "can't find session: $(cat "$D/session-name")" >&2
-      exit 1
-    fi
-    if [ -f "$D/inventory-broken" ]; then
-      echo 'lost server' >&2
-      exit 1
-    fi
-    [ -f "$D/windows" ] && cat "$D/windows"; exit 0 ;;
-  new-session)
-    # Nothing in the relaunch path may ever create a session; recording the
-    # call is how a refusal test proves that.
-    shift
-    ses=
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -s) ses=${2:-}; shift 2 ;;
-        *) shift ;;
-      esac
-    done
-    printf '%s\n' "$ses" >> "$D/created-sessions"
-    exit 0 ;;
-  new-window)
-    # Model the one thing an endpoint re-creation depends on: the window now
-    # appears in the session inventory, so the very next agent-state read stops
-    # answering `missing`. Echo a stable window id the way the real -P -F does.
-    shift
-    name=
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -n) name=${2:-}; shift 2 ;;
-        -c|-t) shift 2 ;;
-        *) shift ;;
-      esac
-    done
-    printf '%s\n' "$name" >> "$D/windows"
-    printf '%s\n' "$name" >> "$D/created-windows"
-    printf '@9\n'
-    exit 0 ;;
+STATE="${0%/*}/.herdr-state.json"
+resolve_staged() {  # <payload>: a `. '<file>'` line reads back as the staged file
+  case "$1" in
+    ". '"*"'") staged=${1#". '"}; staged=${staged%"'"}; if [ -f "$staged" ]; then cat "$staged"; return; fi ;;
+  esac
+  printf '%s' "$1"
+}
+case "${1:-} ${2:-}" in
+  "pane send-text")
+    payload=$(resolve_staged "${4:-}")
+    printf '%s\n' "$payload" >> "$D/literal"
+    printf '%s' "${4:-}" >> "$D/composer"
+    case "$payload" in
+      /exit|/quit)
+        printf 'zsh' > "$D/command"
+        [ -z "${FM_FAKE_EXIT_TRANSPORT_FAIL_AFTER_STOP:-}" ] || exit 1
+        ;;
+      *'encode launch-brief'* | *'Firstmate operational input waiting: read'*)
+        cat "$D/becomes" > "$D/command"
+        [ -z "${FM_FAKE_LAUNCH_TRANSPORT_FAIL_AFTER_START:-}" ] || exit 1
+        ;;
+    esac ;;
+  "pane run")
+    payload=${4:-}
+    printf '%s\n' "$payload" >> "$D/keys"
+    case "$payload" in
+      'export GOTMPDIR='*)
+        if [ -n "${FM_FAKE_TRACE_PREPARE:-}" ]; then
+          : > "$FM_FAKE_TRACE_PREPARE"
+          while [ ! -e "$FM_FAKE_TRACE_RELEASE" ]; do /bin/sleep 0.01; done
+        fi
+        ;;
+      'export TRACEPARENT='*)
+        [ -z "${FM_FAKE_TRACE_EXPORTED:-}" ] || : > "$FM_FAKE_TRACE_EXPORTED"
+        ;;
+    esac ;;
+  "pane send-keys")
+    case "${4:-}" in
+      enter) key=Enter ;; escape) key=Escape ;; ctrl+c) key=C-c ;; ctrl+u) key=C-u ;; *) key=${4:-} ;;
+    esac
+    printf '%s\n' "$key" >> "$D/keys"
+    case "$key" in Enter|C-u|C-c) : > "$D/composer" ;; esac ;;
+  "pane read")
+    [ -z "${FM_FAKE_COMPOSER_READ_FAIL:-}" ] || exit 1 ;;
+  "pane get")
+    if [ -n "${FM_FAKE_CWD_RACE_READY:-}" ]; then
+      : > "$FM_FAKE_CWD_RACE_READY"
+      /bin/sleep 1
+    fi ;;
+  "tab create")
+    label=
+    args=("$@")
+    for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[$i]}" != --label ] || label=${args[$((i + 1))]:-}; done
+    printf '%s\n' "$label" >> "$D/windows"
+    printf '%s\n' "$label" >> "$D/created-windows" ;;
+  "workspace create")
+    printf '%s\n' "${FM_FAKE_DIR##*/}" >> "$D/created-sessions" ;;
 esac
+if [ -f "$D/agent-unreadable" ] && [ "${1:-} ${2:-}" = "agent get" ]; then
+  printf '{"error":{"code":"agent_detection_failed","message":"agent state unavailable"}}\n'
+  exit 1
+fi
+# Mirror the model into the panes the next call reads.
+screen="$D/screen"
+typed=$(cat "$D/composer" 2>/dev/null)
+if [ -z "$typed" ]; then
+  printf '╭────╮\n│    │\n╰────╯\n' > "$screen"
+else
+  rule=$(printf '%*s' "$((${#typed} + 2))" '' | sed 's/ /─/g')
+  printf '╭%s╮\n│ %s │\n╰%s╯\n' "$rule" "$typed" "$rule" > "$screen"
+fi
+agent=$(cat "$D/command" 2>/dev/null)
+case "$agent" in zsh|bash|sh|-zsh) agent='' ;; esac
+if [ ! -s "$D/windows" ]; then
+  jq '.tabs = []' "$STATE" > "$STATE.tmp.$$" && mv "$STATE.tmp.$$" "$STATE"
+else
+  jq --arg a "$agent" --arg c "$screen" --arg d "$(cat "$D/cwd" 2>/dev/null)" \
+    '.tabs |= map(.agent = $a | .screen = $c | .cwd = $d)' \
+    "$STATE" > "$STATE.tmp.$$" && mv "$STATE.tmp.$$" "$STATE"
+fi
 exit 0
 SH
-  chmod +x "$fb/tmux"
+  chmod +x "$fb/.herdr-hook"
   cat > "$fb/sleep" <<'SH'
 #!/usr/bin/env bash
 [ -z "${FM_FAKE_LOCK_WAITING:-}" ] || : > "$FM_FAKE_LOCK_WAITING"
@@ -216,16 +183,19 @@ new_case() {
   printf 'claude' > "$dir/fake/command"
   printf 'claude' > "$dir/fake/becomes"
   printf '%s\n' "fm-$id" > "$dir/fake/windows"
-  printf '%s' fmses > "$dir/fake/session-name"
-  make_tmux_stub "$dir"
+  make_provider_stub "$dir"
   printf '%s\n' "$dir"
 }
 
 # add_ship_task <case-dir> <id> [harness] [session] [project-name]
 add_ship_task() {
   local dir=$1 id=$2 harness=${3:-claude} ses=${4:-fmses}
-  local home="$dir/home" proj="$dir/${5:-proj}" wt="$dir/wt"
-  fm_git_worktree "$proj" "$wt" "task-$id"
+  local home="$dir/home" proj="$dir/${5:-proj}" wt
+  # A native task copy; $dir/wt names it for the assertions below.
+  mkdir -p "$home/config"
+  printf '%s\n' "$home.task-copies" > "$home/config/git-worktree-root"
+  wt=$(fm_test_native_task_worktree "$home" "$id" "$proj" "task-$id") || fail "could not create the native copy for $id"
+  ln -sfn "$wt" "$dir/wt"
   mkdir -p "$home/data/$id"
   cat > "$home/data/$id/brief.md" <<EOF
 # Task
@@ -236,10 +206,16 @@ Exercise relaunch behavior for $id.
 Preserve the task while replacing its agent process.
 EOF
   {
-    echo "window=$ses:fm-$id"
+    echo "window=$ses:w$id:p1"
     echo "endpoint_task_id=$id"
+    echo backend=herdr
+    echo "herdr_session=$ses"
+    echo "herdr_workspace_id=w$id"
+    echo "herdr_tab_id=w$id:t1"
+    echo "herdr_pane_id=w$id:p1"
+    echo allocator=git
     echo "worktree=$wt"
-    echo "project=$proj"
+    echo "project=$(cd "$proj" && pwd -P)"
     echo "harness=$harness"
     echo "kind=ship"
     echo "mode=no-mistakes"
@@ -249,8 +225,8 @@ EOF
     echo "effort=default"
   } > "$home/state/$id.meta"
   printf '%s\n' "fm-$id" > "$dir/fake/windows"
-  printf '%s' "$ses" > "$dir/fake/session-name"
   printf '%s' "$wt" > "$dir/fake/cwd"
+  fm_test_herdr_seed "$dir/fakebin" "$id" "" "$wt"
   TASK_TMPS+=("/tmp/fm-$id")
 }
 
@@ -283,7 +259,7 @@ run_spawn() {  # <case-dir> <args...>
   # without it this suite would write the developer's real ~/.claude.json.
   mkdir -p "$dir/user-home"
   env -u HERDR_ENV -u HERDR_PANE_ID -u HERDR_SESSION -u HERDR_SOCKET_PATH \
-    -u HERDR_TAB_ID -u HERDR_WORKSPACE_ID FM_BACKEND=tmux \
+    -u HERDR_TAB_ID -u HERDR_WORKSPACE_ID FM_BACKEND=herdr \
     PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
     HOME="$dir/user-home" CLAUDE_CONFIG_DIR='' \
     FM_SPAWN_NO_GUARD=1 \
@@ -390,7 +366,7 @@ SH
 # --- 1. same-harness relaunch -----------------------------------------------
 
 # One recovery scenario across two registered projects in the same home.
-# Providers are the existing disposable tmux fakes; Git copies are real fixtures.
+# Providers are the existing disposable Herdr fakes; Git copies are real fixtures.
 test_two_project_recovery_preserves_independent_approval_and_work() {
   local alpha beta home out rc beta_before alpha_base beta_base
   alpha=$(new_case two-project-alpha alpha-recovery)
@@ -436,7 +412,7 @@ MD
   [ "$(cat "$alpha/wt/kept")" = 'alpha private work' ] || fail "recovery lost alpha work"
   [ "$(meta_field "$alpha" alpha-recovery mode)" = local-only ] || fail "alpha changed delivery mode"
   [ "$(meta_field "$alpha" alpha-recovery yolo)" = off ] || fail "alpha borrowed beta approval"
-  [ "$(meta_field "$alpha" alpha-recovery worktree)" = "$alpha/wt" ] || fail "alpha recovered into another project"
+  [ "$(meta_field "$alpha" alpha-recovery worktree)" = "$(cd "$alpha/wt" && pwd -P)" ] || fail "alpha recovered into another project"
   [ "$(git -C "$alpha/alpha" rev-parse HEAD)" = "$alpha_base" ] || fail "recovery landed alpha"
   [ "$(git -C "$beta/beta" rev-parse HEAD)" = "$beta_base" ] || fail "recovery landed beta"
   out=$(FM_HOME="$home" "$ROOT/bin/fm-captain-hold.sh" hold alpha-recovery --reason 'Fixture approval required') \
@@ -469,9 +445,9 @@ test_same_harness_relaunch_keeps_identity_and_reuses_the_endpoint() {
   out=$(run_control "$dir" rl1 relaunch --note "stopped mid-refactor"); rc=$?
   expect_code 0 "$rc" "a same-harness relaunch should succeed"$'\n'"$out"
   assert_contains "$out" "relaunched rl1 harness=claude from=claude" "the outcome should name the transition"
-  [ "$(meta_field "$dir" rl1 window)" = "fmses:fm-rl1" ] \
+  [ "$(meta_field "$dir" rl1 window)" = "fmses:wrl1:p1" ] \
     || fail "the endpoint must be reused, not recreated"
-  [ "$(meta_field "$dir" rl1 worktree)" = "$dir/wt" ] \
+  [ "$(meta_field "$dir" rl1 worktree)" = "$(cd "$dir/wt" && pwd -P)" ] \
     || fail "the worktree must be reused, not reallocated"
   [ "$(meta_field "$dir" rl1 kind)" = ship ] || fail "kind must survive the relaunch"
   [ "$(meta_field "$dir" rl1 project)" = "$dir/proj" ] || fail "project must survive the relaunch"
@@ -485,41 +461,27 @@ test_same_harness_relaunch_keeps_identity_and_reuses_the_endpoint() {
   [ "$(journal_field "$dir" rl1 phase)" = complete ] \
     || fail "the transaction journal should end complete"
   assert_grep "/exit" "$dir/fake/literal" "the previous agent should have been exited"
-  assert_grep "cd -- '$dir/wt'" "$dir/fake/keys" "the replacement launch must enter the recorded worktree"
+  assert_grep "cd -- '$(cd "$dir/wt" && pwd -P)'" "$dir/fake/keys" "the replacement launch must enter the recorded worktree"
   assert_grep "Firstmate operational input waiting: read" "$dir/fake/literal" "the replacement should have been launched"
   pass "fm-control relaunch: a same-harness relaunch replaces the agent in the same endpoint and worktree"
 }
 
-test_native_relaunch_preserves_copy_and_recorded_allocator_after_config_switch() {
-  local dir wt base branch before inventory out
+test_native_relaunch_preserves_copy_and_reservation() {
+  local dir wt before inventory out
   dir=$(new_case native rl-native)
   add_ship_task "$dir" rl-native claude
-  # shellcheck source=bin/fm-git-worktree-lib.sh disable=SC1091
-  . "$ROOT/bin/fm-git-worktree-lib.sh"
-  mv "$dir/home/state/rl-native.meta" "$dir/native-meta.pending"
-  base=$(git -C "$dir/proj" rev-parse HEAD)
-  branch=$(git -C "$dir/proj" symbolic-ref --short HEAD)
-  fm_git_worktree_allocate "$dir/home/state" rl-native "$dir/home" "$dir/proj" "$dir/native" "$base" "refs/heads/$branch" \
-    || fail 'could not prepare native relaunch copy'
-  wt=$FM_GIT_WORKTREE_PATH
-  mv "$dir/native-meta.pending" "$dir/home/state/rl-native.meta"
-  awk -v wt="$wt" '/^worktree=/ {print "worktree=" wt; next} {print}' "$dir/home/state/rl-native.meta" > "$dir/meta.new"
-  mv "$dir/meta.new" "$dir/home/state/rl-native.meta"
-  printf 'allocator=git\n' >> "$dir/home/state/rl-native.meta"
-  mkdir -p "$dir/home/config"
-  printf 'treehouse\n' > "$dir/home/config/worktree-allocator"
-  printf '%s' "$wt" > "$dir/fake/cwd"
+  wt=$(meta_field "$dir" rl-native worktree)
   printf 'unfinished work\n' > "$wt/user-work"
   before=$(cat "$dir/home/state/rl-native.git-worktree")
   inventory=$(git -C "$dir/proj" worktree list --porcelain)
   out=$(run_control "$dir" rl-native relaunch --note 'continue in the recorded native copy')
   expect_code 0 "$?" "native relaunch failed: $out"
-  [ "$(meta_field "$dir" rl-native allocator)" = git ] || fail 'config switch changed recorded allocator'
+  [ "$(meta_field "$dir" rl-native allocator)" = git ] || fail 'relaunch changed the recorded allocator'
   [ "$(meta_field "$dir" rl-native worktree)" = "$wt" ] || fail 'native relaunch changed copy'
   [ "$(cat "$wt/user-work")" = 'unfinished work' ] || fail 'native relaunch lost uncommitted work'
   [ "$(cat "$dir/home/state/rl-native.git-worktree")" = "$before" ] || fail 'native relaunch changed reservation'
   [ "$(git -C "$dir/proj" worktree list --porcelain)" = "$inventory" ] || fail 'native relaunch allocated another copy'
-  pass 'native relaunch retains its copy, dirty work and recorded allocator after config switch'
+  pass 'native relaunch retains its copy, dirty work, reservation and recorded allocator'
 }
 
 test_relaunch_refuses_before_exit_when_the_composer_holds_pending_text() {
@@ -565,8 +527,11 @@ test_relaunch_from_linked_home_preserves_recorded_worktree() {
   dir=$(new_case linked-home rl42)
   add_ship_task "$dir" rl42 claude
   git -C "$dir/proj" worktree add --quiet --detach "$dir/secondmate" HEAD
-  sed "s|^project=.*|project=$dir/secondmate|" "$dir/home/state/rl42.meta" > "$dir/linked.meta"
+  sed "s|^project=.*|project=$(cd "$dir/secondmate" && pwd -P)|" "$dir/home/state/rl42.meta" > "$dir/linked.meta"
   mv "$dir/linked.meta" "$dir/home/state/rl42.meta"
+  # The task was allocated from the linked spawning home, so its reservation names it.
+  sed "s|^project=.*|project=$(cd "$dir/secondmate" && pwd -P)|" "$dir/home/state/rl42.git-worktree" > "$dir/linked.reservation"
+  mv "$dir/linked.reservation" "$dir/home/state/rl42.git-worktree"
   printf 'committed task work\n' > "$dir/wt/task.txt"
   git -C "$dir/wt" add task.txt
   git -C "$dir/wt" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' commit -qm task-work
@@ -590,8 +555,8 @@ test_relaunch_from_linked_home_preserves_recorded_worktree() {
     printf '# evidence end\n'
   fi
   expect_code 0 "$rc" "a linked spawning home should relaunch its recorded copy"$'\n'"$out"
-  [ "$(meta_field "$dir" rl42 worktree)" = "$dir/wt" ] || fail "relaunch replaced the recorded copy"
-  [ "$(meta_field "$dir" rl42 project)" = "$dir/secondmate" ] || fail "relaunch replaced the linked spawning home"
+  [ "$(meta_field "$dir" rl42 worktree)" = "$(cd "$dir/wt" && pwd -P)" ] || fail "relaunch replaced the recorded copy"
+  [ "$(meta_field "$dir" rl42 project)" = "$(cd "$dir/secondmate" && pwd -P)" ] || fail "relaunch replaced the linked spawning home"
   [ "$(git -C "$dir/wt" rev-parse HEAD)" = "$head" ] || fail "relaunch reset committed task work"
   assert_grep 'unfinished task work' "$dir/wt/task.txt" "relaunch discarded unfinished task work"
   [ ! -e "$fetch_head" ] || fail "relaunch fetched instead of preserving the recorded copy"
@@ -1085,12 +1050,16 @@ test_spawn_relaunch_of_promoted_scout_uses_the_recorded_branch() {
 }
 
 test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
-  local dir home id brief launch out mode rule
+  local dir home id brief launch out mode rule wt
   for mode in no-mistakes direct-PR local-only; do
     id="rl-promoted-${mode}"
     dir=$(new_case "promoted-scout-$mode" "$id")
     home="$dir/home"
-    fm_git_worktree "$dir/proj" "$dir/wt" "task-$id"
+    mkdir -p "$home/config"
+    printf '%s\n' "$home.task-copies" > "$home/config/git-worktree-root"
+    wt=$(fm_test_native_task_worktree "$home" "$id" "$dir/proj" "task-$id") \
+      || fail "$mode: could not create the native copy"
+    ln -sfn "$wt" "$dir/wt"
     FM_HOME="$home" "$BRIEF" "$id" firstmate --scout >/dev/null \
       || fail "$mode: could not scaffold the scout brief"
     brief="$home/data/$id/brief.md"
@@ -1098,10 +1067,16 @@ test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
       "$brief" > "$brief.filled"
     mv "$brief.filled" "$brief"
     {
-      echo "window=fmses:fm-$id"
+      echo "window=fmses:w$id:p1"
       echo "endpoint_task_id=$id"
-      echo "worktree=$dir/wt"
-      echo "project=$dir/proj"
+      echo backend=herdr
+      echo herdr_session=fmses
+      echo "herdr_workspace_id=w$id"
+      echo "herdr_tab_id=w$id:t1"
+      echo "herdr_pane_id=w$id:p1"
+      echo allocator=git
+      echo "worktree=$wt"
+      echo "project=$(cd "$dir/proj" && pwd -P)"
       echo "harness=claude"
       echo "kind=scout"
       echo "tasktmp=/tmp/fm-$id"
@@ -1109,7 +1084,8 @@ test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
       echo "effort=default"
     } > "$home/state/$id.meta"
     printf '%s\n' "fm-$id" > "$dir/fake/windows"
-    printf '%s' "$dir/wt" > "$dir/fake/cwd"
+    printf '%s' "$wt" > "$dir/fake/cwd"
+    fm_test_herdr_seed "$dir/fakebin" "$id" "" "$wt"
 
     out=$(FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
       "$PROMOTE" "$id" --mode "$mode" --yolo off 2>&1) \
@@ -1172,7 +1148,7 @@ test_missing_worktree_refuses_before_stopping_anything() {
   local dir out rc
   dir=$(new_case nowt rl10)
   add_ship_task "$dir" rl10 claude
-  rm -rf "$dir/wt"
+  rm -rf "$(cd "$dir/wt" && pwd -P)"
   out=$(run_control "$dir" rl10 relaunch --note "x"); rc=$?
   expect_code 1 "$rc" "a missing worktree should refuse"
   assert_contains "$out" "recorded worktree" "the refusal should name the missing local copy"
@@ -1242,7 +1218,7 @@ test_launch_failure_keeps_the_prior_record_and_reports_it() {
   out=$(run_control "$dir" rl13 relaunch --harness codex --note "carry this forward"); rc=$?
   expect_code 1 "$rc" "a failed launch should fail closed"$'\n'"$out"
   assert_contains "$out" "no agent is running" "the failure should say no agent is running"
-  assert_contains "$out" "$dir/wt" "the failure should say where the work is preserved"
+  assert_contains "$out" "$(cd "$dir/wt" && pwd -P)" "the failure should say where the work is preserved"
   [ "$(cat "$dir/home/state/rl13.meta")" = "$before" ] \
     || fail "a failed launch must keep the prior durable record"
   [ "$(journal_field "$dir" rl13 phase)" = "failed:launching" ] \
@@ -1495,13 +1471,13 @@ test_spawn_relaunch_refuses_a_symlinked_task_record_before_inspection() {
   target="$dir/foreign-task-record"
   mv "$meta" "$target"
   ln -s "$target" "$meta"
-  mv "$dir/fakebin/tmux" "$dir/fakebin/tmux-real"
-  cat > "$dir/fakebin/tmux" <<SH
+  mv "$dir/fakebin/.herdr-hook" "$dir/fakebin/.herdr-hook-real"
+  cat > "$dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
 : > "$dir/relaunch-endpoint-inspected"
-exec "$dir/fakebin/tmux-real" "\$@"
+exec "$dir/fakebin/.herdr-hook-real" "\$@"
 SH
-  chmod +x "$dir/fakebin/tmux"
+  chmod +x "$dir/fakebin/.herdr-hook"
 
   out=$(run_spawn "$dir" rl37 --relaunch --harness claude); rc=$?
   expect_code 1 "$rc" "relaunching from symlinked metadata should refuse"
@@ -1520,8 +1496,8 @@ test_spawn_relaunch_keeps_its_early_meta_lock_continuous() {
   add_ship_task "$dir" rl38 claude
   printf 'zsh' > "$dir/fake/command"
   lock="$dir/home/state/.meta-rl38.lock"
-  mv "$dir/fakebin/tmux" "$dir/fakebin/tmux-real"
-  cat > "$dir/fakebin/tmux" <<SH
+  mv "$dir/fakebin/.herdr-hook" "$dir/fakebin/.herdr-hook-real"
+  cat > "$dir/fakebin/.herdr-hook" <<SH
 #!/usr/bin/env bash
 if [ -d "$lock" ]; then
   if [ ! -e "$dir/lock-observation-started" ]; then
@@ -1531,9 +1507,9 @@ if [ -d "$lock" ]; then
     : > "$dir/meta-lock-was-recreated"
   fi
 fi
-exec "$dir/fakebin/tmux-real" "\$@"
+exec "$dir/fakebin/.herdr-hook-real" "\$@"
 SH
-  chmod +x "$dir/fakebin/tmux"
+  chmod +x "$dir/fakebin/.herdr-hook"
 
   out=$(run_spawn "$dir" rl38 --relaunch --harness claude); rc=$?
   expect_code 0 "$rc" "relaunch with one continuous meta lock should succeed"$'\n'"$out"
@@ -1605,8 +1581,8 @@ test_spawn_relaunch_refuses_a_pane_outside_the_worktree() {
   printf '%s' "$dir/proj" > "$dir/fake/cwd"
   out=$(run_spawn "$dir" rl18 --relaunch --harness claude); rc=$?
   expect_code 1 "$rc" "a pane outside the worktree should refuse"
-  assert_contains "$out" "not its recorded worktree" "the refusal should name the wrong location"
-  [ ! -s "$dir/fake/keys" ] || fail "a refused tmux relaunch must send nothing to the pane"
+  assert_contains "$out" "did not return to its recorded worktree" "the refusal should name the wrong location"
+  [ ! -s "$dir/fake/literal" ] || fail "a refused relaunch must launch nothing in the pane"
   pass "fm-spawn --relaunch: refuses to start a replacement outside the copy holding its work"
 }
 
@@ -1620,84 +1596,14 @@ test_spawn_relaunch_refuses_a_pane_outside_the_worktree() {
 # reclaimed by anything, and any no-mistakes approval it was parked on had no
 # seat left to answer it.
 
-# strand_endpoint <case-dir> <id>: make a tmux endpoint read `missing` the way
-# a destroyed window does - a successful session inventory that omits the exact
-# window.
-strand_endpoint() {  # <case-dir> <id>
-  : > "$1/fake/windows"
-}
-
-# Every tmux `missing` refuses on BOTH verbs, whatever produced it. tmux is the
-# one verified backend whose absence cannot be proven from a task record: the
-# record carries no socket identity for the endpoint, and any inventory
-# describes only the server this process happens to address. So a window that
-# is merely on a server this seat cannot reach is indistinguishable from one
-# that was destroyed, and neither verb will guess.
-assert_tmux_missing_refuses() {  # <case-dir> <id> <what-was-staged>
-  local dir=$1 id=$2 what=$3 out rc brief_before
-
-  out=$(run_spawn "$dir" "$id" --relaunch --harness claude); rc=$?
-  expect_code 1 "$rc" "relaunch must refuse a tmux endpoint whose absence cannot be proven ($what)"$'\n'"$out"
-  assert_absent "$dir/fake/created-windows" "a refused relaunch must not create a window ($what)"
-  assert_absent "$dir/fake/created-sessions" "a refused relaunch must not create a session ($what)"
-  [ ! -s "$dir/fake/literal" ] || fail "a refused relaunch must send nothing into any pane ($what)"
-
-  brief_before=$(cat "$dir/home/data/$id/brief.md")
-  out=$(run_control "$dir" "$id" exit); rc=$?
-  expect_code 1 "$rc" "exit must refuse a tmux endpoint whose absence cannot be proven ($what)"$'\n'"$out"
-  assert_not_contains "$out" "endpoint-gone" \
-    "exit must not report a stop it cannot see ($what)"
-  [ ! -s "$dir/fake/literal" ] || fail "a refused exit must send nothing into any pane ($what)"
-
-  out=$(run_control "$dir" "$id" relaunch --note "this note must never reach a live agent"); rc=$?
-  expect_code 1 "$rc" "the relaunch transaction must fail closed ($what)"$'\n'"$out"
-  [ "$(cat "$dir/home/data/$id/brief.md")" = "$brief_before" ] \
-    || fail "a refused relaunch edited instructions an agent that may still be running is reading ($what)"
-  assert_absent "$dir/fake/created-windows" "a refused transaction must not create a window ($what)"
-  assert_absent "$dir/fake/created-sessions" "a refused transaction must not create a session ($what)"
-  [ ! -s "$dir/fake/literal" ] || fail "a refused transaction must launch nothing ($what)"
-}
-
-test_tmux_refuses_a_window_missing_from_its_session() {
-  local dir
-  dir=$(new_case tmux-gone rl60)
-  add_ship_task "$dir" rl60 claude
-  strand_endpoint "$dir" rl60
-  assert_tmux_missing_refuses "$dir" rl60 "window absent from a readable session inventory"
-  pass "tmux: a window absent from its session refuses both verbs rather than being assumed gone"
-}
-
-test_tmux_refuses_a_session_that_cannot_be_found() {
-  local dir
-  dir=$(new_case tmux-nosession rl61)
-  add_ship_task "$dir" rl61 claude
-  # Real tmux's answer to a renamed session, and to a different
-  # TMUX_TMPDIR/socket: definitive about the SESSION, silent about whether the
-  # window and its agent survived elsewhere.
-  : > "$dir/fake/session-missing"
-  assert_tmux_missing_refuses "$dir" rl61 "recorded session not found"
-  pass "tmux: an unfindable session refuses both verbs, so a live agent is never duplicated"
-}
-
-test_tmux_refuses_when_the_server_is_gone() {
-  local dir
-  dir=$(new_case tmux-noserver rl62)
-  add_ship_task "$dir" rl62 claude
-  # No server on the socket this process addresses. Another server may still be
-  # running the task's window, and the record cannot say which socket is its.
-  : > "$dir/fake/server-dead"
-  assert_tmux_missing_refuses "$dir" rl62 "no tmux server on this socket"
-  pass "tmux: a dead server on this socket refuses both verbs rather than proving absence"
-}
-
 test_reclaim_refuses_an_unreadable_endpoint() {
   local dir out rc
   dir=$(new_case gone-unreadable rl63)
   add_ship_task "$dir" rl63 claude
-  # The inventory itself fails non-definitively. That is not evidence of
+  # The agent read itself fails non-definitively. That is not evidence of
   # absence, and reading it as one is exactly how two agents end up in one
   # endpoint.
-  : > "$dir/fake/inventory-broken"
+  : > "$dir/fake/agent-unreadable"
 
   out=$(run_spawn "$dir" rl63 --relaunch --harness claude); rc=$?
   expect_code 1 "$rc" "an unreadable endpoint must still refuse"
@@ -1723,7 +1629,7 @@ make_herdr_stub() {  # <case-dir>
   local fb="$1/fakebin"
   mkdir -p "$fb"
   # The herdr server-ensure poll must actually wait between reads, so this case
-  # keeps the real sleep rather than the tmux cases' instant stub.
+  # keeps the real sleep rather than the other cases' instant stub.
   rm -f "$fb/sleep"
   cat > "$fb/herdr" <<'SH'
 #!/usr/bin/env bash
@@ -1786,11 +1692,11 @@ case "${1:-} ${2:-}" in
     fi
     exit 0 ;;
   'pane send-text')
-    # Mirrors the tmux fake's `becomes`: delivering the launch brief is what
+    # Mirrors the shared provider's `becomes`: delivering the launch brief is what
     # makes an agent exist on this pane, so the control plane's alive-wait can
     # observe the replacement come up. A launch arrives as a short line sourcing
     # the staged launch file rather than the literal command, so read that file
-    # back before deciding what was delivered - exactly as the tmux fake above
+    # back before deciding what was delivered - exactly as the provider above
     # and tests/fixtures.sh do.
     payload=${4:-}
     case "$payload" in
@@ -1849,8 +1755,11 @@ SH
 # restart). Pass a different id to model a pane that genuinely did not.
 add_herdr_ship_task() {  # <case-dir> <id> [session] [surviving-pane]
   local dir=$1 id=$2 ses=${3:-fmlab} survivor=${4:-'%7'}
-  local home="$dir/home" proj="$dir/proj" wt="$dir/wt"
-  fm_git_worktree "$proj" "$wt" "task-$id"
+  local home="$dir/home" proj="$dir/proj" wt
+  mkdir -p "$home/config"
+  printf '%s\n' "$home.task-copies" > "$home/config/git-worktree-root"
+  wt=$(fm_test_native_task_worktree "$home" "$id" "$proj" "task-$id") || fail "could not create the native copy for $id"
+  ln -sfn "$wt" "$dir/wt"
   mkdir -p "$home/data/$id"
   cat > "$home/data/$id/brief.md" <<EOF
 # Task
@@ -1863,8 +1772,9 @@ EOF
   {
     echo "window=$ses:%7"
     echo "endpoint_task_id=$id"
+    echo allocator=git
     echo "worktree=$wt"
-    echo "project=$proj"
+    echo "project=$(cd "$proj" && pwd -P)"
     echo "harness=claude"
     echo "kind=ship"
     echo "mode=no-mistakes"
@@ -2088,7 +1998,7 @@ test_herdr_reclaim_keeps_the_task_whole() {
     "a reclaim destroyed or rewrote an uncommitted change"
   assert_present "$dir/wt/committed.txt" "a reclaim destroyed committed work"
 
-  [ "$(meta_field "$dir" rl75 worktree)" = "$dir/wt" ] \
+  [ "$(meta_field "$dir" rl75 worktree)" = "$(cd "$dir/wt" && pwd -P)" ] \
     || fail "a reclaim must keep the recorded worktree"
   [ "$(meta_field "$dir" rl75 pr)" = "https://example.invalid/pr/7" ] \
     || fail "a reclaim dropped a record row it does not own"
@@ -2282,7 +2192,7 @@ test_exit_and_relaunch_remove_the_dialog_file
 test_exit_removes_the_dialog_file_before_releasing_the_lock
 test_two_project_recovery_preserves_independent_approval_and_work
 test_same_harness_relaunch_keeps_identity_and_reuses_the_endpoint
-test_native_relaunch_preserves_copy_and_recorded_allocator_after_config_switch
+test_native_relaunch_preserves_copy_and_reservation
 test_relaunch_refuses_before_exit_when_the_composer_holds_pending_text
 test_relaunch_refuses_before_exit_when_the_composer_state_is_unproven
 test_relaunch_from_linked_home_preserves_recorded_worktree
@@ -2330,9 +2240,6 @@ test_spawn_relaunch_refuses_a_pending_authoritative_close
 test_spawn_relaunch_refuses_contradicting_flags
 test_spawn_relaunch_refuses_an_unrecorded_task
 test_spawn_relaunch_refuses_a_pane_outside_the_worktree
-test_tmux_refuses_a_window_missing_from_its_session
-test_tmux_refuses_a_session_that_cannot_be_found
-test_tmux_refuses_when_the_server_is_gone
 test_reclaim_refuses_an_unreadable_endpoint
 test_herdr_relaunch_resumes_only_the_registered_pi_session
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server

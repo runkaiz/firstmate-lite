@@ -32,7 +32,7 @@ fm_sup_task_parked() {
   backend=$FM_BACKEND_VALIDATED_BACKEND
   target=$FM_BACKEND_VALIDATED_TARGET
   # Use only local runtime reads, even when a task carries a remote endpoint.
-  case "$backend" in tmux|herdr) ;; *) return 1 ;; esac
+  case "$backend" in herdr) ;; *) return 1 ;; esac
 
   FM_BACKLOG_ROW_TIMEOUT_SECS=1 FM_STATE_OVERRIDE="$state" \
     "$FM_SUP_LIB_DIR/fm-captain-hold.sh" open "$id" || return 1

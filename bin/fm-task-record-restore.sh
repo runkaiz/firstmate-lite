@@ -72,7 +72,7 @@ fm_backend_validate_task_endpoint "$TMP" "$ID" || refuse 'endpoint identity is i
 [ "$(fm_backend_target_of_meta "$TMP")" = "$ENDPOINT" ] && [ -n "$ENDPOINT" ] || refuse 'endpoint mismatch'
 PROJECT=$(fm_meta_get "$TMP" project)
 WORKTREE=$(fm_meta_get "$TMP" worktree)
-lock=$(fm_treehouse_project_lock_path "$PROJECT") || refuse 'cannot resolve project lock'
+lock=$(fm_project_copy_lock_path "$PROJECT") || refuse 'cannot resolve project lock'
 fm_lock_try_acquire "$lock" || refuse 'project allocation is busy'
 PROJECT_LOCK=$lock
 lock="$STATE/.control-$ID.lock"

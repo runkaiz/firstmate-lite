@@ -2,10 +2,10 @@
 # tests/fm-control-herdr-smoke.test.sh - real-herdr smoke test for the agent
 # lifecycle control plane (bin/fm-control.sh).
 #
-# tmux is the control plane's reference backend and is covered hermetically in
-# tests/fm-control.test.sh. herdr is the OTHER backend whose recovery-grade
-# agent-state classifier the control plane is allowed to trust, so its
-# behavior is pinned here against the REAL binary rather than a stub: whether
+# The control plane is covered hermetically in tests/fm-control.test.sh. Herdr
+# is the backend whose recovery-grade agent-state classifier the control plane
+# is allowed to trust, so its behavior is pinned here against the REAL binary
+# rather than a stub: whether
 # an agent is running, and therefore whether a lifecycle verb may act at all,
 # comes from herdr's own agent registry.
 #
@@ -92,15 +92,21 @@ Exercise Herdr lifecycle control safely.
 Keep the isolated endpoint and worktree intact.
 EOF
 
-# A real git worktree so the control plane's checkpoint has a real local copy.
+# A reserved native copy so checkpoint and relaunch share the same ownership.
+# shellcheck source=bin/fm-git-worktree-lib.sh disable=SC1091
+. "$ROOT/bin/fm-git-worktree-lib.sh"
 PROJ="$SCRATCH/proj"
-WT="$SCRATCH/wt"
 mkdir -p "$PROJ"
 git -C "$PROJ" init -q
 printf '# proj\n' > "$PROJ/README.md"
 git -C "$PROJ" add README.md
 git -C "$PROJ" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' commit -qm initial
-git -C "$PROJ" worktree add --quiet -b hsmoke "$WT"
+SOURCE_REF=$(git -C "$PROJ" symbolic-ref HEAD)
+BASE=$(git -C "$PROJ" rev-parse HEAD)
+fm_git_worktree_allocate "$HOME_DIR/state" hsmoke "$HOME_DIR" "$PROJ" "$SCRATCH/copies" "$BASE" "$SOURCE_REF" \
+  || fail "could not allocate the native task copy"
+WT=$FM_GIT_WORKTREE_PATH
+git -C "$WT" switch -qc fm/hsmoke || fail "could not create the task branch"
 PROJ_REAL=$(cd "$PROJ" && pwd -P)
 WT_REAL=$(cd "$WT" && pwd -P)
 
@@ -123,6 +129,7 @@ EOF
   echo "window=$SESSION:$PANE_ID"
   echo "endpoint_task_id=hsmoke"
   echo "worktree=$WT"
+  echo "allocator=git"
   echo "project=$PROJ"
   echo "harness=claude"
   echo "kind=ship"
@@ -244,9 +251,9 @@ pass "real herdr: interrupt refuses when herdr's own agent registry reports no a
 # A registration alone no longer proves an agent (issue #4115): the adapter
 # verifies the pane's processes through the real `pane process-info` view. So
 # the registered agent is backed by a real agent-named foreground process - a
-# symlink named `claude` to the fm_agent_standin stand-in decided above, the same
-# construction tests/fm-tmux-agent-liveness.test.sh uses (the symlink name is
-# what the kernel records as argv[0]; tests/lib.sh owns why it is never a copy).
+# symlink named `claude` to the fm_agent_standin stand-in decided above (the
+# symlink name is what the kernel records as argv[0]; tests/lib.sh owns why it
+# is never a copy).
 AGENT_BIN="$SCRATCH/agentbin"
 mkdir -p "$AGENT_BIN"
 ln -s "$STANDIN_BIN" "$AGENT_BIN/claude"

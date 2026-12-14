@@ -185,66 +185,6 @@ test_helper_lab_home_admits() {
   pass "fm-gate-refuse-lib: marked lab home permitted in a gate; unmarked home or an override stay refused"
 }
 
-test_lab_home_private_tmux_socket_survives_deep_paths() {
-  local root=$TMP/deep lab socket_dir ready socket_path depth=0
-  local real_tmux
-  real_tmux=$(command -v tmux) || fail "tmux is required for the lab socket behavioral test"
-  while [ "${#root}" -le 150 ]; do
-    root="$root/long-directory-segment"
-    depth=$((depth + 1))
-  done
-  mkdir -p "$root"
-  lab="$root/lab-home"
-  lab=$("$LABHOME" create "$lab") || fail "could not create lab home under a long path"
-  socket_dir=$("$LABHOME" tmux-dir "$lab") || fail "could not create the lab's private tmux directory"
-  socket_path="$socket_dir/tmux-$(id -u)/fm-lab"
-  ready="$lab/state/primary-started"
-  [ "${#lab}" -gt 120 ] || fail "lab path was not deliberately long enough"
-  [ "${#socket_path}" -lt 60 ] || fail "tmux socket path is not short: $socket_path"
-  local mode owner
-  case "$(uname -s)" in
-    Darwin) mode=$(stat -f '%Lp' "$socket_dir"); owner=$(stat -f '%u' "$socket_dir") ;;
-    *) mode=$(stat -c '%a' "$socket_dir"); owner=$(stat -c '%u' "$socket_dir") ;;
-  esac
-  [ "$mode" = 700 ] || fail "private tmux directory mode is not 0700"
-  [ "$owner" = "$(id -u)" ] || fail "private tmux directory is not owned by the current user"
-  [ "${socket_dir#/tmp/fml.}" != "$socket_dir" ] || fail "socket directory is not under the short /tmp/fml prefix"
-
-  cleanup_deep_lab() {
-    env TMUX_TMPDIR="$socket_dir" "$real_tmux" -L fm-lab kill-server >/dev/null 2>&1 || true
-    "$LABHOME" teardown "$lab" >/dev/null 2>&1 || true
-    fm_test_cleanup
-  }
-  trap cleanup_deep_lab EXIT
-  # shellcheck disable=SC2016 # The fake primary expands $1 in its own sh process.
-  env TMUX_TMPDIR="$socket_dir" "$real_tmux" -L fm-lab -f /dev/null new-session -d -s primary \
-    /bin/sh -c 'printf started > "$1"; exec sleep 60' sh "$ready" \
-    || fail "tmux could not start the fake primary through the lab socket"
-  [ -S "$socket_path" ] || fail "tmux did not create its socket in the private short directory"
-  local attempts=0
-  while [ ! -f "$ready" ] && [ "$attempts" -lt 20 ]; do sleep 0.05; attempts=$((attempts + 1)); done
-  [ -f "$ready" ] || fail "fake primary did not start"
-  env TMUX_TMPDIR="$socket_dir" "$real_tmux" -L fm-lab has-session -t primary \
-    || fail "primary session is not reachable through the lab's TMUX_TMPDIR"
-  if "$LABHOME" teardown "$lab" >/dev/null 2>&1; then
-    fail "lab teardown removed the directory while its server was running"
-  fi
-  [ -d "$socket_dir" ] || fail "refused active-server teardown removed the socket directory"
-  env TMUX_TMPDIR="$socket_dir" "$real_tmux" -L fm-lab kill-server \
-    || fail "could not stop the isolated lab tmux server"
-  mkdir -p "$TMP/failing-tmux-bin"
-  printf '#!/bin/sh\necho "tmux: probe failed" >&2\nexit 1\n' > "$TMP/failing-tmux-bin/tmux"
-  chmod +x "$TMP/failing-tmux-bin/tmux"
-  if PATH="$TMP/failing-tmux-bin:$PATH" "$LABHOME" teardown "$lab" >/dev/null 2>&1; then
-    fail "lab teardown removed the directory when its tmux probe failed"
-  fi
-  [ -d "$socket_dir" ] || fail "failed-probe teardown removed the socket directory"
-  "$LABHOME" teardown "$lab" || fail "lab tmux directory teardown failed"
-  [ ! -e "$socket_dir" ] || fail "lab teardown left the private tmux directory behind"
-  trap fm_test_cleanup EXIT
-  pass "fm-lab-home: a primary starts on a private short tmux socket from a long lab path and teardown removes it"
-}
-
 test_lab_home_helper() {
   local lab populated unlistable newline out rc
   # create on an absent path mints the marker and the stock layout.
@@ -287,14 +227,15 @@ run_spawn() {
       FM_ROOT_OVERRIDE='' FM_HOME="$home" \
       FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
       FM_PROJECTS_OVERRIDE="$home/projects" FM_CONFIG_OVERRIDE="$home/config" \
-      FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$pane" TMUX=fake,1,0 \
+      FM_SPAWN_NO_GUARD=1 FM_BACKEND=herdr HERDR_SESSION=fm-test \
       PATH="$fakebin:$PATH" "$@" \
       "$SPAWN" "$id" "$proj" codex --mode no-mistakes --yolo off ) 2>&1
 }
 
 test_spawn_refuses_and_admits() {
   local home proj fakebin wt out rc
-  home="$TMP/spawn-home"; mkdir -p "$home/data"
+  home="$TMP/spawn-home"; mkdir -p "$home/data" "$home/config"
+  printf '%s\n' "$home.task-copies" > "$home/config/git-worktree-root"
   proj=$(make_normal_repo "$TMP/spawn-proj")
   fm_git_add_origin "$proj" "$TMP/spawn-origin.git"
   fakebin=$(make_spawn_fakebin "$TMP/spawn-fake")
@@ -325,36 +266,21 @@ test_spawn_refuses_and_admits() {
 
 # --- fm-send ----------------------------------------------------------------
 
-# A fake tmux that logs send-keys to FM_TMUX_LOG and reports live endpoints
-# (mirrors tests/fm-send-strict), so a successful send is observable and a
-# refused one leaves an empty log (proving no message was typed).
+# A fake Herdr whose live lane-ok pane runs an idle codex behind an empty
+# composer and logs every typed text to FM_SEND_TEXT_LOG, so a successful send is
+# observable and a refused one leaves an empty log (proving no message was typed).
 make_send_fakebin() {
   local dir=$1 fakebin
   fakebin=$(fm_fakebin "$dir")
-  cat > "$fakebin/tmux" <<'SH'
+  fm_test_fake_herdr "$fakebin"
+  fm_test_herdr_seed "$fakebin" lane-ok codex
+  printf '╭────╮\n│    │\n╰────╯\n' > "$fakebin/.screen-empty"
+  cat > "$fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
-set -u
-case "${1:-}" in
-  send-keys)
-    shift; literal=0; target=
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -t) target=$2; shift 2 ;;
-        -l) literal=1; shift ;;
-        *) break ;;
-      esac
-    done
-    printf 'send-keys target=%s literal=%s arg=%s\n' "$target" "$literal" "${1:-}" >> "$FM_TMUX_LOG"
-    exit 0 ;;
-  display-message)
-    for a in "$@"; do case "$a" in *cursor_y*) printf '1\n'; exit 0 ;; esac; done
-    printf '%%1\n'; exit 0 ;;
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n'; exit 0 ;;
-  list-windows) printf 'fm-lane-ok\n'; exit 0 ;;
-esac
+[ "$1 $2" != 'pane send-text' ] || printf 'send-text target=%s arg=%s\n' "$3" "$4" >> "$FM_SEND_TEXT_LOG"
 exit 0
 SH
-  chmod +x "$fakebin/tmux"
+  chmod +x "$fakebin/.herdr-hook"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$fakebin/sleep"
   chmod +x "$fakebin/sleep"
   printf '%s\n' "$fakebin"
@@ -365,7 +291,8 @@ run_send() {
   local cwd=$1 home=$2 fakebin=$3 log=$4 target=$5 text=$6; shift 6
   ( cd "$cwd" && env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS \
       "PATH=$fakebin:$PATH" "FM_HOME=$home" "FM_ROOT_OVERRIDE=$home" \
-      "FM_TMUX_LOG=$log" "FM_SEND_SETTLE=0" "$@" \
+      FM_BACKEND=herdr HERDR_SESSION=fm-test "FM_FAKE_HERDR_SCREEN=$fakebin/.screen-empty" \
+      "FM_SEND_TEXT_LOG=$log" "FM_SEND_SETTLE=0" "$@" \
       "$SEND" "$target" "$text" ) 2>&1
 }
 
@@ -373,8 +300,8 @@ test_send_refuses_and_admits() {
   local home fakebin log out rc
   home="$TMP/send-home"; mkdir -p "$home/state"
   fakebin=$(make_send_fakebin "$TMP/send-fake")
-  log="$TMP/send-tmux.log"
-  fm_write_meta "$home/state/lane-ok.meta" "window=sess:fm-lane-ok" "kind=ship" "harness=codex"
+  log="$TMP/send-text.log"
+  fm_test_write_herdr_meta "$home/state/lane-ok.meta" lane-ok "kind=ship" "harness=codex"
 
   # env-marker refuse.
   : > "$log"
@@ -399,26 +326,23 @@ test_send_refuses_and_admits() {
   [ "$(bash -c '. "$1"; fm_task_inbox_body "$2"' _ "$ROOT/bin/fm-task-inbox-lib.sh" \
       "$home/state/lane-ok.inbox/001.msg")" = "hello captain" ] \
     || fail "send: normal steer was not durably enqueued"
-  assert_not_contains "$(cat "$log")" "literal=1 arg=hello captain" \
+  assert_not_contains "$(cat "$log")" "arg=hello captain" \
     "send: normal steer payload must not be typed"
-  assert_contains "$(cat "$log")" "target=sess:fm-lane-ok literal=1 arg=: Firstmate instruction waiting" \
+  assert_contains "$(cat "$log")" "target=wlane-ok:p1 arg=: Firstmate instruction waiting" \
     "send: normal steer should ring the durable inbox doorbell"
   pass "fm-send: refuses on marker and gate-worktree backstop; a normal steer uses the inbox"
 }
 
 # --- fm-teardown ------------------------------------------------------------
 
-# make_teardown_case <name> -> echoes a case dir holding a LANDED no-mistakes ship
-# task (HEAD reachable from origin), so a normal teardown genuinely succeeds and a
-# refused one leaves the task untouched (mirrors tests/fm-teardown make_case).
+# make_teardown_case <name> -> echoes a case dir holding a LANDED local-only ship
+# task (a native copy still at its base, its Herdr endpoint gone), so a normal
+# teardown genuinely succeeds and a refused one leaves the task untouched.
 make_teardown_case() {
-  local name=$1 case_dir fakebin t
+  local name=$1 case_dir fakebin wt
   case_dir="$TMP/$name"; fakebin="$case_dir/fakebin"
   mkdir -p "$case_dir/state" "$case_dir/config" "$case_dir/data" "$fakebin"
-  for t in treehouse tmux; do
-    printf '#!/usr/bin/env bash\nexit 0\n' > "$fakebin/$t"
-    chmod +x "$fakebin/$t"
-  done
+  fm_test_fake_herdr "$fakebin"
   cat > "$fakebin/gh-axi" <<'SH'
 #!/usr/bin/env bash
 case "${1:-} ${2:-}" in
@@ -435,22 +359,11 @@ esac
 exit 0
 SH
   chmod +x "$fakebin/gh-axi" "$fakebin/gh"
-  git init -q --bare "$case_dir/origin.git"
-  git -C "$case_dir/origin.git" symbolic-ref HEAD refs/heads/main
-  git clone -q "$case_dir/origin.git" "$case_dir/_seed" 2>/dev/null
-  git -C "$case_dir/_seed" commit -q --allow-empty -m "origin baseline"
-  git -C "$case_dir/_seed" push -q origin main
-  rm -rf "$case_dir/_seed"
-  git clone -q "$case_dir/origin.git" "$case_dir/project"
-  git -C "$case_dir/project" remote set-head origin main 2>/dev/null || true
-  git -C "$case_dir/project" worktree add -q -b fm/task-x1 "$case_dir/wt" main
-  git -C "$case_dir/wt" commit -q --allow-empty -m "shippable work"
-  git -C "$case_dir/wt" push -q origin fm/task-x1
-  git -C "$case_dir/project" fetch -q origin
-  fm_write_meta "$case_dir/state/task-x1.meta" \
-    "window=firstmate:fm-task-x1" "endpoint_task_id=task-x1" \
-    "worktree=$case_dir/wt" "project=$case_dir/project" \
-    "kind=ship" "mode=no-mistakes" "spawn_gen=spawn-gate-refuse-task-x1"
+  fm_git_init_commit "$case_dir/project"
+  wt=$(fm_test_native_task_worktree "$case_dir" task-x1 "$case_dir/project" fm/task-x1)
+  fm_test_write_herdr_meta "$case_dir/state/task-x1.meta" task-x1 "allocator=git" \
+    "worktree=$wt" "project=$case_dir/project" "branch=fm/task-x1" \
+    "kind=ship" "mode=local-only" "spawn_gen=spawn-gate-refuse-task-x1"
   touch "$case_dir/state/.last-watcher-beat"
   printf '%s\n' "$case_dir"
 }
@@ -459,7 +372,7 @@ SH
 run_teardown() {
   local cwd=$1 case_dir=$2; shift 2
   ( cd "$cwd" && env -u NO_MISTAKES_GATE -u FM_GATE_REFUSE_BYPASS \
-      "FM_ROOT_OVERRIDE=$ROOT" "FM_STATE_OVERRIDE=$case_dir/state" \
+      "FM_HOME=$case_dir" "FM_ROOT_OVERRIDE=$ROOT" "FM_STATE_OVERRIDE=$case_dir/state" \
       "FM_DATA_OVERRIDE=$case_dir/data" "FM_CONFIG_OVERRIDE=$case_dir/config" \
       "PATH=$case_dir/fakebin:$PATH" "$@" \
       "$TEARDOWN" task-x1 ) 2>&1
@@ -532,7 +445,6 @@ test_helper_path_backstop_refuses
 test_helper_normal_is_noop
 test_helper_lab_home_admits
 test_lab_home_helper
-test_lab_home_private_tmux_socket_survives_deep_paths
 test_spawn_refuses_and_admits
 test_send_refuses_and_admits
 test_teardown_refuses_and_admits

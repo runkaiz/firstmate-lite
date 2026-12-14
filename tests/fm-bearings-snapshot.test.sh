@@ -6,9 +6,9 @@
 # report pointers.
 set -u
 
-# shellcheck source=tests/lib.sh
+# shellcheck source=tests/fixtures.sh
 # shellcheck disable=SC1091
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck disable=SC1091
 # shellcheck source=bin/fm-tasks-axi-lib.sh
 # shellcheck disable=SC1091
@@ -38,19 +38,10 @@ make_fakebin() {  # <dir>
 [ "${FAKE_NM_SLEEP:-0}" = 1 ] && sleep 30
 exit 0
 SH
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-case "${1:-}" in
-  display-message) case "$*" in *dead-*) exit 1 ;; *) printf '%%1\n' ;; esac ;;
-  capture-pane)
-    case "$*" in
-      *fm-domain-alpha*) printf 'stale terminal summary: Phase 7 started\n> \n' ;;
-      *) printf 'all quiet\n> \n' ;;
-    esac
-    ;;
-esac
-exit 0
-SH
+  # Every recorded task names a live pane running its harness as an idle agent,
+  # except dead-* tasks, whose endpoints are gone.
+  fm_test_fake_herdr "$fb"
+  fm_test_fake_herdr_from_metas "$fb" "$1/state" idle 'dead-*'
   cat > "$fb/gh" <<'SH'
 #!/usr/bin/env bash
 echo "gh $*" >> "$NET_LOG"
@@ -77,7 +68,7 @@ SH
 echo "curl $*" >> "$NET_LOG"
 exit 1
 SH
-  chmod +x "$fb/no-mistakes" "$fb/tmux" "$fb/gh" "$fb/gh-axi" "$fb/curl"
+  chmod +x "$fb/no-mistakes" "$fb/gh" "$fb/gh-axi" "$fb/curl"
   printf '%s\n' "$fb"
 }
 
@@ -129,7 +120,7 @@ write_fixture() {  # <home>
 EOF
   printf '# Scout X\n' > "$home/data/scout-x/report.md"
   fm_write_meta "$home/state/ship-task.meta" \
-    "window=firstmate:fm-ship-task" \
+    "window=fm-test:wship-task:p1" "backend=herdr" "endpoint_task_id=ship-task" "herdr_session=fm-test" "herdr_workspace_id=wship-task" "herdr_tab_id=wship-task:t1" "herdr_pane_id=wship-task:p1" \
     "worktree=$home/projects/ship-wt" \
     "project=firstmate" \
     "harness=claude" \
@@ -139,7 +130,7 @@ EOF
   record_claude_state "$home/state" ship-task busy
   printf 'working: building the thing\n' > "$home/state/ship-task.status"
   fm_write_meta "$home/state/scout-x.meta" \
-    "window=firstmate:fm-scout-x" \
+    "window=fm-test:wscout-x:p1" "backend=herdr" "endpoint_task_id=scout-x" "herdr_session=fm-test" "herdr_workspace_id=wscout-x" "herdr_tab_id=wscout-x:t1" "herdr_pane_id=wscout-x:p1" \
     "worktree=$home/projects/ship-wt" \
     "project=firstmate" \
     "harness=claude" \
@@ -148,7 +139,7 @@ EOF
   record_claude_state "$home/state" scout-x idle
   printf 'done: report ready\n' > "$home/state/scout-x.status"
   fm_write_meta "$home/state/mate.meta" \
-    "window=firstmate:fm-mate" \
+    "window=fm-test:wmate:p1" "backend=herdr" "endpoint_task_id=mate" "herdr_session=fm-test" "herdr_workspace_id=wmate" "herdr_tab_id=wmate:t1" "herdr_pane_id=wmate:p1" \
     "worktree=$mate" \
     "project=$mate" \
     "harness=codex" \
@@ -159,7 +150,7 @@ EOF
   printf 'needs-decision [key=race]: pick subscribe order\n' > "$home/state/mate.status"
   printf 'done: an unrelated subtask finished\n' >> "$home/state/mate.status"
   fm_write_meta "$home/state/external-wait.meta" \
-    "window=firstmate:fm-external-wait" \
+    "window=fm-test:wexternal-wait:p1" "backend=herdr" "endpoint_task_id=external-wait" "herdr_session=fm-test" "herdr_workspace_id=wexternal-wait" "herdr_tab_id=wexternal-wait:t1" "herdr_pane_id=wexternal-wait:p1" \
     "worktree=$home/projects/ship-wt" \
     "project=firstmate" \
     "harness=claude" \
@@ -182,7 +173,7 @@ EOF
 EOF
   mkdir -p "$mate/projects/mate"
   fm_write_meta "$mate/state/mate.meta" \
-    "window=firstmate:fm-mate" "worktree=$mate/projects/mate" "project=firstmate" \
+    "window=fm-test:wmate:p1" "backend=herdr" "endpoint_task_id=mate" "herdr_session=fm-test" "herdr_workspace_id=wmate" "herdr_tab_id=wmate:t1" "herdr_pane_id=wmate:p1" "worktree=$mate/projects/mate" "project=firstmate" \
     "harness=claude" "kind=ship" "mode=no-mistakes"
   record_claude_state "$mate/state" mate idle
   printf 'needs-decision [key=race]: pick subscribe order\n' > "$mate/state/mate.status"
@@ -234,7 +225,7 @@ write_domain_alpha_fixture() {  # <parent-home> <secondmate-home>
   printf 'domain-alpha\n' > "$mate/.fm-secondmate-home"
   printf -- '- domain-alpha - sample rollout (home: %s; scope: sample rollout and legal release; projects: sample; added 2026-07-13)\n' \
     "$mate" > "$home/data/secondmates.md"
-  fm_write_secondmate_meta "$home/state/domain-alpha.meta" "$mate" "firstmate:fm-domain-alpha" sample
+  fm_write_secondmate_meta "$home/state/domain-alpha.meta" "$mate" "" sample
   printf 'working [key=phase7]: Phase 7 started\n' > "$home/state/domain-alpha.status"
   cat > "$mate/data/backlog.md" <<'EOF'
 ## In flight
@@ -298,7 +289,7 @@ make_landed_secondmate() {  # <parent> <id>
 }
 
 write_parent_secondmate_event() {  # <parent> <id> <home> <note>
-  fm_write_secondmate_meta "$1/state/$2.meta" "$3" "firstmate:fm-$2" sample
+  fm_write_secondmate_meta "$1/state/$2.meta" "$3" "" sample
   printf 'working [key=%s]: %s\n' "$2" "$4" > "$1/state/$2.status"
 }
 
@@ -633,7 +624,7 @@ test_include_prs_maps_custom_branch_prefix_to_task() {
   local home fakebin json
   home=$(make_home custom-prefix); write_fixture "$home"
   fm_write_meta "$home/state/ship-task.meta" \
-    "window=firstmate:fm-ship-task" \
+    "window=fm-test:wship-task:p1" "backend=herdr" "endpoint_task_id=ship-task" "herdr_session=fm-test" "herdr_workspace_id=wship-task" "herdr_tab_id=wship-task:t1" "herdr_pane_id=wship-task:p1" \
     "worktree=$home/projects/ship-wt" \
     "project=firstmate" \
     "harness=claude" \
@@ -708,7 +699,7 @@ write_large_fixture() {  # <home> <count>
     printf -- '- [ ] gate-%s - Gate %s blocked-by: task-%s (repo: repo-%s) (kind: ship)\n' "$i" "$i" "$i" "$i" >> "$home/data/backlog.md"
     printf -- '- [ ] decision-%s - Decision %s (repo: repo-%s) (kind: captain) (hold: captain choice pending) (hold-kind: captain)\n' "$i" "$i" "$i" >> "$home/data/backlog.md"
     fm_write_meta "$home/state/$id.meta" \
-      "window=firstmate:fm-$id" \
+      "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" \
       "worktree=$home/projects/$id" \
       "project=repo-$i" \
       "harness=codex" \
@@ -823,7 +814,7 @@ test_completed_scout_report_not_pending() {
   fakebin=$(make_fakebin "$home")
   mkdir -p "$home/projects/lav-wt" "$home/data/lavish-103"
   fm_write_meta "$home/state/lavish-103.meta" \
-    "window=firstmate:fm-lavish-103" \
+    "window=fm-test:wlavish-103:p1" "backend=herdr" "endpoint_task_id=lavish-103" "herdr_session=fm-test" "herdr_workspace_id=wlavish-103" "herdr_tab_id=wlavish-103:t1" "herdr_pane_id=wlavish-103:p1" \
     "worktree=$home/projects/lav-wt" \
     "project=firstmate" \
     "harness=codex" \
@@ -1171,7 +1162,7 @@ another free-form note without checkbox
 ## Done
 EOF
   fm_write_meta "$home/state/structured-ship.meta" \
-    "window=firstmate:fm-structured-ship" \
+    "window=fm-test:wstructured-ship:p1" "backend=herdr" "endpoint_task_id=structured-ship" "herdr_session=fm-test" "herdr_workspace_id=wstructured-ship" "herdr_tab_id=wstructured-ship:t1" "herdr_pane_id=wstructured-ship:p1" \
     "worktree=$home/projects/structured-ship" \
     "project=firstmate" \
     "harness=codex" \
@@ -1215,7 +1206,7 @@ test_main_orphan_counterfactual_meta_clears_inventory_warning() {
 ## Done
 EOF
   fm_write_meta "$home/state/visible-ship.meta" \
-    "window=firstmate:fm-visible-ship" \
+    "window=fm-test:wvisible-ship:p1" "backend=herdr" "endpoint_task_id=visible-ship" "herdr_session=fm-test" "herdr_workspace_id=wvisible-ship" "herdr_tab_id=wvisible-ship:t1" "herdr_pane_id=wvisible-ship:p1" \
     "worktree=$home/projects/orphan-ship" \
     "project=firstmate" \
     "harness=codex" \
@@ -1232,7 +1223,7 @@ EOF
       and ([.gates[].id] | index("queued-ship") != null)
   ' >/dev/null || fail "pre-meta orphan fixture failed: $json_before"
   fm_write_meta "$home/state/orphan-ship.meta" \
-    "window=firstmate:fm-orphan-ship" \
+    "window=fm-test:worphan-ship:p1" "backend=herdr" "endpoint_task_id=orphan-ship" "herdr_session=fm-test" "herdr_workspace_id=worphan-ship" "herdr_tab_id=worphan-ship:t1" "herdr_pane_id=worphan-ship:p1" \
     "worktree=$home/projects/orphan-ship" \
     "project=firstmate" \
     "harness=codex" \
@@ -1256,7 +1247,7 @@ seed_working_child() {  # <mate-home> <id> <doing> [repo]
   printf -- '- [ ] %s - %s%s (kind: ship) (since 2026-07-13)\n' \
     "$id" "$doing" "$repo_field" >> "$mate/data/backlog.md"
   fm_write_meta "$mate/state/$id.meta" \
-    "window=firstmate:fm-$id" "worktree=$mate/projects/$id" "project=sample" \
+    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "worktree=$mate/projects/$id" "project=sample" \
     "harness=claude" "kind=ship" "mode=no-mistakes"
   record_claude_state "$mate/state" "$id" busy
   printf 'working: %s\n' "$doing" > "$mate/state/$id.status"
@@ -1285,7 +1276,7 @@ EOF
     for id in working-live working-live-two working-blocked working-dated working-aged; do
       mkdir -p "$home/projects/$id"
       fm_write_meta "$home/state/$id.meta" \
-        "window=firstmate:fm-$id" "worktree=$home/projects/$id" "project=sample" \
+        "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "worktree=$home/projects/$id" "project=sample" \
         "harness=claude" "kind=ship" "mode=no-mistakes"
       record_claude_state "$home/state" "$id" busy
       printf 'working: active held work\n' > "$home/state/$id.status"
@@ -1372,7 +1363,7 @@ test_underway_and_gate_rows_carry_the_durable_name_and_filed_date() {
 ## Done
 EOF
   fm_write_meta "$home/state/main-ship.meta" \
-    "window=firstmate:fm-main-ship" "worktree=$home/projects/main-wt" "project=firstmate" \
+    "window=fm-test:wmain-ship:p1" "backend=herdr" "endpoint_task_id=main-ship" "herdr_session=fm-test" "herdr_workspace_id=wmain-ship" "herdr_tab_id=wmain-ship:t1" "herdr_pane_id=wmain-ship:p1" "worktree=$home/projects/main-wt" "project=firstmate" \
     "harness=claude" "kind=ship" "mode=no-mistakes"
   record_claude_state "$home/state" main-ship busy
   printf 'working: no-mistakes review round 2\n' > "$home/state/main-ship.status"
@@ -1410,11 +1401,11 @@ test_main_captain_readiness_matches_secondmate_projection() {
 ## Done
 EOF
   fm_write_meta "$home/state/prep.meta" \
-    "window=firstmate:fm-prep" "worktree=$home/projects/prep" "project=firstmate" \
+    "window=fm-test:wprep:p1" "backend=herdr" "endpoint_task_id=prep" "herdr_session=fm-test" "herdr_workspace_id=wprep" "herdr_tab_id=wprep:t1" "herdr_pane_id=wprep:p1" "worktree=$home/projects/prep" "project=firstmate" \
     "harness=codex" "kind=ship" "mode=no-mistakes"
   printf 'working: preparing main canary\n' > "$home/state/prep.status"
   fm_write_meta "$home/state/observation.meta" \
-    "window=firstmate:fm-observation" "worktree=$home/projects/observation" "project=firstmate" \
+    "window=fm-test:wobservation:p1" "backend=herdr" "endpoint_task_id=observation" "herdr_session=fm-test" "herdr_workspace_id=wobservation" "herdr_tab_id=wobservation:t1" "herdr_pane_id=wobservation:p1" "worktree=$home/projects/observation" "project=firstmate" \
     "harness=codex" "kind=scout" "mode=scout"
   printf 'paused: observation is deliberately held\n' > "$home/state/observation.status"
   fakebin=$(make_fakebin "$home")
@@ -1477,9 +1468,9 @@ test_task_teardown_during_metadata_capture_does_not_abort_snapshot() {
 ## Done
 EOF
   fm_write_meta "$home/state/a-hold.meta" \
-    "window=fixture:a-hold" "project=firstmate" "harness=claude" "kind=ship" "mode=no-mistakes"
+    "window=fm-test:wa-hold:p1" "backend=herdr" "endpoint_task_id=a-hold" "herdr_session=fm-test" "herdr_workspace_id=wa-hold" "herdr_tab_id=wa-hold:t1" "herdr_pane_id=wa-hold:p1" "project=firstmate" "harness=claude" "kind=ship" "mode=no-mistakes"
   fm_write_meta "$home/state/z-gone.meta" \
-    "window=fixture:z-gone" "project=firstmate" "harness=claude" "kind=ship" "mode=no-mistakes"
+    "window=fm-test:wz-gone:p1" "backend=herdr" "endpoint_task_id=z-gone" "herdr_session=fm-test" "herdr_workspace_id=wz-gone" "herdr_tab_id=wz-gone:t1" "herdr_pane_id=wz-gone:p1" "project=firstmate" "harness=claude" "kind=ship" "mode=no-mistakes"
   printf 'working: stable fixture\n' > "$home/state/a-hold.status"
   cat > "$fakebin/cp" <<'SH'
 #!/usr/bin/env bash
@@ -1536,7 +1527,7 @@ test_current_state_uses_captured_status_observation() {
 ## Done
 EOF
   fm_write_meta "$home/state/captured-status.meta" \
-    "window=fixture:captured-status" "worktree=$worktree" "project=firstmate" \
+    "window=fm-test:wcaptured-status:p1" "backend=herdr" "endpoint_task_id=captured-status" "herdr_session=fm-test" "herdr_workspace_id=wcaptured-status" "herdr_tab_id=wcaptured-status:t1" "herdr_pane_id=wcaptured-status:p1" "worktree=$worktree" "project=firstmate" \
     "harness=claude" "kind=ship" "mode=no-mistakes" "spawn_gen=stable-generation"
   printf 'working: captured state\n' > "$home/state/captured-status.status"
   record_claude_state "$home/state" captured-status idle
@@ -1559,8 +1550,8 @@ SH
     || fail "fleet snapshot failed during captured status race"
   printf '%s' "$json" | jq -e '
     .tasks[] | select(.id == "captured-status")
-    | .current_state.state == "working"
-      and .current_state.source == "status-log"
+    | .current_state.state == "idle"
+      and .current_state.source == "pane"
       and .paths.status_log.last_event.raw == "working: captured state"
       and .hints.pending_decision == false
       and .hints.open_decisions == []
@@ -1585,16 +1576,23 @@ test_relaunched_task_does_not_inherit_reused_endpoint_state() {
 ## Done
 EOF
   fm_write_meta "$home/state/generation-race.meta" \
-    "window=fixture:fm-generation-race" "worktree=$worktree" "project=firstmate" \
+    "window=fm-test:wgeneration-race:p1" "backend=herdr" "endpoint_task_id=generation-race" "herdr_session=fm-test" "herdr_workspace_id=wgeneration-race" "herdr_tab_id=wgeneration-race:t1" "herdr_pane_id=wgeneration-race:p1" "worktree=$worktree" "project=firstmate" \
     "harness=claude" "kind=ship" "mode=no-mistakes" "spawn_gen=old-generation"
   printf 'working: old generation\n' > "$home/state/generation-race.status"
-  cat > "$fakebin/tmux" <<'SH'
+  # The first Herdr probe finds the old endpoint gone while a replacement
+  # generation rewrites the record behind it.
+  cat > "$fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
-if [ "${1:-}" = display-message ]; then
-  if mkdir "$RACE_ONCE" 2>/dev/null; then
-    tmp="$RACE_META.tmp.$$"
-    cat > "$tmp" <<EOF
-window=fixture:fm-generation-race
+if mkdir "$RACE_ONCE" 2>/dev/null; then
+  tmp="$RACE_META.tmp.$$"
+  cat > "$tmp" <<EOF
+window=fm-test:wgeneration-race:p1
+backend=herdr
+endpoint_task_id=generation-race
+herdr_session=fm-test
+herdr_workspace_id=wgeneration-race
+herdr_tab_id=wgeneration-race:t1
+herdr_pane_id=wgeneration-race:p1
 worktree=$RACE_WORKTREE
 project=firstmate
 harness=claude
@@ -1602,17 +1600,14 @@ kind=ship
 mode=no-mistakes
 spawn_gen=new-generation
 EOF
-    mv "$tmp" "$RACE_META"
-    printf 'needs-decision[replacement]: replacement-only decision https://github.com/acme/firstmate/pull/999\n' > "$RACE_STATUS"
-    mkdir -p "$(dirname "$RACE_REPORT")"
-    printf 'replacement-only report\n' > "$RACE_REPORT"
-  fi
-  # The old endpoint disappeared while a replacement reused the same target.
-  exit 1
+  mv "$tmp" "$RACE_META"
+  printf 'needs-decision[replacement]: replacement-only decision https://github.com/acme/firstmate/pull/999\n' > "$RACE_STATUS"
+  mkdir -p "$(dirname "$RACE_REPORT")"
+  printf 'replacement-only report\n' > "$RACE_REPORT"
 fi
 exit 0
 SH
-  chmod +x "$fakebin/tmux"
+  chmod +x "$fakebin/.herdr-hook"
 
   json=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_SNAPSHOT_NOW=2026-07-11T18:00:00Z \
     FM_SNAPSHOT_NOW_EPOCH=1783792800 NET_LOG="$home/net.log" \
@@ -1674,7 +1669,7 @@ SH
   i=1
   while [ "$i" -le 5 ]; do
     fm_write_meta "$home/state/local-$i.meta" \
-      "window=fixture:local-$i" "worktree=$worktree" "project=firstmate" \
+      "window=fm-test:wlocal-$i:p1" "backend=herdr" "endpoint_task_id=local-$i" "herdr_session=fm-test" "herdr_workspace_id=wlocal-$i" "herdr_tab_id=wlocal-$i:t1" "herdr_pane_id=wlocal-$i:p1" "worktree=$worktree" "project=firstmate" \
       "harness=claude" "kind=ship" "mode=no-mistakes"
     printf 'working: synthetic fixture\n' > "$home/state/local-$i.status"
     i=$((i + 1))
@@ -1749,7 +1744,7 @@ test_landed_exited_task_shows_finished_not_gone() {
     git -C "$wt" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m work
     git -C "$wt" update-ref refs/heads/main "fm/$id~1"
     printf -- '- [ ] %s - Task %s (repo: firstmate) (kind: ship) (since 2026-07-11)\n' "$id" "$id" >> "$home/data/backlog.md"
-    fm_write_meta "$home/state/$id.meta" "window=firstmate:fm-$id" "worktree=$wt" "project=$wt" \
+    fm_write_meta "$home/state/$id.meta" "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "worktree=$wt" "project=$wt" \
       "harness=codex" "kind=ship" "mode=local-only" "branch=fm/$id" "base_branch=main"
     printf 'done: branch ready\n' > "$home/state/$id.status"
   done
@@ -1803,7 +1798,7 @@ test_ahoy_completion_does_not_infer_pr_readiness() {
 ## Done
 EOF
   fm_write_meta "$home/state/ship-task.meta" \
-    "window=firstmate:fm-ship-task" "worktree=$worktree" "project=firstmate" \
+    "window=fm-test:wship-task:p1" "backend=herdr" "endpoint_task_id=ship-task" "herdr_session=fm-test" "herdr_workspace_id=wship-task" "herdr_tab_id=wship-task:t1" "herdr_pane_id=wship-task:p1" "worktree=$worktree" "project=firstmate" \
     "harness=claude" "kind=ship" "mode=no-mistakes" "pr=https://github.com/o/r/pull/1"
   cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash

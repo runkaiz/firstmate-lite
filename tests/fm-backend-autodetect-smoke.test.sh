@@ -12,14 +12,6 @@
 # session, with a scratch FM_HOME and scratch local-only project. Concurrent
 # copies therefore never share the default session or a workspace namespace.
 #
-# The complementary "tmux nested inside herdr resolves to tmux, silently" case
-# is covered as a fast, deterministic fake-tmux fm-spawn.sh test in
-# tests/fm-backend.test.sh (test_spawn_autodetect_nesting_resolves_tmux_silently).
-# Reproducing a genuinely nested real-tmux-inside-real-herdr pane here would
-# need a live attached tmux client, which a background test script cannot
-# manufacture; the selection LOGIC for that case is already exercised for real
-# by fm_backend_detect's own unit coverage plus that fake-tmux fm-spawn test.
-#
 # Safety (2026-07-02 incident): every test-owned Herdr operation goes through
 # bin/fm-herdr-lab.sh, which appends the named session flag and verifies the
 # default fleet session is unchanged after teardown. Never replace the helper
@@ -45,7 +37,7 @@ assert_not_contains_local() {  # <haystack> <needle> <msg>
 
 command -v herdr >/dev/null 2>&1 || { echo "skip: herdr not found"; exit 0; }
 command -v jq >/dev/null 2>&1 || { echo "skip: jq not found (required by the herdr adapter)"; exit 0; }
-command -v treehouse >/dev/null 2>&1 || { echo "skip: treehouse not found (required by fm-spawn.sh)"; exit 0; }
+command -v lsof >/dev/null 2>&1 || { echo "skip: lsof not found (required by native task copies)"; exit 0; }
 
 export FM_GATE_REFUSE_BYPASS=1
 
@@ -76,9 +68,8 @@ ID="autodetectsmoke1"
 WT=
 cleanup_all() {
   local cleanup_status=0
-  [ -n "$WT" ] && command -v treehouse >/dev/null 2>&1 && treehouse return --force "$WT" >/dev/null 2>&1
   "$HERDR_LAB_HELPER" teardown "$HERDR_LAB_SESSION" || cleanup_status=$?
-  rm -rf "$TMP_ROOT"
+  rm -rf "$TMP_ROOT" "$TMP_ROOT.task-copies"
   return "$cleanup_status"
 }
 on_exit() {
@@ -97,6 +88,8 @@ mkdir -p "$STATE" "$DATA/$ID" "$CONFIG"
 # Backend auto-detection is what is under test here, so opt out of the default-on
 # presentation projection and keep the assertions on the flat per-home workspace.
 printf 'off\n' > "$CONFIG/herdr-presentation-spaces"
+# Native task copies live outside the home; cleanup removes this private root.
+printf '%s\n' "$TMP_ROOT.task-copies" > "$CONFIG/git-worktree-root"
 cat > "$DATA/$ID/brief.md" <<'EOF'
 # Task
 ## Captain's intent

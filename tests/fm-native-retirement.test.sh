@@ -10,7 +10,7 @@ set -u
 TMP_ROOT=$(fm_test_tmproot fm-native-retirement)
 GIT_ID=(-c user.name=test -c user.email=test@example.invalid)
 
-# One home, one project, one native copy with a gone tmux endpoint.
+# One home, one project, one native copy with a gone Herdr endpoint.
 make_case() { # <name> <kind> <mode-or-empty>
   CASE="$TMP_ROOT/$1"
   HOME_DIR="$CASE/home"
@@ -28,10 +28,7 @@ make_case() { # <name> <kind> <mode-or-empty>
     || fail "$1 allocation failed"
   WT=$FM_GIT_WORKTREE_PATH
   FAKE=$(fm_fakebin "$CASE/fake")
-  cat > "$FAKE/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$1" in list-windows) printf 'main\n' ;; display-message) exit 1 ;; esac
-SH
+  fm_test_fake_herdr "$FAKE"
   cat > "$FAKE/gh" <<'SH'
 #!/usr/bin/env bash
 [ "$1 $2" = 'pr view' ] || exit 1
@@ -42,8 +39,9 @@ SH
 [ "$*" = 'axi sync --check' ] && [ -n "${FM_TEST_SYNC_FILE:-}" ] && cat "$FM_TEST_SYNC_FILE"
 exit 0
 SH
-  chmod +x "$FAKE/tmux" "$FAKE/gh" "$FAKE/no-mistakes"
-  local fields=("window=native-fixture:fm-$ID" "endpoint_task_id=$ID" 'backend=tmux'
+  chmod +x "$FAKE/gh" "$FAKE/no-mistakes"
+  local fields=("window=fm-test:w$ID:p1" "endpoint_task_id=$ID" 'backend=herdr' 'herdr_session=fm-test'
+    "herdr_workspace_id=w$ID" "herdr_tab_id=w$ID:t1" "herdr_pane_id=w$ID:p1"
     "worktree=$WT" "project=$PROJ" "kind=$2" 'spawn_gen=s1792922400.123.456' 'allocator=git')
   [ -z "$3" ] || fields+=("mode=$3" "branch=fm/$ID")
   fm_write_meta "$HOME_DIR/state/$ID.meta" "${fields[@]}"
@@ -141,7 +139,7 @@ pass 'malformed and foreign completion notes refuse without changing the queue o
 make_case scout scout ''
 mv "$HOME_DIR/state/$ID.meta" "$CASE/archived.meta"
 digest=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CASE/archived.meta")
-restore() { env FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-task-record-restore.sh" "$ID" "$1" "$2" s1792922400.123.456 "native-fixture:fm-$ID"; }
+restore() { env FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-task-record-restore.sh" "$ID" "$1" "$2" s1792922400.123.456 "fm-test:w$ID:p1"; }
 { cat "$CASE/archived.meta"; printf 'mode=no-mistakes\n'; } > "$CASE/moded.meta"
 moded=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$CASE/moded.meta")
 if out=$(restore "$CASE/moded.meta" "$moded" 2>&1); then fail 'scout record naming a delivery contract was restored'; fi
@@ -210,16 +208,16 @@ retained || fail 'merge refusal lost native resources'
 cp "$HOME_DIR/state/$ID.meta" "$CASE/native.meta"
 sed 's/^allocator=git$/allocator=treehouse/' "$CASE/native.meta" > "$HOME_DIR/state/$ID.meta"
 mv "$HOME_DIR/state/$ID.git-worktree" "$CASE/reservation"
-if out=$(teardown 2>&1); then fail 'legacy teardown lost unlanded merge resolution'; fi
-assert_contains "$out" 'work not yet merged into local' 'legacy merge refusal reason'
-[ -d "$WT" ] && [ -f "$HOME_DIR/state/$ID.meta" ] || fail 'legacy merge refusal lost resources'
+if out=$(teardown 2>&1); then fail 'legacy Treehouse teardown lost unlanded merge resolution'; fi
+assert_contains "$out" 'allocated by the removed Treehouse pool' 'legacy Treehouse record refusal reason'
+[ -d "$WT" ] && [ -f "$HOME_DIR/state/$ID.meta" ] || fail 'legacy Treehouse refusal lost resources'
 mv "$CASE/native.meta" "$HOME_DIR/state/$ID.meta"
 mv "$CASE/reservation" "$HOME_DIR/state/$ID.git-worktree"
 git -C "$PROJ" "${GIT_ID[@]}" merge -s ours --no-edit "fm/$ID" >/dev/null
 out=$(teardown 2>&1)
 expect_code 0 "$?" "ancestral merge was not retired: $out"
 retired || fail 'ancestral merge retirement left resources'
-pass 'native and legacy teardown reject unlanded merge resolutions and accept ancestral merges'
+pass 'native teardown rejects unlanded merge resolutions, a legacy Treehouse record refuses outright, and ancestral merges retire'
 
 # C: unlanded commits kept by the recorded branch ref (operating-adoption shape).
 make_case retain ship local-only
@@ -589,14 +587,17 @@ if [ "${FM_TEST_CONTROL_FAIL:-0}" = 1 ]; then echo 'error: stub control refused'
 echo 'stopped'
 SH
   chmod +x "$CASE/root/bin/fm-control.sh"
-  cat > "$FAKE/tmux" <<'SH'
+  # The worker's pane stays live until the stub control stops it.
+  fm_test_fake_herdr_pane "$FAKE" "w$ID" "w$ID:t1" "w$ID:p1" "$WT" codex
+  cat > "$FAKE/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
-case "$1" in
-  list-windows) printf 'main\n'; [ -f "$FM_TEST_CASE/stopped" ] || printf 'fm-%s\n' "$FM_TEST_ID" ;;
-  *) exit 1 ;;
-esac
+state="${0%/*}/.herdr-state.json"
+if [ -f "$FM_TEST_CASE/stopped" ]; then
+  jq '.tabs |= map(select(.pane_id != "w\(env.FM_TEST_ID):p1"))' "$state" > "$state.tmp" && mv "$state.tmp" "$state"
+fi
+exit 0
 SH
-  chmod +x "$FAKE/tmux"
+  chmod +x "$FAKE/.herdr-hook"
   printf '%s\n' "$2" > "$HOME_DIR/state/$ID.status"
 }
 stop_teardown() {
@@ -638,31 +639,17 @@ test_stop_marked_lab() (
   printf 'harness=codex\n' >> "$HOME_DIR/state/$ID.meta"
   mkdir -p "$WT/node_modules/pkg"
   printf 'module\n' > "$WT/node_modules/pkg/index.js"
-  cat > "$FAKE/tmux" <<'SH'
+  # The live codex pane sits in the copy with an empty composer; a typed /quit
+  # exits the agent and leaves its shell.
+  fm_test_fake_herdr_pane "$FAKE" "w$ID" "w$ID:t1" "w$ID:p1" "$WT" codex
+  printf '╭────╮\n│    │\n╰────╯\n' > "$CASE/screen"
+  cat > "$FAKE/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
-case "$1" in
-  list-windows)
-    printf 'main\n'
-    [ -f "$FM_TEST_CASE/closed" ] || printf 'fm-%s\n' "$FM_TEST_ID" ;;
-  display-message)
-    case "${*: -1}" in
-      *pane_current_command*)
-        if [ -f "$FM_TEST_CASE/stopped" ]; then printf 'bash\n'; else printf 'codex\n'; fi ;;
-      *pane_current_path*) printf '%s\n' "$FM_TEST_WORKTREE" ;;
-      *pane_pid*) printf '%s\n' "$$" ;;
-      *cursor_y*) printf '1\n' ;;
-      *) exit 1 ;;
-    esac ;;
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n' ;;
-  send-keys)
-    if [ "${*: -1}" = /quit ]; then
-      printf '/quit\n' >> "$FM_TEST_CASE/control.log"
-      touch "$FM_TEST_CASE/stopped"
-    fi ;;
-  kill-window) touch "$FM_TEST_CASE/closed" ;;
-  *) exit 1 ;;
-esac
+[ "$1 $2 $4" != 'pane send-text /quit' ] || printf '/quit\n' >> "$FM_TEST_CASE/control.log"
+exit 0
 SH
+  chmod +x "$FAKE/.herdr-hook"
+  export FM_BACKEND=herdr HERDR_SESSION=fm-test FM_FAKE_HERDR_LAUNCH_AGENT=1 FM_FAKE_HERDR_SCREEN="$CASE/screen"
   export FM_HOME="$HOME_DIR" FM_TEST_CASE="$CASE" FM_TEST_ID="$ID" FM_TEST_WORKTREE="$WT"
   export PATH="$FAKE:$PATH"
   printf 'working [at=1792922400]: still implementing\n' > "$HOME_DIR/state/$ID.status"
@@ -717,24 +704,18 @@ PYTHON
   lsof -a -p "$SHELL_PID" -d cwd -Fn | grep -Fx "n$WT" >/dev/null || fail 'fixture shell does not hold the copy cwd'
 }
 
-for scenario in herdr-success herdr-failed herdr-unconfirmed herdr-foreign tmux-success; do
+for scenario in herdr-success herdr-failed herdr-unconfirmed herdr-foreign; do
   make_case "$scenario" ship local-only
-  backend=${scenario%%-*}
   start_shell endpoint
   endpoint_pid=$SHELL_PID
   mkdir -p "$WT/build"
   printf 'generated bytes\n' > "$WT/build/output"
   fm_write_meta "$HOME_DIR/state/$ID.meta" \
-    "window=native-fixture:w1:p1" "endpoint_task_id=$ID" "backend=$backend" \
+    "window=native-fixture:w1:p1" "endpoint_task_id=$ID" "backend=herdr" \
     "worktree=$WT" "project=$PROJ" 'kind=ship' 'mode=local-only' \
     'spawn_gen=s1792922400.123.456' 'allocator=git'
-  if [ "$backend" = tmux ]; then
-    sed "s/window=native-fixture:w1:p1/window=native-fixture:fm-$ID/" "$HOME_DIR/state/$ID.meta" > "$CASE/meta"
-    mv "$CASE/meta" "$HOME_DIR/state/$ID.meta"
-  else
-    printf '%s\n' 'herdr_session=native-fixture' 'herdr_workspace_id=w1' \
-      'herdr_tab_id=w1:t1' 'herdr_pane_id=w1:p1' >> "$HOME_DIR/state/$ID.meta"
-  fi
+  printf '%s\n' 'herdr_session=native-fixture' 'herdr_workspace_id=w1' \
+    'herdr_tab_id=w1:t1' 'herdr_pane_id=w1:p1' >> "$HOME_DIR/state/$ID.meta"
   cat > "$FAKE/close-endpoint" <<'SH'
 #!/usr/bin/env bash
 case "${FM_TEST_CLOSE_FAIL:-}" in failed) exit 1 ;; unconfirmed) exit 0 ;; esac
@@ -768,23 +749,10 @@ case "$1 $2" in
   'workspace list') printf '%s\n' '{"result":{"workspaces":[]}}' ;;
 esac
 SH
-  cat > "$FAKE/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$1" in
-  list-windows) printf 'main\n'; [ -f "$FM_TEST_CASE/closed" ] || printf 'fm-retire-%s\n' "${FM_TEST_CASE##*/}" ;;
-  display-message)
-    case "${*: -1}" in
-      '#{pane_pid}') cat "$FM_TEST_CASE/endpoint.pid" ;;
-      '#{pane_current_command}') printf 'bash\n' ;;
-      *) exit 1 ;;
-    esac ;;
-  kill-window) exec close-endpoint ;;
-esac
-SH
-  chmod +x "$FAKE/herdr" "$FAKE/tmux" "$FAKE/close-endpoint"
+  chmod +x "$FAKE/herdr" "$FAKE/close-endpoint"
   preserve_teardown() { FM_TEST_CASE="$CASE" teardown --preserve-untracked build; }
   case "$scenario" in
-    herdr-success|tmux-success)
+    herdr-success)
       if out=$(FM_TEST_CASE="$CASE" teardown 2>&1); then fail 'plain teardown discarded generated leftovers'; fi
       assert_contains "$out" 'closed the idle endpoint' 'plain refusal did not confirm the endpoint close'
       if [ ! -f "$CASE/closed" ] || kill -0 "$endpoint_pid" 2>/dev/null; then

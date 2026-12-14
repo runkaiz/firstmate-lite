@@ -746,7 +746,7 @@ test_extension_handoff_keeps_queued_wake_warning() {
 }
 
 # The tolerance is scoped to the extension model alone. Every persistent-watcher
-# primary (codex, opencode, grok, kimi, tmux, unknown) must keep alarming on the
+# primary (codex, opencode, grok, kimi, unknown) must keep alarming on the
 # same state, even when Pi extension markers happen to be present on disk.
 test_persistent_model_ignores_extension_evidence() {
   local dir home out pid

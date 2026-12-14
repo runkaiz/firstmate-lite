@@ -6,8 +6,8 @@
 # for a leading `$<skill>` invocation (e.g. `$no-mistakes`). Submitting before the
 # popup settles lets it swallow the Enter, so the line never submits. fm-send
 # absorbs this by pausing `settle` seconds AFTER typing and BEFORE the (retried)
-# Enter - the first sleep fm_tmux_submit_core makes. These tests pin the
-# settle-SELECTION matrix hermetically (stubbed tmux + sleep, no real agent):
+# Enter - the first sleep the backend submit core makes. These tests pin the
+# settle-SELECTION matrix hermetically (fake herdr + sleep, no real agent):
 #
 # The settle matrix governs the TYPED plane (harness-native invocations and
 # explicit backend targets); a task-selector message that is not an invocation
@@ -16,15 +16,15 @@
 #   /...            -> 1.2  (universal; `/` only starts a command, never plain text)
 #   $... to codex   -> 1.2  (scoped: codex opens a `$<skill>` popup)
 #   $... to claude  -> inbox plane (NOT codex: `$` commonly starts plain text)
-#   $... explicit   -> 0.3  (session:window target has no meta -> harness unknown
+#   $... explicit   -> 0.3  (session:pane target has no meta -> harness unknown
 #                            -> non-codex safe default, still typed)
 #   plain text      -> inbox plane for a selector, 0.3 typed for an explicit target
 #
-# The popup-settle is the FIRST sleep recorded: fm_tmux_submit_core types the text,
+# The popup-settle is the FIRST sleep recorded: the submit core types the text,
 # then `sleep "$settle"`, then the Enter-retry loop (sleep 0.4 each) and finally
 # fm-send's own post-submit FM_SEND_SETTLE pause. So tail-vs-head matters: this
 # suite asserts on the HEAD sleep, distinct from fm-send-settle.test.sh which pins
-# the TAIL (post-submit) pause. The retried Enter in fm_tmux_submit_core remains the
+# the TAIL (post-submit) pause. The retried Enter in the submit core remains the
 # real safety net; this settle is only the optimization that lets the popup clear so
 # the first Enter lands.
 #
@@ -35,33 +35,23 @@
 # shellcheck disable=SC2016
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 SEND="$ROOT/bin/fm-send.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-send-popup-settle)
 
-# Same stub shape as fm-send-settle.test.sh: a fake tmux that drives the submit
-# path to a clean "empty" verdict on the first Enter, and a fake sleep that records
-# every requested duration (one per line) into FM_SLEEP_LOG instead of sleeping.
+# Same stub shape as fm-send-settle.test.sh: a fake herdr pane (fm-test:w1:p1)
+# with an idle registered agent and an empty bordered composer, so the submit
+# path reads "empty" on the first Enter, and a fake sleep that records every
+# requested duration (one per line) into FM_SLEEP_LOG instead of sleeping.
 make_stubs() {  # <dir> -> echoes fakebin dir
   local dir=$1 fb="$1/fakebin"
   mkdir -p "$fb"
-  cat > "$fb/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-case "${1:-}" in
-  send-keys) exit 0 ;;
-  display-message)
-    for a in "$@"; do case "$a" in *pane_current_command*) printf 'claude\n'; exit 0 ;; *cursor_y*) printf '1\n'; exit 0 ;; esac; done
-    printf 'fakepane\n'; exit 0 ;;
-  capture-pane) printf '╭────╮\n│    │\n╰────╯\n'; exit 0 ;;
-  list-windows) printf 'win\n'; exit 0 ;;
-esac
-exit 0
-SH
-  chmod +x "$fb/tmux"
+  fm_test_fake_herdr "$fb"
+  fm_test_fake_herdr_pane "$fb" w1 w1:t1 w1:p1
+  printf '╭────╮\n│    │\n╰────╯\n' > "$dir/screen"
   cat > "$fb/sleep" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "${1:-}" >> "$FM_SLEEP_LOG"
@@ -71,9 +61,24 @@ SH
   printf '%s\n' "$fb"
 }
 
+# record_herdr_task <home> <id> <harness>: metadata for the fake pane.
+record_herdr_task() {
+  fm_write_meta "$1/state/$2.meta" "window=fm-test:w1:p1" "backend=herdr" "herdr_session=fm-test" \
+    "herdr_workspace_id=w1" "herdr_tab_id=w1:t1" "herdr_pane_id=w1:p1" "harness=$3"
+}
+
+# run_popup_send <dir> <fakebin> <log> <target> <message>
+run_popup_send() {
+  local dir=$1 fb=$2 log=$3
+  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$dir/screen" \
+    FM_SEND_SETTLE=0 PATH="$fb:$PATH" \
+    FM_ROOT_OVERRIDE="$dir" FM_HOME="$dir" FM_SLEEP_LOG="$log" \
+    "$SEND" "$4" "$5" 2>/dev/null
+}
+
 # first_settle <expected> <label> <harness|--explicit> <message> [selector-form]: build a fresh
 # home, send <message> to a target whose meta records <harness> (or to a bare
-# session:window with NO meta when --explicit), and assert the FIRST recorded sleep
+# session:pane with NO meta when --explicit), and assert the FIRST recorded sleep
 # (the popup-settle) equals <expected>. FM_SEND_SETTLE=0 strips the trailing
 # post-submit pause so the log holds only the popup-settle plus the 0.4 Enter wait,
 # keeping the head assertion crisp. FM_ROOT_OVERRIDE points at a non-repo dir so
@@ -86,7 +91,7 @@ first_settle() {  # <expected> <label> <harness|--explicit> <message> [selector-
   dir="$TMP_ROOT/case-$RANDOM"; mkdir -p "$dir/state"
   fb=$(make_stubs "$dir"); log="$dir/sleep.log"; home="$dir"
   if [ "$harness" = --explicit ]; then
-    target="sess:win"
+    target="fm-test:w1:p1"
   else
     case "$selector_form" in
       exact)
@@ -101,12 +106,10 @@ first_settle() {  # <expected> <label> <harness|--explicit> <message> [selector-
         fail "$label: unknown selector form '$selector_form'"
         ;;
     esac
-    fm_write_meta "$home/state/$meta_id.meta" "window=sess:win" "harness=$harness"
+    record_herdr_task "$home" "$meta_id" "$harness"
   fi
   : > "$log"
-  env FM_SEND_SETTLE=0 PATH="$fb:$PATH" \
-    FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SLEEP_LOG="$log" \
-    "$SEND" "$target" "$msg" 2>/dev/null; rc=$?
+  run_popup_send "$dir" "$fb" "$log" "$target" "$msg"; rc=$?
   expect_code 0 "$rc" "$label: send should succeed"
   first=$(head -1 "$log")
   [ "$first" = "$expected" ] || fail "$label: expected popup-settle $expected, got '$first'"$'\n'"--- sleeps ---"$'\n'"$(cat "$log")"
@@ -124,11 +127,9 @@ rides_inbox() {  # <label> <harness> <message>
   local dir fb log home rc first
   dir="$TMP_ROOT/case-$RANDOM"; mkdir -p "$dir/state"
   fb=$(make_stubs "$dir"); log="$dir/sleep.log"; home="$dir"
-  fm_write_meta "$home/state/popupcase.meta" "window=sess:win" "harness=$harness"
+  record_herdr_task "$home" popupcase "$harness"
   : > "$log"
-  env FM_SEND_SETTLE=0 PATH="$fb:$PATH" \
-    FM_ROOT_OVERRIDE="$home" FM_HOME="$home" FM_SLEEP_LOG="$log" \
-    "$SEND" fm-popupcase "$msg" 2>/dev/null; rc=$?
+  run_popup_send "$dir" "$fb" "$log" fm-popupcase "$msg"; rc=$?
   expect_code 0 "$rc" "$label: send should succeed"
   grep -qF -- "$msg" "$home/state/popupcase.inbox/001.msg" \
     || fail "$label: the steer should be enqueued in the task inbox"
@@ -152,7 +153,7 @@ rides_inbox 'claude $-message' claude '$no-mistakes'
 # regression the codex scoping exists to prevent can no longer slow it.
 rides_inbox 'claude "$5/month"' claude '$5/month is cheap'
 
-# An explicit session:window target has no meta, so the harness is unknown and
+# An explicit session:pane target has no meta, so the harness is unknown and
 # treated as non-codex: the safe default keeps the fast path even for a `$` message.
 first_settle 0.3 'explicit target $message -> fast path (unknown harness)' --explicit '$no-mistakes'
 

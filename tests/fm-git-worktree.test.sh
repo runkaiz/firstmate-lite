@@ -27,6 +27,55 @@ allocate() {
 remove_copy() {
   fm_git_worktree_remove "$HOME_DIR/state" "$1" "$HOME_DIR" "$PROJ" "$COPY_ROOT/$1/worktree"
 }
+# A Herdr endpoint whose pane is gone: the missing-endpoint verdict teardown
+# accepts before it reaches the native removal checks.
+missing_herdr_endpoint() {  # <fakebin>
+  cat > "$1/herdr" <<'SH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  'pane get') printf '%s\n' '{"error":{"code":"pane_not_found"}}'; exit 1 ;;
+  'session list') printf '{"sessions":[{"name":"native-fixture","running":true,"socket_path":"%s"}]}\n' "$0.sock" ;;
+  'status --json') printf '%s\n' '{"server":{"running":true}}' ;;
+  'workspace list') printf '%s\n' '{"result":{"workspaces":[]}}' ;;
+  'pane process-info') exit 1 ;;
+esac
+SH
+  chmod +x "$1/herdr"
+}
+write_native_meta() {  # <meta> <id> <kind>
+  fm_write_meta "$1" \
+    "window=native-fixture:w1:p1" "endpoint_task_id=$2" 'backend=herdr' \
+    'herdr_session=native-fixture' 'herdr_workspace_id=w1' 'herdr_tab_id=w1:t1' 'herdr_pane_id=w1:p1' \
+    "worktree=$WT" "project=$PROJ" "kind=$3" 'mode=local-only' \
+    'spawn_gen=s1792922400.123.456' 'allocator=git'
+}
+
+for layout in xdg home; do
+  CASE="$TMP_ROOT/default-$layout"
+  user_home="$CASE/user"
+  data_home="$user_home/.local/share"
+  [ "$layout" != xdg ] || data_home="$CASE/data"
+  HOME_DIR="$user_home/firstmate"
+  PROJ="$data_home/firstmate"
+  fm_test_spawn_home "$HOME_DIR" codex
+  rm "$HOME_DIR/config/git-worktree-root"
+  fm_git_init_commit "$PROJ"
+  BASE=$(git -C "$PROJ" rev-parse HEAD)
+  MAIN=$(git -C "$PROJ" symbolic-ref --short HEAD)
+  xdg_home=$data_home
+  [ "$layout" != home ] || xdg_home=
+  COPY_ROOT=$(HOME="$user_home" XDG_DATA_HOME="$xdg_home" fm_git_worktree_root "$HOME_DIR/config") \
+    || fail "could not resolve the $layout default copy root"
+  allocate defaultcopy || fail "$layout default could not allocate against the shared installation"
+  WT=$FM_GIT_WORKTREE_PATH
+  [ -z "$(git -C "$PROJ" status --porcelain)" ] || fail "$layout default dirtied the shared installation"
+  case "$WT/" in "$PROJ/"*|"$HOME_DIR/"*) fail "$layout default copy is inside the installation or home" ;; esac
+  remove_copy defaultcopy || fail "$layout default copy could not be retired"
+  printf '%s\n' "$CASE/custom-copies" > "$HOME_DIR/config/git-worktree-root"
+  [ "$(HOME="$user_home" XDG_DATA_HOME="$xdg_home" fm_git_worktree_root "$HOME_DIR/config")" = "$CASE/custom-copies" ] \
+    || fail "$layout default overrode the configured root"
+done
+pass 'native default copies stay outside the shared installation and operational home'
 
 make_case resume
 allocate resumed || fail 'initial native allocation failed'
@@ -437,7 +486,7 @@ for kind in ship scout remote; do
   pass "native $kind selects exact accepted source on divergence and refuses duplicate spawn"
 done
 
-for scenario in tmux-manual tmux-rebased tmux-sibling tmux-c2 tmux-spend tmux-close tmux-retain herdr-manual; do
+for scenario in herdr-manual herdr-rebased herdr-sibling herdr-c2 herdr-spend herdr-close herdr-retain; do
   backend=${scenario%%-*}
   retirement=${scenario#*-}
   case "$retirement" in rebased|sibling|c2|spend) retirement=manual ;; esac
@@ -459,7 +508,7 @@ for scenario in tmux-manual tmux-rebased tmux-sibling tmux-c2 tmux-spend tmux-cl
   native_mode=local-only
   native_pr_head=
   native_merge_head=
-  if [ "$scenario" = tmux-sibling ] || [ "$scenario" = tmux-c2 ]; then
+  if [ "$scenario" = herdr-sibling ] || [ "$scenario" = herdr-c2 ]; then
     git clone -q --bare "$PROJ" "$CASE/origin.git"
     git -C "$PROJ" remote add origin https://github.com/fixture/project.git
     git -C "$PROJ" config "url.file://$CASE/origin.git.insteadOf" https://github.com/fixture/project.git
@@ -468,7 +517,7 @@ for scenario in tmux-manual tmux-rebased tmux-sibling tmux-c2 tmux-spend tmux-cl
     git -C "$WT" add delivered
     git -C "$WT" -c user.name=test -c user.email=test@example.invalid commit -qm producer
     original=$(git -C "$WT" rev-parse HEAD)
-    if [ "$scenario" = tmux-c2 ]; then
+    if [ "$scenario" = herdr-c2 ]; then
       # Model a pre-local-source-selection reservation, with accepted local
       # main ahead of origin. Only local ancestry may authorize retirement.
       sed "s|^source_ref=.*|source_ref=refs/remotes/origin/$MAIN|" "$HOME_DIR/state/$id.git-worktree" > "$CASE/legacy-reservation"
@@ -480,11 +529,11 @@ for scenario in tmux-manual tmux-rebased tmux-sibling tmux-c2 tmux-spend tmux-cl
       git -C "$CASE/origin.git" fetch -q "$PROJ" "$native_merge_head:refs/heads/$MAIN" "$native_pr_head:refs/pull/1/head"
     fi
   fi
-  if [ "$scenario" = tmux-spend ]; then
+  if [ "$scenario" = herdr-spend ]; then
     : > "$HOME_DIR/config/pipeline-spend"
     git -C "$WT" switch -qc "fm/$id"
   fi
-  if [ "$scenario" = tmux-rebased ]; then
+  if [ "$scenario" = herdr-rebased ]; then
     native_mode=no-mistakes
     git clone -q --bare "$PROJ" "$CASE/origin.git"
     git -C "$PROJ" remote add origin "$CASE/origin.git"
@@ -526,15 +575,6 @@ if [ "$*" = axi ] && [ "${NO_MISTAKES_NO_UPDATE_CHECK:-}" != 1 ]; then
 fi
 exit 0
 SH
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$1" in
-  list-windows)
-    [ "${FM_TEST_ENDPOINT_UNREADABLE:-0}" != 1 ] || exit 1
-    printf 'main\n' ;;
-  display-message) exit 1 ;;
-esac
-SH
   cat > "$fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
 case "$1 $2" in
@@ -551,14 +591,13 @@ case "$1 $2" in
   'pane process-info') exit 1 ;;
 esac
 SH
-  chmod +x "$fakebin/no-mistakes" "$fakebin/tmux" "$fakebin/herdr"
-  target="native-fixture:fm-$id"
-  [ "$backend" != herdr ] || target=native-fixture:w1:p1
+  chmod +x "$fakebin/no-mistakes" "$fakebin/herdr"
+  target=native-fixture:w1:p1
   fm_write_meta "$HOME_DIR/state/$id.meta" \
     "window=$target" "endpoint_task_id=$id" "backend=$backend" \
     "worktree=$WT" "project=$PROJ" 'kind=ship' "mode=$native_mode" \
     'spawn_gen=s1792922400.123.456' 'allocator=git'
-  if [ "$scenario" = tmux-rebased ]; then
+  if [ "$scenario" = herdr-rebased ]; then
     printf 'pr=https://example.invalid/fixture/project/pull/1\n' >> "$HOME_DIR/state/$id.meta"
   fi
   if [ "$backend" = herdr ]; then
@@ -567,7 +606,7 @@ SH
   fi
   run_native_teardown() {
     local sibling_args=()
-    if [ "$scenario" = tmux-sibling ]; then
+    if [ "$scenario" = herdr-sibling ]; then
       sibling_args=(--landed-pr https://github.com/fixture/project/pull/1 --landed-head "$native_pr_head" --preserve-untracked generated)
     fi
     env PATH="$fakebin:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
@@ -578,7 +617,7 @@ SH
       FM_TEST_NATIVE_MERGE_HEAD="${native_merge_head:-}" FM_TEST_NATIVE_BASE="$MAIN" \
       bash "$ROOT/bin/fm-teardown.sh" "$id" "${sibling_args[@]+"${sibling_args[@]}"}"
   }
-  if [ "$scenario" = tmux-manual ]; then
+  if [ "$scenario" = herdr-manual ]; then
     cp "$HOME_DIR/state/$id.meta" "$CASE/archived.meta"
     rm "$HOME_DIR/state/$id.meta"
     out=$(env PATH="$fakebin:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
@@ -623,7 +662,7 @@ SH
     fail "$backend unreadable endpoint permitted native removal"
   fi
   assert_contains "$out" 'live or unverified endpoint' "$backend refused for the wrong reason"
-  if [ "$scenario" = tmux-sibling ]; then
+  if [ "$scenario" = herdr-sibling ]; then
     for proof_fault in open wrong-url wrong-head wrong-base wrong-merge private-divergence; do
       case "$proof_fault" in
         open) out=$(FM_TEST_NATIVE_PR_STATE=OPEN run_native_teardown 2>&1); rc=$? ;;
@@ -645,7 +684,7 @@ SH
       assert_contains "$out" 'sibling PR landing is not proven' 'sibling proof failed for wrong reason'
     done
   fi
-  if [ "$scenario" = tmux-rebased ]; then
+  if [ "$scenario" = herdr-rebased ]; then
     if out=$(FM_TEST_NATIVE_PR_STATE=OPEN run_native_teardown 2>&1); then
       fail 'native teardown accepted an unmerged rebased PR'
     fi
@@ -663,7 +702,7 @@ SH
     [ -f "$WT/unique" ] && [ -f "$HOME_DIR/state/$id.meta" ] || fail 'unique-work refusal lost evidence'
     git -C "$WT" checkout -q --detach "$original"
   fi
-  if [ "$scenario" = tmux-sibling ]; then
+  if [ "$scenario" = herdr-sibling ]; then
     printf 'generated/\n' > "$CASE/ignore-generated"
     git -C "$PROJ" config core.excludesFile "$CASE/ignore-generated"
     mkdir "$WT/generated"
@@ -756,12 +795,12 @@ SH
   [ ! -e "$WT" ] && [ ! -e "$HOME_DIR/state/$id.meta" ] && [ ! -e "$HOME_DIR/state/$id.git-worktree" ] \
     || fail "$backend missing endpoint cleanup left copy or records"
   [ ! -e "$HOME_DIR/state/$id.backlog-close" ] || fail "$scenario replay left its retirement marker"
-  if [ "$scenario" = tmux-sibling ]; then
+  if [ "$scenario" = herdr-sibling ]; then
     [ "$(git -C "$PROJ" rev-parse "refs/heads/$MAIN")" = "$BASE" ] || fail 'sibling proof merged private local history'
     git -C "$PROJ" show-ref --verify --quiet refs/heads/retained-private || fail 'sibling cleanup deleted retained private lineage'
     [ "$(cat "$HOME_DIR/data/$id/preserved-artifacts/files/generated/result")" = 'owned evidence' ] || fail 'sibling retirement lost generated artifacts'
     pass 'exact sibling PR landing retires a contained local producer without merging private divergence'
-  elif [ "$scenario" = tmux-c2 ]; then
+  elif [ "$scenario" = herdr-c2 ]; then
     [ "$(git -C "$PROJ" rev-parse "refs/heads/$MAIN")" = "$original" ] || fail 'legacy local-only retirement changed accepted local history'
     pass 'legacy native local-only reservation accepts documented local default ancestry'
   fi
@@ -780,19 +819,13 @@ allocate "$id" || fail 'preservation fixture allocation failed'
 WT=$FM_GIT_WORKTREE_PATH
 KEEP="$HOME_DIR/data/$id/preserved-artifacts"
 fakebin=$(fm_fakebin "$CASE/fake")
-cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$1" in list-windows) printf 'main\n' ;; display-message) exit 1 ;; esac
-SH
+missing_herdr_endpoint "$fakebin"
 cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
 exit 0
 SH
-chmod +x "$fakebin/tmux" "$fakebin/no-mistakes"
-fm_write_meta "$HOME_DIR/state/$id.meta" \
-  "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
-  "worktree=$WT" "project=$PROJ" 'kind=ship' 'mode=local-only' \
-  'spawn_gen=s1792922400.123.456' 'allocator=git'
+chmod +x "$fakebin/no-mistakes"
+write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
 run_preserve_teardown() {
   env PATH="$fakebin:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
     FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
@@ -887,10 +920,7 @@ for scenario in reported generated explicit no-report no-inventory unfinished co
   WT=$FM_GIT_WORKTREE_PATH
   task_data="$HOME_DIR/data/$id"
   meta="$HOME_DIR/state/$id.meta"
-  fm_write_meta "$meta" \
-    "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
-    "worktree=$WT" "project=$PROJ" 'kind=scout' 'mode=local-only' \
-    'spawn_gen=s1792922400.123.456' 'allocator=git'
+  write_native_meta "$meta" "$id" scout
   if [ "$scenario" != unfinished ]; then
     printf 'done: scout report delivered\n' > "$HOME_DIR/state/$id.status"
   fi
@@ -922,7 +952,7 @@ for scenario in reported generated explicit no-report no-inventory unfinished co
   if [ "$scenario" = patch-write-failure ]; then
     printf 'existing evidence\n' > "$task_data/scratch"
   fi
-  fakebin="$TMP_ROOT/preserve/fake"
+  fakebin="$TMP_ROOT/preserve/fake/fakebin"
   scout_args=()
   if [ "$scenario" = explicit ]; then
     scout_args=(--preserve-untracked scratch-test.py)
@@ -991,10 +1021,8 @@ for scenario in committed historical unfinished no-report ship; do
   task_data="$HOME_DIR/data/$id"
   meta="$HOME_DIR/state/$id.meta"
   mkdir -p "$task_data"
-  fm_write_meta "$meta" \
-    "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
-    "worktree=$WT" "project=$PROJ" "kind=$kind" 'mode=local-only' \
-    'spawn_gen=s1792922400.123.456' 'allocator=git' 'decisions_reviewed=1'
+  write_native_meta "$meta" "$id" "$kind"
+  printf 'decisions_reviewed=1\n' >> "$meta"
   [ "$scenario" = unfinished ] || printf 'done: scout report delivered\n' > "$HOME_DIR/state/$id.status"
   [ "$scenario" = no-report ] || printf 'Scout report.\n' > "$task_data/report.md"
   if [ "$scenario" = historical ]; then
@@ -1007,7 +1035,7 @@ for scenario in committed historical unfinished no-report ship; do
   fi
   moved=$(git -C "$WT" rev-parse HEAD)
   printf 'untracked scratch\n' > "$WT/observations.txt"
-  fakebin="$TMP_ROOT/preserve/fake"
+  fakebin="$TMP_ROOT/preserve/fake/fakebin"
   case "$scenario" in
     unfinished|no-report|ship)
       if out=$(run_preserve_teardown --archive-scout-head --preserve-untracked observations.txt 2>&1); then
@@ -1060,19 +1088,13 @@ allocate "$id" || fail 'weave fixture allocation failed'
 WT=$FM_GIT_WORKTREE_PATH
 KEEP="$HOME_DIR/data/$id/preserved-artifacts"
 fakebin=$(fm_fakebin "$CASE/fake")
-cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$1" in list-windows) printf 'main\n' ;; display-message) exit 1 ;; esac
-SH
+missing_herdr_endpoint "$fakebin"
 cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
 exit 0
 SH
-chmod +x "$fakebin/tmux" "$fakebin/no-mistakes"
-fm_write_meta "$HOME_DIR/state/$id.meta" \
-  "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
-  "worktree=$WT" "project=$PROJ" 'kind=ship' 'mode=local-only' \
-  'spawn_gen=s1792922400.123.456' 'allocator=git'
+chmod +x "$fakebin/no-mistakes"
+write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
 run_weave_teardown() {
   env PATH="$fakebin:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
     FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
@@ -1166,10 +1188,7 @@ id=ignored-weave-output
 allocate "$id" || fail 'ignored output fixture allocation failed'
 WT=$FM_GIT_WORKTREE_PATH
 KEEP="$HOME_DIR/data/$id/preserved-artifacts"
-fm_write_meta "$HOME_DIR/state/$id.meta" \
-  "window=native-fixture:fm-$id" "endpoint_task_id=$id" 'backend=tmux' \
-  "worktree=$WT" "project=$PROJ" 'kind=ship' 'mode=local-only' \
-  'spawn_gen=s1792922400.123.456' 'allocator=git'
+write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
 printf '/build/\n/web/out/\n/web/next-env.d.ts\n' >> "$PROJ/.git/info/exclude"
 cp -R -- "$HOME_DIR/data/weave-leftovers/preserved-artifacts/files/." "$WT/"
 printf '/model-weights/\n/game-runtime/\n' >> "$PROJ/.git/info/exclude"
@@ -1213,75 +1232,3 @@ assert_absent "$WT" 'cleanup did not retire the copy'
 [ "$(cut -f3 "$KEEP/receipt")" = notes.txt ] || fail 'cleanup preserved generated output'
 pass 'native teardown bounds preservation and discards generated weights, runtime copies and caches only after the safety checks'
 
-fm_live_gate default-on FM_NATIVE_TMUX_LIVE_E2E tmux pgrep lsof
-
-LAB_HOME_HELPER=${LAB_HOME_HELPER:-$ROOT/bin/fm-lab-home.sh}
-HOME_DIR="$TMP_ROOT/tmux-home"
-PROJ="$TMP_ROOT/tmux-project"
-COPY_ROOT="$TMP_ROOT/tmux-copies"
-"$LAB_HOME_HELPER" create "$HOME_DIR" >/dev/null || fail 'could not mark tmux lab home'
-LAB_TMUX_DIR=$("$LAB_HOME_HELPER" tmux-dir "$HOME_DIR") || fail 'could not create private tmux socket dir'
-REAL_TMUX=$(command -v tmux)
-TMUX_SOCKET="native-$$"
-cleanup_native_tmux() {
-  local status=$?
-  TMUX_TMPDIR="$LAB_TMUX_DIR" "$REAL_TMUX" -L "$TMUX_SOCKET" kill-server >/dev/null 2>&1 || true
-  "$LAB_HOME_HELPER" teardown "$HOME_DIR" || status=1
-  fm_test_cleanup
-  exit "$status"
-}
-trap cleanup_native_tmux EXIT
-fm_git_init_commit "$PROJ"
-printf 'git\n' > "$HOME_DIR/config/worktree-allocator"
-printf '%s\n' "$COPY_ROOT" > "$HOME_DIR/config/git-worktree-root"
-printf 'manual\n' > "$HOME_DIR/config/backlog-backend"
-tmux_shim=$(fm_fakebin "$TMP_ROOT/native-tmux-shim")
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'export TMUX_TMPDIR=%q\nexec %q -L %q "$@"\n' "$LAB_TMUX_DIR" "$REAL_TMUX" "$TMUX_SOCKET"
-} > "$tmux_shim/tmux"
-chmod +x "$tmux_shim/tmux"
-TMUX_TMPDIR="$LAB_TMUX_DIR" "$REAL_TMUX" -L "$TMUX_SOCKET" -f /dev/null \
-  new-session -d -s firstmate -n main -c "$PROJ" /bin/sh || fail 'could not start private tmux lab'
-TMUX_TMPDIR="$LAB_TMUX_DIR" "$REAL_TMUX" -L "$TMUX_SOCKET" set-option -g default-command '/bin/bash --noprofile --norc'
-id="native-tmux-$$"
-FM_TEST_CLEANUP_DIRS+=("/tmp/fm-$id")
-fm_test_spawn_brief "$HOME_DIR" "$id"
-marker="$TMP_ROOT/tmux-worker"
-# shellcheck disable=SC2016
-printf -v raw 'bash -c '\''pwd -P >> "$1"; sleep 60'\'' _ %q' "$marker"
-out=$(env PATH="$tmux_shim:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" FM_SPAWN_NO_GUARD=1 \
-  bash "$ROOT/bin/fm-spawn.sh" "$id" "$PROJ" "$raw" --mode local-only --yolo off --backend tmux 2>&1)
-expect_code 0 "$?" "real native tmux launch failed: $out"
-WT="$COPY_ROOT/$id/worktree"
-for _ in $(seq 1 30); do [ ! -s "$marker" ] || break; sleep 0.1; done
-[ "$(cat "$marker")" = "$WT" ] || fail 'native tmux worker did not execute once in isolated copy'
-if out=$(env PATH="$tmux_shim:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" FM_TEARDOWN_GUARD_DONE=1 \
-  bash "$ROOT/bin/fm-teardown.sh" "$id" 2>&1); then fail 'native tmux teardown killed a busy owner'; fi
-env PATH="$tmux_shim:$PATH" tmux send-keys -t "firstmate:fm-$id" C-c
-for _ in $(seq 1 30); do
-  # Positional parameters are supplied to the nested Bash classifier.
-  # shellcheck disable=SC2016
-  state=$(env PATH="$tmux_shim:$PATH" bash -c '. "$1/bin/fm-backend.sh"; fm_backend_agent_state tmux "$2"' _ "$ROOT" "firstmate:fm-$id")
-  [ "$state" != dead ] || break
-  sleep 0.1
-done
-[ "$state" = dead ] || fail 'native tmux marker did not return to idle shell'
-printf 'unique work\n' > "$WT/README.md"
-if out=$(env PATH="$tmux_shim:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" FM_TEARDOWN_GUARD_DONE=1 \
-  bash "$ROOT/bin/fm-teardown.sh" "$id" 2>&1); then fail 'native tmux teardown discarded dirty work'; fi
-assert_contains "$out" 'closed the idle endpoint' 'work refusal did not confirm the endpoint close'
-assert_contains "$out" 'tracked changes are unique work' 'work refusal omitted the next action'
-if env PATH="$tmux_shim:$PATH" tmux list-windows -t firstmate -F '#{window_name}' | grep -Fxq "fm-$id"; then
-  fail 'work refusal left the idle endpoint open'
-fi
-assert_present "$HOME_DIR/state/$id.meta" 'work refusal retired the task record'
-assert_present "$HOME_DIR/state/$id.git-worktree" 'work refusal retired the copy reservation'
-assert_contains "$(cat "$WT/README.md")" 'unique work' 'work refusal changed the copy'
-git -C "$WT" checkout -q -- README.md
-out=$(env PATH="$tmux_shim:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" FM_TEARDOWN_GUARD_DONE=1 \
-  bash "$ROOT/bin/fm-teardown.sh" "$id" 2>&1)
-expect_code 0 "$?" "real clean native tmux teardown failed: $out"
-[ ! -e "$WT" ] && [ ! -e "$HOME_DIR/state/$id.meta" ] && [ ! -e "$HOME_DIR/state/$id.git-worktree" ] \
-  || fail 'native tmux cleanup left copy/records'
-pass 'real native tmux worker owns one isolated copy; busy refusal and clean teardown preserve lifecycle guards'

@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Native task copies. Callers hold the existing project allocation/cleanup lock.
-# config/worktree-allocator: absent/treehouse (unchanged default), or git.
-# config/git-worktree-root: required absolute, private directory outside the
-# project and its primary checkout. No pool, recycling, reset, clean or force.
+# Native task copies, the only task-copy allocator. Callers hold the existing
+# project allocation/cleanup lock.
+# config/worktree-allocator: optional; absent or `git`. The removed `treehouse`
+# value is refused with a switch message (fm_git_worktree_config).
+# config/git-worktree-root: optional absolute, private directory outside the
+# project and its primary checkout; fm_git_worktree_root owns the default.
+# No pool, recycling, reset, clean or force.
 # state/<id>.git-worktree is the sole ownership/reservation record, published
 # before git worktree add. A failed/interrupted add retains both reservation and
 # copy; a fresh spawn resumes only that exact clean copy at its recorded base.
 # Fields (exactly one each): schema, task, home, project, common, root, path,
 # base, source_ref. Metadata allocator=git selects this lifecycle permanently;
-# absent allocator means legacy Treehouse, independently of current config.
+# absent or explicit allocator=treehouse names a legacy Treehouse task, which
+# spawn and teardown refuse without touching its copy.
 # Removal requires matching identity and no dirt/untracked (including ignored).
 # Without a teardown-owned delivery predicate, HEAD must be contained in the
 # current recorded source ref or equal the original base. The unchanged-base
@@ -40,13 +44,47 @@
 
 fm_git_worktree_error() { printf 'error: native worktree: %s\n' "$*" >&2; return 1; }
 
-fm_git_worktree_config() { # <config-dir> -> allocator
-  local value=treehouse
+fm_git_worktree_config() { # <config-dir> -> allocator (always git)
+  local value=git
   if [ -e "$1/worktree-allocator" ] || [ -L "$1/worktree-allocator" ]; then
-    [ -f "$1/worktree-allocator" ] && [ ! -L "$1/worktree-allocator" ] || return 1
+    [ -f "$1/worktree-allocator" ] && [ ! -L "$1/worktree-allocator" ] \
+      || { fm_git_worktree_error 'config/worktree-allocator must be a regular file'; return 1; }
     value=$(cat "$1/worktree-allocator") || return 1
   fi
-  case "$value" in treehouse|git) printf '%s\n' "$value" ;; *) fm_git_worktree_error 'invalid config/worktree-allocator (expected treehouse or git)' ;; esac
+  case "$value" in
+    git) printf '%s\n' "$value" ;;
+    treehouse) fm_git_worktree_error 'config/worktree-allocator names treehouse, which was removed; native git worktree is the only task-copy allocator, so delete config/worktree-allocator or set it to git' ;;
+    *) fm_git_worktree_error 'invalid config/worktree-allocator (expected git, or delete the file)' ;;
+  esac
+}
+
+# fm_git_worktree_root: the native task-copy root. config/git-worktree-root wins
+# when present and must hold one absolute path; otherwise the default is
+# ${XDG_DATA_HOME:-$HOME/.local/share}/firstmate-task-copies. Read-only:
+# fm_git_worktree_allocate creates and validates the root itself.
+fm_git_worktree_root() { # <config-dir> -> root
+  local value
+  if [ -e "$1/git-worktree-root" ] || [ -L "$1/git-worktree-root" ]; then
+    [ -f "$1/git-worktree-root" ] && [ ! -L "$1/git-worktree-root" ] \
+      || { fm_git_worktree_error 'config/git-worktree-root must be a regular file'; return 1; }
+    value=$(cat "$1/git-worktree-root") || return 1
+  else
+    [ -n "${XDG_DATA_HOME:-}" ] || [ -n "${HOME:-}" ] \
+      || { fm_git_worktree_error 'cannot default git-worktree-root without HOME or XDG_DATA_HOME'; return 1; }
+    value=${XDG_DATA_HOME:-$HOME/.local/share}/firstmate-task-copies
+  fi
+  case "$value" in
+    /*) ;;
+    *) fm_git_worktree_error 'git-worktree-root must be absolute'; return 1 ;;
+  esac
+  case "$value" in *$'\n'*) fm_git_worktree_error 'git-worktree-root must be one path'; return 1 ;; esac
+  printf '%s\n' "$value"
+}
+
+# fm_git_worktree_legacy_refusal: the one message for a task record written by
+# the removed Treehouse allocator. Its copy is never touched here.
+fm_git_worktree_legacy_refusal() { # <task-id>
+  fm_git_worktree_error "task $1 was allocated by the removed Treehouse pool; native git worktree is the only allocator now, so inspect and land or preserve its copy by hand, then retire its records; preserving task state"
 }
 
 fm_git_worktree_meta_allocator() { # <meta> <native-reservation> -> pinned allocator

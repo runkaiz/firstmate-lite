@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# allocator=git metadata selects native removal regardless of current config;
-# absent allocator keeps legacy pooled behavior. Native copies always face
+# Native git worktree copies are the only task copies. A record without
+# allocator=git was written by the removed Treehouse pool and refuses before any
+# lock or cleanup step (fm_git_worktree_legacy_refusal). Native copies always face
 # bin/fm-git-worktree-lib.sh's exact ownership and clean/untracked gates;
 # PR ships use this script's existing landed-work proof; scouts use the native
 # library's source/base proof; local-only ships use teardown_native_local_landed
 # (unchanged base, local ancestry, or identical patch ids in local history,
-# also for legacy origin-recorded reservations). --force is unsupported.
+# also for legacy origin-recorded reservations). --force is refused: native
+# copies are never force-discarded.
 # A live/unverified owner remaining after the one-pass stop below refuses.
-# `--preserve-untracked <relative-path>` (repeatable, native copies only, never
-# with --force) is the guarded next action when that clean gate refuses solely
+# `--preserve-untracked <relative-path>` (repeatable, native copies only) is the
+# guarded next action when that clean gate refuses solely
 # for task-owned leftovers the caller inspected. After the endpoint,
 # landed-work and process-free proofs pass, fm_git_worktree_preserve discards
 # recognised generated output and moves the remaining named paths to
@@ -37,7 +39,7 @@
 # no open decision, is first stopped through bin/fm-control.sh exit (which
 # preserves the endpoint, copy, and every uncommitted change) before teardown
 # takes its locks; if a live/unverified endpoint remains, teardown refuses
-# and names any stop failure. Unfinished tasks and --force never stop a worker.
+# and names any stop failure. Unfinished tasks never stop a worker.
 # A leftover refusal summarizes by root and prints the exact preserve command
 # (native_leftover_next_action); a named directory holding tracked content
 # stands for the leftover roots beneath it.
@@ -45,20 +47,17 @@
 # removal rather than being reaped, except a task-owned browser MCP server
 # (stop_owned_browser_mcp). Git removal uses no force and keeps branch
 # refs. An interrupted removal with an absent, unregistered copy retires only
-# its matching reservation. Pooled tasks are never migrated or removed by this.
-# Tear down a finished task: return the treehouse worktree or retire a
-# secondmate home; kill the recorded runtime endpoint,
+# its matching reservation.
+# Tear down a finished task: remove its native task copy, close the recorded
+# runtime endpoint,
 # clear volatile state, and transition this home's backlog item for ship and
 # scout tasks before reporting success (a secondmate teardown transitions none,
 # since secondmates are not backlog items), then refresh/prune the project's
 # clone for PR-based ship tasks.
-# An endpoint whose close could not do its job REFUSES before any record naming
-# it is removed: those records are the only thing that names what survived, so
-# reporting such a close as a completed cleanup strands the endpoint instead of
-# merely leaving it behind. endpoint_close_refusal below owns that refusal and
-# the one site where --force overrides it, and bin/fm-backend.sh's
-# fm_backend_kill owns what each backend can prove about its own close - an
-# already-exited endpoint is not a failure and stays silent.
+# A Herdr endpoint whose pane is not confirmed gone after its close REFUSES
+# before any record naming it is removed: those records are the only thing that
+# names what survived, so reporting such a close as a completed cleanup strands
+# the endpoint instead of merely leaving it behind.
 # Removing state/<id>.meta and landing the backlog transition are one step, not
 # two: bin/fm-backlog-transition-lib.sh owns that invariant, and both halves run
 # under the task's own meta lock before this script reports success. Because the
@@ -84,18 +83,14 @@
 # asks for prints only on an exit 0 and changes nothing read here.
 # The same pending-close record carries that intent as
 # `mode=retain`, so an interrupted cleanup replays the retention rather than a
-# close. "Cannot tell" refuses before any destructive step, --force does not
-# lift the deferral (it authorizes discarding unlanded WORK, never the
-# captain's question), and bin/fm-captain-hold.sh answer stays the only act
-# that closes the call.
+# close. "Cannot tell" refuses before any destructive step, and
+# bin/fm-captain-hold.sh answer stays the only act that closes the call.
 # Outside the explicit native retention/archive paths documented below,
-# REFUSES unlanded work, because cleanup
-# hard-resets/removes the worktree and kills its processes. Work has landed when it is
+# REFUSES unlanded work before removing the worktree. Work has landed when it is
 # proven by the task's own merged PR and contained local work, or, when no PR
 # is recorded, by equivalent content in the refreshed default branch.
 # Publishing a branch to any remote does not prove landing. Native local-only
-# retirement uses the proofs above; legacy local-only cleanup accepts ancestry
-# or patch equivalence in the default branch, refusing uncontained merge commits.
+# retirement uses the proofs above.
 # A recorded base_branch selects the corresponding origin branch for content
 # proof when the task has no recorded PR.
 # Squash merges collapse the branch's commits, so per-commit patch ids against main
@@ -122,35 +117,16 @@
 # still use the independent content proof below.
 # A failed lookup for a recorded PR refuses. Only an unrecorded PR may use
 # the content fallback, which also refuses when inconclusive.
-# Uncommitted changes are never landed; non-native dirty refusals distinguish
-# untracked-only leftovers from tracked edits and list at most ten non-exempt
-# untracked paths. Native leftover summaries follow native_leftover_next_action.
+# Uncommitted changes are never landed; leftover summaries follow
+# native_leftover_next_action.
 # local-only projects additionally accept work merged into the local default
 # branch (firstmate performs that merge after configured approval) as a fallback
 # for the common case where there is no remote at all.
-# Pooled scout tasks (kind=scout in meta) carve out of that check: their worktree is
+# Scout tasks (kind=scout in meta) carve out of that check: their worktree is
 # declared scratch and the report at data/<task-id>/report.md is the work
 # product. Teardown proceeds only once the report exists and the shared
 # unresolved-decision completion gate verifies its captain-held inventory.
 # Native scouts retain the native gates above in addition to the report gate.
-# Non-native scratch copies (kind=scout) and --force runs discard untracked content.
-# Treehouse's return resets with `git clean -fd`, which never deletes a nested
-# git repository, so the pool slot stays dirty and later checkouts skip it.
-# Before that return, teardown runs `git clean -ffdq` in the copy, and a forced
-# secondmate teardown does the same in each child copy it returns.
-# The second -f removes nested repositories, and -x stays off so ignored files remain.
-# A ship teardown without --force does not run that clean: it refuses untracked
-# entries, except those under the .claude/ allowance, so a nested repository
-# there can still survive the return.
-# After a return that succeeds, teardown reads `git status --porcelain --untracked-files=all`.
-# Any remaining output, a status read that fails, or a copy that is missing or
-# no longer a readable worktree is reported at once with the lost pool slot and
-# what remains. Teardown then finishes every cleanup step, reports the lost slot
-# instead of a clean return, and exits 4. Exit 4 means only "cleaned up, but a
-# returned pool slot was lost"; refusals and errors exit 1, and an invalid
-# request exits 2. A local retirement of a remote secondmate whose remote run
-# exits 4 still completes locally, forwards only the remote lost-slot warning
-# to stderr, and then exits 4.
 # Before destructive cleanup, teardown validates task check artifacts as
 # ordinary single-link files on the state device. It refuses and preserves
 # task state when that proof fails; otherwise it removes the task's check,
@@ -168,62 +144,15 @@
 # name a live quarantined space and is retained for that sweep.
 # data/<id>/ is deliberately left in place: a successor spawn reads brief.md
 # from it.
-# Worktree-slot ownership (teardown-slot-collision): a treehouse pool slot is
-# reused across tasks, so a stale, duplicated, or drifted worktree= record can
-# name a slot a DIFFERENT live task now holds. Cleanup kills every process under
-# that path and hard-resets it before returning it, so releasing a slot that is
-# not genuinely this task's destroys another worker's live work. Before the first
-# cleanup step, teardown verifies record exclusivity: no OTHER task record in
-# this home or any locally registered Firstmate home may name the same live path
-# in its worktree= or home=. One live path with two task records is the reuse
-# collision itself, whichever record is stale. The one exception is a slot whose
-# owner claim (below) names another task: this teardown is then records-only and
-# touches nothing under the slot, so the scan is skipped rather than stranding
-# the stale record and, with it, the claimant's own teardown.
-# That scan alone cannot prove THIS record is the current owner, because the task
-# that took the slot next may leave no record it can reach - its own worker may
-# have exited and its record been cleaned up, or it may live in a home this
-# machine does not register - which is how a released-then-reassigned slot was
-# returned out from under a live worker (observed 2026-09-07). So teardown also
-# reads the slot's own owner claim, written by bin/fm-spawn.sh at the moment the
-# slot is taken and dropped here once it is genuinely returned; bin/fm-wake-lib.sh
-# owns the claim, its location, and its states. A claim naming another task is
-# proof of reassignment: the slot is no longer this task's, so teardown warns,
-# names the claimant, and then finishes only this task's own cleanup - endpoint,
-# status, records, checks, backlog - while every step that would read or touch
-# that slot is skipped: no process kill under it, no dirty or landed-work
-# inspection of it, no branch or hook removal in it, no Treehouse return, and
-# never the other task's claim. Skipping the inspection discards nothing of this
-# task's: whatever unlanded work it had in that slot was already destroyed when
-# the pool handed the slot on. Refusing instead would strand the record, because
-# bin/fm-backend.sh's endpoint validation refuses an empty or missing worktree=
-# unconditionally, so there is no line an operator could clear to get past it.
-# A claim that cannot be read proves nothing either way and refuses; inspect or
-# repair the claim file at the printed path and re-run - never remove it, since
-# an absent claim proceeds and would return a slot that may be another task's. An
-# absent claim - a slot taken before claims existed, or already returned - keeps
-# exactly the record-scan protection it had before, because refusing it would
-# strand every task in flight across that change on no evidence at all.
-# Why Treehouse's own state cannot answer this for crewmate slots, and why the
-# claim file sits on top of it, is owned by bin/fm-wake-lib.sh's slot-owner
-# claim comment.
 # The recorded endpoint's exact task identity and the record's spawn incarnation
 # are validated separately
 # before cleanup. Its current working directory is only incidental process
 # state: the same worker remains the owner after changing directory, so cwd can
 # never veto teardown of that exact recorded endpoint.
-# The scan and destructive return hold a project-identity lock in the local root
-# Firstmate home's state directory, as resolved by bin/fm-wake-lib.sh's
-# fm_firstmate_root_home; a home seeded from another machine is its own local
-# root, since a lock on this filesystem cannot be held or observed across that
-# boundary. Fresh Treehouse spawns for that project in
-# every local Firstmate home hold the same lock from before slot allocation
-# through metadata publication, closing the publication
-# gap; forced secondmate teardown takes it and runs the same checks for every
-# descendant Treehouse slot before touching any child.
-# These refusals are not relaxed by --force: --force authorizes discarding THIS
-# task's unlanded work, never another task's live work. Nothing of this task's
-# own is removed by a refusal; reconcile whichever record is wrong and re-run.
+# Native removal holds the project-copy lock in the local root Firstmate home's
+# state directory, as resolved by bin/fm-wake-lib.sh's fm_project_copy_lock_path;
+# fresh spawns for that project hold the same lock from before allocation
+# through metadata publication.
 # A Herdr presentation journal never authorizes cleanup. Teardown still closes
 # only the exact task pane from ordinary endpoint metadata and never calls
 # `workspace close`. It retires the non-authoritative journal only when a
@@ -232,23 +161,8 @@
 # Projected closes share the presentation-order lock, refuse to close the
 # captain's active tab, and restore the exact response-derived pre-close tab
 # if Herdr's last-pane cleanup focuses an unrelated neighboring workspace.
-# Secondmates (kind=secondmate in meta) are retired explicitly. Normal
-# teardown refuses while their home has in-flight crewmate meta files; --force
-# is the approved discard path that prevalidates child removal targets, locks each
-# descendant home's task set before enumeration, and holds those locks through
-# child cleanup. Contention refuses the complete forced teardown before child
-# mutation. Local and remote retirement serialize their destructive phase with
-# that mate's backlog-handoff lock under the registry lock. Pending handoff wake
-# state is retired with the home, and local removal failure restores that state
-# before preserving the route for retry. After a successful local or remote
-# secondmate retirement, every parent pending-reply record for that id (resolved
-# leftovers included) and its delivery confirmation is removed so retired mates
-# cannot leave durable reply expectations behind. Non-forced retirement refuses
-# while any of those records is still unresolved. Teardown then discards child
-# work, kills child runtime endpoints, and removes the retired home. Removing a
-# leased home releases its durable treehouse lease so the pool slot is freed,
-# never left leased forever. If the treehouse return fails, teardown leaves the
-# leased home and state in place instead of hiding a still-held lease.
+# A persistent secondmate record (kind=secondmate) is refused; its private
+# home, records and endpoint are preserved.
 # Usage: fm-teardown.sh <task-id> [--force] [--legacy-record]
 #                         [--landed-pr <URL> --landed-head <SHA>]
 #   --landed-pr and --landed-head explicitly supply sibling publication proof
@@ -257,8 +171,8 @@
 #   its merge commit must be in the refreshed origin base, and its head must
 #   contain this copy's HEAD. No patch equivalence is accepted on this path.
 #   This does not change mode/pr metadata, merge local divergence, waive any
-#   dirt/owner gate, or authorize force. The backlog note names this delivery.
-#   --retain-branch (native ships only, never with --force or sibling proof)
+#   dirt/owner gate. The backlog note names this delivery.
+#   --retain-branch (native ships only, never with sibling proof)
 #   retires a clean copy whose HEAD is contained in its recorded branch= ref,
 #   after the captain decided that work stays on its branch unlanded. It pins
 #   refs/firstmate/retained-work/<id>, deletes no ref, keeps every dirt/owner
@@ -268,111 +182,26 @@
 #   the clean copy at its recorded base before ordinary retirement.
 #   Name unclassified leftovers with --preserve-untracked as usual.
 #   It never combines with --force, --retain-branch or sibling proof.
-#   --force skips ordinary-task dirty and landed-work checks, skips scout report
-#   checks, and discards secondmate child work for kind=secondmate. Only use it
-#   when the captain has explicitly said to discard the work.
+#   --force is refused for every native task copy, which is every task copy:
+#   teardown never force-discards a copy.
 #   --legacy-record accepts a task record that predates the spawn_gen field:
 #   teardown then proceeds only when the recorded endpoint is confirmed dead or
-#   agent-less (bin/fm-backend.sh's recovery-grade classifier), and without
-#   --force the worktree still passes the ordinary landed-work checks. The
+#   agent-less (bin/fm-backend.sh's recovery-grade classifier), and the
+#   worktree still passes the ordinary landed-work checks. The
 #   accepted legacy incarnation is stamped into the record before its close is
 #   recorded and named in the teardown line; the flag never relaxes the
-#   unlanded-work refusal, which --force alone can authorize. A legacy- stamp
+#   unlanded-work refusal. A legacy- stamp
 #   an abandoned attempt left behind never counts as a published incarnation:
 #   the record still reads as a legacy record, so a recorded endpoint runs the
-#   endpoint gate again and the retry still needs --legacy-record. The safe
-#   windowless exception below retries its retained stamp without the flag.
-#   A tmux record with no window names no live endpoint, so there is nothing
-#   for that classifier to inspect and nothing to kill. Combined with a
-#   missing spawn_gen, that leftover would otherwise deadlock: automatic
-#   teardown refuses for want of spawn_gen, and --legacy-record then refuses
-#   for want of a window. When backlog incarnation validation applies, such a
-#   leftover (no window, no spawn_gen or only a retained legacy stamp, no
-#   backend other than tmux, no terminal= or other backend's <backend>_*
-#   endpoint identity (removed backends included), and every other identity field passing the shared
-#   endpoint validator as if it named the task's own window) is accepted as a
-#   missing-endpoint legacy record with or without --legacy-record; the shared
-#   endpoint validator is skipped so it cannot be read as the current window,
-#   kill is skipped, and a still-present worktree still faces the ordinary
-#   landed-work checks. Every other windowless record, including one with a
-#   spawn_gen, a non-tmux backend, or an ambiguous field, still faces the
-#   validator and refuses.
+#   endpoint gate again and the retry still needs --legacy-record.
 #
-# Transient / stale worktree git lock recovery (teardown-lock-race): a crew process
-# killed mid-git-operation can leave a .git/worktrees/<wt>/index.lock (or, for a
-# non-linked worktree, .git/index.lock) that makes `treehouse return --force` fail
-# with Unable to create '...index.lock': File exists. That lock is usually transient
-# (the dying process finishes or exits within seconds) and must never be force-deleted
-# while a live git process might still own it - the fix is patience, not rm.
-#
-# On that failure signature only, teardown_treehouse_return:
-#   1. Retries up to FM_TREEHOUSE_RETURN_LOCK_RETRIES times (default 3), waiting
-#      FM_TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS (default 1s; falls back to the older
-#      FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS name when the new one is unset) between
-#      attempts. Retries key off the error text, not whether the lock file still
-#      exists after the failed attempt - a lock that self-clears mid-check still
-#      deserves a retry of the return.
-#   2. Other treehouse return failures still abort immediately and loudly (no retry).
-#   3. If every retry still hits the lock signature and the lock remains, it is removed
-#      and the return tried once more ONLY when the lock is provably stale per
-#      bin/fm-lock-lib.sh's fm_lock_is_provably_stale, passing the worktree dir as the
-#      companion directory and FM_STALE_WORKTREE_LOCK_AGE_SECS (default 30s) as the age
-#      threshold. That shared proof owns the exact lsof-holder, mtime-age, and fail-safe
-#      rules.
-#   4. If retries exhaust and the lock is not provably stale, teardown fails as loudly
-#      as a normal return failure and notes that the lock persisted across the retry
-#      window. A missing `lsof`, or a lock that fails any stale check, is treated as
-#      NOT provably stale (fail safe): the lock is left untouched.
-# The same proof is used when non-force safety inspection cannot run because the lock
-# is present; teardown clears only a provably stale lock, then re-runs the safety
-# checks before any destructive return. Teardown output notes every wait, retry, and
-# removal so the operator can see what happened.
-#
-# Pre-teardown cleanup sequence (runs once every landed/discard-work safety
-# refusal above has already passed, and BEFORE any worktree return, branch
-# delete, or backend kill below - a still-active run or a leaked process may
-# own live work in that worktree):
-#   Fix 1 - conclude the task's own no-mistakes run. A ship task's worktree can
-#     be torn down while its no-mistakes pipeline run is still PARKED at a gate
-#     (awaiting_approval/fix_review/any awaiting_agent field), with no worker
-#     left to ever answer it - the run then sits there holding a fleet slot
-#     indefinitely (observed 2026-08-03: runs parked 7h39m and parked at a
-#     post-CI approval gate after the worker was already cleaned up). A run
-#     with an autonomous step still under way (running/fixing/ci) is left
-#     alone: no-mistakes drives those against its own gate-repo clone, not the
-#     crew's worktree, so they are not orphaned by removing the worktree.
-#     conclude_task_no_mistakes_run attributes the active-or-most-recent run to
-#     THIS task only when its branch AND code identity (bin/fm-nm-run-lib.sh's
-#     strict fm_nm_head_matches_worktree rule) both match this worktree, then
-#     runs `no-mistakes axi abort --run <id>` for that verified run instance.
-#     When the run head is absent from this copy's object store - the pipeline
-#     committed its fix round in its own repo and the task copy never fetched
-#     it - attribution falls to the same lib's shared
-#     fm_nm_runs_status_for_worktree ledger rule, whose anchored continuation
-#     recognition is the only remaining path, which refuses every row shape
-#     it cannot prove, and which authorizes the abort only for an explicitly
-#     active (`running`) proved continuation - a terminal newest word is
-#     finished history, never an abort authorization (observed 2026-09-03: a
-#     run parked at a post-CI gate after fix rounds advanced its head past
-#     the submitted head stayed parked forever once the task was cleaned up).
-#     A run already terminal
-#     (an outcome is set) or not parked at a gate is left untouched. Idempotent:
-#     an already-aborted run reads back terminal and is skipped on retry.
-#   Fix 2 - reap leaked descendant processes. A backgrounded/disowned process
-#     started under the worktree (or its per-task tasktmp) does not receive the
-#     SIGHUP/SIGTERM that closing the backend pane sends to its own foreground
-#     process group, so it survives reparented to init (observed 2026-08-03:
-#     two `go test` binaries, deadlines blown past by ~100x, pinning CPU for
-#     hours with no live task meta to attribute them to once teardown had
-#     already removed it). reap_task_worktree_processes finds every process
-#     whose CURRENT WORKING DIRECTORY is this task's own worktree or tasktmp
-#     root via `lsof -a -d cwd` (cheap: bounded by process count, not by
-#     walking the worktree's file tree) and sends TERM, then KILL after a short
-#     grace period to any survivor whose process identity still matches. Both
-#     roots are unique per task and never
-#     shared, so this can never reach another task's or the primary's
-#     processes. Idempotent: nothing left to find is a silent no-op.
-# After Fix 1 and Fix 2, when config/pipeline-spend opts this home in, a ship
+# Stale worktree git lock recovery (teardown-lock-race): when the safety
+# inspection cannot run because a git index lock is present, teardown waits
+# FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS (default 1s), then clears the lock only
+# when bin/fm-lock-lib.sh's fm_lock_is_provably_stale proves it stale (worktree
+# dir as companion, FM_STALE_WORKTREE_LOCK_AGE_SECS default 30s), and re-runs the
+# safety checks. A lock that is not provably stale is left untouched and refuses.
+# When config/pipeline-spend opts this home in, a ship
 # task whose local copy this teardown owns has its no-mistakes pipeline spend
 # recorded by bin/fm-pipeline-spend.sh, which owns the attribution and the
 # ledger. It runs before the task branch it attributes runs by is deleted and
@@ -417,7 +246,6 @@ for _teardown_source in \
   fm-env-lib.sh \
   fm-operational-input.sh \
   fm-marker-lib.sh \
-  fm-tmux-lib.sh \
   fm-composer-lib.sh \
   fm-nm-run-lib.sh \
   fm-wake-lib.sh \
@@ -451,7 +279,6 @@ if [ "$#" -lt 1 ] || ! fm_task_id_path_safe "$1"; then
   exit 2
 fi
 ID=$1
-TEARDOWN_LOST_SLOT_EXIT=4
 FORCE=
 LEGACY_RECORD_GIVEN=0
 PRESERVE_PATHS=()
@@ -532,30 +359,24 @@ if [ -f "$META" ] && [ ! -L "$META" ] && [ "$(fm_meta_get "$META" kind)" = secon
   echo "REFUSED: persistent secondmate teardown is unsupported; its private home, records and endpoint are preserved" >&2
   exit 1
 fi
-TREEHOUSE_PROJECT_LOCK=
-TREEHOUSE_PROJECT_LOCK_HELD=0
-TREEHOUSE_SLOT_LOCK_REQUIRED=0
+PROJECT_COPY_LOCK=
+PROJECT_COPY_LOCK_HELD=0
 if [ -f "$META" ] && [ ! -L "$META" ]; then
   TEARDOWN_LOCK_ALLOCATOR=$(fm_git_worktree_meta_allocator "$META" "$STATE/$ID.git-worktree") || exit 1
-  TEARDOWN_LOCK_KIND=$(fm_meta_get "$META" kind)
-  [ -n "$TEARDOWN_LOCK_KIND" ] || TEARDOWN_LOCK_KIND=ship
-  TEARDOWN_LOCK_BACKEND=$(fm_meta_get "$META" backend)
-  [ -n "$TEARDOWN_LOCK_BACKEND" ] || TEARDOWN_LOCK_BACKEND=tmux
-  TEARDOWN_LOCK_WT=$(fm_meta_get "$META" worktree)
-  TEARDOWN_LOCK_PROJECT=$(fm_meta_get "$META" project)
-  if [ "$TEARDOWN_LOCK_KIND" != secondmate ] \
-     && { [ "$TEARDOWN_LOCK_ALLOCATOR" = git ] || fm_treehouse_pool_slot "$TEARDOWN_LOCK_PROJECT" "$TEARDOWN_LOCK_WT"; }; then
-    TREEHOUSE_SLOT_LOCK_REQUIRED=1
-    TREEHOUSE_PROJECT_LOCK=$(fm_treehouse_project_lock_path "$TEARDOWN_LOCK_PROJECT") || {
-      echo "REFUSED: cannot resolve the shared Treehouse project lock for ${TEARDOWN_LOCK_PROJECT:-<missing>}; nothing was changed" >&2
-      exit 1
-    }
-    fm_lock_try_acquire "$TREEHOUSE_PROJECT_LOCK" || {
-      echo "REFUSED: another Treehouse slot allocation or return is in progress for $TEARDOWN_LOCK_PROJECT; nothing was changed" >&2
-      exit 1
-    }
-    TREEHOUSE_PROJECT_LOCK_HELD=1
+  if [ "$TEARDOWN_LOCK_ALLOCATOR" != git ]; then
+    fm_git_worktree_legacy_refusal "$ID" || true
+    exit 1
   fi
+  TEARDOWN_LOCK_PROJECT=$(fm_meta_get "$META" project)
+  PROJECT_COPY_LOCK=$(fm_project_copy_lock_path "$TEARDOWN_LOCK_PROJECT") || {
+    echo "REFUSED: cannot resolve the shared project-copy lock for ${TEARDOWN_LOCK_PROJECT:-<missing>}; nothing was changed" >&2
+    exit 1
+  }
+  fm_lock_try_acquire "$PROJECT_COPY_LOCK" || {
+    echo "REFUSED: another task-copy allocation or removal is in progress for $TEARDOWN_LOCK_PROJECT; nothing was changed" >&2
+    exit 1
+  }
+  PROJECT_COPY_LOCK_HELD=1
 fi
 CONTROL_LOCK="$STATE/.control-$ID.lock"
 CONTROL_LOCK_HELD=0
@@ -596,9 +417,9 @@ teardown_release_locks() {
     fm_lock_release "$CONTROL_LOCK" || true
     CONTROL_LOCK_HELD=0
   fi
-  if [ "$TREEHOUSE_PROJECT_LOCK_HELD" = 1 ]; then
-    fm_lock_release "$TREEHOUSE_PROJECT_LOCK" || true
-    TREEHOUSE_PROJECT_LOCK_HELD=0
+  if [ "$PROJECT_COPY_LOCK_HELD" = 1 ]; then
+    fm_lock_release "$PROJECT_COPY_LOCK" || true
+    PROJECT_COPY_LOCK_HELD=0
   fi
   return "$status"
 }
@@ -639,32 +460,6 @@ TEARDOWN_LEGACY_RETAINED_STAMP=
 TEARDOWN_LEGACY_PRESTAMP_SIZE=0
 TEARDOWN_BACKLOG_APPLIES=0
 TEARDOWN_BACKLOG_SKIP_REASON=
-TEARDOWN_WINDOWLESS=0
-TEARDOWN_WINDOWLESS_SHAPE=0
-TEARDOWN_WINDOW_COUNT=$(LC_ALL=C grep -c '^window=' "$META" 2>/dev/null || true)
-TEARDOWN_BACKEND_COUNT=$(LC_ALL=C grep -c '^backend=' "$META" 2>/dev/null || true)
-case "$TEARDOWN_WINDOW_COUNT:$(fm_meta_get "$META" window)" in
-  0:|1:)
-    case "$TEARDOWN_BACKEND_COUNT:$(fm_meta_get "$META" backend)" in
-      0:|1:tmux)
-        TEARDOWN_FOREIGN_ENDPOINT_KEYS='^terminal='
-        for TEARDOWN_FOREIGN_BACKEND in $FM_BACKEND_KNOWN $FM_BACKEND_REMOVED; do
-          [ "$TEARDOWN_FOREIGN_BACKEND" = tmux ] \
-            || TEARDOWN_FOREIGN_ENDPOINT_KEYS="$TEARDOWN_FOREIGN_ENDPOINT_KEYS|^${TEARDOWN_FOREIGN_BACKEND}_"
-        done
-        if ! LC_ALL=C grep -Eq "$TEARDOWN_FOREIGN_ENDPOINT_KEYS" "$META" 2>/dev/null; then
-          TEARDOWN_SHAPE_META=$(umask 077; mktemp "${TMPDIR:-/tmp}/fm-teardown-shape.XXXXXX") || exit 1
-          { LC_ALL=C grep -v '^window=' "$META" || true; printf 'window=leftover:fm-%s\n' "$ID"; } \
-            > "$TEARDOWN_SHAPE_META"
-          if fm_backend_validate_task_endpoint "$TEARDOWN_SHAPE_META" "$ID" 2>/dev/null; then
-            TEARDOWN_WINDOWLESS_SHAPE=1
-          fi
-          rm -f "$TEARDOWN_SHAPE_META"
-        fi
-        ;;
-    esac
-    ;;
-esac
 if fm_backlog_transition_applies "$CONFIG" "$DATA" "$TEARDOWN_META_KIND"; then
   TEARDOWN_BACKLOG_APPLIES=1
 else
@@ -678,15 +473,7 @@ fi
 if [ "$TEARDOWN_BACKLOG_APPLIES" = 1 ]; then
   if ! fm_backlog_meta_spawn_gen "$META" "$STATE"; then
     TEARDOWN_LEGACY_GEN_COUNT=$(LC_ALL=C awk -F= '$1 == "spawn_gen" { count++ } END { print count + 0 }' "$META" 2>/dev/null || printf '0\n')
-    if [ "$TEARDOWN_LEGACY_GEN_COUNT" = 0 ] && [ "$TEARDOWN_WINDOWLESS_SHAPE" = 1 ]; then
-      # A tmux record with no window names no live endpoint, so there is no
-      # incarnation for spawn_gen to identify and nothing for --legacy-record
-      # to classify. Accept it as a missing-endpoint leftover, with or without
-      # the flag; a still-present worktree still faces the ordinary landed-work
-      # checks below.
-      TEARDOWN_WINDOWLESS=1
-      TEARDOWN_LEGACY_PENDING=1
-    elif [ "$TEARDOWN_LEGACY_GEN_COUNT" = 0 ] && [ "$LEGACY_RECORD_GIVEN" = 1 ]; then
+    if [ "$TEARDOWN_LEGACY_GEN_COUNT" = 0 ] && [ "$LEGACY_RECORD_GIVEN" = 1 ]; then
       # A record that predates the incarnation field: acceptance is gated later,
       # once the recorded endpoint is known, so its state can be confirmed dead
       # or agent-less before any cleanup decision is made.
@@ -708,9 +495,7 @@ if [ "$TEARDOWN_BACKLOG_APPLIES" = 1 ]; then
         # legacy record it was, and is treated as one: the dead-or-agent-less
         # endpoint gate runs again on the retry instead of being skipped by
         # the abandoned attempt's own stamp.
-        if [ "$TEARDOWN_WINDOWLESS_SHAPE" = 1 ]; then
-          TEARDOWN_WINDOWLESS=1
-        elif [ "$LEGACY_RECORD_GIVEN" != 1 ]; then
+        if [ "$LEGACY_RECORD_GIVEN" != 1 ]; then
           echo "error: task $ID's record carries the legacy incarnation stamp $FM_BACKLOG_META_SPAWN_GEN left by an abandoned --legacy-record teardown, not an incarnation published by a spawn; refusing automatic teardown - relaunch the task to publish an unambiguous incarnation, then retry teardown, or pass --legacy-record once its recorded endpoint is confirmed dead or agent-less" >&2
           exit 1
         fi
@@ -744,66 +529,26 @@ LOCAL_HANDOFF_LOCK=
 LOCAL_REGISTRY_LOCK=
 HANDOFF_WAKE_RETIRE_LOCK=
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # Validate $STATE/pending-replies for local and remote secondmate retirement:
 # refuse a symlinked directory, any non-regular entry, and any entry whose
 # basename is not a 16-hex correlation id or whose corr_id disagrees with that
 # basename; pin the realpath so later cleanup cannot follow a swapped link
 # target or a crafted confirmation path.
 
-
-
-
 # Remove every parent pending-reply record for $ID, plus its delivery
 # confirmation when present. Shared by local and remote secondmate retirement
 # after the home/route is safely gone.
 
-
-
-
-# Refuse non-forced secondmate retirement while any parent pending-reply for
-# this id is still unresolved (local and remote share the gate).
-
-
-
-
-
-
-
-
-
 # This is the first cleanup authorization check. It is metadata-only and must
 # complete before fm-guard, a backend command, file removal, branch deletion,
-# worktree return, registry change, or process termination can run.
-# A windowless record names no endpoint: the shared validator would refuse it
-# (and must keep refusing it for control/kill callers), so teardown skips the
-# validator rather than probing or closing an ambient current window.
+# worktree removal, registry change, or process termination can run.
 WT=$(fm_meta_get "$META" worktree)
 PROJ=$(fm_meta_get "$META" project)
-if [ "$TEARDOWN_WINDOWLESS" = 1 ]; then
-  BACKEND=tmux
-  T=
-else
-  fm_backend_validate_task_endpoint "$META" "$ID" || exit 1
-  BACKEND=$FM_BACKEND_VALIDATED_BACKEND
-  T=$FM_BACKEND_VALIDATED_TARGET
-fi
+fm_backend_validate_task_endpoint "$META" "$ID" || exit 1
+BACKEND=$FM_BACKEND_VALIDATED_BACKEND
+T=$FM_BACKEND_VALIDATED_TARGET
 # The recorded backend, including every sibling its adapter sources, has to
-# be readable before the first destructive step. --force does not override
-# this. A forced descendant is proved in validate_firstmate_home_children_removal.
+# be readable before the first destructive step.
 teardown_require_backend_prerequisites "$BACKEND" "$ID" || exit 1
 if [ "${FM_TEARDOWN_GUARD_DONE:-0}" != 1 ]; then
   "$FM_ROOT/bin/fm-guard.sh" || true
@@ -819,20 +564,18 @@ fi
 
 KIND=$TEARDOWN_META_KIND
 WORKTREE_ALLOCATOR=$(fm_git_worktree_meta_allocator "$META" "$STATE/$ID.git-worktree") || exit 1
-case "$WORKTREE_ALLOCATOR" in treehouse|git) ;; *) echo 'REFUSED: unknown recorded worktree allocator' >&2; exit 1 ;; esac
-if [ "${#PRESERVE_PATHS[@]}" -gt 0 ] && [ "$WORKTREE_ALLOCATOR" != git ]; then
-  echo 'REFUSED: --preserve-untracked supports only native task copies; nothing was changed' >&2
+if [ "$WORKTREE_ALLOCATOR" != git ]; then
+  fm_git_worktree_legacy_refusal "$ID" || true
   exit 1
 fi
-if [ "$ARCHIVE_SCOUT_HEAD" = 1 ] && { [ "$WORKTREE_ALLOCATOR" != git ] || [ "$KIND" != scout ]; }; then
+if [ "$ARCHIVE_SCOUT_HEAD" = 1 ] && [ "$KIND" != scout ]; then
   echo 'REFUSED: --archive-scout-head applies only to finished local native scouts' >&2; exit 1
 fi
 
 # An idle shell is the only process a refusal may close. Print its PID, or
 # succeed silently for a missing endpoint.
 teardown_idle_endpoint_pid() {
-  local state pid children_rc=0
-  [ "$TEARDOWN_WINDOWLESS" != 1 ] || return 0
+  local state
   state=$(fm_backend_agent_state "$BACKEND" "$T")
   case "$state" in
     missing) return 0 ;;
@@ -848,14 +591,9 @@ teardown_idle_endpoint_pid() {
       fm_backend_herdr_pane_idle_shell_pid "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE" || {
         echo 'REFUSED: native endpoint is not a proven idle childless shell; preserving copy' >&2; return 1
       } ;;
-    tmux)
-      pid=$(tmux display-message -p -t "$T" '#{pane_pid}') || return 1
-      case "$pid" in ''|*[!0-9]*) echo 'REFUSED: native shell PID is unverified' >&2; return 1 ;; esac
-      pgrep -P "$pid" >/dev/null || children_rc=$?
-      [ "$children_rc" = 1 ] || {
-        echo 'REFUSED: native shell has children or child ownership is unreadable; preserving copy' >&2; return 1
-      }
-      printf '%s\n' "$pid" ;;
+    *)
+      echo "REFUSED: backend $BACKEND has no idle-shell proof; preserving copy" >&2
+      return 1 ;;
   esac
 }
 # Leftover refusal advice: full list to data/<id>/teardown-leftovers.txt and the
@@ -896,25 +634,16 @@ native_leftover_next_action() {  # <copy> [scout-scratch]
   echo "  $cmd" >&2
 }
 NATIVE_SCOUT_TRACKED=
-if [ "$WORKTREE_ALLOCATOR" = git ]; then
-  [ "$FORCE" != --force ] || { echo 'REFUSED: native allocator never force-discards a copy' >&2; exit 1; }
-  fm_git_worktree_identity "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" || exit 1
-  teardown_idle_endpoint_pid >/dev/null || exit 1
-fi
-TEARDOWN_POOL_SLOT_LOST=0
-EXPECTED_TREEHOUSE_PROJECT_LOCK=
-if [ "$WORKTREE_ALLOCATOR" = git ] || fm_treehouse_pool_slot "$PROJ" "$WT"; then
-  EXPECTED_TREEHOUSE_PROJECT_LOCK=$(fm_treehouse_project_lock_path "$PROJ") || {
-    echo "REFUSED: cannot resolve the shared Treehouse project lock for ${PROJ:-<missing>}; nothing was changed" >&2
-    exit 1
-  }
-  if [ "$TREEHOUSE_PROJECT_LOCK_HELD" != 1 ] \
-     || [ "$TREEHOUSE_PROJECT_LOCK" != "$EXPECTED_TREEHOUSE_PROJECT_LOCK" ]; then
-    echo "REFUSED: task $ID's Treehouse project identity changed while teardown acquired its locks; nothing was changed" >&2
-    exit 1
-  fi
-elif [ "$TREEHOUSE_SLOT_LOCK_REQUIRED" = 1 ]; then
-  echo "REFUSED: task $ID stopped naming a live Treehouse slot while teardown acquired its locks; nothing was changed" >&2
+[ "$FORCE" != --force ] || { echo 'REFUSED: native allocator never force-discards a copy' >&2; exit 1; }
+fm_git_worktree_identity "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" || exit 1
+teardown_idle_endpoint_pid >/dev/null || exit 1
+EXPECTED_PROJECT_COPY_LOCK=$(fm_project_copy_lock_path "$PROJ") || {
+  echo "REFUSED: cannot resolve the shared project-copy lock for ${PROJ:-<missing>}; nothing was changed" >&2
+  exit 1
+}
+if [ "$PROJECT_COPY_LOCK_HELD" != 1 ] \
+   || [ "$PROJECT_COPY_LOCK" != "$EXPECTED_PROJECT_COPY_LOCK" ]; then
+  echo "REFUSED: task $ID's project identity changed while teardown acquired its locks; nothing was changed" >&2
   exit 1
 fi
 MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
@@ -922,29 +651,24 @@ MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
 BASE_BRANCH=$(grep '^base_branch=' "$META" | cut -d= -f2- || true)
 
 # A record accepted as a legacy incarnation (no spawn_gen, and either
-# --legacy-record given or the record is windowless) may be torn down only
-# when its recorded endpoint is confidently gone or agent-less. Windowless
-# leftovers name no endpoint and are treated as missing. For a recorded
-# window, only the recovery-grade classifier's dead and missing license
+# --legacy-record given) may be torn down only when its recorded endpoint is
+# confidently gone or agent-less: only the recovery-grade classifier's dead and
+# missing license
 # that, and every ambiguous, unreadable, or unverified endpoint state refuses
 # while the record is still intact. Acceptance resolves the incarnation token
 # here; the record itself is stamped only once every landed-work refusal has
 # passed, immediately before the close marker binds to it, so any refusal
 # leaves the record byte-identical.
 if [ "$TEARDOWN_LEGACY_PENDING" = 1 ]; then
-  if [ "$TEARDOWN_WINDOWLESS" = 1 ]; then
-    TEARDOWN_LEGACY_ENDPOINT=missing
-  else
-    TEARDOWN_LEGACY_ENDPOINT=$(fm_backend_agent_state "$BACKEND" "$T")
-    case "$TEARDOWN_LEGACY_ENDPOINT" in
-      dead|missing) ;;
-      *)
-        echo "REFUSED: task $ID's record predates spawn_gen and its recorded endpoint reads '$TEARDOWN_LEGACY_ENDPOINT', not confidently dead or agent-less; --legacy-record teardown is refused while an agent may still be bound to it. Nothing was changed." >&2
-        echo "Reconcile the endpoint first (bin/fm-crew-state.sh $ID), or relaunch the task to publish an unambiguous incarnation, then retry teardown." >&2
-        exit 1
-        ;;
-    esac
-  fi
+  TEARDOWN_LEGACY_ENDPOINT=$(fm_backend_agent_state "$BACKEND" "$T")
+  case "$TEARDOWN_LEGACY_ENDPOINT" in
+    dead|missing) ;;
+    *)
+      echo "REFUSED: task $ID's record predates spawn_gen and its recorded endpoint reads '$TEARDOWN_LEGACY_ENDPOINT', not confidently dead or agent-less; --legacy-record teardown is refused while an agent may still be bound to it. Nothing was changed." >&2
+      echo "Reconcile the endpoint first (bin/fm-crew-state.sh $ID), or relaunch the task to publish an unambiguous incarnation, then retry teardown." >&2
+      exit 1
+      ;;
+  esac
   if [ -n "$TEARDOWN_LEGACY_RETAINED_STAMP" ]; then
     TEARDOWN_META_SPAWN_GEN=$TEARDOWN_LEGACY_RETAINED_STAMP
   else
@@ -1329,26 +1053,6 @@ removal_target_abs_path() {
   fi
 }
 
-worktree_registered_for_project() {
-  local project=$1 target=$2 abs_target listed line listed_abs
-  [ -n "$project" ] || return 1
-  [ -d "$project" ] || return 1
-  git -C "$project" rev-parse --git-dir >/dev/null 2>&1 || return 1
-  abs_target=$(removal_target_abs_path "$target")
-  listed=$(git -C "$project" -c core.quotePath=false worktree list --porcelain 2>/dev/null) || return 1
-  while IFS= read -r line; do
-    case "$line" in
-      worktree\ *)
-        listed_abs=$(removal_target_abs_path "${line#worktree }" 2>/dev/null || true)
-        [ "$listed_abs" = "$abs_target" ] && return 0
-        ;;
-    esac
-  done <<EOF
-$listed
-EOF
-  return 1
-}
-
 canonical_existing_dir() {
   local target=$1
   [ -n "$target" ] || return 1
@@ -1361,26 +1065,14 @@ retry_wait_secs_is_valid() {
 }
 
 STALE_WORKTREE_LOCK_AGE_SECS=${FM_STALE_WORKTREE_LOCK_AGE_SECS:-30}
-# Bounded patience window for transient index.lock after killing a crew process.
-# New knobs are preferred; FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS remains an alias
-# for the per-attempt wait so existing tests and operators keep working.
-TREEHOUSE_RETURN_LOCK_RETRIES=${FM_TREEHOUSE_RETURN_LOCK_RETRIES:-3}
-TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS=${FM_TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS:-${FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS:-1}}
-if ! retry_wait_secs_is_valid "$TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS"; then
-  echo "teardown: invalid treehouse return lock retry wait '$TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS'; using 1s" >&2
-  TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS=1
+# Bounded patience window for a git index lock that blocks the safety checks.
+STALE_WORKTREE_LOCK_RETRY_WAIT_SECS=${FM_STALE_WORKTREE_LOCK_RETRY_WAIT_SECS:-1}
+if ! retry_wait_secs_is_valid "$STALE_WORKTREE_LOCK_RETRY_WAIT_SECS"; then
+  echo "teardown: invalid worktree lock retry wait '$STALE_WORKTREE_LOCK_RETRY_WAIT_SECS'; using 1s" >&2
+  STALE_WORKTREE_LOCK_RETRY_WAIT_SECS=1
 fi
-# Compatibility alias used by the safety-check wait path and older call sites.
-STALE_WORKTREE_LOCK_RETRY_WAIT_SECS=$TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS
-TEARDOWN_TREEHOUSE_LOCK_REFUSED=2
+TEARDOWN_WORKTREE_LOCK_REFUSED=2
 TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED=3
-
-# True when treehouse/git stderr shows the transient index.lock "File exists" race.
-# Other return failures must not enter the retry path.
-treehouse_return_is_index_lock_error() {
-  local text=$1
-  printf '%s\n' "$text" | grep -Eq "Unable to create ['\"].*index\\.lock['\"]: File exists"
-}
 
 # Absolute path to the git index lock for a worktree/repo dir, or empty when it
 # cannot be resolved (dir missing or not a git worktree at all).
@@ -1431,85 +1123,7 @@ cleanup_stale_lock_for_safety_check() {
   fi
 
   echo "teardown: worktree safety check blocked by git lock $lock that is not provably stale (may belong to a live process); leaving it in place" >&2
-  return "$TEARDOWN_TREEHOUSE_LOCK_REFUSED"
-}
-
-# Return a worktree/home via `treehouse return --force`, tolerating a transient or
-# stale git index.lock left by a killed crew process. See the script header.
-teardown_treehouse_return() {
-  local dir=$1 cd_dir=$2 label=$3 post_cleanup_check=${4:-}
-  local out lock attempt=0 max_retries lock_desc
-
-  # Capture stdout+stderr so non-lock failures stay visible and lock failures can
-  # be matched by signature even when the lock file is already gone mid-check.
-  if out=$( ( cd "$cd_dir" && treehouse return --force "$dir" ) 2>&1 ); then
-    [ -n "$out" ] && printf '%s\n' "$out"
-    return 0
-  fi
-  [ -n "$out" ] && printf '%s\n' "$out" >&2
-
-  if ! treehouse_return_is_index_lock_error "$out"; then
-    return 1
-  fi
-
-  lock=$(worktree_git_lock_path "$dir") || lock=""
-  if [ -n "$lock" ]; then
-    lock_desc=$lock
-  else
-    lock_desc="index.lock"
-  fi
-
-  max_retries=$TREEHOUSE_RETURN_LOCK_RETRIES
-  case "$max_retries" in ''|*[!0-9]*) max_retries=3 ;; esac
-
-  while [ "$attempt" -lt "$max_retries" ]; do
-    attempt=$(( attempt + 1 ))
-    echo "teardown: $label return failed with transient git lock ($lock_desc); waiting ${TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS}s and retrying ($attempt/${max_retries})" >&2
-    sleep "$TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS"
-
-    if out=$( ( cd "$cd_dir" && treehouse return --force "$dir" ) 2>&1 ); then
-      [ -n "$out" ] && printf '%s\n' "$out"
-      echo "teardown: $label return succeeded on retry; lock cleared on its own" >&2
-      return 0
-    fi
-    [ -n "$out" ] && printf '%s\n' "$out" >&2
-
-    if ! treehouse_return_is_index_lock_error "$out"; then
-      echo "teardown: $label return failed with a non-lock error after retry; aborting" >&2
-      return 1
-    fi
-  done
-
-  # Refresh lock path after the patience window; it may have appeared, moved, or
-  # cleared while we waited.
-  lock=$(worktree_git_lock_path "$dir") || lock=""
-  if [ -n "$lock" ] && [ -e "$lock" ]; then
-    lock_desc=$lock
-    if fm_lock_is_provably_stale "$lock" "$dir" "$STALE_WORKTREE_LOCK_AGE_SECS"; then
-      rm -f "$lock"
-      echo "teardown: removed provably-stale git lock $lock (age >= ${STALE_WORKTREE_LOCK_AGE_SECS}s, no live holder) and retrying $label return" >&2
-      if [ -n "$post_cleanup_check" ]; then
-        if ! "$post_cleanup_check"; then
-          echo "teardown: $label return aborted after stale-lock cleanup because safety checks failed" >&2
-          return 1
-        fi
-      fi
-      if out=$( ( cd "$cd_dir" && treehouse return --force "$dir" ) 2>&1 ); then
-        [ -n "$out" ] && printf '%s\n' "$out"
-        echo "teardown: $label return succeeded after stale-lock cleanup" >&2
-        return 0
-      fi
-      [ -n "$out" ] && printf '%s\n' "$out" >&2
-      echo "teardown: $label return still failing after stale-lock cleanup" >&2
-      return 1
-    fi
-
-    echo "teardown: $label return failed: git lock $lock_desc persisted across ${max_retries} retries (waiting ${TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS}s each) and is not provably stale (may belong to a live process); leaving it in place" >&2
-    return "$TEARDOWN_TREEHOUSE_LOCK_REFUSED"
-  fi
-
-  echo "teardown: $label return failed: git index.lock signature persisted across ${max_retries} retries (waiting ${TREEHOUSE_RETURN_LOCK_RETRY_WAIT_SECS}s each) even after the lock file disappeared" >&2
-  return 1
+  return "$TEARDOWN_WORKTREE_LOCK_REFUSED"
 }
 
 report_worktree_dirt() {
@@ -1529,41 +1143,9 @@ report_worktree_dirt() {
   ' >&2
 }
 
-# Scratch and --force copies are scrubbed before Treehouse return. See the
-# script header for why `git clean -fd` is not enough and why a dirty return
-# is not reported as clean.
-teardown_scrub_scratch_copy() {
-  local wt=$1
-  # A non-git path has no nested repository this clean can remove.
-  git -C "$wt" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
-  git -C "$wt" clean -ffdq || {
-    echo "error: could not clean scratch in worktree $wt before returning it; teardown aborted" >&2
-    return 1
-  }
-}
-
-# Callers run this only for a copy that was a Treehouse pool slot before the
-# return; a return removes any other copy, and the pool cannot lose it.
-teardown_note_dirty_return() {
-  local wt=$1 residue_rc=0 residue slot_dir slot_label
-  if git -C "$wt" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    residue=$(git -C "$wt" status --porcelain --untracked-files=all) || residue_rc=$?
-    [ "$residue_rc" -ne 0 ] || [ -n "$residue" ] || return 0
-  else
-    residue_rc=1
-  fi
-  TEARDOWN_POOL_SLOT_LOST=1
-  slot_dir=$(canonical_existing_dir "$wt") || slot_dir=$wt
-  slot_label=$(basename "$(dirname "$slot_dir")")
-  [ "$residue_rc" -eq 0 ] || residue="cannot verify: the copy is missing or not a readable git worktree after return"
-  echo "warning: treehouse return left pool slot $slot_label ($wt) dirty or unverified; the pool lost this slot. Remaining paths:" >&2
-  printf '%s\n' "$residue" | sed 's/^/  /' >&2
-}
-
 validate_worktree_teardown_safety() {
   local dirty_raw dirty unpushed_raw unpushed DEFAULT unmerged_raw unmerged branch
   [ -d "$WT" ] || return 0
-  [ "$FORCE" != "--force" ] || return 0
   case "$KIND" in
     secondmate|scout) return 0 ;;
   esac
@@ -1573,7 +1155,7 @@ validate_worktree_teardown_safety() {
       return "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED"
     fi
     echo "REFUSED: cannot inspect worktree $WT for uncommitted changes." >&2
-    echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
+    echo "Restore the git index state, then rerun teardown." >&2
     return 1
   fi
   dirty=$(printf '%s\n' "$dirty_raw" | grep -vE '^\?\? \.claude/' || true)
@@ -1583,7 +1165,7 @@ validate_worktree_teardown_safety() {
       return "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED"
     fi
     echo "REFUSED: cannot inspect worktree $WT for commits not on a remote." >&2
-    echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
+    echo "Restore the git index state, then rerun teardown." >&2
     return 1
   fi
   unpushed=$(printf '%s\n' "$unpushed_raw" | head -5)
@@ -1613,7 +1195,7 @@ validate_worktree_teardown_safety() {
         return "$TEARDOWN_WORKTREE_SAFETY_LOCK_BLOCKED"
       fi
       echo "REFUSED: cannot inspect worktree $WT for commits not on $DEFAULT." >&2
-      echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
+      echo "Restore the git index state, then rerun teardown." >&2
       return 1
     fi
     unmerged=$(printf '%s\n' "$unmerged_raw" | head -5)
@@ -1621,13 +1203,13 @@ validate_worktree_teardown_safety() {
       echo "REFUSED: local-only worktree $WT has work not yet merged into local $DEFAULT." >&2
       [ -n "$dirty" ] && report_worktree_dirt "$dirty"
       [ -n "$unmerged" ] && printf 'commits not yet on %s:\n%s\n' "$DEFAULT" "$unmerged" >&2
-      echo "Merge the branch into local $DEFAULT first (bin/fm-merge-local.sh after the captain approves), or get the captain's explicit OK to discard, then --force." >&2
+      echo "Merge the branch into local $DEFAULT first (bin/fm-merge-local.sh after the captain approves)." >&2
       return 1
     fi
   elif [ -n "$dirty" ]; then
     echo "REFUSED: worktree $WT has uncommitted changes." >&2
     report_worktree_dirt "$dirty"
-    echo "Commit them (or get the captain's explicit OK to discard, then --force)." >&2
+    echo "Commit them, or preserve task-owned leftovers with --preserve-untracked." >&2
     return 1
   else
     branch=${TEARDOWN_WORKTREE_BRANCH_FOR_SAFETY:-}
@@ -1638,127 +1220,15 @@ validate_worktree_teardown_safety() {
     if ! work_is_landed "$branch"; then
       echo "REFUSED: worktree $WT has work that has not landed." >&2
       printf 'unpushed commits:\n%s\n' "$unpushed" >&2
-      echo "Land the task's PR, or get the captain's explicit OK to discard, then --force." >&2
+      echo "Land the task's PR first." >&2
       return 1
     fi
   fi
 }
 
-# Fix 1 (see script header): does the active-or-most-recent no-mistakes run in
-# worktree $1 belong to THIS task, and is it parked at a gate awaiting an agent
-# that is about to be removed? Prints nothing; returns 0 only on a genuine
-# match so the caller knows it is safe to abort - never a guess. Identity
-# binds through the strict object-local head rule, with bin/fm-nm-run-lib.sh's
-# shared ledger-anchored continuation rule as the only recognition for a head
-# this copy cannot resolve at all.
 NM_TEARDOWN_TIMEOUT=${FM_TEARDOWN_NM_TIMEOUT:-10}
 case "$NM_TEARDOWN_TIMEOUT" in ''|*[!0-9]*) NM_TEARDOWN_TIMEOUT=10 ;; esac
-# How many of the most recent `no-mistakes runs` rows the parked-run
-# continuation proof may scan, mirroring bin/fm-crew-state.sh's limit posture
-# (generous: rows of other branches interleave freely in the real ledger).
-NM_TEARDOWN_RUNS_LIMIT=${FM_TEARDOWN_NM_RUNS_LIMIT:-200}
-case "$NM_TEARDOWN_RUNS_LIMIT" in ''|*[!0-9]*) NM_TEARDOWN_RUNS_LIMIT=200 ;; esac
-TASK_RUN_ID=
-task_status_is_own_parked_run() {  # <worktree> <axi-status-output>
-  local wt=$1 out=$2 branch run_id run_branch run_head status outcome awaiting has_gate ledger
-  TASK_RUN_ID=
-  branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) || return 1
-  [ -n "$branch" ] || return 1
-  [ -n "$out" ] || return 1
-  run_id=$(fm_nm_strip_quotes "$(fm_nm_field "$out" id)")
-  [ -n "$run_id" ] || return 1
-  run_branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
-  [ -n "$run_branch" ] && [ "$run_branch" = "$branch" ] || return 1
-  run_head=$(fm_nm_strip_quotes "$(fm_nm_field "$out" head)")
-  outcome=$(fm_nm_strip_quotes "$(fm_nm_field "$out" outcome)")
-  [ -z "$outcome" ] || return 1
-  status=$(fm_nm_strip_quotes "$(fm_nm_field "$out" status)")
-  [ -n "$status" ] || return 1
-  case "$status" in
-    completed|failed|cancelled|passed|checks-passed|running|fixing|ci) return 1 ;;
-  esac
-  if ! fm_nm_head_matches_worktree "$wt" "$run_head"; then
-    # The strict object-local rule rejected this run head. That rejection is
-    # final when the head object resolves in this copy (diverged or rewritten
-    # tips are genuine mismatches), but when the object is absent entirely -
-    # the pipeline committed its fix round in its own repo and this copy
-    # never fetched it - the ONE shared runs-ledger rule in
-    # bin/fm-nm-run-lib.sh owns the only remaining recognition, and it prints
-    # nothing for any ledger shape it cannot prove, so the run stays
-    # untouched unless the ledger proves this exact continuation. Cleanup
-    # consumes only an explicitly active (`running`) proved word: a terminal
-    # newest row is finished history, never this parked run's abort
-    # authorization (the read path classifies the same owner's answer; the
-    # abort here must never fire for a run that already ended).
-    [ -n "$run_head" ] || return 1
-    [ -z "$(fm_nm_resolve_commit "$wt" "$run_head")" ] || return 1
-    ledger=$(fm_nm_run "$wt" "$NM_TEARDOWN_TIMEOUT" runs --limit "$NM_TEARDOWN_RUNS_LIMIT")
-    [ "$(fm_nm_runs_status_for_worktree "$wt" "$branch" "$ledger" "$run_head")" = running ] || return 1
-  fi
-  awaiting=$(printf '%s\n' "$out" | grep -E '^[[:space:]]*awaiting_agent:' | head -1 || true)
-  has_gate=$(printf '%s\n' "$out" | grep -Eq '^[[:space:]]*gate:[[:space:]]*' && echo 1 || echo 0)
-  case "$status" in
-    awaiting_approval|fix_review) TASK_RUN_ID=$run_id; return 0 ;;
-  esac
-  if [ -n "$awaiting" ] || [ "$has_gate" = 1 ]; then
-    TASK_RUN_ID=$run_id
-    return 0
-  fi
-  return 1
-}
-
-task_run_is_own_parked_run() {  # <worktree>
-  local wt=$1 out
-  # Accepted best-effort residual: query failures stay fail-open because making
-  # no-mistakes availability a prerequisite would block ship tasks with no run.
-  out=$(fm_nm_run "$wt" "$NM_TEARDOWN_TIMEOUT" axi status)
-  task_status_is_own_parked_run "$wt" "$out"
-}
-
-task_status_is_terminal_run() {  # <axi-status-output> <run-id>
-  local out=$1 expected_id=$2 run_id outcome
-  run_id=$(fm_nm_strip_quotes "$(fm_nm_field "$out" id)")
-  [ "$run_id" = "$expected_id" ] || return 1
-  outcome=$(fm_nm_strip_quotes "$(fm_nm_field "$out" outcome)")
-  case "$outcome" in
-    cancelled|failed|passed|checks-passed|passed-with-override|passed-with-skips) return 0 ;;
-  esac
-  return 1
-}
-
-task_status_is_run_not_found() {  # <status-error> <run-id>
-  local actual expected
-  actual=$(fm_nm_trim "$1")
-  expected=$(printf 'error: "run \\"%s\\" not found"' "$2")
-  [ "$actual" = "$expected" ]
-}
-
-# Abort THIS task's own parked no-mistakes run before the worker that would
-# have answered its gate is removed, so no run is left orphaned holding a
-# fleet slot. Only KIND=ship drives a no-mistakes validation of its own
-# worktree (scouts and secondmates never do, mirroring bin/fm-crew-state.sh);
-# a run not attributed to this exact branch+head is left completely alone.
-conclude_task_no_mistakes_run() {  # <worktree>
-  local wt=$1 out run_id
-  [ "$KIND" = ship ] || return 0
-  [ -d "$wt" ] || return 0
-  command -v no-mistakes >/dev/null 2>&1 || return 0
-  task_run_is_own_parked_run "$wt" || return 0
-  run_id=$TASK_RUN_ID
-  echo "teardown: no-mistakes run for $ID is parked at a gate; aborting before the worker is removed" >&2
-  # Accepted best-effort residual: abort supports run-id targeting but no atomic
-  # live-state condition; fully closing the resume race needs upstream compare-and-cancel.
-  fm_nm_run_checked "$wt" "$NM_TEARDOWN_TIMEOUT" axi abort --run "$run_id" >/dev/null 2>&1 || true
-  if out=$(fm_nm_run_bounded "$wt" "$NM_TEARDOWN_TIMEOUT" axi status --run "$run_id" 2>&1); then
-    task_status_is_terminal_run "$out" "$run_id" && return 0
-  elif task_status_is_run_not_found "$out" "$run_id"; then
-    return 0
-  fi
-  echo "REFUSED: no-mistakes run for $ID is still parked after axi abort; confirm it stopped (no-mistakes axi status) or abort it manually (no-mistakes axi abort --run <id>) before retrying teardown." >&2
-  return 1
-}
-
-# Fix 2 (see script header): pids of every process whose CURRENT WORKING
+# Pids of every process whose CURRENT WORKING
 # DIRECTORY is exactly $1 or under it, from one bounded system-wide `lsof -a
 # -d cwd` scan (never the recursive +D file-tree walk, which lsof itself
 # documents as slow). Never $$ (this script's own pid). Empty output when
@@ -1820,20 +1290,12 @@ task_process_identity_matches() {  # <pid> <identity>
   [ "$current" = "$2" ]
 }
 
-task_pid_list_contains() {  # <pid-list> <pid>
-  printf '%s\n' "$1" | grep -Fxq "$2"
-}
-
 task_pids_under_roots() {  # <dir>...
   TASK_PIDS=
-  TASK_PIDS_FAILED_DIR=
   local dir dir_pids pids=""
   for dir in "$@"; do
     [ -n "$dir" ] || continue
-    if ! dir_pids=$(pids_with_cwd_under "$dir"); then
-      TASK_PIDS_FAILED_DIR=$dir
-      return 1
-    fi
+    dir_pids=$(pids_with_cwd_under "$dir") || return 1
     pids="$pids
 $dir_pids"
   done
@@ -1879,285 +1341,6 @@ stop_owned_browser_mcp() {  # <copy>; uses and refreshes TASK_PIDS
   return 1
 }
 
-reap_task_backend_process_group() {  # <label>
-  local label=$1 leader leader_start pgid current_pgid own_pgid
-  if [ "$BACKEND" != tmux ]; then
-    echo "warning: lsof is unavailable; cannot resolve a process-group fallback for $BACKEND task $ID" >&2
-    return 0
-  fi
-  leader=$(tmux display-message -p -t "$T" '#{pane_pid}' 2>/dev/null) || leader=""
-  case "$leader" in ''|*[!0-9]*)
-    echo "warning: lsof is unavailable; cannot resolve the tmux pane process group for $ID" >&2
-    return 0
-    ;;
-  esac
-  leader_start=$(task_process_identity "$leader") || {
-    echo "warning: lsof is unavailable; cannot identify the tmux pane process group for $ID" >&2
-    return 0
-  }
-  pgid=$(ps -o pgid= -p "$leader" 2>/dev/null) || pgid=""
-  pgid=$(printf '%s' "$pgid" | tr -d '[:space:]')
-  case "$pgid" in ''|*[!0-9]*|0|1)
-    echo "warning: lsof is unavailable; cannot resolve the tmux pane process group for $ID" >&2
-    return 0
-    ;;
-  esac
-  own_pgid=$(ps -o pgid= -p "$$" 2>/dev/null) || own_pgid=""
-  own_pgid=$(printf '%s' "$own_pgid" | tr -d '[:space:]')
-  if [ "$pgid" = "$own_pgid" ]; then
-    echo "warning: lsof is unavailable; refusing to signal teardown's own process group for $ID" >&2
-    return 0
-  fi
-  task_process_identity_matches "$leader" "$leader_start" || return 0
-  current_pgid=$(ps -o pgid= -p "$leader" 2>/dev/null) || current_pgid=""
-  current_pgid=$(printf '%s' "$current_pgid" | tr -d '[:space:]')
-  [ "$current_pgid" = "$pgid" ] || return 0
-  echo "teardown: reaping leaked $label process group for $ID: $pgid" >&2
-  kill -TERM -- "-$pgid" 2>/dev/null || true
-  sleep 1
-  if task_process_identity_matches "$leader" "$leader_start" \
-     && [ "$(ps -o pgid= -p "$leader" 2>/dev/null | tr -d '[:space:]')" = "$pgid" ] \
-     && kill -0 -- "-$pgid" 2>/dev/null; then
-    echo "teardown: force-killing leaked $label process group for $ID: $pgid" >&2
-    kill -KILL -- "-$pgid" 2>/dev/null || true
-  fi
-}
-
-# Reap every process rooted (by cwd) under this task's own worktree or tasktmp
-# - both unique per task and never shared - before either is removed. TERM
-# first, then KILL after a short grace period for anything still alive; a
-# process that exits on its own between the two passes is simply absent from
-# the recheck. A missing lsof uses the backend process-group fallback; an lsof
-# scan error refuses before destructive teardown.
-reap_task_worktree_processes() {  # <label> <dir>...
-  local label=$1 pids pid identity current_pids i pass=1 max_passes=3
-  local -a tracked_pids tracked_identities remaining_pids remaining_identities
-  shift
-  if ! command -v lsof >/dev/null 2>&1; then
-    reap_task_backend_process_group "$label"
-    return 0
-  fi
-  while [ "$pass" -le "$max_passes" ]; do
-    if ! task_pids_under_roots "$@"; then
-      echo "REFUSED: cannot determine leaked processes under ${TASK_PIDS_FAILED_DIR:-<missing>} for $ID (lsof failed); preserving the worktree/tasktmp for manual inspection or retry." >&2
-      return 1
-    fi
-    pids=$TASK_PIDS
-    [ -n "$pids" ] || return 0
-    tracked_pids=()
-    tracked_identities=()
-    while IFS= read -r pid; do
-      [ -n "$pid" ] || continue
-      if ! identity=$(task_process_identity "$pid"); then
-        if ! task_pids_under_roots "$@"; then
-          echo "REFUSED: cannot determine leaked processes under ${TASK_PIDS_FAILED_DIR:-<missing>} for $ID (lsof failed); preserving the worktree/tasktmp for manual inspection or retry." >&2
-          return 1
-        fi
-        if task_pid_list_contains "$TASK_PIDS" "$pid"; then
-          echo "REFUSED: cannot verify leaked process $pid identity for $ID; preserving the worktree/tasktmp for manual inspection or retry." >&2
-          return 1
-        fi
-        continue
-      fi
-      tracked_pids+=("$pid")
-      tracked_identities+=("$identity")
-    done <<EOF
-$pids
-EOF
-    if [ "${#tracked_pids[@]}" -eq 0 ]; then
-      pass=$((pass + 1))
-      continue
-    fi
-    if ! task_pids_under_roots "$@"; then
-      echo "REFUSED: cannot determine leaked processes under ${TASK_PIDS_FAILED_DIR:-<missing>} for $ID (lsof failed); preserving the worktree/tasktmp for manual inspection or retry." >&2
-      return 1
-    fi
-    current_pids=$TASK_PIDS
-    echo "teardown: reaping leaked $label process(es) for $ID: $(printf '%s' "$pids" | tr '\n' ' ')" >&2
-    for i in "${!tracked_pids[@]}"; do
-      pid=${tracked_pids[$i]}
-      identity=${tracked_identities[$i]}
-      if task_pid_list_contains "$current_pids" "$pid" \
-         && task_process_identity_matches "$pid" "$identity"; then
-        kill -TERM "$pid" 2>/dev/null || true
-      fi
-    done
-    sleep 1
-    if ! task_pids_under_roots "$@"; then
-      echo "REFUSED: cannot determine leaked processes under ${TASK_PIDS_FAILED_DIR:-<missing>} for $ID (lsof failed); preserving the worktree/tasktmp for manual inspection or retry." >&2
-      return 1
-    fi
-    current_pids=$TASK_PIDS
-    remaining_pids=()
-    remaining_identities=()
-    for i in "${!tracked_pids[@]}"; do
-      pid=${tracked_pids[$i]}
-      identity=${tracked_identities[$i]}
-      if task_pid_list_contains "$current_pids" "$pid" \
-         && task_process_identity_matches "$pid" "$identity"; then
-        remaining_pids+=("$pid")
-        remaining_identities+=("$identity")
-      fi
-    done
-    if [ "${#remaining_pids[@]}" -gt 0 ]; then
-      echo "teardown: force-killing leaked $label process(es) for $ID: ${remaining_pids[*]}" >&2
-      if ! task_pids_under_roots "$@"; then
-        echo "REFUSED: cannot determine leaked processes under ${TASK_PIDS_FAILED_DIR:-<missing>} for $ID (lsof failed); preserving the worktree/tasktmp for manual inspection or retry." >&2
-        return 1
-      fi
-      current_pids=$TASK_PIDS
-      for i in "${!remaining_pids[@]}"; do
-        pid=${remaining_pids[$i]}
-        identity=${remaining_identities[$i]}
-        if task_pid_list_contains "$current_pids" "$pid" \
-           && task_process_identity_matches "$pid" "$identity"; then
-          kill -KILL "$pid" 2>/dev/null || true
-        fi
-      done
-    fi
-    pass=$((pass + 1))
-  done
-  if ! task_pids_under_roots "$@"; then
-    echo "REFUSED: cannot determine leaked processes under ${TASK_PIDS_FAILED_DIR:-<missing>} for $ID (lsof failed); preserving the worktree/tasktmp for manual inspection or retry." >&2
-    return 1
-  fi
-  [ -z "$TASK_PIDS" ] && return 0
-  echo "REFUSED: leaked $label processes for $ID remain after $max_passes reap attempts; preserving the worktree/tasktmp for manual inspection or retry." >&2
-  return 1
-}
-
-# The task's own live slot, canonicalized, or empty when this record has no slot
-# to release (a secondmate home, a record with no worktree=, or a path that is
-# already gone). Every slot-ownership check below is scoped to that value, so a
-# record with nothing live to return skips them rather than refusing.
-teardown_live_slot_path() {
-  [ "$KIND" != secondmate ] || return 1
-  fm_treehouse_pool_slot "$PROJ" "$WT" || return 1
-  canonical_existing_dir "$WT"
-}
-
-# Every local Firstmate state directory whose records can name a pool slot this
-# task's slot might also be; bin/fm-wake-lib.sh's fm_local_firstmate_state_dirs
-# owns the walk and what it refuses.
-collect_local_firstmate_states() {
-  fm_local_firstmate_state_dirs "$1" || {
-    echo "REFUSED: $FM_LOCAL_FIRSTMATE_ERROR; nothing was changed" >&2
-    return 1
-  }
-  TREEHOUSE_OWNER_STATES=("${FM_LOCAL_FIRSTMATE_STATES[@]}")
-}
-
-require_exclusive_worktree_slot_record() {
-  local record_meta=$1 record_id=$2 record_state=$3 worktree=$4
-  local slot state_dir other other_id field other_path other_slot
-  slot=$(canonical_existing_dir "$worktree") || return 0
-  # A slot whose owner claim names another task was reassigned, so this record's
-  # teardown is records-only and touches nothing under it; another record naming
-  # the slot is then no hazard, and refusing would strand this stale record and
-  # block the claimant's own teardown behind it.
-  fm_treehouse_slot_owner_state "$slot" "$record_id"
-  [ "$FM_TREEHOUSE_SLOT_OWNER" != other ] || return 0
-  collect_local_firstmate_states "$record_state" || return 1
-  for state_dir in "${TREEHOUSE_OWNER_STATES[@]}"; do
-    for other in "$state_dir"/*.meta; do
-      [ -f "$other" ] && [ ! -L "$other" ] || continue
-      # Identity, not spelling: the same record reached through a differently
-      # resolved state dir (e.g. a symlinked $FM_HOME) is still this record. A
-      # differently named hardlink is another task's record, so the name must
-      # match too.
-      [ "${other##*/}" = "${record_meta##*/}" ] && [ "$other" -ef "$record_meta" ] && continue
-      other_id=$(basename "$other" .meta)
-      for field in worktree home; do
-        other_path=$(fm_meta_get "$other" "$field")
-        [ -n "$other_path" ] || continue
-        other_slot=$(canonical_existing_dir "$other_path") || continue
-        [ "$other_slot" = "$slot" ] || continue
-        echo "REFUSED: task $record_id's recorded worktree $slot is also task $other_id's recorded $field." >&2
-        echo "Returning that pool slot would kill $other_id's processes and reset its copy, so nothing was changed - not even with --force." >&2
-        echo "Reconcile whichever record is wrong (bin/fm-crew-state.sh $record_id; bin/fm-crew-state.sh $other_id), then re-run teardown." >&2
-        return 1
-      done
-    done
-  done
-}
-
-require_exclusive_task_worktree_slot() {
-  local slot
-  slot=$(teardown_live_slot_path) || return 0
-  require_exclusive_worktree_slot_record "$META" "$ID" "$STATE" "$slot"
-}
-
-# Positive slot ownership, read from the claim the task that took the slot wrote
-# into the slot itself (bin/fm-wake-lib.sh owns the claim and its states).
-#
-# For a slot this task still claims, or one with no claim, the record scan above
-# proves that no OTHER task record names it. It cannot prove that THIS record is
-# not the stale one, because the task that took the slot next may leave no record
-# this scan can reach: its own worker may have exited and its record been cleaned
-# up, or it may belong to a home this machine does not register. The claim closes that gap from the other side - it names the
-# task that actually took the slot, and it is written under the same project lock
-# that allocates it - so a claim naming another task is proof the slot was
-# reassigned after this record was written.
-#
-# A claim naming another task does not refuse: it means the slot is no longer
-# this task's, so the record's own cleanup proceeds and every slot step is
-# skipped (see the script header for why refusing would strand the record and
-# why skipping discards nothing). Returns TEARDOWN_SLOT_REASSIGNED_RC for that
-# state so each caller gates its slot steps on one determination; the claimant
-# stays in FM_TREEHOUSE_SLOT_OWNER_ID and FM_TREEHOUSE_SLOT_OWNER_HOME.
-#
-# An absent claim proceeds as the slot's owner: a slot taken before claims
-# existed, or already returned to the pool, carries none, and refusing those
-# would strand every task in flight across the change for no evidence at all.
-# Those keep exactly the record-scan protection they had before.
-TEARDOWN_SLOT_REASSIGNED_RC=3
-require_owned_worktree_slot_record() {  # <task-id> <worktree>
-  local record_id=$1 worktree=$2 marker
-  fm_treehouse_slot_owner_state "$worktree" "$record_id"
-  case "$FM_TREEHOUSE_SLOT_OWNER" in
-    mine|absent) return 0 ;;
-    other)
-      echo "warning: task $record_id's recorded worktree $worktree was reassigned to task $FM_TREEHOUSE_SLOT_OWNER_ID${FM_TREEHOUSE_SLOT_OWNER_HOME:+ (home $FM_TREEHOUSE_SLOT_OWNER_HOME)}, which claimed that pool slot after this record was written; that slot is no longer $record_id's, so its processes, copy, and claim are left untouched and only $record_id's own cleanup runs." >&2
-      return "$TEARDOWN_SLOT_REASSIGNED_RC"
-      ;;
-  esac
-  marker=$(fm_treehouse_slot_owner_marker "$worktree" 2>/dev/null) || marker="beside $worktree"
-  echo "REFUSED: task $record_id's recorded worktree $worktree carries a slot-owner claim that cannot be read, so the slot cannot be proved to still be this task's; nothing was changed - not even with --force." >&2
-  echo "Inspect or repair the claim file at $marker (task= and home= lines), then re-run teardown." >&2
-  return 1
-}
-
-# The one ownership determination for this task's recorded slot. Every later
-# step that would read or touch $WT consults teardown_owns_worktree, so a
-# reassigned slot is skipped consistently rather than by each step's own guess.
-TEARDOWN_SLOT_REASSIGNED=0
-TEARDOWN_SLOT_REASSIGNED_TO=
-TEARDOWN_SLOT_REASSIGNED_HOME=
-require_owned_task_worktree_slot() {
-  local slot rc=0
-  slot=$(teardown_live_slot_path) || return 0
-  require_owned_worktree_slot_record "$ID" "$slot" || rc=$?
-  case "$rc" in
-    0) return 0 ;;
-    "$TEARDOWN_SLOT_REASSIGNED_RC")
-      TEARDOWN_SLOT_REASSIGNED=1
-      TEARDOWN_SLOT_REASSIGNED_TO=$FM_TREEHOUSE_SLOT_OWNER_ID
-      TEARDOWN_SLOT_REASSIGNED_HOME=$FM_TREEHOUSE_SLOT_OWNER_HOME
-      return 0
-      ;;
-  esac
-  return 1
-}
-
-teardown_owns_worktree() {
-  [ "$TEARDOWN_SLOT_REASSIGNED" != 1 ]
-}
-
-firstmate_home_has_treehouse_slot() {
-  local home=$1
-  worktree_registered_for_project "$FM_ROOT" "$home"
-}
-
 validate_removal_target() {
   local target=$1 label=$2 abs_target abs_home abs_root
   [ -n "$target" ] || return 0
@@ -2199,43 +1382,11 @@ validate_removal_target() {
   printf '%s\n' "$abs_target"
 }
 
-
-
-
-
-
-
 safe_rm_rf() {
   local target=$1 label=$2
   validate_removal_target "$target" "$label" >/dev/null || return 1
   rm -rf -- "$target"
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 TEARDOWN_HERDR_LOCK_RECORDS=
 teardown_release_herdr_locks() {
@@ -2345,70 +1496,13 @@ $session	$lock_path"
   return 1
 }
 
-
-
-# endpoint_close_refusal: the one report for an endpoint close that could not
-# do its job, wherever a close is attempted, and the one decision about what
-# that costs. Reporting such a close as a completed cleanup does not merely
-# leave a stray session behind, it STRANDS one: the durable metadata removed
-# below is the only record of which endpoint belongs to this task, so nothing
-# is left on disk naming what survived. The default is therefore to stop
-# without removing the task's records, exactly as the Herdr confirmed-gone
-# gates already do for the same hazard. What each backend can actually prove
-# about its own close is bin/fm-backend.sh's fm_backend_kill contract.
-#
-# Returns 0 when the caller must continue anyway and 1 when it must stop.
-# <honors-force> is 1 at exactly one site, the generic non-Herdr
-# close, where --force is the operator's existing authority to discard this
-# task's records deliberately AND continuing is actually reachable: the
-# worktree is already returned by then and nothing after it needs the backend
-# that could not close.
-# It is 0 everywhere else. The two forced secondmate child sites refuse because that path is only ever
-# reached under --force, so honoring force would delete the refusal rather
-# than override it, and would contradict the adjacent Herdr child gate that
-# stops forced cleanup for this same hazard.
-#
-# What is retained is this run's records, not a durable guarantee: a task
-# carrying a backlog transition already wrote its pending-close marker, and the
-# next session start replays that marker and removes the retained record. The
-# message says so rather than promising a retention teardown does not own.
-endpoint_close_refusal() {  # <subject> <backend> <target> <honors-force>
-  local subject=$1 backend=$2 target=$3 honors_force=$4
-  echo "error: the $backend endpoint $target for $subject could not be closed, so it may still be live." >&2
-  if [ "$honors_force" = 1 ] && [ "$FORCE" = "--force" ]; then
-    echo "error: --force authorizes continuing past a close that failed, so this cleanup proceeds toward removing the task's records; reconcile $target yourself, because nothing here can still be relied on to name it." >&2
-    return 0
-  fi
-  echo "error: stopping this cleanup without removing the task's records, so the record naming $target is still here to reconcile from." >&2
-  echo "error: that retention is not durable across a session start: if this task carries a backlog transition, the next session replays its pending close and removes the retained record, so reconcile the surviving endpoint yourself rather than trusting the retention." >&2
-  if [ "$honors_force" = 1 ]; then
-    echo "error: rerun teardown once the close can succeed, or rerun with --force to discard this task's records deliberately." >&2
-  fi
-  return 1
-}
-
-
-
-
-
-require_exclusive_task_worktree_slot || exit 1
-require_owned_task_worktree_slot || exit 1
-
 validate_pr_poll_cleanup "$STATE" "$ID" || exit 1
 
-
-
-
-
-
-
-
-
-if [ "$KIND" = scout ] && [ "$FORCE" != "--force" ]; then
+if [ "$KIND" = scout ]; then
   REPORT="$DATA/$ID/report.md"
   if [ ! -f "$REPORT" ]; then
     echo "REFUSED: scout task $ID has no report at $REPORT." >&2
-    echo "The report is the work product. Have the crewmate write it, or use --force after explicit discard approval." >&2
+    echo "The report is the work product. Have the crewmate write it." >&2
     exit 1
   fi
   if ! FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" \
@@ -2464,7 +1558,7 @@ teardown_native_branch_retained() {
   fi
   RETAINED_HEAD="refs/heads/$branch and refs/firstmate/retained-work/$ID at $head"
 }
-if [ "$RETAIN_BRANCH" = 1 ] && { [ "$WORKTREE_ALLOCATOR" != git ] || [ "$KIND" != ship ]; }; then
+if [ "$RETAIN_BRANCH" = 1 ] && [ "$KIND" != ship ]; then
   echo 'REFUSED: --retain-branch applies only to native ship copies' >&2; exit 1
 fi
 # A Herdr close may reposition shared workspace order, so the whole
@@ -2482,7 +1576,6 @@ if [ "$BACKEND" = herdr ]; then
   TEARDOWN_HERDR_SESSION=$FM_BACKEND_HERDR_SESSION
   TEARDOWN_HERDR_PANE=$FM_BACKEND_HERDR_PANE
 fi
-
 
 teardown_close_endpoint() {
   HERDR_PRESENTATION_JOURNAL="$STATE/$ID.herdr-presentation"
@@ -2529,9 +1622,6 @@ teardown_close_endpoint() {
     else
       echo "warning: herdr session presentation lock path is unavailable; skipping the pane close rather than closing unlocked" >&2
     fi
-  elif [ "$TEARDOWN_WINDOWLESS" != 1 ]; then
-    fm_backend_kill "$BACKEND" "$T" \
-      || endpoint_close_refusal "$ID" "$BACKEND" "$T" 1 || exit 1
   fi
   # A refused, skipped, or failed Herdr close must never erase a live task's
   # durable endpoint identity: unless the exact pane is confirmed gone, retain
@@ -2557,7 +1647,7 @@ teardown_close_endpoint() {
 teardown_refuse_work() {
   local idle_pid
   case "$BACKEND" in
-    herdr|tmux)
+    herdr)
       if idle_pid=$(teardown_idle_endpoint_pid 2>/dev/null) && [ -n "$idle_pid" ] &&
          task_pids_under_roots "$WT" "$TASK_TMP" &&
          { [ -z "$TASK_PIDS" ] || [ "$TASK_PIDS" = "$idle_pid" ]; } &&
@@ -2732,7 +1822,7 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
   NATIVE_PROOF_ACCEPTED=1
 fi
 
-if teardown_owns_worktree && [ -d "$WT" ] && [ "$FORCE" != "--force" ]; then
+if [ -d "$WT" ]; then
   if validate_worktree_teardown_safety; then
     :
   else
@@ -2745,7 +1835,6 @@ if teardown_owns_worktree && [ -d "$WT" ] && [ "$FORCE" != "--force" ]; then
     fi
   fi
 fi
-
 
 BACKLOG_CLOSED=0
 BACKLOG_TRANSITION=$TEARDOWN_BACKLOG_TRANSITION
@@ -2821,78 +1910,12 @@ else
   BACKLOG_SKIP_REASON=$TEARDOWN_BACKLOG_SKIP_REASON
 fi
 
-# Every landed/discard-work refusal above has now passed (or --force skipped
-# them). Fix 1 and Fix 2 (see script header) run here, unconditionally on
-# --force, and before ANY destructive step below - a still-parked run or a
-# leaked process can own live work in this exact worktree. Not for
-# kind=secondmate: a secondmate home's own runtime lifecycle is owned by the
-# dedicated process-event and firstmate-home removal machinery further below,
-# not by task-worktree cleanup.
-if [ "$WORKTREE_ALLOCATOR" = git ]; then
-  : # Native cleanup closes only its recorded agent-free endpoint; never reaps foreign processes.
-elif teardown_owns_worktree; then
-  conclude_task_no_mistakes_run "$WT"
-  reap_task_worktree_processes worktree "$WT" "$TASK_TMP"
-elif [ "$KIND" != secondmate ]; then
-  reap_task_worktree_processes tasktmp "$TASK_TMP"
-fi
-if [ "$KIND" = ship ] && teardown_owns_worktree && [ -e "$CONFIG/pipeline-spend" ]; then
+# Every landed/discard-work refusal above has now passed. Native cleanup closes
+# only its recorded agent-free endpoint and never reaps foreign processes.
+if [ "$KIND" = ship ] && [ -e "$CONFIG/pipeline-spend" ]; then
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" FM_CONFIG_OVERRIDE="$CONFIG" \
     "$SCRIPT_DIR/fm-pipeline-spend.sh" record "$ID" >/dev/null \
     || echo "warning: could not record $ID's no-mistakes pipeline spend; cleanup continues" >&2
-fi
-
-# Remove only untracked generated artifacts. Claude's raw-command copy also
-# needs a byte-identical private owner record; canonical launches never own a
-# project's local settings file.
-remove_generated_worker_wiring() {
-  local relative=.claude/settings.local.json tracked
-  tracked=$(git -C "$WT" ls-files -- "$relative" 2>/dev/null) || return 1
-  [ -z "$tracked" ] || return 0
-  if [ ! -f "$STATE/$ID.claude-settings.json" ] \
-    || ! cmp -s "$STATE/$ID.claude-settings.json" "$WT/$relative"; then
-    return 0
-  fi
-  rm -f -- "$WT/$relative" || return 1
-}
-
-# Best-effort: drop the local task branch so the shared repo does not accumulate refs.
-if [ "$WORKTREE_ALLOCATOR" = git ]; then
-  : # Retain the copy until its endpoint close has been confirmed below.
-elif [ "$KIND" != secondmate ] && ! teardown_owns_worktree; then
-  :
-elif [ -d "$WT" ] && [ "$KIND" != secondmate ]; then
-  branch=$(git -C "$WT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo HEAD)
-  if [ "$branch" != "HEAD" ]; then
-    if git -C "$WT" checkout --detach -q 2>/dev/null; then
-      git -C "$WT" branch -D "$branch" >/dev/null 2>&1 || true
-    fi
-  fi
-  # Remove our hook file so a reused pool worktree cannot fire signals for a dead task.
-  remove_generated_worker_wiring || exit 1
-  # Kills remaining processes in the worktree (including the agent), resets, returns
-  # to pool. treehouse resolves the pool from the working directory, so run it from
-  # the project. teardown_treehouse_return tolerates transient and stale git locks
-  # left by a killed crew process; see the script header for retry and stale-lock proof.
-  post_lock_cleanup_check=
-  if [ "$FORCE" != "--force" ] && [ "$KIND" != scout ] && [ "$KIND" != secondmate ]; then
-    post_lock_cleanup_check=validate_worktree_teardown_safety
-  fi
-  if [ "$KIND" = scout ] || [ "$FORCE" = "--force" ]; then
-    teardown_scrub_scratch_copy "$WT" || exit 1
-  fi
-  wt_pool_slot=0
-  fm_treehouse_pool_slot "$PROJ" "$WT" && wt_pool_slot=1
-  teardown_treehouse_return "$WT" "$PROJ" "worktree" "$post_lock_cleanup_check" || {
-    echo "error: treehouse return failed for worktree $WT; teardown aborted" >&2
-    exit 1
-  }
-  [ "$wt_pool_slot" = 0 ] || teardown_note_dirty_return "$WT"
-  # The slot is back in the pool, so this task's claim on it is spent. Dropping
-  # it here - and only after a return that succeeded - keeps a returned slot
-  # unclaimed until its next holder claims it, and leaves the claim in place
-  # whenever the return did not actually happen.
-  fm_treehouse_slot_owner_release "$WT" "$ID"
 fi
 
 # teardown_herdr_journal_orphaned: true when the task's own journal names
@@ -2922,9 +1945,6 @@ elif [ "$BACKEND" = herdr ] \
      && { [ -e "$HERDR_PRESENTATION_JOURNAL" ] || [ -L "$HERDR_PRESENTATION_JOURNAL" ]; }; then
   echo "warning: herdr presentation journal for $ID was not retired by its close; no workspace cleanup was attempted" >&2
 fi
-
-
-
 
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
   if [ -d "$WT" ]; then
@@ -3043,14 +2063,9 @@ if [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only 
 fi
 # A secondmate retirement may remove the home containing an overridden control
 # state directory. Do not let the side-band refresh recreate that retired home.
-if [ "$TEARDOWN_POOL_SLOT_LOST" = 1 ]; then
-  echo "teardown $ID finished its cleanup and removed its task record, but a returned pool slot did not come back clean (see the warning above); clear those paths so the pool can reuse the slot" >&2
-elif [ "$TEARDOWN_LEGACY_ACCEPTED" = 1 ]; then
+if [ "$TEARDOWN_LEGACY_ACCEPTED" = 1 ]; then
   echo "teardown $ID complete (window ${T:-none}, worktree $WT, legacy record accepted without spawn_gen: endpoint $TEARDOWN_LEGACY_ENDPOINT, incarnation $TEARDOWN_META_SPAWN_GEN)"
-elif teardown_owns_worktree; then
-  echo "teardown $ID complete (window ${T:-none}, worktree $WT)"
 else
-  echo "teardown $ID complete (window ${T:-none}; pool slot $WT left to task $TEARDOWN_SLOT_REASSIGNED_TO${TEARDOWN_SLOT_REASSIGNED_HOME:+ (home $TEARDOWN_SLOT_REASSIGNED_HOME)}, which it was reassigned to)"
+  echo "teardown $ID complete (window ${T:-none}, worktree $WT)"
 fi
 backlog_refresh_reminder
-[ "$TEARDOWN_POOL_SLOT_LOST" = 0 ] || exit "$TEARDOWN_LOST_SLOT_EXIT"

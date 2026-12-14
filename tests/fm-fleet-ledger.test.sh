@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/fm-fleet-ledger.test.sh - the opt-in fleet activity ledger, driven
-# through the real producers: bin/fm-spawn.sh (fake tmux, real git worktree),
+# through the real producers: bin/fm-spawn.sh (fake herdr, real git worktree),
 # the real watcher through bin/fm-watch-checkpoint.sh, bin/fm-pr-check.sh,
 # bin/fm-merge-local.sh, the shared PR merge outcome in bin/fm-merge-outcome-lib.sh, and
 # bin/fm-teardown.sh. docs/fleet-ledger.md owns the record contract.
@@ -8,24 +8,16 @@ set -u
 
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-fleet-ledger)
 
 make_fakebin() {  # <dir>
   local fakebin
   fakebin=$(fm_fakebin "$1")
-  cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$*" in
-  *"#{pane_current_path}"*) printf '%s\n' "${FM_FAKE_PANE_PATH:-}"; exit 0 ;;
-esac
-case "${1:-}" in
-  display-message) printf 'firstmate\n' ;;
-esac
-exit 0
-SH
-  chmod +x "$fakebin/tmux"
-  fm_fake_exit0 "$fakebin" treehouse no-mistakes
+  fm_test_fake_herdr "$fakebin"
+  fm_fake_exit0 "$fakebin" no-mistakes
   printf '%s\n' "$fakebin"
 }
 
@@ -35,13 +27,15 @@ make_case() {  # <name> <on|off>
   HOME_DIR="$dir/home"
   PROJ_DIR="$dir/sample"
   TASK="$1-t1"
-  WT_DIR="$dir/wt"
+  WT_DIR=$(fm_test_native_wt "$HOME_DIR" "$TASK")
   mkdir -p "$HOME_DIR/data/$TASK" "$HOME_DIR/projects" "$HOME_DIR/state" "$HOME_DIR/config" "$HOME_DIR/user-home"
+  printf '%s\n' "$HOME_DIR.task-copies" > "$HOME_DIR/config/git-worktree-root"
+  printf 'off\n' > "$HOME_DIR/config/herdr-presentation-spaces"
   printf 'claude\n' > "$HOME_DIR/config/crew-harness"
   printf '%s\n' "$$" > "$HOME_DIR/state/.lock"
   touch "$HOME_DIR/state/.last-watcher-beat"
   [ "$2" = off ] || : > "$HOME_DIR/config/fleet-ledger"
-  fm_git_worktree "$PROJ_DIR" "$WT_DIR" "fm/$TASK"
+  fm_test_spawn_project "$PROJ_DIR"
   cat > "$HOME_DIR/data/$TASK/brief.md" <<EOF
 # Task
 ## Captain's intent
@@ -54,11 +48,11 @@ EOF
 }
 
 in_home() {  # <command...>: run one real script against the case home
-  env -u FM_TRACE_CONTEXT FM_ROOT_OVERRIDE='' FM_HOME="$HOME_DIR" \
+  fm_test_in_herdr env -u FM_TRACE_CONTEXT FM_ROOT_OVERRIDE='' FM_HOME="$HOME_DIR" \
     HOME="$HOME_DIR/user-home" CLAUDE_CONFIG_DIR='' \
     FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
     FM_PROJECTS_OVERRIDE="$HOME_DIR/projects" FM_CONFIG_OVERRIDE="$HOME_DIR/config" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$WT_DIR" TMUX="fake,1,0" \
+    FM_SPAWN_NO_GUARD=1 \
     PATH="$FAKEBIN:$PATH" "$@"
 }
 
@@ -67,6 +61,7 @@ run_lifecycle() {
   local out
   out=$(in_home "$ROOT/bin/fm-spawn.sh" "$TASK" "$PROJ_DIR" --mode local-only --yolo off 2>&1) \
     || fail "spawn failed: $out"
+  git -C "$WT_DIR" switch -q -c "fm/$TASK" || fail "could not start the task branch"
   {
     printf 'working [at=1790000000]: setup done\n'
     printf 'needs-decision [key=pick-one]: choose "a"\\b or c\n'

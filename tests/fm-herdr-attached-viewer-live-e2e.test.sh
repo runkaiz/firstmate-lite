@@ -44,16 +44,10 @@ FOCUS_SWITCH_CONTROL="$TMP_ROOT/focus-switch"
 ORIGINAL_PATH=$PATH
 LAB_SESSION=$("$LAB_HELPER" name fm-herdr-attached-viewer)
 export LAB_HELPER LAB_SESSION ORIGINAL_PATH FOCUS_SWITCH_CONTROL
-SPAWN_FIXTURE_ROOT=
-SPAWN_FIXTURE_HOME=
-
 cleanup() {
   local status=$?
   env PATH="$ORIGINAL_PATH" "$LAB_HELPER" viewer stop "$LAB_SESSION" >/dev/null 2>&1 || status=1
   env PATH="$ORIGINAL_PATH" "$LAB_HELPER" teardown "$LAB_SESSION" || status=1
-  if [ -n "$SPAWN_FIXTURE_ROOT" ]; then
-    "$LAB_HOME_HELPER" teardown "$SPAWN_FIXTURE_HOME" || status=1
-  fi
   fm_test_cleanup
   exit "$status"
 }

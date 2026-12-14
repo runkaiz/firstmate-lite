@@ -10,8 +10,8 @@
 # All hermetic over temp dirs; no real agent session is invoked.
 set -u
 
-# shellcheck source=tests/lib.sh
-. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# shellcheck source=tests/fixtures.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 
 # shellcheck source=/dev/null
 . "$ROOT/bin/fm-supervision-lib.sh"
@@ -167,7 +167,7 @@ test_predicate_task_pr_poll_is_not_a_custom_check() {
 
 
 test_predicate_retained_held_tasks() (
-  command -v tmux >/dev/null 2>&1 || { printf 'skip: tmux not found\n'; return; }
+  command -v jq >/dev/null 2>&1 || { printf 'skip: jq not found\n'; return; }
   local home="$TMP_ROOT/retained" state out status mode_record
   state="$home/state"
   mkdir -p "$state" "$home/data" "$home/config" "$home/tools"
@@ -176,25 +176,20 @@ test_predicate_retained_held_tasks() (
   ln -s "$ROOT/bin" "$home/bin"
   export FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_STATE_OVERRIDE="$state"
   export FM_CONFIG_OVERRIDE="$home/config" FM_DATA_OVERRIDE="$home/data"
-  export FM_TEST_REAL_TMUX FM_TEST_SOCKET="$home/tmux.sock"
-  FM_TEST_REAL_TMUX=$(command -v tmux)
-  cat > "$home/tools/tmux" <<'SH'
-#!/usr/bin/env bash
-exec "$FM_TEST_REAL_TMUX" -S "$FM_TEST_SOCKET" "$@"
-SH
-  chmod +x "$home/tools/tmux"
-  tmux -f /dev/null new-session -d -s test -n anchor || fail "could not start private tmux"
-  trap 'tmux kill-server 2>/dev/null || true' EXIT
+  # A fake Herdr whose panes run a live codex until FM_FAKE_HERDR_PANE_GONE
+  # closes them.
+  fm_test_fake_herdr "$home/tools"
+  fm_test_herdr_seed "$home/tools" parked codex
+  export FM_FAKE_HERDR_PANE_GONE=0
   printf 'markdown\n' > "$home/config/backlog-backend"
   "$ROOT/bin/fm-captain-hold.sh" hold parked --title "Parked worker" --reason "Awaiting a decision" >/dev/null \
     || fail "could not record a durable hold"
   # Keep the endpoint name, including after the corresponding window closes.
-  tmux new-window -d -t test: -n fm-parked 'exec -a codex sleep 60' || fail "could not start live worker"
-  printf 'window=test:fm-parked\nproject=%s\nworktree=%s\nkind=scout\n' "$home" "$home" > "$state/parked.meta"
-  out=$(bash -c '. "$1/bin/fm-backend.sh"; fm_backend_agent_state tmux test:fm-parked' _ "$ROOT")
-  [ "$out" = alive ] || fail "test worker did not classify as alive: $out"
+  fm_test_write_herdr_meta "$state/parked.meta" parked "project=$home" "worktree=$home" kind=scout
+  out=$(bash -c '. "$1/bin/fm-backend.sh"; fm_backend_agent_state herdr fm-test:wparked:p1' _ "$ROOT")
+  case "$out" in alive|idle|working|done|blocked) ;; *) fail "test worker did not classify as live: $out" ;; esac
   fm_supervision_needed "$state" || fail "live held worker lost supervision"
-  tmux kill-window -t test:fm-parked || fail "could not close held worker"
+  export FM_FAKE_HERDR_PANE_GONE=1
   if fm_supervision_needed "$state"; then
     fail "a stopped, durably held worker kept supervision active"
   fi
@@ -204,11 +199,12 @@ SH
   out=$(printf '{}' | bash "$ROOT/bin/fm-turnend-guard.sh" 2>&1); status=$?
   [ "$status" -eq 0 ] && [ -z "$out" ] || fail "turn-end guard refused on a held-only home: $out"
 
-  printf 'window=test:fm-crashed\nproject=%s\nworktree=%s\nkind=scout\n' "$home" "$home" > "$state/crashed.meta"
+  fm_test_write_herdr_meta "$state/crashed.meta" crashed "project=$home" "worktree=$home" kind=scout
   fm_supervision_needed "$state" || fail "dead unheld worker lost recovery supervision"
-  tmux new-window -d -t test: -n fm-crashed 'exec -a codex sleep 60' || fail "could not start unheld worker"
+  fm_test_herdr_seed "$home/tools" crashed codex
+  export FM_FAKE_HERDR_PANE_GONE=0
   fm_supervision_needed "$state" || fail "live unheld worker lost supervision"
-  tmux kill-window -t test:fm-crashed || fail "could not close unheld worker"
+  export FM_FAKE_HERDR_PANE_GONE=1
   rm "$state/crashed.meta"
 
   register_custom_check "$state" custom
@@ -338,7 +334,7 @@ make_primary_dir() {
 }
 
 # Same shape as primary, plus the .fm-secondmate-home marker bin/fm-home-seed.sh
-# writes at seed time (regardless of treehouse-lease or git-clone acquisition).
+# writes at seed time (regardless of linked-worktree or git-clone acquisition).
 make_secondmate_dir() {
   local dir=$1
   make_primary_dir "$dir" >/dev/null
@@ -372,9 +368,8 @@ make_secondmate_child_worktree_dir() {
   printf '%s\n' "$dir"
 }
 
-# A treehouse-leased secondmate HOME: a genuine linked `git worktree` (git-dir !=
-# git-common-dir, exactly like a default treehouse-leased home) that DOES carry a
-# valid .fm-secondmate-home marker. This is the production topology the plain
+# A linked-worktree secondmate HOME: a genuine linked `git worktree` (git-dir !=
+# git-common-dir) that DOES carry a valid .fm-secondmate-home marker. This is the production topology the plain
 # git-init secondmate fixture cannot represent; the guard must force-INCLUDE it
 # as a guarded primary via the marker, not exempt it as a linked worktree.
 make_secondmate_linked_home_dir() {
@@ -718,12 +713,12 @@ test_hook_silent_in_secondmate_child_worktree() {
   pass "fm-turnend-guard: inert in a secondmate's own child worktree (linked git worktree) even when unhealthy"
 }
 
-# THE regression the plain git-init fixtures masked: a treehouse-leased secondmate
+# THE regression the plain git-init fixtures masked: a linked-worktree secondmate
 # home is a genuine LINKED worktree (git-dir != git-common-dir), which the
 # remove-only form wrongly exempted. With the marker force-include, its own
 # primary session is GUARDED. The test asserts the fixture really is a linked
 # worktree so it can never silently regress back into a plain-checkout shape.
-test_hook_blocks_in_treehouse_leased_secondmate_home() {
+test_hook_blocks_in_linked_worktree_secondmate_home() {
   local base dir gd gcd out status
   base="$TMP_ROOT/hook-sm-leased-base"
   dir="$TMP_ROOT/hook-sm-leased-home"
@@ -733,10 +728,10 @@ test_hook_blocks_in_treehouse_leased_secondmate_home() {
   [ "$gd" != "$gcd" ] || fail "leased-home fixture must be a linked worktree (git-dir != git-common-dir), got equal: $gd"
   : > "$dir/state/task1.meta"
   out=$(run_hook "$dir" false); status=$?
-  expect_code 2 "$status" "hook must GUARD a treehouse-leased (linked) secondmate home via its marker when unhealthy"
+  expect_code 2 "$status" "hook must GUARD a linked-worktree secondmate home via its marker when unhealthy"
   assert_contains "$out" "$REQUIRED_REASON" "block reason must contain the exact required instruction"
   assert_contains "$out" "TURN WOULD END BLIND" "block banner must read as an alarm"
-  pass "fm-turnend-guard: blocks a blind turn end in a treehouse-leased LINKED secondmate home (marker force-include)"
+  pass "fm-turnend-guard: blocks a blind turn end in a LINKED-worktree secondmate home (marker force-include)"
 }
 
 # Anti-spoof: a linked worktree with an INVALID (empty) marker must NOT be
@@ -1665,7 +1660,7 @@ test_hook_silent_in_idle_secondmate_home
 test_hook_secondmate_loop_guard_allows_retry
 test_hook_secondmate_reinvoke_recovery_loop
 test_hook_silent_in_secondmate_child_worktree
-test_hook_blocks_in_treehouse_leased_secondmate_home
+test_hook_blocks_in_linked_worktree_secondmate_home
 test_hook_exempts_linked_worktree_with_stray_marker
 test_hook_exempts_linked_worktree_with_non_ascii_marker
 test_hook_silent_in_crewmate_worktree

@@ -47,6 +47,13 @@ umask 022
 # strips this to verify real refusal.
 export FM_GATE_REFUSE_BYPASS=1
 
+# Keep native task copies out of the real user data home: a fixture home with
+# no config/git-worktree-root resolves the default root under XDG_DATA_HOME
+# (bin/fm-git-worktree-lib.sh). Point it beneath /dev/null, where no directory
+# can ever be created, so such a spawn refuses instead of allocating a copy;
+# a suite that exercises the default root sets its own.
+export XDG_DATA_HOME=/dev/null/fm-test-no-data-home
+
 # Arms the test-only seams bin/ scripts expose (e.g. FM_TEST_HARNESS pins).
 # Normal primary launches do not arm it, so a leaked harness pin alone stays
 # inert outside a suite.
@@ -198,6 +205,30 @@ FM_TEST_OWNER_IDENTITY=$(fm_test_pid_identity "$$") || {
   return 1
 }
 
+FM_TEST_PROCESS_REGISTRY=$(mktemp "$FM_TEST_TMPDIR/.fm-test-process.$$.XXXXXX") || return 1
+export ROOT FM_TEST_TMPDIR FM_TEST_PROCESS_REGISTRY
+
+fm_test_track_process() {
+  local pid=$1 identity
+  identity=$(fm_test_pid_identity "$pid" 2>/dev/null) || return 0
+  printf '%s\t%s\n' "$pid" "$identity" >> "$FM_TEST_PROCESS_REGISTRY"
+}
+export -f fm_test_pid_identity fm_test_track_process
+
+fm_test_reap_processes() {
+  local pid identity current
+  [ -f "$FM_TEST_PROCESS_REGISTRY" ] || return 0
+  while IFS=$'\t' read -r pid identity; do
+    case "$pid" in ''|*[!0-9]*|0|"$$") continue ;; esac
+    [ -n "$identity" ] || continue
+    current=$(fm_test_pid_identity "$pid" 2>/dev/null) || continue
+    [ "$current" = "$identity" ] || continue
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done < "$FM_TEST_PROCESS_REGISTRY"
+  rm -f "$FM_TEST_PROCESS_REGISTRY"
+}
+
 # --- process-event runner reaping -------------------------------------------
 #
 # A process-event runner is detached into its own process group and reparents to
@@ -303,6 +334,7 @@ fm_test_cleanup() {
   local d
   fm_test_reap_watchers
   fm_test_reap_procevent_homes
+  fm_test_reap_processes
   for d in "${FM_TEST_CLEANUP_DIRS[@]:-}"; do
     [ -n "$d" ] && fm_test_remove_tree "$d"
   done
@@ -593,9 +625,9 @@ SH
 # ancestor of a DIFFERENT harness outranks a marker - without it, the harness the SUITE
 # was launched from decides the verdict.
 # Every other ps query reaches the real ps untouched, and the pid-first form is
-# deliberately among them: bin/fm-tmux-lib.sh and bin/backends/tmux.sh read pane and
-# cursor identity with `ps -p <pid> -o args=`, so intercepting that shape too would make
-# a pane assertion under a PATH-wide blind read `bash` and reject every cursor pane.
+# deliberately among them: pane identity reads use `ps -p <pid> -o args=`, so
+# intercepting that shape too would make a pane assertion under a PATH-wide blind
+# read `bash` and reject every agent pane.
 fm_fake_blind_ancestry() {
   local fakebin=$1 real_ps
   real_ps=$(command -v ps) || return 1
@@ -835,16 +867,34 @@ fm_write_meta() {
   done
 }
 
+# fm_test_write_herdr_meta <file> <id> [key=val...]: write a task record whose
+# Herdr endpoint is pane w<id>:p1 (tab w<id>:t1, workspace w<id>) in session
+# fm-test, followed by the given key=val lines.
+fm_test_write_herdr_meta() {
+  local file=$1 id=$2
+  shift 2
+  fm_write_meta "$file" "window=fm-test:w$id:p1" backend=herdr "endpoint_task_id=$id" \
+    herdr_session=fm-test "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "$@"
+}
+
 # fm_write_secondmate_meta <file> <home> [window] [projects] [harness]: write the
-# standard kind=secondmate meta block used across the secondmate suites. Window
-# defaults to firstmate:fm-<id>, projects defaults to alpha, and harness defaults
-# to echo to match the common case.
+# standard kind=secondmate meta block used across the secondmate suites. An empty
+# window records the Herdr endpoint fm-test:w<id>:p1 with its herdr fields
+# (tests/fixtures.sh fm_test_herdr_meta_fields), projects defaults to alpha, and
+# harness defaults to echo to match the common case.
 fm_write_secondmate_meta() {
   local file=$1 home=$2 id window projects=${4:-alpha} harness=${5:-echo}
+  local -a endpoint
   id=$(basename "$file" .meta)
-  window=${3:-firstmate:fm-$id}
+  window=${3:-}
+  if [ -n "$window" ]; then
+    endpoint=("window=$window")
+  else
+    endpoint=("window=fm-test:w$id:p1" backend=herdr herdr_session=fm-test
+      "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1")
+  fi
   fm_write_meta "$file" \
-    "window=$window" \
+    "${endpoint[@]}" \
     "endpoint_task_id=$id" \
     "worktree=$home" \
     "project=$home" \

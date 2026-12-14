@@ -119,7 +119,7 @@ node_free_path() {  # <case-dir> -> a bin dir holding the script's own tools but
 # operational directories, and a charter for the launch to carry. "clone" (the
 # default) is the standalone-clone home an explicit ~/fm-homes/<id> path
 # produces, a primary checkout of the firstmate repo; "worktree" is the linked
-# worktree a treehouse lease produces. Both shapes are real homes, so both must
+# worktree a pooled checkout produces. Both shapes are real homes, so both must
 # be trusted.
 seed_secondmate_home() {
   local home=$1 id=$2 shape=${3:-clone} src
@@ -609,7 +609,8 @@ test_refused_spawn_leaves_no_task_state() {
   ln -s /etc/passwd "$config/.claude.json"
   fakebin=$(make_spawn_fakebin "$case_dir/fake" claude)
   fm_test_spawn_home "$home" claude
-  fm_git_worktree "$proj" "$wt" wt-refused
+  wt=$(fm_test_native_wt "$home" "$id")
+  fm_test_spawn_project "$proj"
   fm_test_spawn_brief "$home" "$id"
   out=$(FM_TEST_CLAUDE_CONFIG_DIR="$config" \
     fm_test_run_spawn "$home" "$wt" "$fakebin" "$id" "$proj" claude \
@@ -650,7 +651,8 @@ test_claude_spawn_pretrusts_its_worktree_and_reaches_the_brief() {
   mkdir -p "$config"
   fakebin=$(make_spawn_fakebin "$case_dir/fake" claude)
   fm_test_spawn_home "$home" claude
-  fm_git_worktree "$proj" "$wt" wt-spawn
+  wt=$(fm_test_native_wt "$home" trustspawn)
+  fm_test_spawn_project "$proj"
   fm_test_spawn_brief "$home" trustspawn
   out=$(FM_TEST_CLAUDE_CONFIG_DIR="$config" FM_FAKE_LAUNCH_LOG="$launch_log" \
     fm_test_run_spawn "$home" "$wt" "$fakebin" trustspawn "$proj" claude \
@@ -683,7 +685,7 @@ test_claude_spawn_pretrusts_its_worktree_and_reaches_the_brief() {
 # charter.
 
 
-# The other seeded shape, a treehouse-leased linked worktree. It must be trusted
+# The other seeded shape, a linked worktree home. It must be trusted
 # through the same seed evidence rather than incidentally, so the registration
 # does not depend on which shape the home happens to have.
 

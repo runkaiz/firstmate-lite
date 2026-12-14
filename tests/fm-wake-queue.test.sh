@@ -84,73 +84,7 @@ test_signal_catchup_without_running_watcher() {
   pass "signal written while no watcher runs is caught on next run"
 }
 
-test_stale_enqueue_before_suppressor() {
-  local dir state fakebin out drain_out capture_file window key pane_hash
-  dir=$(make_case stale)
-  state="$dir/state"
-  fakebin="$dir/fakebin"
-  out="$dir/watch.out"
-  drain_out="$dir/drain.out"
-  capture_file="$dir/pane.txt"
-  window="test:fm-stale"
-  printf 'idle prompt' > "$capture_file"
-  printf 'window=%s\nkind=ship\n' "$window" > "$state/stale.meta"
-  # A stale pane sitting on a captain-relevant status is actionable when the crew
-  # is not provably working, so give the window one and prime the .seen-* marker
-  # to its current signature so the per-poll signal scan does not pre-empt the
-  # stale wake with a signal wake.
-  printf 'done: ready in branch fm/stale\n' > "$state/stale.status"
-  prime_status_seen "$state" "$state/stale.status"
-  key=$(printf '%s' "$window" | tr ':/.' '___')
-  pane_hash=$(hash_text "idle prompt")
-  printf '%s' "$pane_hash" > "$state/.hash-$key"
-  printf '1\n' > "$state/.count-$key"
-  PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" FM_STATE_OVERRIDE="$state" FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
-  wait_for_exit "$!" 40 || fail "watcher did not exit for stale pane"
-  grep -Fx "stale: $window" "$out" >/dev/null || fail "watcher did not print stale wake"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" || fail "drain after stale wake failed"
-  grep "$(printf '\tstale\t')" "$drain_out" | grep -F "$window" >/dev/null || fail "stale wake was not queued"
-  [ "$(cat "$state/.stale-$key" 2>/dev/null || true)" = "$pane_hash" ] || fail "stale suppressor was not written"
-  pass "stale wake is queued before suppressor state is advanced"
-}
 
-# Absorb-only-when-provably-working adds a new actionable wake: a non-terminal stale
-# whose crew is NOT provably working is surfaced immediately. That new path must keep
-# the queue-safety invariant - enqueue the stale wake BEFORE advancing the .stale-*
-# suppressor - so a watcher killed between the two never swallows the surfaced finish.
-test_not_working_stale_enqueue_before_suppressor() {
-  local dir state fakebin out drain_out capture_file window key pane_hash
-  dir=$(make_case stale-stopped)
-  state="$dir/state"
-  fakebin="$dir/fakebin"
-  out="$dir/watch.out"
-  drain_out="$dir/drain.out"
-  capture_file="$dir/pane.txt"
-  window="test:fm-stopped"
-  printf 'idle prompt, finished' > "$capture_file"
-  printf 'window=%s\nkind=ship\n' "$window" > "$state/stopped.meta"
-  # Non-terminal status (no captain-relevant verb); prime .seen-* so the per-poll
-  # signal scan does not pre-empt the stale path.
-  printf 'working: implementing\n' > "$state/stopped.status"
-  prime_status_seen "$state" "$state/stopped.status"
-  key=$(printf '%s' "$window" | tr ':/.' '___')
-  pane_hash=$(hash_text "idle prompt, finished")
-  printf '%s' "$pane_hash" > "$state/.hash-$key"
-  printf '1\n' > "$state/.count-$key"
-  # NOT provably working: no running pipeline, idle pane. (make_case installed the
-  # fake fm-crew-state.sh the watcher reads via FM_CREW_STATE_BIN.)
-  export FM_FAKE_CREW_STATE='state: unknown · source: none · no current-state source available'
-  PATH="$fakebin:$PATH" FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" \
-    FM_STATE_OVERRIDE="$state" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
-    FM_STALE_ESCALATE_SECS=999 FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
-  wait_for_exit "$!" 40 || fail "watcher did not surface a not-provably-working stale"
-  grep -Fx "stale: $window" "$out" >/dev/null || fail "watcher did not print the immediate stale wake"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" || fail "drain after the immediate stale wake failed"
-  grep "$(printf '\tstale\t')" "$drain_out" | grep -F "$window" >/dev/null || fail "immediate stale wake was not queued"
-  [ "$(cat "$state/.stale-$key" 2>/dev/null || true)" = "$pane_hash" ] || fail "stale suppressor was not advanced after the enqueue"
-  unset FM_FAKE_CREW_STATE
-  pass "a not-provably-working stale wake is queued before its suppressor is advanced"
-}
 
 test_check_output_is_queued() {
   local dir state fakebin out drain_out check_file
@@ -225,6 +159,21 @@ test_drain_dedupes_obvious_duplicates() {
   pass "drain collapses obvious duplicate heartbeat and signal records"
 }
 
+# retired_control_guard <fakebin>: a fake Herdr whose read probes answer while
+# every endpoint-control operation is logged to FM_RETIRED_CONTROL_LOG and fails.
+retired_control_guard() {
+  fm_test_fake_herdr "$1"
+  cat > "$1/.herdr-hook" <<'SH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  'pane send-text'|'pane send-keys'|'pane close'|'pane run'|'pane split'|'tab create'|'tab close'|'workspace create'|'workspace close')
+    printf '%s\n' "$*" >> "${FM_RETIRED_CONTROL_LOG:?}"; exit 99 ;;
+esac
+exit 0
+SH
+  chmod +x "$1/.herdr-hook"
+}
+
 # Retired supervisor records are inert. Queue age, declared waits, pane state,
 # old progress receipts, and malformed marker paths confer no cross-home
 # supervision or delivery authority.
@@ -236,7 +185,7 @@ test_retired_foreign_queues_are_preserved_without_supervision() {
     mkdir -p "$sub/state" "$sub/data"
     printf 'mate\n' > "$sub/.fm-secondmate-home"
     printf 'private charter\n' > "$sub/data/charter.md"
-    printf 'window=firstmate:fm-mate\nkind=secondmate\nharness=claude\nbackend=tmux\nhome=%s\n' "$sub" > "$state/mate.meta"
+    fm_test_write_herdr_meta "$state/mate.meta" mate kind=secondmate harness=claude "home=$sub"
     printf '100\t7\tcheck\tretained\tcheck: retained row\n' > "$sub/state/.wake-queue"
     printf '100\t100-7\n' > "$state/.secondmate-wake-progress-mate"
     printf '100-7\n' > "$state/.secondmate-wake-stall-mate"
@@ -256,18 +205,11 @@ test_retired_foreign_queues_are_preserved_without_supervision() {
     [ ! -f "$state/mate.status" ] || prime_status_seen "$state" "$state/mate.status"
     before=$(find "$sub" -type f -exec shasum -a 256 {} + | sort)
     # Any endpoint control is forbidden; ordinary read probes remain available.
-    cp "$fakebin/tmux" "$fakebin/tmux-read"
-    cat > "$fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$*" in
-  *send-keys*|*kill-window*|*new-window*) printf '%s\n' "$*" >> "${FM_RETIRED_CONTROL_LOG:?}"; exit 99 ;;
-esac
-exec "$(dirname "$0")/tmux-read" "$@"
-SH
-    chmod +x "$fakebin/tmux"
+    retired_control_guard "$fakebin"
+    fm_test_herdr_seed "$fakebin" mate claude
     : > "$dir/watch.out"
     PATH="$fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_ROOT_OVERRIDE="$ROOT" \
-      FM_RETIRED_CONTROL_LOG="$dir/control.log" FM_FAKE_TMUX_WINDOW='firstmate:fm-mate' \
+      FM_RETIRED_CONTROL_LOG="$dir/control.log" \
       FM_SECONDMATE_WAKE_STALL_SECS=1 FM_SECONDMATE_LIVENESS_SECS=0 \
       FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
       "$WATCH" > "$dir/watch.out" 2>&1 &
@@ -1741,12 +1683,6 @@ test_drain_rotates_orphaned_scratch() {
 # ledger line, inconclusive verdicts are triage-only, an unreachable remote
 # route is preserved, and the attempt bound parks a mate that keeps dying.
 
-# make_secondmate_liveness_case <name>: a watcher case dir carrying one local
-# secondmate whose tmux fixture answers the backend's agent-state probe AND the
-# guarded spawn's window lifecycle (kill-window, a window id from new-window).
-# FM_FAKE_TMUX_CURRENT_COMMAND selects the pane's foreground command per leg;
-# FM_FAKE_WINDOW_GONE=1 makes the session inventory omit fm-sm1 (missing);
-# after a logged new-window the probe reads alive, matching a real respawn.
 # Retired liveness receipts never authorize endpoint control or a relaunch.
 # These are custody checks over historical inputs, including malformed and
 # unwritable receipts, rather than a restoration of the removed controller.
@@ -1757,36 +1693,30 @@ test_retired_liveness_records_do_not_authorize_runtime_control() {
     mkdir -p "$sub/state" "$sub/data"
     printf 'mate\n' > "$sub/.fm-secondmate-home"
     printf 'private charter\n' > "$sub/data/charter.md"
-    printf 'window=firstmate:fm-mate\nkind=secondmate\nharness=claude\nbackend=tmux\nhome=%s\n' "$sub" > "$state/mate.meta"
+    fm_test_write_herdr_meta "$state/mate.meta" mate kind=secondmate harness=claude "home=$sub"
     printf 'historical cadence receipt\n' > "$state/.secondmate-liveness-tick"
     printf '{"count":2,"last_attempt":1}\n' > "$state/.secondmate-relaunch-mate"
     current=codex
     case "$scenario" in
-      dead) current=zsh ;;
-      missing) printf 'window=missing:fm-mate\nkind=secondmate\nhome=%s\n' "$sub" > "$state/mate.meta" ;;
+      dead) current= ;;
+      missing) fm_test_write_herdr_meta "$state/mate.meta" gone kind=secondmate "home=$sub" ;;
       busy) printf 'working: historical progress\n' > "$state/mate.status"; prime_status_seen "$state" "$state/mate.status" ;;
       held-lock) mkdir "$state/.secondmate-liveness-mate.lock"; printf '%s\n' $$ > "$state/.secondmate-liveness-mate.lock/pid" ;;
       malformed-ledger) printf 'historical invalid receipt\n' > "$state/.secondmate-relaunch-mate" ;;
       readonly-ledger) chmod 444 "$state/.secondmate-relaunch-mate" ;;
     esac
     before=$(cat "$state/mate.meta" "$state/.secondmate-liveness-tick" "$state/.secondmate-relaunch-mate" "$sub/data/charter.md")
-    cp "$dir/fakebin/tmux" "$dir/fakebin/tmux-read"
-    cat > "$dir/fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-case "$*" in
-  *send-keys*|*kill-window*|*new-window*) printf '%s\n' "$*" >> "${FM_RETIRED_CONTROL_LOG:?}"; exit 99 ;;
-esac
-exec "$(dirname "$0")/tmux-read" "$@"
-SH
+    retired_control_guard "$dir/fakebin"
+    fm_test_herdr_seed "$dir/fakebin" mate ${current:+"$current"}
     cat > "$dir/fakebin/ssh" <<'SH'
 #!/usr/bin/env bash
 printf called >> "${FM_RETIRED_CONTROL_LOG:?}"
 exit 99
 SH
-    chmod +x "$dir/fakebin/tmux" "$dir/fakebin/ssh"
+    chmod +x "$dir/fakebin/ssh"
     : > "$dir/watch.out"
     PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_ROOT_OVERRIDE="$ROOT" FM_STATE_OVERRIDE="$state" \
-      FM_RETIRED_CONTROL_LOG="$dir/control.log" FM_FAKE_TMUX_WINDOW=firstmate:fm-mate FM_FAKE_TMUX_CURRENT_COMMAND="$current" \
+      FM_RETIRED_CONTROL_LOG="$dir/control.log" \
       FM_SECONDMATE_LIVENESS_SECS=1 FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
       "$WATCH" > "$dir/watch.out" 2>&1 &
     local watch_pid=$! i=0
@@ -1820,8 +1750,6 @@ test_owned_growth_still_annotates_turn_ended
 test_historical_annotation_skips_announced_status
 test_concurrent_append_and_drain
 test_signal_catchup_without_running_watcher
-test_stale_enqueue_before_suppressor
-test_not_working_stale_enqueue_before_suppressor
 test_check_output_is_queued
 test_atomic_double_drain
 test_drain_dedupes_obvious_duplicates

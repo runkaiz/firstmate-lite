@@ -43,29 +43,7 @@ TMP_ROOT=$(fm_test_tmproot fm-update-tests)
 new_world() {
   local name=$1 w
   w="$TMP_ROOT/$name"
-  mkdir -p "$w/home/state" "$w/home/data" "$w/fakebin" "$w/fake"
-  : > "$w/fake/windows"
-  cat > "$w/fakebin/tmux" <<'SH'
-#!/usr/bin/env bash
-set -u
-case "${1:-}" in
-  list-windows) cat "$FM_FAKE_DIR/windows" ;;
-  display-message)
-    target=
-    for arg in "$@"; do
-      case "$arg" in main:fm-*) target=$arg ;; esac
-    done
-    case "${*: -1}" in
-      *pane_current_command*)
-        id=${target##*fm-}
-        if [ -e "$FM_FAKE_DIR/dead-$id" ]; then printf 'zsh\n'; else printf 'claude\n'; fi
-        ;;
-      *) printf '\n' ;;
-    esac
-    ;;
-esac
-SH
-  chmod +x "$w/fakebin/tmux"
+  mkdir -p "$w/home/state" "$w/home/data" "$w/fakebin"
   # Fresh watcher beacon keeps fm-guard quiet.
   touch "$w/home/state/.last-watcher-beat"
 
@@ -89,17 +67,13 @@ SH
   printf '%s\n' "$w"
 }
 
-# Add a secondmate home as a DETACHED worktree of the firstmate repo (matching
-# how treehouse leases a secondmate home), plus its state meta. Args: world id.
-# The recorded runtime matters to the action split, so it is part of the fixture:
-# harness defaults to a control-verified adapter on the default (tmux) backend,
-# which is what makes a restart provable. Pass a backend to model one that cannot
-# prove an agent stopped.
+# Add a historical secondmate home as a DETACHED worktree of the firstmate repo,
+# plus its state meta. Args: world id [harness] [backend].
 add_sm() {
   local w=$1 id=$2 harness=${3:-claude} backend=${4:-}
   git -C "$w/main" worktree add -q --detach "$w/$id" main
   {
-    printf 'window=main:fm-%s\n' "$id"
+    printf 'window=main:w1:p1\n'
     printf 'endpoint_task_id=%s\n' "$id"
     printf 'worktree=%s/%s\n' "$w" "$id"
     printf 'project=%s/%s\n' "$w" "$id"
@@ -108,7 +82,6 @@ add_sm() {
     [ -z "$backend" ] || printf 'backend=%s\n' "$backend"
     printf 'home=%s/%s\n' "$w" "$id"
   } > "$w/home/state/$id.meta"
-  printf 'fm-%s\n' "$id" >> "$w/fake/windows"
   printf '%s\n' "$id" > "$w/$id/.fm-secondmate-home"
 }
 
@@ -134,7 +107,7 @@ bump_origin() {
 
 run_update() {
   local w=$1
-  PATH="$w/fakebin:$PATH" FM_FAKE_DIR="$w/fake" \
+  PATH="$w/fakebin:$PATH" \
     FM_SSH_BIN="${FM_TEST_SSH_BIN:-ssh}" \
     FM_ROOT_OVERRIDE="$w/main" FM_HOME="$w/home" "$UPDATE" 2>/dev/null
 }
