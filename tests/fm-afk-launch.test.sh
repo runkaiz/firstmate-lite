@@ -84,7 +84,7 @@ unit_enter_requests_immediate_review_through_the_existing_watcher() {
   mkdir -p "$st/state" "$st/config" "$st/fakebin"
   printf '#!/usr/bin/env bash\nexit 1\n' > "$st/fakebin/tmux"
   chmod +x "$st/fakebin/tmux"
-  for harness in pi claude codex opencode omp cursor grok kimi; do
+  for harness in pi claude codex omp; do
     out=$(FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_CONFIG_OVERRIDE="$st/config" \
       FM_TEST_HARNESS="$harness" "$LAUNCH" enter --words 'pursue the prepared work' 2>&1)
     rc=$?
@@ -143,7 +143,7 @@ unit_enter_requests_immediate_review_through_the_existing_watcher() {
   rm -rf "$st"
 
   st=$(mktemp -d "${TMPDIR:-/tmp}/fm-quiet-no-review.XXXXXX")
-  FM_HOME="$st" FM_TEST_HARNESS=kimi FM_AFK_MODE=quiet "$LAUNCH" enter >/dev/null 2>&1
+  FM_HOME="$st" FM_TEST_HARNESS=codex FM_AFK_MODE=quiet "$LAUNCH" enter >/dev/null 2>&1
   if [ ! -s "$st/state/.wake-queue" ]; then
     pass "entry review: quiet entry never queues an away work review"
   else
@@ -1053,25 +1053,25 @@ unit_supervision_host_other_harnesses_run_no_away_daemon() {
     FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_CONFIG_OVERRIDE="$st/config" FM_TEST_HARNESS="$1" FM_AFK_MODE="${2:-}" \
       bash -c '. "$1"; fm_afk_launch_primary_harness() { printf "%s" "$FM_TEST_HARNESS"; }; fm_afk_launch_daemon_allowed' _ "$LAUNCH" 2>&1
   }
-  for harness in cursor opencode omp grok codex; do
+  for harness in omp codex; do
     daemon_allowed "$harness" >/dev/null || fail "$harness: a home without config/supervision-host must keep the away daemon"
   done
   daemon_allowed claude >/dev/null && fail "claude: a home without config/supervision-host runs the host, so it must refuse the away daemon"
   : > "$st/config/supervision-host-off"
-  for harness in claude cursor opencode omp grok codex; do
+  for harness in claude omp codex; do
     daemon_allowed "$harness" >/dev/null || fail "$harness: a home opted out by config/supervision-host-off must keep the away daemon"
   done
   rm -f "$st/config/supervision-host-off"
   : > "$st/config/supervision-host"
-  for harness in cursor opencode omp grok codex; do
+  for harness in omp codex; do
     out=$(daemon_allowed "$harness"); rc=$?
     [ "$rc" -ne 0 ] || fail "$harness: an opted-in home must refuse the away daemon"
     printf '%s' "$out" | grep -F "not launched on this $harness home, which runs the supervision host" >/dev/null \
       || fail "$harness: the refusal must name the host: $out"
     daemon_allowed "$harness" quiet >/dev/null || fail "$harness: quiet mode must still launch the daemon on an opted-in home"
   done
-  daemon_allowed kimi >/dev/null || fail "kimi has no arm owner to run the host, so it must keep the away daemon"
-  pass "supervision host: away mode on an opted-in cursor, opencode, omp, grok, or codex home launches no daemon"
+  daemon_allowed unknown >/dev/null || fail "an unknown primary has no arm owner to run the host, so it must keep the away daemon"
+  pass "supervision host: away mode on an opted-in omp or codex home launches no daemon"
 
   enter_with() {  # <harness> <config line, off for the opt-out, or ->
     rm -f "$st/state/.afk-contract" "$st/config/supervision-host" "$st/config/supervision-host-off"
@@ -1083,19 +1083,19 @@ unit_supervision_host_other_harnesses_run_no_away_daemon() {
     FM_HOME="$st" FM_STATE_OVERRIDE="$st/state" FM_CONFIG_OVERRIDE="$st/config" FM_TEST_HARNESS="$1" \
       bash -c '. "$1"; fm_afk_launch_primary_harness() { printf "%s" "$FM_TEST_HARNESS"; }; fm_afk_launch_main enter --words "watch the fleet"' _ "$LAUNCH" 2>&1
   }
-  out=$(enter_with cursor ''); rc=$?
-  [ "$rc" -eq 0 ] && [ -f "$st/state/.afk-contract" ] || fail "enter on an opted-in cursor home failed (rc=$rc): $out"
-  printf '%s' "$out" | grep -F "Supervision host: no engine runs the away session on this home (the primary harness 'cursor' has no verified supervision engine)" >/dev/null \
+  out=$(enter_with codex ''); rc=$?
+  [ "$rc" -eq 0 ] && [ -f "$st/state/.afk-contract" ] || fail "enter on an opted-in codex home failed (rc=$rc): $out"
+  printf '%s' "$out" | grep -F "Supervision host: no engine runs the away session on this home (the primary harness 'codex' has no verified supervision engine)" >/dev/null \
     || fail "enter must say when the host has no engine for this primary: $out"
-  out=$(enter_with cursor claude)
+  out=$(enter_with codex claude)
   printf '%s' "$out" | grep -F 'Supervision host: no engine' >/dev/null && fail "enter must stay quiet when the file names a verified engine: $out"
-  out=$(enter_with cursor -)
+  out=$(enter_with codex -)
   printf '%s' "$out" | grep -F 'Supervision host' >/dev/null && fail "enter must stay quiet on a home without the file: $out"
   out=$(enter_with claude '')
   printf '%s' "$out" | grep -F 'Supervision host: no engine' >/dev/null && fail "a claude home's own engine must count as an engine: $out"
   out=$(enter_with claude -)
   printf '%s' "$out" | grep -F 'Supervision host: no engine' >/dev/null && fail "a claude home without the file runs its own engine: $out"
-  out=$(enter_with cursor off)
+  out=$(enter_with codex off)
   printf '%s' "$out" | grep -F 'Supervision host' >/dev/null && fail "enter must stay quiet on a home that opted out: $out"
   pass "supervision host: enter names a missing engine on an opted-in home and says nothing otherwise"
   rm -rf "$st"
@@ -1170,18 +1170,16 @@ unit_supervision_host_quiet_statement() {
   out=$(quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
   [ "$rc" -eq 1 ] && [ -z "$out" ] || fail "quiet-check on a claude home opted out by config/supervision-host-off must exit 1 silently (rc=$rc): $out"
   rm -f "$st/config/supervision-host" "$st/config/supervision-host-off"
-  out=$(FM_TEST_HARNESS=cursor quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
-  [ "$rc" -eq 1 ] && [ -z "$out" ] || fail "quiet-check on a cursor home without config/supervision-host must exit 1 silently (rc=$rc): $out"
+  out=$(FM_TEST_HARNESS=codex quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
+  [ "$rc" -eq 1 ] && [ -z "$out" ] || fail "quiet-check on a codex home without config/supervision-host must exit 1 silently (rc=$rc): $out"
   out=$(quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
   quiet_expect 0 'Quiet mode needs nothing on this home' "quiet-check on a claude home without config/supervision-host must say quiet mode needs nothing"
   printf 'claude\n' > "$st/config/supervision-host"
   out=$(FM_TEST_HARNESS=pi quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
   [ "$rc" -eq 1 ] && [ -z "$out" ] || fail "quiet-check on a pi home must exit 1 silently (rc=$rc): $out"
 
-  for harness in claude cursor; do
-    out=$(FM_TEST_HARNESS=$harness quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
-    quiet_expect 0 'Quiet mode needs nothing on this home' "$harness: quiet-check must say quiet mode needs nothing where the attended host runs"
-  done
+  out=$(FM_TEST_HARNESS=claude quiet_in "$st" "$LAUNCH" quiet-check); rc=$?
+  quiet_expect 0 'Quiet mode needs nothing on this home' "claude: quiet-check must say quiet mode needs nothing where the attended host runs"
   out=$(quiet_in "$st" env FM_AFK_MODE=quiet "$LAUNCH" enter --words "stay quiet"); rc=$?
   if [ "$rc" -ne 3 ] || [ -e "$st/state/.afk-contract" ] || [ -e "$st/state/.afk" ] \
     || ! printf '%s' "$out" | grep -F 'quiet mode writes no away-posture record on this home' >/dev/null; then
@@ -1228,9 +1226,9 @@ unit_supervision_host_quiet_fallback() {
   printf 'codex\n' > "$st/config/supervision-host"
   unready "no supervision engine: config/supervision-host names 'codex', which is not a verified supervision engine"
   : > "$st/config/supervision-host"
-  unready "no supervision engine: the primary harness 'cursor' has no verified supervision engine" cursor
+  unready "no supervision engine: the primary harness 'codex' has no verified supervision engine" codex
   printf 'claude\n' > "$st/config/supervision-host"
-  for bad in opencode omp grok codex; do
+  for bad in omp codex; do
     unready "no verified dialog mirror for $bad" "$bad"
   done
   printf '999999999\n' > "$st/state/.lock"

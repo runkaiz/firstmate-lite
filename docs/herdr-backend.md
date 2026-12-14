@@ -567,19 +567,12 @@ On an already active or unreadable baseline, the adapter falls back to conservat
 That fallback adds a pre-Enter rendered-footer transition when the baseline is unavailable.
 A fully unreadable target stops retrying and reports unknown.
 
-`blocked` is not treated as a queued-Enter busy signal, so a Cursor pane that reports blocked in every state does not receive that conversion.
+`blocked` is not treated as a queued-Enter busy signal, so a pane that reports blocked in every state does not receive that conversion.
 
 ### Harnesses with no idle baseline
 
 Some harnesses never present a legibly idle native baseline at all, so the composer fallback is their only path.
-
-Cursor is one such harness:
-
-- Herdr reports a Cursor pane `blocked` in every state.
-- Cursor's mid-turn composer renders its placeholder beside a right-aligned busy token.
-  That token is composer content, and therefore `pending` on a composer that holds no user text.
-
-That fallback alone reported every delivered steer as unconfirmed.
+That fallback alone can report delivered steers as unconfirmed when a mid-turn composer holds non-user status tokens.
 So it is paired with a rendered-footer transition.
 The pane's verified busy footer is read once before the first Enter, and an idle-to-busy transition across that Enter confirms the submit.
 It is the same semantic signal the native path uses and the same one the tmux submit core reads.
@@ -614,8 +607,7 @@ The adapter is a thin capture.
 It hands the visible pane's ANSI viewport plus Herdr's capability facts to the fleet-wide classifier in `bin/fm-composer-lib.sh`, which owns every shape:
 
 - Bordered boxes.
-- Bare agent-glyph rows, including muse's `⟩`, which the adapter's retired local pattern silently omitted.
-- opencode's left bar.
+- Bare agent-glyph rows.
 - Identity-gated separator regions; `bin/fm-composer-lib.sh` owns the Pi and agy admission rules.
 
 ### Pi composer states

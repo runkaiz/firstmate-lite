@@ -175,11 +175,7 @@ fm_quota_single_provider_table() {
   printf '%s\n' \
     'claude claude' \
     'codex codex' \
-    'grok grok' \
-    'kimi kimi' \
-    'cursor cursor' \
-    'agy agy' \
-    'muse meta'
+    'agy agy'
 }
 
 # Reads the whole table before answering: leaving the loop early closes the
@@ -205,12 +201,7 @@ fm_quota_provider_for_harness() {
       ;;
     claude)       printf 'claude\n' ;;
     codex)        printf 'codex\n' ;;
-    opencode)     printf 'codex\n' ;;
     pi)           printf 'pi\n' ;;
-    grok)         printf 'grok\n' ;;
-    kimi)         printf 'kimi\n' ;;
-    cursor)       printf 'cursor\n' ;;
-    muse)         printf 'meta\n' ;;
     *)            return 1 ;;
   esac
 }

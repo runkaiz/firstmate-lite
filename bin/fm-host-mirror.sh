@@ -7,9 +7,8 @@
 # mirror file, its cursor, its lock, the feed, and the verified-writer list.
 #
 # WRITERS. Code-owned turn surfaces append here, never the model: Claude
-# through its prompt-submit and Stop hooks, and Cursor through its
-# beforeSubmitPrompt and afterAgentResponse hooks. Codex, Grok, OpenCode, and
-# omp have no writer (docs/supervision-host.md "The dialog mirror"). A writer
+# through its prompt-submit and Stop hooks. Codex and omp have no writer
+# (docs/supervision-host.md "The dialog mirror"). A writer
 # appends captain text (the submitted prompt) and MAIN text (the turn's final
 # assistant message), never tool traffic, as said, with only the whitespace at
 # the very end of the message trimmed. A prompt the shared operational-input
@@ -62,8 +61,8 @@
 #
 # VERIFIED WRITERS. `verified <harness>` exits 0 for a primary whose writers
 # were proven against the real harness to record a session's dialog from its
-# first captain prompt (docs/supervision-host.md "The dialog mirror"): Claude
-# and Cursor. The host runs the attended posture only on those
+# first captain prompt (docs/supervision-host.md "The dialog mirror"): Claude.
+# The host runs the attended posture only on verified primaries
 # (fm_supervision_host_attended_ready), and every other primary keeps the
 # attended behavior it has without the host.
 #
@@ -88,7 +87,7 @@ FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 
-FM_HOST_MIRROR_VERIFIED='claude cursor'
+FM_HOST_MIRROR_VERIFIED='claude'
 MIRROR_CAP=4000
 MIRROR_KEEP=200
 FEED_CAP=16000
@@ -221,23 +220,15 @@ case "$1" in
     [ "$#" -eq 2 ] || exit 0
     PAYLOAD=$(cat 2>/dev/null || true)
     [ -n "$PAYLOAD" ] || exit 0
-    if [ "$2" = claude ]; then
-      # shellcheck source=bin/fm-hook-host-lib.sh
-      . "$SCRIPT_DIR/fm-hook-host-lib.sh"
-      # Cursor loads the tracked Claude settings too; its own entries mirror it.
-      fm_hook_payload_is_foreign_host "$PAYLOAD" && exit 0
-    fi
     # One line per field: event, tag, id; the text follows as the remainder.
     PARSED=$(printf '%s' "$PAYLOAD" | jq -r '
       if type != "object" then empty else
         ((.hook_event_name // "") | tostring) as $event
-        | if ($event == "UserPromptSubmit" or $event == "beforeSubmitPrompt") then
+        | if $event == "UserPromptSubmit" then
             ["captain", ((.prompt_id // .generation_id // "") | tostring), ((.prompt // "") | tostring)]
           elif $event == "Stop" then
             ["main", ((.prompt_id // .generation_id // "") | tostring),
              ((.last_assistant_message // "") | tostring)]
-          elif $event == "afterAgentResponse" then
-            ["main", ((.generation_id // "") | tostring), ((.text // "") | tostring)]
           else empty end
         | .[2] |= sub("\\s+\\z"; "")
         | select(.[2] != "")

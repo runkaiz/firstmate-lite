@@ -93,10 +93,6 @@
 #   from that harness's launch rather than guessed. Ultra is the explicit
 #   exception: bin/fm-harness.sh validate-native-effort owns its model scope;
 #   supported Pi launches receive --codex-effort ultra, never --thinking ultra.
-#   OpenCode has no interactive effort flag, so its effort is written as the
-#   build agent's variant, keyed to the resolved model, inside the
-#   OPENCODE_CONFIG_CONTENT JSON its launch already carries (config schema
-#   verified on opencode 1.18.32); without a model the axis is recorded but omitted.
 #   --backend <name> is the explicit runtime session-provider backend for this
 #   exact task only (docs/configuration.md "Runtime backend" owns when that flag
 #   is authorized). Without it, bin/fm-backend.sh's fm_backend_name resolves
@@ -190,7 +186,7 @@
 #   A --secondmate spawn is exempt from explicit-harness consultation and resolves the SECONDMATE
 #   harness (config/secondmate-harness -> config/crew-harness -> own), so the
 #   secondmate-vs-crewmate split is DURABLE across every respawn (recovery,
-#   /updatefirstmate, restart). A bare adapter name (claude|codex|opencode|pi|grok|kimi|cursor|gemini|muse|rovo|omp|agy|devin)
+#   /updatefirstmate, restart). A bare adapter name (claude|codex|pi|omp|agy)
 #   overrides it for this spawn (either kind). A non-flag string containing
 #   whitespace is treated as a RAW launch command - the escape hatch for verifying
 #   new adapters. For pi, fm-spawn resolves the selected executable
@@ -198,13 +194,6 @@
 #   same path. It adds --tui-mode regular only when that help advertises the flag;
 #   a failed or inconclusive probe omits it so older Pi versions remain launchable.
 #   A missing selected executable refuses before endpoint creation.
-#   Devin is worker-only: --permission-mode dangerous and
-#   --respect-workspace-trust false allow unattended tools in a fresh worktree.
-#   --config points at a private per-task snapshot of the user config with
-#   lifecycle hooks appended; no global or project config is edited.
-#   config/claude-permission-mode is not mapped: Devin auto approves read-only
-#   tools, unlike Claude auto. Effort is part of Devin model ids, so the
-#   independent --effort axis is recorded but omitted from argv.
 #   For omp (Oh My Pi), fm-spawn resolves the `omp` executable from PATH once and
 #   refuses when it is absent. Every omp launch clears the foreign harness
 #   markers (omp publishes none of its own), sets the Firstmate-owned
@@ -411,63 +400,25 @@
 #     __BRIEFDOORBELL__ quoted printable doorbell naming the launch-brief record this
 #                  script published into the receiving home's operational inbox
 #     __WORKTREE__  absolute path to the task worktree
-#     __CURSORBIN__ resolved, cursor-verified executable for a cursor launch
-#     __GEMINISETTINGS__ firstmate-owned per-task gemini settings file (busy-state hooks)
-#     __ROVOBIN__   resolved, rovo-verified executable for a rovo launch
-#     __DEVINBIN__ resolved Devin executable
-#     __DEVINCONFIG__ private per-task Devin config with lifecycle hooks
 #     __AGYBIN__    resolved, agy-verified executable for an agy launch
 # Verified per-harness turn-end hooks are installed automatically where enabled; some live outside the worktree.
 # A --secondmate launch arms the same semantic busy contract (bin/fm-busy-lib.sh) in THIS
-# parent home for claude, opencode, pi, and omp, so the parent's active-turn
+# parent home for claude, pi, and omp, so the parent's active-turn
 # gate can read a busy verdict. Those hooks do not touch the parent's turn-ended marker:
 # a mate's completed turns stay in its own home. Codex stays unknown until a semantic
-# source exists. Grok keeps its rendered-tail fallback and is not given a parent
-# turn-end hook. Cursor's transcript binding is written for a secondmate the same way
-# as for a crewmate. Muse, gemini, agy, devin, and rovo are refused as secondmates.
+# source exists. agy is refused as a secondmate.
 # A raw launch command for a claude, pi, or omp secondmate is not armed
 # and retires any arm an earlier launch of that mate left, so its verdict is unknown:
 # the raw command carries no --settings or -e flag to load the wiring.
 # A claude secondmate gets no Stop busy hook; its home's tracked Stop guard is its
 # only Stop writer, through the .fm-busy-stop pointer in that home. A home whose
 # guard predates that pointer keeps the ordinary Stop idle hook instead.
-# Kimi uses one surgically installed Firstmate region in $HOME/.kimi-code/config.toml,
-# a firstmate-owned global hook and registry, and a gitignored per-task pointer.
-# Kimi 2.0.0 also gates a fresh worktree on an interactive folder-trust dialog.
-# Its launch-readiness loop reads the visible viewport - so the spawn refuses at
-# preflight on a backend with no viewport-bounded capture - recognizes the
-# complete dialog, re-selects the already highlighted affirmative option on
-# every poll the complete dialog is still there, refuses any ready verdict while
-# dialog text is on that pane, and requires two consecutive captures that are
-# each ready and dialog-free before the ordinary readiness gates can pass. A
-# blank viewport read proves nothing either way: it costs the poll and restarts
-# that count. A viewport read that fails outright fails readiness at once.
-# grok uses a firstmate-owned global hook under ${GROK_HOME:-$HOME/.grok}/hooks
-# plus a gitignored .fm-grok-turnend worktree pointer and a state token.
-# muse installs no hook at all - its plugin engine is off in the default build - so
-# it writes state/<id>.muse-session to bind the pane to muse's own session event
-# log; muse, gemini, and devin are crewmate/scout only and are refused for --secondmate.
-# rovo installs no hook either - its eventHooks fire at tool granularity only,
-# never turn-end - so it carries no busy-source wiring at all and no turn-end
-# hook. A positional brief is dead-on-arrival (rovo loads, never works, and drops
-# to an idle shell), so rovo launches BARE and receives an absolute brief pointer
-# only after a TUI readiness gate, then a delivery-confirmation gate - the same
-# launch-then-send shape as kimi. Its busy state is a screen-scrape fallback like
-# grok. rovo is crewmate/scout only and is refused for --secondmate, like muse.
 # agy installs no worker hooks and carries no busy sidecars for a worker. Its brief rides the launch
 # command, but a fresh worktree would park it on a folder-trust dialog, so the
 # spawn pre-registers the worktree in agy's own trust store through
 # bin/fm-agy-trust.sh (the claude shape, but non-fatal) and then waits for a
 # busy turn - answering the dialog first if it renders anyway - before
-# reporting success (the rovo/kimi launch-then-confirm shape). Its busy state
-# is a screen-scrape fallback like grok and rovo.
-# cursor installs no per-task hook either: it writes state/<id>.cursor-session to
-# bind the pane to cursor's own conversation transcript (projects root, the exact
-# workspace path cursor records in .workspace-trusted, and the conversations that
-# already existed for that workspace). It is launched through the verified binary
-# resolver because `cursor` is not the CLI name. A cursor SECONDMATE instead runs
-# the tracked project-scope .cursor/hooks.json in its own home, whose stop-hook
-# park owns that home's supervision (docs/supervision-protocols/cursor.md).
+# reporting success. Its busy state is a screen-scrape fallback.
 # claude is the one harness whose pre-launch setup can REFUSE the spawn: before
 # any per-task state exists, and before its busy hooks are written, every
 # claude launch pre-registers the directory the pane
@@ -482,13 +433,8 @@
 # never writes a Co-Authored-By trailer, Claude-Session link, or generated-with
 # line into a commit or PR body; launch_template() below owns the reason it
 # cannot come from the captain's own settings.
-# Cursor and the other non-Claude runtimes have no equivalent per-launch
-# settings overlay: Cursor injects a Co-Authored-By trailer at the tooling
-# layer after the worker types a clean message, and a per-machine
-# ~/.cursor/cli-config.json attribution-off is not durable (it does not travel
-# with this repo, defaults back to on when unset, and only feeds the CLI's
-# request to the server, so it suppresses the trailer rather than preventing
-# it). Unless config/keep-ai-trailers is present, every spawn installs
+# Non-Claude runtimes have no equivalent per-launch settings overlay. Unless
+# config/keep-ai-trailers is present, every spawn installs
 # state/<id>.git-hooks as an appended GIT_CONFIG core.hooksPath entry for the pane, so git
 # commit-msg strips known AI trailers at the commit object for every launched
 # runtime, Claude included as defense in depth. bin/fm-git-strip-ai-trailers.sh
@@ -678,8 +624,6 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 . "$SCRIPT_DIR/fm-gate-refuse-lib.sh"
 # shellcheck source=bin/fm-busy-lib.sh
 . "$SCRIPT_DIR/fm-busy-lib.sh"
-# shellcheck source=bin/fm-cursor-lib.sh
-. "$SCRIPT_DIR/fm-cursor-lib.sh"
 # shellcheck source=bin/fm-pr-lib.sh
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # shellcheck source=bin/fm-dod-lib.sh
@@ -1198,24 +1142,14 @@ spawn_herdr_presentation_order_lock_acquire() {
 }
 
 clear_relaunch_harness_wiring() {
-  local harness=$1 wt=$2 state=$3 id=$4 kind=${5-} token_path token auth_path path
+  local harness=$1 wt=$2 state=$3 id=$4 kind=${5-} path
   # The wiring arms above match on harness PREFIXES, because a task launched
   # from a raw command records that command's basename rather than the exact
   # adapter name. The retirement tables are keyed by the exact adapter, so the
-  # recorded value is resolved to its adapter first; otherwise a task recorded
-  # as, say, `grok-2` would have wiring armed and never retired. An
-  # unrecognized value resolves to no adapter, which is also the case in which
-  # no wiring was armed to begin with.
+  # recorded value is resolved to its adapter first; an unrecognized value
+  # resolves to no adapter, which is also the case in which no wiring was armed
+  # to begin with.
   harness=$(fm_control_harness_family "$harness") || harness=
-  token_path=$(fm_control_harness_turnend_token_path "$harness" "$state" "$id") || return 1
-  token=
-  if [ -n "$token_path" ] && [ -f "$token_path" ]; then
-    IFS= read -r token <"$token_path" || [ -n "$token" ] || return 1
-  fi
-  auth_path=$(fm_control_harness_turnend_auth_path "$harness" "$token") || return 1
-  if [ -n "$auth_path" ]; then
-    rm -f -- "$auth_path" || return 1
-  fi
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     rm -f -- "$path" || return 1
@@ -1589,7 +1523,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
   }
 elif [ "$KIND" = secondmate ]; then
   case "${POS[1]:-}" in
-  '' | claude | codex | opencode | pi | grok | kimi | cursor | gemini | muse | rovo | omp | agy | devin)
+  '' | claude | codex | pi | omp | agy)
     ARG3=${POS[1]:-}
     ;;
   *' '*)
@@ -1806,7 +1740,6 @@ launch_template() {
       printf '%s' 'codex __CODEXMCP____MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox --disable hooks __CODEXSERVICE__ -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
 
     ;;
-  opencode) printf '%s' 'OPENCODE_CONFIG_CONTENT=__OPENCODECONFIG__ opencode __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
   pi)
     printf '%s' '__PIBIN____PITUIMODE____PIEXCLUDE____PIRESUME__'
 
@@ -1827,7 +1760,7 @@ launch_template() {
   # session_stop continuation. The busy extension is the exception: it lives
   # outside the home, so discovery never sees it, and -e is the only load.
   omp)
-    printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u GEMINI_CLI -u CURSOR_AGENT -u CURSOR_INVOKED_AS FM_OMP_HARNESS=omp OMP_SKIP_SETUP=1 __OMPBIN__ --config __OMPWORKERCFG__ --auto-approve --cwd __WORKTREE__ __MODELFLAG____EFFORTFLAG__-e __OMPEXT__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+    printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT FM_OMP_HARNESS=omp OMP_SKIP_SETUP=1 __OMPBIN__ --config __OMPWORKERCFG__ --auto-approve --cwd __WORKTREE__ __MODELFLAG____EFFORTFLAG__-e __OMPEXT__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     ;;
   # agy (Antigravity CLI): --prompt-interactive "<brief>" starts the supervised
   # interactive session and auto-submits it, so the brief rides the launch
@@ -1846,132 +1779,13 @@ launch_template() {
   # (agy_wait_for_working) answers the preselected safe default ("Yes, I
   # trust this folder") with a single Enter if the dialog renders anyway,
   # then requires the busy signature before the spawn reports success.
-  # The foreign primary markers are cleared for the same
-  # reason cursor clears them: agy publishes no marker of its own and does not
-  # clear an inherited CLAUDECODE (verified in the /proc environ of a live 1.2.0
-  # TUI), so bin/fm-harness.sh must not read an agy worker as its launcher.
+  # The foreign primary markers are cleared because agy publishes no marker of
+  # its own and does not clear an inherited CLAUDECODE (verified in the /proc
+  # environ of a live 1.2.0 TUI), so bin/fm-harness.sh must not read an agy
+  # worker as its launcher.
   # agy has no Firstmate worker busy hook, so busy state is a rendered-tail fallback
   # (bin/fm-busy-lib.sh) and nothing is armed below.
-  agy) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT __AGYBIN__ --prompt-interactive "$(__OPINPUT__ encode launch-brief < __BRIEF__)" __MODELFLAG____EFFORTFLAG__--dangerously-skip-permissions' ;;
-  # grok (Grok Build TUI): a positional prompt starts the supervised interactive
-  # session. --always-approve auto-approves every tool execution (verified: the
-  # crewmate runs fully autonomously, no permission gate), which an unattended
-  # crewmate needs; it is the targeted equivalent of claude's
-  # --dangerously-skip-permissions. grok's turn-end signal does NOT ride the
-  # launch command - it is a Stop-event hook installed below (global hook +
-  # per-task pointer), so the template is identical for ship/scout/secondmate.
-  grok) printf '%s' 'grok --always-approve __MODELFLAG____EFFORTFLAG__"$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
-  # Cursor Agent CLI. --trust suppresses the workspace-trust prompt, which
-  # --yolo does NOT cover and which would otherwise block every spawn, since
-  # each task gets a fresh worktree path cursor has never seen. --yolo is the
-  # --force alias whose TUI label is "Run Everything". --workspace pins the
-  # exact worktree. -w/--worktree is deliberately never passed: it allocates a
-  # SECOND worktree under ~/.cursor/worktrees and would break firstmate's
-  # isolation contract. The binary is resolved rather than named because
-  # `cursor` is not the CLI (the installed names are cursor-agent and the
-  # legacy alias agent), and the foreign primary markers are cleared so an
-  # inherited CLAUDECODE cannot outrank cursor's own marker in a process that
-  # only reads the environment. Cursor exposes no effort flag, so the shared
-  # effort axis is deliberately omitted and stays in task metadata only.
-  cursor) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u GEMINI_CLI -u CURSOR_INVOKED_AS __CURSORBIN__ --trust --yolo __MODELFLAG__--workspace __WORKTREE__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
-  # gemini (Google Gemini CLI): a positional query starts the supervised
-  # interactive session and auto-submits it, so the brief rides the launch
-  # command exactly as it does for claude and grok (verified: a multi-line
-  # brief submitted itself with no extra Enter, gemini-cli 0.58.0).
-  # -y (--yolo) auto-approves every tool call, which an unattended crewmate
-  # needs; the footer renders ` YOLO Ctrl+Y` while it is on and a WriteFile
-  # was verified to land with no approval gate.
-  # Every task worktree is a fresh path, so gemini refuses to start at all
-  # without a trust control. GEMINI_CLI_TRUST_WORKSPACE=true - NOT
-  # --skip-trust - is the one used, and the difference is load-bearing
-  # rather than cosmetic: the CLI's refusal message offers the two as
-  # equivalents, but a controlled A/B on one worktree (same config home,
-  # same prompt) showed --skip-trust runs the turn while leaving PROJECT
-  # configuration unloaded, so the project's own .agents/skills are never
-  # discovered. A firstmate-repo task needs exactly those, so the workspace
-  # is trusted.
-  # GEMINI_CLI_SYSTEM_SETTINGS_PATH points gemini at the firstmate-owned
-  # per-task settings file written below. It is deliberately NOT the
-  # worktree's .gemini/settings.json:
-  # that path is the PROJECT's own committed settings file, so writing it
-  # would clobber a project's configuration and removing it at teardown
-  # would delete a tracked file. The system layer also makes the busy
-  # contract independent of the trust decision above (its hooks were
-  # verified firing under --skip-trust in an untrusted folder), and hook
-  # arrays MERGE across settings layers rather than overriding, so a
-  # project's own hooks still run alongside firstmate's.
-  # The foreign primary markers are cleared for the same reason cursor
-  # clears them: gemini does not clear an inherited CLAUDECODE, and
-  # bin/fm-harness.sh must not read a gemini worker as its launcher.
-  # gemini exposes no reasoning-effort flag (checked against 0.58.0
-  # --help), so the shared effort axis is deliberately omitted here and
-  # stays in task metadata only, per the record-and-omit contract.
-  # Its turn-end and busy-state signals do NOT ride the launch command:
-  # they are project hooks written into the worktree below.
-  gemini) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT GEMINI_CLI_TRUST_WORKSPACE=true GEMINI_CLI_SYSTEM_SETTINGS_PATH=__GEMINISETTINGS__ gemini -y __MODELFLAG__"$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
-  # Devin receives the typed launch envelope after --. Its private config
-  # appends native worker lifecycle hooks. Clear NO_COLOR so the shared
-  # composer guard can distinguish the dim placeholder from a real draft.
-  devin) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT -u FM_OMP_HARNESS -u ATLASSIAN_AGENT_TYPE -u ROVODEV_CLI -u NO_COLOR __DEVINBIN__ --permission-mode dangerous --respect-workspace-trust false --config __DEVINCONFIG__ __MODELFLAG__-- "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
-  # Kimi Code rejects a positional prompt, so it launches bare and receives
-  # only an absolute brief pointer after the TUI readiness gate below.
-  # Its turn-end signal is a globally configured Stop hook plus a guarded
-  # per-task worktree token, so no launch placeholder belongs here.
-  kimi) printf '%s' '__KIMIBIN__ __MODELFLAG__--auto' ;;
-  # muse (Muse Code): a positional prompt starts the supervised interactive
-  # session. --yolo is the single flag that makes a crewmate pane viable: muse
-  # ships approval prompts AND a filesystem/network sandbox ON by default
-  # (--sandbox-network defaults to proxy-only, which refuses outright without a
-  # managed proxy), and it gates a fresh workspace behind a trust dialog. One
-  # --yolo disables approval, disables the sandbox so git and network work, and
-  # trusts the workspace for the run, so no dialog appears on the fresh
-  # per-task worktree (verified, muse 0.1.0-R708.1).
-  # MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL=on is the privacy control:
-  # muse otherwise loads the OPERATOR's foreign personal rules from ~/.claude
-  # into every run and ships them to Meta-hosted inference, even under an
-  # isolated XDG_CONFIG_HOME. exec mode's --no-foreign-personal-context flag is
-  # NOT accepted by the interactive TUI (it exits with "unexpected argument"),
-  # so this env var is the only control that reaches a pane worker. Verified to
-  # drop the foreign rules_file context block while KEEPING the project's own
-  # AGENTS.md rules, which the crewmate contract depends on.
-  # muse's turn-end signal rides neither the launch command nor a hook: its
-  # plugin engine is off in the default build, so firstmate folds muse's own
-  # session event log instead (bin/fm-busy-lib.sh), bound by the sidecar
-  # written below. Nothing to place in the template for it.
-  # codex, opencode, and kimi are markerless too and inherit foreign markers the
-  # same way, but detection no longer depends on this launch-side clearing:
-  # bin/fm-harness.sh lets a markerless harness's structural ancestor outrank an
-  # inherited marker. The clearing stays on the cursor and muse templates as the
-  # verified launch behavior their evidence records, not as the only thing
-  # standing between a retained marker and a misidentified worker.
-  muse) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT XDG_CONFIG_HOME=__MUSECONFIG__ XDG_DATA_HOME=__MUSEDATA__ MUSE_EXPERIMENTAL_FOREIGN_PERSONAL_CONTEXT_KILL=on __MUSEBIN__ --yolo __MODELFLAG____EFFORTFLAG__"$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
-  # rovo (Atlassian Rovo CLI): a positional brief is dead-on-arrival - rovo
-  # loads, never enters a working state, and drops back to an idle shell within
-  # about 10-15 seconds (confirmed live four times over a raw PTY and once under
-  # real tmux with the exact send-keys shape below). So rovo launches BARE,
-  # exactly like kimi, and receives an absolute brief pointer only after the TUI
-  # readiness gate below. --disable-permission-checks/--yolo makes every file
-  # CRUD operation and bash command run without confirmation; Atlassian-data and
-  # user MCP-server tools still prompt per its own printed caveat, which crew and
-  # scout tasks never touch. --startup-receipt is not used either: it requires
-  # "prompt-free interactive mode", so it cannot gate a launch that will have a
-  # message typed into it. rovo does NOT scrub an inherited
-  # CLAUDECODE/CURSOR_AGENT/etc, so foreign primary markers are cleared here as
-  # defense in depth alongside the marker-ordering fix in bin/fm-harness.sh
-  # (issue #3517); CURSOR_AGENT/CURSOR_INVOKED_AS are cleared by the shared
-  # outer wrap below, like every other non-cursor harness. rovo has no
-  # turn-end hook (its eventHooks fire at tool granularity only, never
-  # turn-end), so no launch placeholder for one exists.
-  # __ROVOCONFIGOVERRIDE__ (not __EFFORTFLAG__) carries rovo's single
-  # --config-override flag: it always grants allowedExternalPaths for this
-  # task's home-side brief dir, steering inbox, and status file - the file
-  # tool confinement that otherwise blocks the standard
-  # instructions/steering/status/report loop (rovo's bash tool has no such
-  # grant and stays confined to the worktree; the worker's own file tools do
-  # respect the grant, confirmed live) - merged with agent.efficiencyLevel
-  # when a supported effort is requested, since a second --config-override
-  # would silently discard the first (confirmed live).
-  rovo) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT -u GROK_AGENT __ROVOBIN__ run --yolo __MODELFLAG____ROVOCONFIGOVERRIDE__' ;;
+  agy) printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT __AGYBIN__ --prompt-interactive "$(__OPINPUT__ encode launch-brief < __BRIEF__)" __MODELFLAG____EFFORTFLAG__--dangerously-skip-permissions' ;;
   *) return 1 ;;
   esac
 }
@@ -2020,26 +1834,6 @@ case "$ARG3" in
   ;;
 esac
 
-# muse, gemini, and devin are verified as CREWMATE/SCOUT adapters only. A secondmate is
-# a firstmate instance, so it needs a primary supervision protocol.
-# gemini has none: docs/supervision-protocols/ carries no gemini wake protocol
-# and this task verified only crewmate-side launch, busy state, interrupt, and
-# exit, so a gemini secondmate is refused rather than stood up on an unverified
-# supervision path. muse has none either, and its
-# Claude-compatible hook dialect explicitly rejects the model-reawakening and
-# asyncRewake handlers that firstmate's primary turn-end supervision is built on
-# (muse 0.1.0-R708.1). Refusing here keeps that gap loud instead of standing up a
-# secondmate whose supervision cycle could never be armed.
-# devin has none either: only its worker lifecycle hooks are verified, and
-# docs/supervision-protocols/ carries no devin wake protocol (devin 3000.11.1).
-
-
-# rovo carries the same primary-supervision gap as muse: no turn-end hook, no
-# verified primary integration, so a secondmate (a firstmate instance that must
-# itself act as a primary) could never be supervised. Refuse loudly rather than
-# standing one up with no way to arm its watch cycle.
-
-
 # config/crew-exclude-tools (header above): refuse before worker provisioning
 # if this launch cannot honor the list. Secondmate agents are not covered.
 EXCLUDE_TOOLS=
@@ -2048,14 +1842,13 @@ EXCLUDE_TOOLS=
 
 CLAUDE_MCP_FLAG=
 CODEX_MCP_FLAG=
-OPENCODE_MCP_MEMBER=
 BROWSER_MCP_INSTRUCTION="No browser tool is supplied by this launch on this runtime. If the session exposes no browser MCP tools, report that limitation; do not install or fetch a browser tool."
 if ! BROWSER_MCP_CONFIG_PRESENT=$(fm_config_source_present "$CONFIG/browser-mcp"); then
   exit 1
 fi
 if [ "$BROWSER_MCP_CONFIG_PRESENT" = 1 ] && [ "$RAW_LAUNCH" != 1 ]; then
   case "$HARNESS" in
-  claude | codex | opencode)
+  claude | codex)
     "$FM_ROOT/bin/fm-browser-mcp.sh" --check "$CONFIG/browser-mcp" >/dev/null || {
       echo "error: config/browser-mcp did not verify (above); fix or remove it - the worker was not launched" >&2
       exit 1
@@ -2073,13 +1866,6 @@ if [ "$BROWSER_MCP_CONFIG_PRESENT" = 1 ] && [ "$RAW_LAUNCH" != 1 ]; then
       ') || exit 1
       CODEX_MCP_FLAG="-c $(shell_quote "$browser_mcp_toml") "
       ;;
-    opencode)
-      browser_mcp_json=$(printf '%s' "$browser_mcp_server" | perl -MJSON::PP -0777 -ne '
-        $s = decode_json($_);
-        print JSON::PP->new->canonical->encode({browser => {type => "local", command => [$s->{command}, @{$s->{args}}], enabled => JSON::PP::true}});
-      ') || exit 1
-      OPENCODE_MCP_MEMBER=",\"mcp\":$browser_mcp_json"
-      ;;
     esac
     BROWSER_MCP_INSTRUCTION='This launch configures the pinned browser MCP server. Use its browser tools; if they are unavailable, report the connection failure instead of installing or fetching a browser tool.'
     ;;
@@ -2087,12 +1873,6 @@ if [ "$BROWSER_MCP_CONFIG_PRESENT" = 1 ] && [ "$RAW_LAUNCH" != 1 ]; then
 fi
 
 case "$HARNESS" in
-devin)
-  DEVIN_BIN=$(command -v devin) || {
-    echo "error: devin executable not found on PATH" >&2
-    exit 1
-  }
-  ;;
 pi)
   PI_BIN=$(resolve_pi_executable "$HARNESS") || {
     echo "error: $HARNESS executable not found on PATH; install it or select a different verified harness" >&2
@@ -2106,22 +1886,6 @@ pi)
   PI_EXCLUDE=
   [ -z "$EXCLUDE_TOOLS" ] || PI_EXCLUDE=" --exclude-tools $(shell_quote "$EXCLUDE_TOOLS")"
   LAUNCH=${LAUNCH//__PIEXCLUDE__/$PI_EXCLUDE}
-  ;;
-cursor)
-  # `cursor` is not the CLI name, and the legacy alias `agent` is far too
-  # generic to launch on its name alone, so resolution runs through the
-  # verified owner rather than a bare command lookup. Refusing here keeps a
-  # missing install a loud spawn refusal instead of a pane that dies with a
-  # command-not-found the supervisor would read as a wedged worker.
-  CURSOR_BIN=$(fm_cursor_resolve_binary) || exit 1
-  if [ -n "$MODEL" ] && [ "$MODEL" != default ]; then
-    if CURSOR_MODELS=$(fm_cursor_list_models "$CURSOR_BIN"); then
-      if ! printf '%s\n' "$CURSOR_MODELS" | fm_cursor_catalog_has_model "$MODEL"; then
-        echo "error: Cursor model '$MODEL' is not available from '$CURSOR_BIN --list-models'; choose an id listed by that command or omit --model" >&2
-        exit 1
-      fi
-    fi
-  fi
   ;;
 omp)
   OMP_BIN=$(resolve_pi_executable omp) || {
@@ -2185,118 +1949,6 @@ fi
 
 
 
-resolve_kimi_binary() {
-  local candidate dir fallback
-  candidate=$(command -v kimi 2>/dev/null || true)
-  if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-    case "$candidate" in
-    /*)
-      printf '%s\n' "$candidate"
-      return 0
-      ;;
-    *)
-      dir=$(cd "$(dirname "$candidate")" 2>/dev/null && pwd -P) || dir=
-      if [ -n "$dir" ]; then
-        printf '%s/%s\n' "$dir" "$(basename "$candidate")"
-        return 0
-      fi
-      ;;
-    esac
-  fi
-  fallback="${HOME:-}/.kimi-code/bin/kimi"
-  if [ -n "${HOME:-}" ] && [ -x "$fallback" ]; then
-    printf '%s\n' "$fallback"
-    return 0
-  fi
-  echo "error: kimi executable not found; searched PATH for 'kimi' and fallback '$fallback'" >&2
-  return 1
-}
-
-resolve_muse_binary() {
-  local candidate dir
-  candidate=$(command -v muse 2>/dev/null || true)
-  if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-    case "$candidate" in
-    /*)
-      printf '%s\n' "$candidate"
-      return 0
-      ;;
-    *)
-      dir=$(cd "$(dirname "$candidate")" 2>/dev/null && pwd -P) || dir=
-      if [ -n "$dir" ]; then
-        printf '%s/%s\n' "$dir" "$(basename "$candidate")"
-        return 0
-      fi
-      ;;
-    esac
-  fi
-  echo "error: muse executable not found on PATH; install Muse Code or select a different verified harness" >&2
-  return 1
-}
-
-resolve_rovo_binary() {
-  local candidate dir fallback
-  candidate=$(command -v rovo 2>/dev/null || true)
-  if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-    case "$candidate" in
-    /*)
-      printf '%s\n' "$candidate"
-      return 0
-      ;;
-    *)
-      dir=$(cd "$(dirname "$candidate")" 2>/dev/null && pwd -P) || dir=
-      if [ -n "$dir" ]; then
-        printf '%s/%s\n' "$dir" "$(basename "$candidate")"
-        return 0
-      fi
-      ;;
-    esac
-  fi
-  fallback="${HOME:-}/.local/bin/rovo"
-  if [ -n "${HOME:-}" ] && [ -x "$fallback" ]; then
-    printf '%s\n' "$fallback"
-    return 0
-  fi
-  echo "error: rovo executable not found; searched PATH for 'rovo' and fallback '$fallback'" >&2
-  return 1
-}
-
-# muse_credential_present: 0 when a launched muse pane can reach its provider
-# without an interactive login. muse offers exactly two credential paths
-# (verified, muse 0.1.0-R708.1): the META_API_KEY environment variable, which
-# always takes priority, and a stored credential written by `muse auth set` or
-# `muse login` into <config>/muse/auth.json. This is a PREFLIGHT rather than a
-# rendered-screen check because an unauthenticated pane does not exit - it sits
-# on an OAuth device-code prompt ("Sign in at this page ... Waiting for
-# approval...") waiting for a human who is not there, which would look to
-# supervision like a wedged worker rather than a missing credential.
-muse_worker_meta_api_key_present() {
-  local session worker_env
-  if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
-    case $'\n'"$LAUNCH_ENV_NAMES"$'\n' in
-    *$'\nMETA_API_KEY\n'*) ;;
-    *) return 1 ;;
-    esac
-  fi
-  [ "$BACKEND" = tmux ] || return 1
-  if [ -n "${TMUX:-}" ]; then
-    session=$(tmux display-message -p '#S' 2>/dev/null) || return 1
-  else
-    tmux has-session -t firstmate 2>/dev/null || return 1
-    session=firstmate
-  fi
-  worker_env=$(tmux show-environment -t "$session" META_API_KEY 2>/dev/null) || return 1
-  case "$worker_env" in
-  META_API_KEY=?*) return 0 ;;
-  esac
-  return 1
-}
-
-muse_credential_present() {
-  local auth=$1
-  [ -s "$auth" ] || muse_worker_meta_api_key_present
-}
-
 # relaunch_resume_args: the launch arguments that keep a RELAUNCH bound to the
 # agent session this endpoint's runtime already reports, so the runtime's own
 # status authority survives the replacement.
@@ -2344,7 +1996,7 @@ model_flag_for_harness() {
   local harness=$1 model=$2
   [ -n "$model" ] && [ "$model" != default ] || return 0
   case "$harness" in
-  claude | codex | opencode | pi | grok | kimi | cursor | gemini | muse | rovo | omp | agy | devin)
+  claude | codex | pi | omp | agy)
     printf -- '--model %s ' "$(shell_quote "$model")"
     ;;
   esac
@@ -2369,15 +2021,6 @@ effort_flag_for_harness() {
       [ "$model" = gpt-5.6-luna ] || return 0
       printf -- '-c %s ' "$(shell_quote 'model_reasoning_effort="max"')"
       ;;
-    esac
-    ;;
-  grok)
-    # grok exposes both --effort and --reasoning-effort; firstmate's profile
-    # axis is the reasoning knob. As of grok 0.2.99, --reasoning-effort accepts
-    # only low|medium|high and rejects both xhigh and max, so omit those rather
-    # than passing a known-bad value.
-    case "$effort" in
-    low | medium | high) printf -- '--reasoning-effort %s ' "$(shell_quote "$effort")" ;;
     esac
     ;;
   agy)
@@ -2405,137 +2048,11 @@ effort_flag_for_harness() {
     low | medium | high | xhigh | max) printf -- '--thinking %s ' "$(shell_quote "$effort")" ;;
     esac
     ;;
-  opencode)
-    # opencode's interactive `opencode --prompt` launch has no effort flag
-    # (`opencode run --variant` is a different, non-interactive mode). Its
-    # config schema (opencode 1.18.32, `opencode debug config` / config.json)
-    # carries per-model reasoning effort as agent.<name>.variant, "Default model
-    # variant for this agent (applies only when using the agent's configured
-    # model)", so the effort rides the OPENCODE_CONFIG_CONTENT JSON the launch
-    # already writes: the default build agent is pinned to the resolved model
-    # and the effort named as its variant, which OpenCode resolves against that
-    # model's own variant list. Those lists are per-provider (anthropic/* expose
-    # high|max, openai/* expose low|medium|high|xhigh), so emit the variant only
-    # when the resolved model's provider is known to expose that effort; any
-    # other provider, or an effort outside its family's list, keeps the
-    # permission-only launch and omits the variant (record-and-omit, as codex
-    # and grok do). Without a resolved model the variant has nothing to key to
-    # and is likewise omitted.
-    [ -n "$model" ] && [ "$model" != default ] || return 0
-    case "${model%%/*}:$effort" in
-    anthropic:high | anthropic:max) ;;
-    openai:low | openai:medium | openai:high | openai:xhigh) ;;
-    *) return 0 ;;
-    esac
-    local model_json
-    model_json=$(json_escape "$model")
-    printf ',"agent":{"build":{"model":"%s","variant":"%s"}}' "$model_json" "$effort"
-    ;;
-  muse)
-    # muse 0.1.0-R708.1 --reasoning-effort accepts none|minimal|low|medium|
-    # high|xhigh|ultra and defaults to high, so low..xhigh map straight across.
-    # ultra is muse's max-CLASS level, so firstmate's max maps onto it - but
-    # only ever as an EXPLICIT captain choice, never as a fallback, because
-    # AGENTS.md section 4 forbids selecting max without captain preference and
-    # the omitted effort here leaves muse on its own high default. muse's extra
-    # none/minimal levels sit below firstmate's shared vocabulary and are
-    # deliberately unreachable rather than remapped onto low.
-    case "$effort" in
-    low | medium | high | xhigh) printf -- '--reasoning-effort %s ' "$(shell_quote "$effort")" ;;
-    max) printf -- '--reasoning-effort %s ' "$(shell_quote ultra)" ;;
-    esac
-    ;;
-    # rovo has no --effort flag on `run`; its effort mapping rides
-    # --config-override, but that flag is single-value (see
-    # rovo_config_override_flag below) so it is built there, merged with the
-    # mandatory allowedExternalPaths grant, rather than here.
-    # kimi provider catalogs expose supported and default effort values, but a
-    # launch flag and mapping have not been live-verified; the requested axis
-    # stays in task metadata but never reaches the launch command. Cursor encodes
-    # effort in model ids such as cursor-grok-4.5-high, so it also receives no
-    # separate effort flag.
   esac
 }
-
-case "$LAUNCH" in
-*__MUSEBIN__*)
-  MUSE_BIN=$(resolve_muse_binary) || exit 1
-  MUSE_CONFIG_HOME=$(resolve_directory_input XDG_CONFIG_HOME "${XDG_CONFIG_HOME:-${HOME:-}/.config}") || exit 1
-  MUSE_DATA_HOME=$(resolve_directory_input XDG_DATA_HOME "${XDG_DATA_HOME:-${HOME:-}/.local/share}") || exit 1
-  MUSE_AUTH_FILE="$MUSE_CONFIG_HOME/muse/auth.json"
-  if ! muse_credential_present "$MUSE_AUTH_FILE"; then
-    if [ -n "${META_API_KEY:-}" ]; then
-      echo "error: muse has no worker-reachable credential; META_API_KEY is set for fm-spawn but cannot be proven present in the $BACKEND worker environment. Store the fleet credential at '$MUSE_AUTH_FILE' with 'muse login' or 'muse auth set --api-key-stdin'. The secret will not be copied into the launch command." >&2
-    else
-      echo "error: muse has no worker-reachable credential; META_API_KEY cannot be proven present in the $BACKEND worker environment and '$MUSE_AUTH_FILE' is absent or empty. Store the fleet credential with 'muse login' or 'muse auth set --api-key-stdin'." >&2
-    fi
-    exit 1
-  fi
-  LAUNCH=${LAUNCH//__MUSEBIN__/$(shell_quote "$MUSE_BIN")}
-  LAUNCH=${LAUNCH//__MUSECONFIG__/$(shell_quote "$MUSE_CONFIG_HOME")}
-  LAUNCH=${LAUNCH//__MUSEDATA__/$(shell_quote "$MUSE_DATA_HOME")}
-  ;;
-esac
-
-case "$LAUNCH" in
-*__KIMIBIN__*)
-  KIMI_BIN=$(resolve_kimi_binary) || exit 1
-  LAUNCH=${LAUNCH//__KIMIBIN__/$(shell_quote "$KIMI_BIN")}
-  fm_backend_visible_capture_supported "$BACKEND" || {
-    echo "error: refusing Kimi spawn because backend '$BACKEND' has no verified viewport-bounded capture; Kimi 2.0.0 gates a fresh worktree on a trust dialog that can only be answered and confirmed cleared from a scrollback-free read of the live pane" >&2
-    exit 1
-  }
-
-    "$FM_ROOT/bin/fm-kimi-turnend-hook.sh" install || {
-      echo "error: refusing Kimi spawn because the global turn-end hook could not be installed safely" >&2
-      exit 1
-    }
-
-  ;;
-esac
-
-case "$LAUNCH" in
-*__ROVOBIN__*)
-  ROVO_BIN=$(resolve_rovo_binary) || exit 1
-  LAUNCH=${LAUNCH//__ROVOBIN__/$(shell_quote "$ROVO_BIN")}
-  ;;
-esac
 
 json_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-}
-
-# rovo confines every file-tool operation (open_files, create_file, grep, ...)
-# to its worktree by default; toolPermissions.allowedExternalPaths
-# (~/.rovo/config.yml) is the only lift, and it must be granted at launch
-# through --config-override since there is no per-session escalation once
-# the process is running. rovo's bash tool is NOT covered by this grant and
-# stays confined to the worktree regardless (confirmed live) - the standard
-# crewmate flow's literal `echo ... >> status file` bash line therefore still
-# fails under rovo, but the worker recovers by falling back to its own file
-# tools for the same append (confirmed live), which the grant below does cover.
-# --config-override itself is single-value (a second occurrence silently
-# discards the first, confirmed live), so this is the ONE place that must
-# also fold in agent.efficiencyLevel when a supported effort was requested.
-# Granted paths are real (symlink-resolved) directories/files under this
-# task's home, matching BRIEF_REAL's own resolution: the brief dir (covers
-# brief.md/launch-brief.md/report.md), the steering inbox directory (covers
-# every steer and its handled/ acknowledgement), and the status file itself.
-rovo_config_override_flag() {
-  local effort=$1 data_dir=$2 state_dir=$3 id=$4
-  local data_real state_real agent_json paths_json config_json
-  data_real=$(cd "$data_dir" && pwd -P) || return 1
-  state_real=$(cd "$state_dir" && pwd -P) || return 1
-  agent_json=
-  case "$effort" in
-  low | medium | high | max) agent_json="\"agent\":{\"efficiencyLevel\":\"$(json_escape "$effort")\"}," ;;
-  esac
-  paths_json=$(printf '"%s","%s","%s"' \
-    "$(json_escape "$data_real/$id")" \
-    "$(json_escape "$state_real/$id.inbox")" \
-    "$(json_escape "$state_real/$id.status")")
-  config_json="{${agent_json}\"toolPermissions\":{\"allowedExternalPaths\":[$paths_json]}}"
-  printf -- '--config-override %s ' "$(shell_quote "$config_json")"
 }
 
 # Claude Code path-checks the Read/Glob/Grep file tools (and an Edit's
@@ -2554,8 +2071,7 @@ rovo_config_override_flag() {
 # fresh spawn and relaunch, in both permission modes, grants exactly those
 # task-channel directories. The skills grant is that directory, not the
 # checkout root, so the grant does not open the whole checkout. Paths resolve
-# the way rovo_config_override_flag resolves them
-# (real paths under the task's home). The state channel dirs are created
+# to real paths under the task's home. The state channel dirs are created
 # lazily by their first record, so they are made here: an --add-dir naming a
 # directory that does not exist at launch would leave the channel created
 # later outside the grant. The grant never covers the whole state/ (watcher
@@ -2838,9 +2354,6 @@ if [ "$KIND" = ship ]; then
     echo "notice: $ID ships branch=$BRANCH while $PROJ_NAME registers the ship-branch prefix '$STANDING_BRANCH' (branch $STANDING_BRANCH$ID) - the task's branch and PR will read as firstmate-authored; proceed only on a current explicit captain instruction or an intake judgment you can state" >&2
   fi
 fi
-
-BRIEF_DIR_REAL=$(cd "$(dirname "$BRIEF")" && pwd -P)
-BRIEF_REAL="$BRIEF_DIR_REAL/$(basename "$BRIEF")"
 
 # PROJ_ABS can still carry a symlinked path component (e.g. macOS's /tmp ->
 # /private/tmp) when it came from the ship/scout branch's logical `pwd` above.
@@ -3603,233 +3116,12 @@ spawn_assert_agent_worktree() {
   exit 1
 }
 
-kimi_capture() {
-  fm_backend_capture "$BACKEND" "$T" 120 "$W" 2>/dev/null || true
-}
-
-# Trust decisions read the visible pane only. The dialog is a TUI frame, so a
-# scrollback-backed capture keeps reporting it long after Kimi redrew past it -
-# which would storm Enter into a live composer and then fail an already trusted
-# spawn for a dialog that did clear. There is deliberately no fallback to the
-# bounded capture: the spawn refuses at preflight on a backend that cannot read
-# the viewport, a read that fails outright fails readiness with its exit status
-# and the backend's own error on stderr, and only a successful empty read is
-# absence of evidence, which the poll loop treats as a skipped poll.
-kimi_visible_capture() {
-  fm_backend_visible_capture "$BACKEND" "$T" "$W"
-}
-
-# Kimi launch-readiness and delivery route their composer-emptiness half
-# through the shared classifier (bin/fm-composer-lib.sh via
-# fm_backend_composer_state), the same owner every steer and injection guard
-# reads. This retired a fourth, spawn-local copy of composer shape knowledge -
-# a hardcoded bordered `│ > │` regex that would have silently broken kimi
-# spawn readiness fleet-wide the day kimi's TUI goes borderless the way
-# claude's did. The banner and brief-echo greps below are launch-progress
-# signals, not composer shapes, so they stay here.
-kimi_composer_is_empty() {
-  [ "$(fm_backend_composer_state "$BACKEND" "$T" "$W" 2>/dev/null)" = empty ]
-}
-
-# The navigation hint is matched as its two distinctive tokens rather than as
-# one row: a pane narrower than the row wraps it, and a wrapped hint is still
-# the complete dialog waiting for an answer.
-kimi_trust_dialog_is_visible() { # <plain-pane-capture>
-  local pane=$1
-  case "$pane" in *'Trust this folder?'*) ;; *) return 1 ;; esac
-  case "$pane" in *'↑↓ navigate'*) ;; *) return 1 ;; esac
-  case "$pane" in *'Enter select'*) ;; *) return 1 ;; esac
-  case "$pane" in *'❯ Trust this folder'*) ;; *) return 1 ;; esac
-  case "$pane" in *"Don't trust"*) ;; *) return 1 ;; esac
-}
-
-# The complete dialog above decides whether to press Enter. Any single marker
-# of it on the visible pane decides whether that pane is safe to call ready: a
-# capture caught mid-redraw and one that has painted only the dialog's box
-# title both fail the complete-dialog test while the dialog is still up and
-# waiting, with Kimi's startup banner sitting above it in that same capture.
-# Treating such a pane as ready would type the brief pointer into the dialog
-# and lose it.
-kimi_trust_marker_is_present() { # <plain-pane-capture>
-  case "$1" in *'Trust this folder'* | *"Don't trust"*) return 0 ;; esac
-  return 1
-}
-
-# A successful key send is not evidence that Kimi accepted trust. Only the
-# ordinary readiness signals in a later capture prove advancement.
-kimi_ready_signal_is_present() { # <plain-pane-capture>
-  case "$1" in *'Welcome to Kimi Code!'*) return 0 ;; esac
-  kimi_composer_is_empty
-}
-
-kimi_wait_for_ready() {
-  local pane capture_rc i=0 max=${FM_KIMI_READY_POLLS:-60} interval=${FM_KIMI_POLL_INTERVAL:-0.5}
-  local trust_enters=0 trust_seen=0 trust_still_visible=0 trust_markers_pending=0
-  local ready_captures=0
-  KIMI_READY_FAILURE_DETAIL='kimi did not show a verified ready signal before brief delivery'
-  while [ "$i" -lt "$max" ]; do
-    capture_rc=0
-    pane=$(kimi_visible_capture) || capture_rc=$?
-    if [ "$capture_rc" -ne 0 ]; then
-      KIMI_READY_FAILURE_DETAIL="kimi readiness could not read the visible viewport of backend '$BACKEND' (viewport capture exited $capture_rc), so the trust dialog could neither be answered nor ruled out"
-      return 1
-    fi
-    if [ -z "$pane" ]; then
-      ready_captures=0
-      i=$((i + 1))
-      [ "$i" -ge "$max" ] || sleep "$interval"
-      continue
-    fi
-    if kimi_trust_dialog_is_visible "$pane"; then
-      trust_seen=1
-      trust_still_visible=1
-      trust_markers_pending=0
-      ready_captures=0
-      # Kimi swallows keypresses during its startup window - the same hazard
-      # FM_KIMI_SUBMIT_RETRIES covers for the brief pointer - so the
-      # affirmative selection is re-sent on every poll the complete dialog is
-      # still on screen. The dialog's own disappearance is the postcondition:
-      # once it clears, this branch cannot fire again.
-      if ! spawn_send_key "$T" Enter; then
-        KIMI_READY_FAILURE_DETAIL="kimi trust dialog was seen but the affirmative selection could not be submitted"
-        return 1
-      fi
-      trust_enters=$((trust_enters + 1))
-    else
-      trust_still_visible=0
-      if kimi_trust_marker_is_present "$pane"; then
-        trust_markers_pending=1
-        ready_captures=0
-      else
-        trust_markers_pending=0
-        # The banner prints before the dialog paints its first frame, so one
-        # ready-looking capture cannot be told apart from a pane whose dialog is
-        # one redraw away. Two consecutive captures that are each ready and free
-        # of dialog text can; any capture that is not ready restarts the count.
-        if kimi_ready_signal_is_present "$pane"; then
-          ready_captures=$((ready_captures + 1))
-          [ "$ready_captures" -lt 2 ] || return 0
-        else
-          ready_captures=0
-        fi
-      fi
-    fi
-    i=$((i + 1))
-    [ "$i" -ge "$max" ] || sleep "$interval"
-  done
-  if [ "$trust_still_visible" -eq 1 ]; then
-    KIMI_READY_FAILURE_DETAIL="kimi trust dialog did not clear after selecting 'Trust this folder' on $trust_enters poll(s); saw 'Trust this folder?', the navigation hint, selected 'Trust this folder', and the negative Don't trust option"
-  elif [ "$trust_seen" -eq 1 ]; then
-    KIMI_READY_FAILURE_DETAIL="kimi trust dialog was answered but the pane never advanced to a verified ready signal; saw 'Trust this folder?', the navigation hint, selected 'Trust this folder', and the negative Don't trust option"
-  elif [ "$trust_markers_pending" -eq 1 ]; then
-    KIMI_READY_FAILURE_DETAIL="kimi did not show a verified ready signal before brief delivery; trust dialog text stayed on screen without the complete dialog, so the pane was never safe to answer or to treat as ready"
-  fi
-  return 1
-}
-
-kimi_delivery_is_confirmed() { # <plain-pane-capture>
-  local pane=$1
-  kimi_composer_is_empty || return 1
-  if { printf '%s\n' "$pane" | grep -Fq '✨' &&
-    printf '%s\n' "$pane" | grep -Fq 'Read the brief at'; } ||
-    printf '%s\n' "$pane" |
-    grep -qiE 'context:[[:space:]]*(0\.[0-9]*[1-9][0-9]*|[1-9][0-9]*([.][0-9]+)?)[[:space:]]*%'; then
-    return 0
-  fi
-  return 1
-}
-
-kimi_wait_for_delivery() {
-  local pane i=0 max=${FM_KIMI_DELIVERY_POLLS:-40} interval=${FM_KIMI_POLL_INTERVAL:-0.5}
-  while [ "$i" -lt "$max" ]; do
-    pane=$(kimi_capture)
-    kimi_delivery_is_confirmed "$pane" && return 0
-    i=$((i + 1))
-    [ "$i" -ge "$max" ] || sleep "$interval"
-  done
-  return 1
-}
-
-kimi_spawn_fail() { # <detail>
-  printf '%s\n' "$(status_stamp_line "failed: $1")" >>"$STATE/$ID.status"
-  echo "error: $1; inspect window $T" >&2
-}
-
-# rovo mirrors kimi's launch-then-send shape exactly: a positional brief is
-# dead-on-arrival, so rovo launches bare and takes its brief pointer only after a
-# readiness gate, then a delivery-confirmation gate. Both route their
-# composer-emptiness half through the shared classifier (fm_backend_composer_state)
-# like kimi. The banner and context-usage greps are launch-progress signals, not
-# composer shapes.
-rovo_capture() {
-  fm_backend_capture "$BACKEND" "$T" 120 "$W" 2>/dev/null || true
-}
-
-rovo_composer_is_empty() {
-  [ "$(fm_backend_composer_state "$BACKEND" "$T" "$W" 2>/dev/null)" = empty ]
-}
-
-rovo_wait_for_ready() {
-  local pane i=0 max=${FM_ROVO_READY_POLLS:-60} interval=${FM_ROVO_POLL_INTERVAL:-0.5}
-  while [ "$i" -lt "$max" ]; do
-    pane=$(rovo_capture)
-    # Lead with rovo's fresh-launch ASCII welcome banner (confirmed live), the
-    # same primary evidence kimi's own 'Welcome to Kimi Code!' match uses. The
-    # composer-empty fallback is WEAKER for rovo than for kimi: rovo's idle
-    # composer renders an inline placeholder chip (luminance ~163, above the
-    # ghost-strip threshold) that bin/fm-composer-lib.sh does not currently strip
-    # (see the deliberately-unfixed composer-ghost gap in rovo.md), so it can read
-    # non-empty - hence the banner is the primary signal.
-    if printf '%s\n' "$pane" | grep -Fq 'Welcome to Rovo!' ||
-      rovo_composer_is_empty; then
-      return 0
-    fi
-    i=$((i + 1))
-    [ "$i" -ge "$max" ] || sleep "$interval"
-  done
-  return 1
-}
-
-rovo_delivery_is_confirmed() { # <plain-pane-capture>
-  local pane=$1
-  rovo_composer_is_empty || return 1
-  # rovo's real footer is `Context: <bar> N.N% NN.NK/NNNK` (e.g.
-  # "Context: ▎ 3.3% 30.1K/922K"). Confirm delivery when the sent pointer has
-  # scrolled into view OR the context-usage PERCENTAGE has advanced off zero. The
-  # regex tolerates the bar glyph and arbitrary spacing between the colon and the
-  # number (the [^%]* runs, unlike kimi's exact spacing) but is anchored to the
-  # digits BEFORE the % sign, so the always-nonzero total in the denominator
-  # (e.g. .../922K) can never masquerade as a nonzero usage percentage.
-  if printf '%s\n' "$pane" | grep -Fq 'Read the brief at' ||
-    printf '%s\n' "$pane" | grep -qiE 'context:[^%]*[1-9][^%]*%'; then
-    return 0
-  fi
-  return 1
-}
-
-rovo_wait_for_delivery() {
-  local pane i=0 max=${FM_ROVO_DELIVERY_POLLS:-40} interval=${FM_ROVO_POLL_INTERVAL:-0.5}
-  while [ "$i" -lt "$max" ]; do
-    pane=$(rovo_capture)
-    rovo_delivery_is_confirmed "$pane" && return 0
-    i=$((i + 1))
-    [ "$i" -ge "$max" ] || sleep "$interval"
-  done
-  return 1
-}
-
-rovo_spawn_fail() { # <detail>
-  printf '%s\n' "$(status_stamp_line "failed: $1")" >>"$STATE/$ID.status"
-  echo "error: $1; inspect window $T" >&2
-  rovo_endpoint_cleanup
-}
-
-# The launch-then-confirm gates run after the task record is published, when
+# The launch-then-confirm gate runs after the task record is published, when
 # neither the abort trap nor a teardown owns this endpoint yet, so a gate
 # failure must close the launched process here or it keeps running as an
 # orphaned autonomous agent outside task control. Mirrors fm-teardown.sh's own
 # generic kill call.
-rovo_endpoint_cleanup() {
+agy_endpoint_cleanup() {
   fm_backend_kill "$BACKEND" "$T" 2>/dev/null && SPAWN_ENDPOINT_CLOSED=1 || true
 }
 
@@ -3838,11 +3130,11 @@ rovo_endpoint_cleanup() {
 # and an unanswered dialog sends the turn into agy's scratch directory instead
 # of the worktree. The trust is pre-registered before launch
 # (bin/fm-agy-trust.sh, verified to remove the dialog), and this gate is the
-# backstop in the rovo/kimi launch-then-confirm shape: answer the dialog once
-# with the preselected safe default if it renders anyway, then require
-# positive proof that the brief is being processed - the same verdict the
-# supervisor reads (Herdr's native working state or the pinned `esc to cancel`
-# status row through fm_busy_classify) - before the spawn reports success.
+# backstop: answer the dialog once with the preselected safe default if it
+# renders anyway, then require positive proof that the brief is being processed
+# - the same verdict the supervisor reads (Herdr's native working state or the
+# pinned `esc to cancel` status row through fm_busy_classify) - before the
+# spawn reports success.
 # The gate is strict about ordering because on Herdr the native working
 # verdict is known to coexist with an unanswered dialog: a busy verdict counts
 # only when the path was pre-registered or the dialog has been seen and
@@ -3886,7 +3178,7 @@ agy_wait_for_working() {
 agy_spawn_fail() {  # <detail>
   printf '%s\n' "$(status_stamp_line "failed: $1")" >>"$STATE/$ID.status"
   echo "error: $1; inspect window $T" >&2
-  rovo_endpoint_cleanup
+  agy_endpoint_cleanup
 }
 
 if [ "$RELAUNCH" -eq 1 ]; then
@@ -4131,15 +3423,11 @@ fi
 # tmux-backed mate's active-turn gate unable to return busy. The launch
 # brief sent below IS a submitted turn, so the seed record is busy/fm-spawn.
 # The minted gen is embedded into each adapter's wiring so an event from a
-# superseded incarnation is rejected as stale. Grok and rovo stay on their
-# isolated rendered-tail fallbacks and standalone Kimi stays unknown until
-# fm_busy_kimi_verified opens, so none of the three is armed here. Gemini IS
-# armed: its BeforeAgent / AfterAgent / SessionEnd hooks are a verified
-# open-close pair. A secondmate's hooks update this record and do not touch
-# the parent's turn-ended marker; parent turn-end wiring for grok and kimi
-# stays on the ordinary-task path below. A raw launch command for a claude,
-# pi, or omp secondmate is not armed: those three reach their
-# wiring only through a launch-template flag (--settings, -e) that a raw
+# superseded incarnation is rejected as stale. agy stays on its isolated
+# rendered-tail fallback, so it is not armed here. A secondmate's hooks update
+# this record and do not touch the parent's turn-ended marker. A raw launch
+# command for a claude, pi, or omp secondmate is not armed: those three reach
+# their wiring only through a launch-template flag (--settings, -e) that a raw
 # command does not carry, so the record would never be updated.
 busy_notify_turnend=true
 WIRING_HARNESS=$HARNESS
@@ -4154,31 +3442,12 @@ BUSY_GEN=
     ;;
   esac
   case "$WIRING_HARNESS" in
-  claude* | opencode* | pi | omp)
+  claude* | pi | omp)
     BUSY_GEN=$("$FM_ROOT/bin/fm-busy-event.sh" arm "$STATE_REAL" "$ID") || {
       echo "error: failed to arm the busy-state contract for $ID" >&2
       exit 1
     }
     [ "$RELAUNCH" -ne 1 ] || RELAUNCH_REPLACEMENT_BUSY_GEN=$BUSY_GEN
-    ;;
-  gemini | devin)
-    if [ "$RAW_LAUNCH" -eq 0 ]; then
-      BUSY_GEN=$("$FM_ROOT/bin/fm-busy-event.sh" arm "$STATE_REAL" "$ID") || {
-        echo "error: failed to arm the busy-state contract for $ID" >&2
-        exit 1
-      }
-      [ "$RELAUNCH" -ne 1 ] || RELAUNCH_REPLACEMENT_BUSY_GEN=$BUSY_GEN
-    fi
-    ;;
-  kimi*)
-    # Standalone Kimi stays unknown until fm_busy_kimi_verified opens on a
-    # live-verified installed version (bin/fm-busy-lib.sh owns the gate and
-    # the required evidence). Arming without wiring would seed a busy record
-    # nothing can ever clear, so the arm waits for the wiring.
-    if fm_busy_kimi_verified; then
-      echo "error: kimi semantic busy-state wiring is not implemented; open the gate only together with verified wiring" >&2
-      exit 1
-    fi
     ;;
   esac
   case "$WIRING_HARNESS" in
@@ -4246,101 +3515,6 @@ BUSY_GEN=
       exclude_path '.claude/settings.local.json'
     fi
 
-    ;;
-  devin)
-    if [ "$RAW_LAUNCH" -eq 0 ]; then
-      FM_KEEP_AI_TRAILERS="$KEEP_AI_TRAILERS" "$SCRIPT_DIR/fm-devin-config.sh" "$STATE_REAL" "$ID" "$BUSY_GEN" || exit 1
-    fi
-    ;;
-  gemini)
-    if [ "$RAW_LAUNCH" -eq 0 ]; then
-      # Semantic busy-state hooks (bin/fm-busy-lib.sh): BeforeAgent opens a
-      # turn and AfterAgent closes it, with SessionEnd closing on process
-      # shutdown so an abnormal end can never leave a stale busy record.
-      # Verified live on gemini-cli 0.58.0 as a clean open/close pair:
-      # mid-turn only BeforeAgent had fired, and AfterAgent followed at turn
-      # end. AfterAgent ALSO fires on a manual Escape interrupt (carrying
-      # prompt_response "[no response text]"), so unlike Claude a cancelled
-      # gemini turn closes its own record instead of leaving it busy.
-      # SessionEnd was observed firing TWICE for one /quit; the busy writer is
-      # idempotent for a repeated idle event, so the duplicate is harmless and
-      # deliberately not de-duplicated here.
-      # These are written into a FIRSTMATE-OWNED settings file under state/,
-      # reached through GEMINI_CLI_SYSTEM_SETTINGS_PATH on the launch command,
-      # never into the worktree's own .gemini/settings.json - that path is the
-      # PROJECT's committed settings file, so writing it would clobber a
-      # project's configuration and retiring it would delete a tracked file.
-      # Hook arrays MERGE across gemini's settings layers rather than
-      # overriding, so a project's own hooks still run alongside these.
-      # AfterAgent keeps the turn-ended NOTIFICATION touch for the watcher.
-      # Every hook command tolerates a refused event (|| true) so a stale-gen
-      # writer can never break gemini's own lifecycle, and each prints the
-      # empty JSON object gemini's hook contract requires on stdout.
-      busy_cmd_prefix="$(shell_quote "$FM_ROOT/bin/fm-busy-event.sh") apply $(shell_quote "$STATE_REAL") $(shell_quote "$ID")"
-      busy_suffix="--gen $(shell_quote "$BUSY_GEN") --source gemini-hook"
-      g_before=$(json_escape "$busy_cmd_prefix busy $busy_suffix --event before-agent >/dev/null 2>&1 || true; printf '{}'")
-      g_after=$(json_escape "touch $(shell_quote "$TURNEND"); $busy_cmd_prefix idle $busy_suffix --event after-agent >/dev/null 2>&1 || true; printf '{}'")
-      g_sessionend=$(json_escape "$busy_cmd_prefix idle $busy_suffix --event session-end >/dev/null 2>&1 || true; printf '{}'")
-      cat >"$STATE_REAL/$ID.gemini-settings.json" <<EOF
-{"hooks":{"BeforeAgent":[{"hooks":[{"type":"command","command":"$g_before"}]}],"AfterAgent":[{"hooks":[{"type":"command","command":"$g_after"}]}],"SessionEnd":[{"hooks":[{"type":"command","command":"$g_sessionend"}]}]}}
-EOF
-    fi
-    ;;
-  opencode*)
-    mkdir -p "$WT/.opencode/plugins"
-    cat >"$WT/.opencode/plugins/fm-busy-state.js" <<EOF
-// Firstmate semantic busy-state events + turn-end notification; written by
-// fm-spawn under the contract owned by bin/fm-busy-lib.sh.
-// Semantic state comes from OpenCode's session.status events: busy and retry
-// are active, idle is inactive. Scoping latches the first session that
-// reports activity (the worker's main session - a subagent child session can
-// only start while the main session is already busy) and ignores other
-// sessions' status until the latched session settles, so a child's idle can
-// never clear the worker's busy state. The session.idle touch stays the
-// watcher's wake NOTIFICATION, never current-state truth.
-import { execFile } from "node:child_process";
-const notifyTurnEnd = $busy_notify_turnend;
-const busyEvent = (state, event) =>
-  new Promise((resolve) => {
-    execFile("$FM_ROOT/bin/fm-busy-event.sh", [
-      "apply", "$STATE_REAL", "$ID", state,
-      "--gen", "$BUSY_GEN", "--source", "opencode-plugin", "--event", event,
-    ], () => resolve());
-  });
-export const FmBusyState = async () => {
-  let activeSession = null;
-  return {
-    event: async ({ event }) => {
-      if (event.type === "session.status") {
-        const sessionID = event.properties.sessionID;
-        const statusType = event.properties.status && event.properties.status.type;
-        if (statusType === "busy" || statusType === "retry") {
-          if (activeSession === null) activeSession = sessionID;
-          if (sessionID === activeSession) await busyEvent("busy", "session-" + statusType);
-          return;
-        }
-        if (statusType === "idle" && sessionID === activeSession) {
-          activeSession = null;
-          await busyEvent("idle", "session-status-idle");
-        }
-        return;
-      }
-      if (event.type === "session.idle") {
-        if (event.properties.sessionID === activeSession) {
-          activeSession = null;
-          await busyEvent("idle", "session-idle");
-        }
-        if (notifyTurnEnd) {
-          await new Promise((resolve) => {
-            execFile("touch", ["$TURNEND"], () => resolve());
-          });
-        }
-      }
-    },
-  };
-};
-EOF
-    exclude_path '.opencode/plugins/fm-busy-state.js'
     ;;
   pi)
     # Written OUTSIDE the worktree: pi's project-trust gate fires on any extension
@@ -4473,135 +3647,12 @@ EOF
     # wiring is installed. The turn-end NOTIFICATION marker still rides
     # the launch command via -c notify=[...] and __TURNEND__.
     ;;
-  grok*)
-    # Parent turn-end wiring only. A secondmate already classifies through the
-    # rendered-tail fallback, and a parent turn-ended marker is not its signal.
-
-    # grok fires a Stop hook at every turn boundary (verified, grok 0.2.73), the
-    # clean equivalent of codex's notify= and pi's turn_end. But grok only loads
-    # PROJECT hooks (<worktree>/.grok/hooks/, <worktree>/.claude/settings.local.json)
-    # after the folder is granted hook-trust, which is not automatic and which
-    # firstmate cannot establish at launch without editing grok's own managed
-    # trust store (a high-blast-radius write). GLOBAL hooks in ~/.grok/hooks/ are
-    # always trusted and load on first launch with no gate. So the turn-end hook
-    # lives OUTSIDE the worktree as a single firstmate-owned global hook that is a
-    # guarded no-op for every non-firstmate grok session: it fires only when the
-    # current workspace holds a .fm-grok-turnend token pointer that matches the
-    # firstmate-owned hook registry. firstmate then drops that per-task pointer
-    # (gitignored, like the other harnesses' worktree hook files).
-    # Result: the hook is outside the worktree, needs no trust grant, and never
-    # touches grok's managed config - only firstmate-owned files.
-    GROK_HOOKS_DIR="${GROK_HOME:-$HOME/.grok}/hooks"
-    GROK_AUTH_DIR="$GROK_HOOKS_DIR/fm-turn-end.d"
-    mkdir -p "$GROK_AUTH_DIR"
-    old_umask=$(umask)
-    umask 077
-    auth_file=$(mktemp "$GROK_AUTH_DIR/fm.XXXXXXXXXXXX")
-    umask "$old_umask"
-    printf '%s\n' "$TURNEND" >"$auth_file"
-    printf '%s\n' "${auth_file##*/}" >"$STATE/$ID.grok-turnend-token"
-    sq_grok_auth_dir=$(shell_quote "$GROK_AUTH_DIR")
-    cat >"$GROK_HOOKS_DIR/fm-turn-end.sh" <<EOF
-#!/usr/bin/env bash
-set -u
-auth_dir=$sq_grok_auth_dir
-workspace=\${GROK_WORKSPACE_ROOT:-}
-[ -n "\$workspace" ] || exit 0
-p="\$workspace/.fm-grok-turnend"
-[ -f "\$p" ] || exit 0
-first=
-IFS= read -r -n 256 first < "\$p" 2>/dev/null || [ -n "\$first" ] || exit 0
-case "\$first" in token=*) token=\${first#token=} ;; *) exit 0 ;; esac
-case "\$token" in fm.????????????) : ;; *) exit 0 ;; esac
-case "\$token" in *[!A-Za-z0-9._-]*) exit 0 ;; esac
-t=\$(cat "\$auth_dir/\$token" 2>/dev/null) || exit 0
-case "\$t" in /*.turn-ended) : ;; *) exit 0 ;; esac
-touch "\$t" 2>/dev/null || true
-exit 0
-EOF
-    chmod +x "$GROK_HOOKS_DIR/fm-turn-end.sh"
-    hook_command=$(json_escape "bash $(shell_quote "$GROK_HOOKS_DIR/fm-turn-end.sh")")
-    printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"%s"}]}]}}\n' "$hook_command" >"$GROK_HOOKS_DIR/fm-turn-end.json"
-    printf 'token=%s\n' "${auth_file##*/}" >"$WT/.fm-grok-turnend"
-    exclude_path '.fm-grok-turnend'
-
-    ;;
-  muse*)
-    # muse's turn lifecycle is neither a hook nor a launch flag: its plugin
-    # engine (the only hook surface) is disabled in the default build, so
-    # firstmate reads muse's own durable session event log instead
-    # (bin/fm-busy-lib.sh owns the fold). That is a PULL
-    # source with no writer, so nothing is armed and no record is seeded -
-    # exactly the reason standalone Kimi is not armed either.
-    # This sidecar is the whole binding: it pins the sessions root, the
-    # workspace root that muse records in each log's metadata, this pane's
-    # binding identity, and every matching main log that predates this pane.
-    # The classifier then accepts only one new matching log, so it never
-    # guesses between pane incarnations. Recording the resolved root here
-    # also means a later change to XDG_DATA_HOME cannot silently re-point an
-    # already-running task at a different log tree.
-    MUSE_SESSIONS_ROOT="${MUSE_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}}/muse/sessions"
-    MUSE_BINDING_ID="$$.$RANDOM.$(date +%s)"
-    rm -f "$STATE/$ID.muse-session-current"
-    {
-      printf 'sessions_root=%s\n' "$MUSE_SESSIONS_ROOT"
-      printf 'workspace_root=%s\n' "$WT"
-      printf 'binding_id=%s\n' "$MUSE_BINDING_ID"
-      while IFS= read -r MUSE_PRIOR_LOG; do
-        [ -n "$MUSE_PRIOR_LOG" ] && printf 'prior_log=%s\n' "$MUSE_PRIOR_LOG"
-      done <<EOF
-$(fm_busy_muse_matching_logs "$MUSE_SESSIONS_ROOT" "$WT" || true)
-EOF
-    } >"$STATE/$ID.muse-session"
-    ;;
-  cursor*)
-    # Cursor's turn lifecycle is neither a hook nor a launch flag: it writes
-    # its own durable per-conversation transcript and brackets every turn
-    # there (bin/fm-busy-lib.sh owns the fold). Like muse that is a PULL
-    # source with no writer, so nothing is armed and no record is seeded.
-    # This sidecar is the whole binding. It pins the projects root and the
-    # exact workspace path cursor records in each project's
-    # .workspace-trusted, plus every conversation that already exists for
-    # that workspace, so a relaunch into a reused worktree folds its OWN
-    # conversation instead of its predecessor's. The classifier then accepts
-    # only one remaining conversation and never guesses between incarnations.
-    CURSOR_PROJECTS_ROOT="${CURSOR_PROJECTS_ROOT_OVERRIDE:-$HOME/.cursor/projects}"
-    {
-      printf 'projects_root=%s\n' "$CURSOR_PROJECTS_ROOT"
-      printf 'workspace_root=%s\n' "$WT"
-      if CURSOR_PRIOR_PROJECT=$(fm_busy_cursor_project_dir "$CURSOR_PROJECTS_ROOT" "$WT" 2>/dev/null); then
-        for CURSOR_PRIOR_DIR in "$CURSOR_PRIOR_PROJECT"/agent-transcripts/*/; do
-          [ -d "$CURSOR_PRIOR_DIR" ] || continue
-          printf 'prior_conversation=%s\n' "$(basename -- "${CURSOR_PRIOR_DIR%/}")"
-        done
-      fi
-    } >"$STATE/$ID.cursor-session"
-    ;;
-  kimi*)
-    # Parent turn-end token only. Kimi is not armed, and a secondmate must
-    # not publish a parent turn-ended marker.
-
-    # Kimi's Stop hook is global, but it is inert unless cwd contains this
-    # task's token pointer and the token resolves through Firstmate's private
-    # registry. The installer above owns the format-preserving config edit and
-    # the always-zero, silent hook script.
-    KIMI_AUTH_DIR="$HOME/.kimi-code/fm-turn-end.d"
-    old_umask=$(umask)
-    umask 077
-    auth_file=$(mktemp "$KIMI_AUTH_DIR/fm.XXXXXXXXXXXX")
-    umask "$old_umask"
-    printf '%s\n' "$TURNEND" >"$auth_file"
-    printf '%s\n' "${auth_file##*/}" >"$STATE/$ID.kimi-turnend-token"
-    printf 'token=%s\n' "${auth_file##*/}" >"$WT/.fm-kimi-turnend"
-    exclude_path '.fm-kimi-turnend'
-
-    ;;
   esac
 
 # Per-task git hooksPath that strips AI commit trailers at the commit object.
 # Installed for every kind, including secondmate, unless the home opts in to
-# keeping trailers. Cursor and other non-Claude runtimes inject the trailer
-# after the typed message, so the typed message is not the object. When
+# keeping trailers. Non-Claude runtimes can inject the trailer after the typed
+# message, so the typed message is not the object. When
 # installed, the pane receives this directory via GIT_CONFIG_* below, which
 # overrides a project's husky core.hooksPath without rewriting it; the installer
 # chains the previous hooks so they still run. Real secondmate
@@ -4735,7 +3786,7 @@ if [ "$requested_control" != codex-default ]; then
 fi
 printf '%s\n' "$control" > "$3/result"
 SH
-          fast_command="env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI bash $(shell_quote "$fast_dir/check.sh") $(shell_quote "$SCRIPT_DIR") $(shell_quote "$MODEL") $(shell_quote "$fast_dir") $fast_control"
+          fast_command="bash $(shell_quote "$fast_dir/check.sh") $(shell_quote "$SCRIPT_DIR") $(shell_quote "$MODEL") $(shell_quote "$fast_dir") $fast_control"
           if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
             fast_command="$LAUNCH_ENV_PREFIX /bin/sh -c $(shell_quote "$fast_command")"
           fi
@@ -4945,10 +3996,6 @@ LAUNCH=${LAUNCH//__PIRESUME__/$RESUME_ARGS}
 LAUNCH=${LAUNCH//__CLAUDEPERMFLAG__/$CLAUDE_PERM_FLAG}
 LAUNCH=${LAUNCH//__CLAUDEMCP__/$CLAUDE_MCP_FLAG}
 LAUNCH=${LAUNCH//__CODEXMCP__/$CODEX_MCP_FLAG}
-if [ "$HARNESS" = opencode ]; then
-  opencode_config=$(shell_quote "{\"permission\":{\"*\":\"allow\"}$EFFORTFLAG$OPENCODE_MCP_MEMBER}")
-  LAUNCH=${LAUNCH//__OPENCODECONFIG__/$opencode_config}
-fi
 case "$LAUNCH" in
 *__CLAUDESETTINGS__*)
 
@@ -4962,13 +4009,6 @@ if [ "$KEEP_AI_TRAILERS" = 1 ]; then
 else
   LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/,'"attribution":{"commit":"","pr":"","sessionUrl":false}'}
 fi
-if [ "$HARNESS" = rovo ]; then
-  ROVOCONFIGOVERRIDE=$(rovo_config_override_flag "$EFFORT" "$DATA" "$STATE" "$ID") || {
-    echo "error: could not resolve this task's home paths for rovo's allowedExternalPaths grant" >&2
-    exit 1
-  }
-  LAUNCH=${LAUNCH//__ROVOCONFIGOVERRIDE__/$ROVOCONFIGOVERRIDE}
-fi
 LAUNCH=${LAUNCH//__BRIEF__/$sq_brief}
 LAUNCH=${LAUNCH//__TURNEND__/$sq_turnend}
 LAUNCH=${LAUNCH//__PIEXT__/$sq_piext}
@@ -4977,13 +4017,7 @@ LAUNCH=${LAUNCH//__OMPWORKERCFG__/$sq_ompcfg}
 LAUNCH=${LAUNCH//__OPINPUT__/$sq_opinput}
 case "$HARNESS" in
 pi) LAUNCH=${LAUNCH//__PIBIN__/"$(shell_quote "$PI_BIN")"} ;;
-cursor) LAUNCH=${LAUNCH//__CURSORBIN__/"$(shell_quote "$CURSOR_BIN")"} ;;
-gemini) LAUNCH=${LAUNCH//__GEMINISETTINGS__/"$(shell_quote "$STATE_REAL/$ID.gemini-settings.json")"} ;;
 omp) LAUNCH=${LAUNCH//__OMPBIN__/"$(shell_quote "$OMP_BIN")"} ;;
-devin)
-  LAUNCH=${LAUNCH//__DEVINBIN__/"$(shell_quote "$DEVIN_BIN")"}
-  LAUNCH=${LAUNCH//__DEVINCONFIG__/"$(shell_quote "$STATE_REAL/$ID.devin-config.json")"}
-  ;;
 agy) LAUNCH=${LAUNCH//__AGYBIN__/"$(shell_quote "$AGY_BIN")"} ;;
 esac
 LAUNCH=${LAUNCH//__WORKTREE__/$sq_worktree}
@@ -5009,11 +4043,6 @@ case "$LAUNCH" in
     exit 1
   }
   LAUNCH=${LAUNCH//__CLAUDEADDDIRS__/$CLAUDE_ADD_DIRS}
-  ;;
-esac
-case "$HARNESS" in
-claude | codex | opencode | pi | grok | kimi | gemini | muse | rovo | agy | devin)
-  LAUNCH="env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI $LAUNCH"
   ;;
 esac
 # Crewmate panes are created by a long-lived tmux/herdr daemon that does not
@@ -5221,54 +4250,6 @@ if [ "${HERDR_PROJECTED:-0}" -eq 1 ]; then
 fi
 if ! spawn_send_key "$T" Enter; then
   exit 1
-fi
-if [ "$HARNESS" = kimi ]; then
-  if ! kimi_wait_for_ready; then
-    kimi_spawn_fail "$KIMI_READY_FAILURE_DETAIL"
-    exit 1
-  fi
-  KIMI_POINTER="Read the brief at $BRIEF_REAL and follow it exactly."
-  KIMI_SUBMIT_RETRIES=${FM_KIMI_SUBMIT_RETRIES:-3}
-  KIMI_SUBMIT_SLEEP=${FM_KIMI_SUBMIT_SLEEP:-${FM_KIMI_POLL_INTERVAL:-0.5}}
-  KIMI_SUBMIT_SETTLE=${FM_KIMI_SUBMIT_SETTLE:-0}
-  if ! KIMI_SUBMIT_VERDICT=$(fm_backend_send_text_submit \
-    "$BACKEND" "$T" "$KIMI_POINTER" "$KIMI_SUBMIT_RETRIES" \
-    "$KIMI_SUBMIT_SLEEP" "$KIMI_SUBMIT_SETTLE" "$W"); then
-    kimi_spawn_fail "kimi brief pointer could not be submitted"
-    exit 1
-  fi
-  if [ "$KIMI_SUBMIT_VERDICT" = send-failed ]; then
-    kimi_spawn_fail "kimi brief pointer could not be submitted"
-    exit 1
-  fi
-  if ! kimi_wait_for_delivery; then
-    kimi_spawn_fail "kimi brief pointer delivery was not confirmed"
-    exit 1
-  fi
-fi
-if [ "$HARNESS" = rovo ]; then
-  if ! rovo_wait_for_ready; then
-    rovo_spawn_fail "rovo did not show a verified ready signal before brief delivery in window $T"
-    exit 1
-  fi
-  ROVO_POINTER="Read the brief at $BRIEF_REAL and follow it exactly."
-  ROVO_SUBMIT_RETRIES=${FM_ROVO_SUBMIT_RETRIES:-3}
-  ROVO_SUBMIT_SLEEP=${FM_ROVO_SUBMIT_SLEEP:-${FM_ROVO_POLL_INTERVAL:-0.5}}
-  ROVO_SUBMIT_SETTLE=${FM_ROVO_SUBMIT_SETTLE:-0}
-  if ! ROVO_SUBMIT_VERDICT=$(fm_backend_send_text_submit \
-    "$BACKEND" "$T" "$ROVO_POINTER" "$ROVO_SUBMIT_RETRIES" \
-    "$ROVO_SUBMIT_SLEEP" "$ROVO_SUBMIT_SETTLE" "$W"); then
-    rovo_spawn_fail "rovo brief pointer could not be submitted into window $T"
-    exit 1
-  fi
-  if [ "$ROVO_SUBMIT_VERDICT" = send-failed ]; then
-    rovo_spawn_fail "rovo brief pointer could not be submitted into window $T"
-    exit 1
-  fi
-  if ! rovo_wait_for_delivery; then
-    rovo_spawn_fail "rovo brief pointer delivery was not confirmed in window $T"
-    exit 1
-  fi
 fi
 if [ "$HARNESS" = agy ]; then
   if ! agy_wait_for_working; then

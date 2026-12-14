@@ -259,7 +259,7 @@ test_backend_source_shell_portable() {
     probe="$stub/probe"
     mkdir -p "$stub/backends"
     printf 'command -v dirname > "%s"\n' "$probe" > "$stub/backends/herdr.sh"
-    for sibling in fm-composer-lib.sh fm-transition-lib.sh fm-agent-process-lib.sh fm-session-lock-lib.sh fm-gemini-lib.sh; do
+    for sibling in fm-composer-lib.sh fm-transition-lib.sh fm-agent-process-lib.sh fm-session-lock-lib.sh; do
       : > "$stub/$sibling"
     done
     zsh -c "cd '$ROOT' && source bin/fm-backend.sh && FM_BACKEND_LIB_DIR='$stub' && fm_backend_source herdr" >/dev/null 2>&1 \

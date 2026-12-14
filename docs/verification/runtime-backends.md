@@ -47,7 +47,7 @@ CI wait tests passed
 
 The shared runner and watcher path is independent of worker harness and runtime backend; no native harness output, keybinding or backend lifecycle command is added.
 The portable integration uses simulated tmux responses for an idle worker and the real watcher, with controlled pending holds and the real durable process-event registration/capture/acknowledgement path.
-Claude, Codex, OpenCode, Pi, Grok, Kimi, Cursor, OMP, Gemini, Muse, Rovo, AGY and Devin receive the same generated handoff instruction; tmux and Herdr use the same registered-source custody.
+Claude, Codex, Pi, omp, and AGY receive the same generated handoff instruction; tmux and Herdr use the same registered-source custody.
 This is shared-path coverage, not live proof for each harness/backend or evidence that an agent interprets every instruction correctly.
 Missing-check and revalidation cases exercise no-mistakes' response contract with fixtures; no real forge check was evaluated, no live worker was changed, and no Herdr lifecycle test ran.
 The measured zero dispatches apply only to the exercised unchanged-CI wait path, excluding pipeline agents, initial handoff, actionable returns and unrelated fleet activity.
@@ -73,9 +73,6 @@ Set `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` on that command to addition
 On 2026-11-01, installed `codex --version` reported `codex-cli 0.165.0`; its `--help` and `mcp get --help` expose per-launch TOML overrides.
 The focused regression with `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` exited 0 on that date, including Codex consuming the generated override and returning the enabled stdio server with the exact launcher and pin-file argument.
 Installed `pi --version` reported `1.4.0`; `pi --help` and `pi mcp --help` expose user/project MCP files and no per-launch MCP server override, so Pi remains explicitly unattached.
-OpenCode's [inline configuration](https://opencode.ai/docs/config/) and [local server schema](https://opencode.ai/docs/mcp-servers/) establish its per-launch configuration shape.
-OpenCode's generated launch contract has portable coverage; its executable was absent from PATH for the verification above.
-Gemini remains unattached; the [runtime table](../configuration.md#browser-mcp-pin-configbrowser-mcp) records the system-settings carrier limitation, and the spawn regression checks that generated Gemini launches omit the browser server and disclose its absence.
 Other adapter references do not establish a per-launch MCP override; the runtime table in [configuration.md](../configuration.md#browser-mcp-pin-configbrowser-mcp) records those limits.
 
 ## Native Git task copies
@@ -257,8 +254,6 @@ Observed output:
 ```text
 ok - a markerless harness keeps its identity under an inherited foreign marker
 ok - a harness that publishes a marker inside its own process tree is unchanged
-ok - with ancestry silent, the marker layer and its cursor-first ordering still decide
-ok - a retained cursor marker does not rename a nested claude worker
 ok - an interpreter script-path match answers alone but never outranks a marker
 ok - a native harness binary under an interpreter shim decides at comm strength
 ok - a harness that is pid 1 of its own namespace is examined, not skipped
@@ -342,7 +337,7 @@ The reject-other-harness cross-check judges comm-strength vantages only, because
 That narrowing changes only which vantages the cross-check judges; the comm-strength requirement itself is unchanged.
 A single-process harness has no descendant that adds a distinct verdict, which is why `claude` reports one.
 The portable regression pins every half without any harness installed: `tests/fm-harness-precedence.test.sh` asserts that this two-process topology decides at comm strength, that the descent probe reaches a strength the top-of-session probe cannot, that a sibling branch answering a foreign harness contributes no verdict, that a foreign args-only verdict at the deepest vantage leaves the comm-strength identity intact, and that equal-depth ties choose the comm-strength leaf regardless of process ordering.
-The run did not reach `opencode`, `pi`, `grok`, `kimi`, or `muse`, which were not installed, and stopped at the same pre-existing liveness failure for `cursor` 3.18.9, whose resolved binary on that machine is the editor rather than `cursor-agent`; those adapters are unverified by this run.
+Pi was not installed in that run; it provides no Pi, omp, or agy detection evidence.
 
 ## tmux
 
@@ -373,7 +368,7 @@ Pi 0.82.0 was reverified on 2026-07-27 through real isolated `fm-spawn.sh` launc
 The earlier record that every harness is observed under its own `#{pane_current_command}` no longer holds and has been replaced by the per-harness evidence below.
 In this macOS run that reading reflected a rewritable process title rather than stable executable identity, so it is now one of two independent name sources rather than the sole basis of a verdict.
 
-The seven primary-capable adapters were relaunched on 2026-08-03 with tmux 3.6a on macOS 26.5.2 arm64, each on a private socket in an isolated lab.
+The adapters in the table below were relaunched on 2026-08-03 with tmux 3.6a on macOS 26.5.2 arm64, each on a private socket in an isolated lab.
 
 ```sh
 tmux -L "$socket" new-window -d -t "$session:" -n "$harness" -c "$wt" -- "$bin"
@@ -387,35 +382,11 @@ Observed identities, and the resulting verdict:
 | --- | --- | --- | --- | --- |
 | claude | 2.1.220 | `2.1.220` | `claude` | alive |
 | codex | codex-cli 0.146.0 | `codex` | `codex` | alive |
-| opencode | 1.18.11 | `opencode` | `opencode` | alive |
 | pi | 0.82.0 | `pi-launcher` | `pi` | alive |
-| grok | 0.2.118 | `grok-0.2.118-ma` | `grok` | alive |
-| kimi | 0.31.1 | `kimi` | `kimi` | alive |
 
-In that 2026-08-03 seven-adapter run, Claude Code was the only harness whose title did not attribute it; every other adapter was attributed by both sources.
-Codex reported `codex-aarch64-a` at 0.145.0 and `codex` at 0.146.0, and Kimi Code reported `kimi-code` as its foreground `comm` at 0.29.1 and `kimi` at 0.31.1, so these identities move between ordinary patch releases in both directions.
+In that 2026-08-03 run, Claude Code was the only harness whose title did not attribute it; every other retained adapter was attributed by both sources.
+Codex reported `codex-aarch64-a` at 0.145.0 and `codex` at 0.146.0, so these identities move between ordinary patch releases in both directions.
 That is the evidence for treating any single process name as a surface under vendor control rather than a stable contract.
-
-The crewmate-only Muse Code 0.1.0-R708.1 adapter was verified separately on 2026-08-05 against tmux on macOS arm64.
-Its installed `muse-bin-0.1.0-R708.1` foreground identity classified `alive`, while `musescore`, `amuse`, `muse-binary`, and `muse-bind` remained ambiguous in the portable regression.
-[`muse.md`](muse.md#process-identity) owns the artifact identity and launcher evidence for that verification.
-
-The crewmate/scout-only Rovo CLI 202609.1.2 adapter added `*rovo*` to the same glob family as `*grok*`/`*kimi*` in the shared process-name classifier (now `fm_agent_process_classify_name` in `bin/fm-agent-process-lib.sh`), and was relaunched live under tmux 3.6a in an isolated private socket.
-`#{pane_current_command}` reported the truncated on-disk binary name `atlassian_cli_r` - macOS's 15-char `comm` truncation cuts `atlassian_cli_rovodev` off just before the `rovo` substring begins, the same truncation-volatility class codex/kimi's own patch-release name drift shows above - while the foreground ps-based `comm` correctly reported `rovo`, so `fm_backend_tmux_agent_state` returned `alive` through that primary source; the two-independent-name-sources design is exactly why the truncated title does not break the verdict.
-[`rovo.md`](rovo.md#backend-liveness-tmux-verified-live-herdr-placement-verified-live-with-a-herdr-side-agent-detection-gap) owns the fuller record, including the busy/interrupt/exit facts captured in that same live tmux session and the herdr agent-detection gap found when herdr placement was verified live in an isolated lab session.
-
-Bounded observed output:
-
-```text
-foreground comms:
-  zsh
-  .../instbin/muse-bin-0.1.0-R708.1
-classify each:
-  zsh                            -> shell
-  muse-bin-0.1.0-R708.1          -> agent
-fm_backend_agent_state tmux museliv:zsh
-alive
-```
 
 `#{pane_current_command}` and foreground `ps -o comm=` read different name fields, but which one preserves executable identity is platform-dependent.
 On macOS the pane command reflected the rewritable title while the full install path could survive in `ps -o comm=`; in the Linux portable regression those roles reversed for the version-named native executable, with the identifying path retained in argv[0].
@@ -429,39 +400,28 @@ Run the live guard after any harness upgrade and before trusting or refreshing t
 FM_HARNESS_LIVENESS_DRIFT=1 bin/fm-test-run.sh tests/fm-harness-liveness-drift-live-e2e.test.sh
 ```
 
-### 2026-09-06 default-on drift refresh, and the Cursor editor CLI collision
+### 2026-09-06 default-on drift refresh
 
-Running the guard with no variable set on macOS 26.5.2 arm64 checked 8 installed harnesses and classified every one `alive`:
+Running the guard with no variable set on macOS 26.5.2 arm64 classified every installed retained harness `alive`:
 
 ```text
 # claude 2.1.263 (Claude Code): title='2.1.263' foreground=[/Users/user/.local/bin/claude <defunct> <defunct> ]
 # codex codex-cli 0.147.0: title='codex' foreground=[/opt/homebrew/bin/codex ]
-# opencode 1.18.29: title='opencode' foreground=[/opt/homebrew/bin/opencode ]
 # pi 0.84.4: title='pi-launcher' foreground=[.../pi ]
-# grok grok 1.0.13 (5e9a58528b76) [stable]: title='grok-1.0.13-mac' foreground=[/Users/user/.local/bin/grok ]
-# cursor 2026.09.02-c22c1a3: title='node' foreground=[/Users/user/.local/bin/cursor-agent ]
-# muse Muse Code 1.0.3 (1.0.3-R2198.1): title='muse-bin-1.0.3-' foreground=[/Users/user/.local/bin/muse-bin-1.0.3-R2198.1 ]
-# checked 8 installed harness(es)
 ```
-
-The first default-on run failed on Cursor with `LIVENESS DRIFT: cursor unknown is running but classifies 'missing'`, observed title `zsh`.
-The classifier was not at fault: the guard resolved the harness through a generic `command -v cursor`, which on a machine that also has the Cursor editor finds `~/.local/bin/cursor` - the editor launcher, not the agent.
-That binary exits immediately, leaving a bare shell in the pane.
-The guard now asks `fm_cursor_resolve_binary` first for `cursor`, which is the same verified owner `bin/fm-spawn.sh` uses, so the probe launches `cursor-agent` and the editor CLI can no longer masquerade as the harness.
 
 Bounded output from the 2026-08-03 run that produced the first table above:
 
 ```text
 ok - harness liveness: claude 2.1.220 (Claude Code) classifies alive
 # claude 2.1.220 (Claude Code): title='2.1.220' foreground=[claude ]
-# checked 7 installed harness(es)
 ```
 
 ### Harness-adapter instruction routing
 
 Two checks keep the evidence boundaries separate.
 `tests/fm-harness-adapter-references.test.sh` parses the router's declared JSON contract as normalized data and proves every selected reference is readable, which is structural evidence only.
-`tests/fm-harness-adapter-instructions-live-e2e.test.sh` is an opt-in development check that sends the directly loaded router and every operation scenario across all nine harness identities to a local Ollama model, requires the generated plan as normalized JSON, and makes no external-provider call.
+`tests/fm-harness-adapter-instructions-live-e2e.test.sh` is an opt-in development check that sends the directly loaded router and every operation scenario across the five retained harness identities to a local Ollama model, requires the generated plan as normalized JSON, and makes no external-provider call.
 
 ```sh
 FM_HARNESS_ADAPTER_INSTRUCTION_EVAL=1 FM_HARNESS_ADAPTER_LOCAL_MODEL=ambient-router-gemma4:e4b bin/fm-test-run.sh tests/fm-harness-adapter-instructions-live-e2e.test.sh
@@ -469,22 +429,14 @@ FM_HARNESS_ADAPTER_INSTRUCTION_EVAL=1 FM_HARNESS_ADAPTER_LOCAL_MODEL=ambient-rou
 
 That local evaluation demonstrates instruction-driven scenario selection, but it does not claim that a native harness loaded the selected files.
 The guard prints the exact installed version or unavailable status for every native harness so absent tools and unexercised provider transports remain explicit rather than becoming passes.
-Native loader behavior still requires the applicable live agent-tool check; no uniform deterministic zero-provider transport currently spans Claude, Codex, OpenCode, and Pi, and the other five tools remain unavailable where their binaries are absent.
+Native loader behavior still requires the applicable live agent-tool check; the local evaluation exercises no native provider transport.
 
-Bounded output from the 2026-08-29 local run:
+Output excerpt for retained harnesses from the 2026-08-29 local run; this predates omp and agy routing coverage:
 
 ```text
-ok - local model ambient-router-gemma4:e4b selected every operation scenario and all nine harness identities
 # native loader not claimed: claude 2.1.220 (Claude Code) is installed, but this harness-neutral evaluation does not exercise its provider transport
 # native loader not claimed: codex 0.147.0-alpha.6+local.4 is installed, but this harness-neutral evaluation does not exercise its provider transport
-# native loader not claimed: opencode 1.14.48 is installed, but this harness-neutral evaluation does not exercise its provider transport
 # native loader not claimed: pi 0.84.0 is installed, but this harness-neutral evaluation does not exercise its provider transport
-# unverified native loader: grok is not installed on this machine
-# unverified native loader: kimi is not installed on this machine
-# unverified native loader: cursor is not installed on this machine
-# unverified native loader: muse is not installed on this machine
-# installed native tools recorded without overstating loader coverage: 4
-# unavailable native tools: grok kimi cursor muse
 ```
 
 The isolated process and endpoint checks used:
@@ -508,7 +460,7 @@ Tmux classifies the exact `pi-launcher`, `pi`, and `Pi` process identities for r
 Herdr uses native registered-agent state and needs no process-name branch.
 
 The current classifier matrix and its refresh guard are recorded in [Composer classification matrix](#composer-classification-matrix), with portable shape coverage in `tests/fm-composer-lib.test.sh` and `tests/fm-composer-ghost.test.sh`.
-Kimi pointer delivery and OpenCode 1.18.4 busy-queue behavior remain pinned by `tests/fm-kimi-harness.test.sh`, `tests/fm-tmux-submit-busy.test.sh`, and `tests/fm-composer-lib.test.sh`.
+Busy-queue behavior remains pinned by `tests/fm-tmux-submit-busy.test.sh` and `tests/fm-composer-lib.test.sh`.
 Herdr's Claude idle-native submit confirmation is pinned by `tests/fm-backend-herdr.test.sh` and refreshed by `FM_HERDR_SUBMIT_CONFIRM_LIVE=1 tests/fm-herdr-submit-confirm-live-e2e.test.sh`.
 
 ### Cleanup endpoint identity
@@ -534,7 +486,7 @@ ok - fm-teardown: dedicated-socket invalid cleanup preserves target/control and 
 The dedicated tmux cell removed ambient tmux variables, required a socket-bound wrapper, kept one target and one independent control window, and proved the wrapper was not called for invalid metadata or a direct empty target.
 Valid cleanup removed only the exact task-bound target and left the control window live.
 The metadata-only validation covers tmux and Herdr before backend dispatch, and refuses a record left by a removed Zellij, Orca, or cmux backend with a switch-to-herdr-or-tmux message while preserving it.
-Claude, Codex, OpenCode, Pi, Grok, Kimi, Cursor, and Muse share that backend cleanup boundary; their harness-specific hook files, tokens, transcript bindings, and session-log sidecars are cleaned only after it, so no harness needs a separate endpoint parser.
+Claude, Codex, Pi, omp, and AGY share that backend cleanup boundary; their harness-specific hook files and generated settings are cleaned only after it, so no harness needs a separate endpoint parser.
 
 ### Endpoint close
 
@@ -698,7 +650,7 @@ The lab home was deleted and the test entry was removed from the store and verif
 
 `bin/fm-spawn.sh` therefore pre-registers the directory every claude launch starts in through `bin/fm-claude-trust.sh` before launch, and `tests/fm-claude-trust.test.sh` pins both halves of the scope contract for both shapes: a fresh worktree and a seeded secondmate home are trusted, and an out-of-scope path is refused.
 That automated spawn case runs against a fake claude, so it asserts the store entry and the launch command and nothing more; the live arms above are what establish that the entry actually suppresses the dialog.
-The composer-classification record below observes the same gate from the other side, where an untrusted worktree left Claude, Grok, and Muse unverified because the guard reads a first-launch trust dialog as an unreadable composer.
+The composer-classification record below observes the same gate from the other side, where an untrusted worktree left Claude unverified because the guard reads a first-launch trust dialog as an unreadable composer.
 
 ## Launch-prompt backstop signatures
 
@@ -708,7 +660,7 @@ Each signature below was live-verified against the real installed binary through
 An initial Pi signature sourced only from the installed binary's own UI strings ("Project trust", the internal panel-title component, never the dialog's own rendered heading) was wrong and never matched the real screen.
 This guard's first live run caught that before it shipped, which is the evidence for why this class of check must be driven end to end rather than read off strings or a component name.
 
-Verified 2026-09-22 on Claude Code 2.1.278, pi 0.86.1, and gemini 0.60.0.
+Verified 2026-09-22 on Claude Code 2.1.278 and pi 0.86.1; output below is excerpted for the retained adapters.
 
 ```sh
 FM_LAUNCH_PROMPT_SIGNALS_LIVE=1 bash tests/fm-launch-prompt-signals-live-e2e.test.sh
@@ -719,9 +671,6 @@ FM_LAUNCH_PROMPT_SIGNALS_LIVE=1 bash tests/fm-launch-prompt-signals-live-e2e.tes
 ok - claude: a real launch parked on its own rendered trust dialog surfaces through the watcher gate
 # live pi version: 0.86.1
 ok - pi, omp: a real Pi-engine launch parked on its own rendered trust dialog surfaces through the watcher gate
-# live gemini version: 0.60.0
-ok - gemini: a real launch parked on its own rendered auth or trust dialog surfaces through the watcher gate
-# checked 3 launch-prompt signature(s) against real installed binaries
 ```
 
 Claude, launched `--dangerously-skip-permissions` into a brand-new worktree under the operator's own already-onboarded config (the shape a real crewmate spawn produces):
@@ -761,30 +710,8 @@ Pi, launched into a fresh worktree carrying a project-local Pi extension file (t
  ↑↓ navigate  enter select  escape/ctrl+c cancel
 ```
 
-Gemini, launched `GEMINI_CLI_TRUST_WORKSPACE=true gemini -y` with no `GEMINI_API_KEY` and no prior OAuth credential:
-
-```
- ? Get started
-
-   How would you like to authenticate for this project?
-
-   ● 1. Sign in with Google
-     2. Use Gemini API Key
-     3. Vertex AI
-
-   No authentication method selected.
-
-   (Use Enter to select)
-
-   Terms of Services and Privacy Notice for Gemini CLI
-
-   https://geminicli.com/docs/resources/tos-privacy/
-```
-
-The real pane renders this inside a bordered box, omitted here for readability; that border is exactly what proves the point below.
-
-That capture demonstrated why each signature function matches the FULL captured tail rather than the Grok/Rovo/AGY busy-footer convention of the last 12 non-blank lines: a bordered dialog box renders many short lines of pure border and padding (`│  ...  │`) that are NOT whitespace-only, so the 12-line reduction pushed this exact heading text out of the window and silently defeated the match on the first attempt.
-None of these three runs ever answered its dialog (Escape only, never Enter), so no credential store was written to and no model tokens were spent.
+Launch-prompt signatures inspect the full captured tail rather than the reduced busy-footer tail; [`bin/fm-busy-lib.sh`](../../bin/fm-busy-lib.sh) owns that boundary and its capture-limit caveat.
+Neither retained-harness run answered its dialog (Escape only, never Enter), so no credential store was written to and no model tokens were spent.
 
 ## Worker account pin sign-in check
 
@@ -810,10 +737,10 @@ The guard submits no prompt and spends no tokens, so it runs by default wherever
 
 ## Secondmate busy contract
 
-Verified 2026-09-22 on this host with Claude Code 2.1.278, OpenCode 1.18.31, Pi 0.86.1, and Grok 1.0.40.
+Verified 2026-09-22 on this host with Claude Code 2.1.278 and Pi 0.86.1; output below is excerpted for the retained adapters.
 
 A tmux-backed secondmate's active-turn gate reads the parent home's semantic busy record.
-Launches of opencode, pi, and omp arm that record and load the same hook or extension an ordinary worker uses, and those hooks do not touch the parent's turn-ended marker.
+Launches of pi and omp arm that record and load the same hook or extension an ordinary worker uses, and those hooks do not touch the parent's turn-ended marker.
 A Claude secondmate arms the same record through busy hooks in the parent home's `state/<id>.claude-settings.json`, passed as Claude Code's `--settings` file, and does not write the mate home's `.claude/settings.local.json`.
 That `--settings` load and the merge of its hook entries with the home's own hooks rest on Claude Code's documentation (<https://code.claude.com/docs/en/cli-reference>, <https://code.claude.com/docs/en/hooks>) and not on a live run recorded in this section: the sample output below predates the `--settings` mechanism.
 A Claude secondmate is the one exception on Stop: its home's tracked Stop guard is the only Stop writer, recording idle when it allows the Stop and busy when it blocks it into a continuation, because Claude runs Stop hooks in parallel.
@@ -831,9 +758,6 @@ ups    1790092387.025050498        stop  1790092419.717886938
 stop   1790092388.953108486
 ```
 Codex stays unverified.
-Grok keeps its rendered-tail verdict and gets no parent turn-end hook.
-Cursor's transcript sidecar is written for a secondmate the same way it is for an ordinary worker, and this host has no Cursor agent binary, so that path was not started.
-Kimi stays unarmed, and a secondmate still gets no parent turn-end token.
 
 The portable regression is `tests/fm-busy-adapter-wiring.test.sh`.
 It spawns those harnesses through the real `bin/fm-spawn.sh --secondmate` path on a fake tmux pane, drives the generated hook or extension, and runs the stall gate while the record is busy and again after it goes idle.
@@ -851,14 +775,10 @@ bash tests/fm-secondmate-busy-contract-live-e2e.test.sh
 ```text
 # claude 2.1.278 (Claude Code): real process stayed up; pane tail classify=busy fm-spawn
 ok - claude 2.1.278 (Claude Code): a tmux secondmate spawn arms a busy verdict the active-turn gate can see
-# opencode 1.18.31: real process stayed up; pane tail classify=busy fm-spawn
-ok - opencode 1.18.31: a tmux secondmate spawn arms a busy verdict the active-turn gate can see
 # pi 0.86.1: real process stayed up; pane tail classify=unknown launch-prompt
 ok - pi 0.86.1: a tmux secondmate spawn arms a busy verdict the active-turn gate can see
 # skip: omp is not installed on this machine, so its secondmate busy contract is unverified here
-ok - grok grok 1.0.40 (eb1a2256660d) [stable]: secondmate spawn stays unarmed and does not emit a parent turn-end
 # skip: codex is not installed on this machine, so its secondmate busy contract is unverified here
-# checked 4 harness(es); absent: omp codex
 ok - secondmate busy contract live guard checked every installed harness
 ```
 
@@ -926,7 +846,7 @@ The portable half, `tests/fm-spawn-dispatch-profile.test.sh`, pins the split the
 
 The shared composer classifier (`bin/fm-composer-lib.sh`, `fm_composer_classify_screen`) owns every composer shape fleet-wide; each backend contributes only a capture and a capability descriptor.
 The live half of that guarantee was verified on 2026-08-10 from an already-trusted checkout at the branch's final validated head, against every installed harness then covered by the empty-composer matrix on tmux 3.6a, macOS arm64, on an isolated private socket, with no prompt submitted to any harness.
-An earlier untrusted-worktree run left Claude, Grok, and Muse unverified because the guard treats first-launch trust dialogs as an unreadable-composer state and never confirms them; this trusted-checkout rerun supersedes those missing results.
+An earlier untrusted-worktree run left Claude unverified because the guard treats first-launch trust dialogs as an unreadable-composer state and never confirms them; this trusted-checkout rerun supersedes those missing results.
 
 ```sh
 FM_COMPOSER_MATRIX_LIVE=1 tests/fm-composer-matrix-live-e2e.test.sh
@@ -937,31 +857,21 @@ Observed harness and blank-row output (excerpt):
 ```text
 ok - claude (2.1.227 (Claude Code)): real idle composer classifies empty
 ok - codex (codex-cli 0.146.0): real idle composer classifies empty
-ok - opencode (1.14.46): real idle composer classifies empty
 ok - pi (0.84.0): real idle composer classifies empty
-ok - grok (grok 1.0.0 (3cd0d0cbcebe)): real idle composer classifies empty
-# harness absent, not verified here: kimi
-ok - muse (Muse Code 0.1.0 (0.1.0-R708.1)): real idle composer classifies empty
 ok - strict posture live: a blank shell row classifies unknown and injection defers
 ```
 
-All six installed harnesses' real idle composers reached a proven `empty` (Claude auto-updated to 2.1.227 between the audit and this rerun, so the shipped classifier is proven against the newer release as well), including Pi through the tmux foreground-process identity probe, Grok through the titled-bottom-border tolerance, and OpenCode through the left-bar shape; Codex and OpenCode first parked on vendor update-available modals that the strict classifier correctly refused until the guard's single non-submitting Escape dismissed them.
+The three retained harnesses in that run reached a proven `empty`, including Pi through the tmux foreground-process identity probe; Claude auto-updated to 2.1.227 between the audit and this rerun.
+Codex first parked on a vendor update-available modal that the strict classifier correctly refused until the guard's single non-submitting Escape dismissed it.
 The strict blank-row posture held live (a blank shell row deferred injection).
-Kimi was not installed on the verification machine; its bordered shape is pinned by the portable byte-capture regressions in `tests/fm-composer-lib.test.sh`, which also carry the classifier's capability profiles for every harness under both a UTF-8 locale and `LC_ALL=C`.
 This guard is the refresh command after an upgrade to any matrix-covered harness; rerun it and update the versions above rather than trusting this table across releases.
 agy is covered by its own opt-in live guard instead of this matrix, because a fresh workspace stops on its folder-trust dialog, which that guard answers inside a throwaway HOME; [the agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its 2026-12-12 live evidence on agy 1.5.30 and the refresh command.
-The 2026-08-23 steering-inbox doorbell run observed grok 1.0.5's idle composer classifying `unknown` (and sometimes pending-family), never `empty`.
-Issue #3436's recorded idle capture reproduced the cause on 2026-09-14: Grok 1.0.5 renders the titled bottom border three columns wider than its aligned top and content rows, so the cursorless Herdr profile rejected the otherwise complete box as ambiguous.
-The classifier now accepts only that exact three-column overhang (`FM_COMPOSER_GROK_TITLE_OVERHANG` in `bin/fm-composer-lib.sh`) carrying a typed `Grok <model> (<effort>)` title; the portable regressions feed the real capture through both the shared Herdr capability profile and `fm_backend_herdr_composer_state`, and prove idle is `empty`, typed content is `pending`, and an unrecognized oversized title remains `unknown`.
-Grok was not installed on the verification machine for this 2026-09-14 change, so the live guard still owes a refresh against the current release rather than treating the portable capture as current live evidence; the three-column width is not live-verified and may need adjustment if Grok's title rendering changes or scales with title length.
-This closes only #3436's idle-composer-misclassification symptom (Grok/Herdr composer read `unknown` instead of `empty`, blocking away-mode injection). The issue's second symptom - a leftover watcher never yielding and never being taken over or refused at AFK start - is unrelated to composer classification and is tracked separately in #2270, where #3436's reproduction serves as corroborating evidence.
-Cursor is deliberately outside this cursor-anchored empty-composer matrix because its terminal cursor is parked outside the composer; tmux's Cursor-specific, process-identity-gated cursorless fallback is covered by the [Cursor Agent CLI](#cursor-agent-cli) section's separate live evidence and drift guard.
 
 ### 2026-09-20 claude 2.1.236 statusLine footer through Herdr
 
 Verified on 2026-09-20 on macOS arm64 (Darwin 25.6.0) against Claude Code 2.1.236 running as Firstmate workers in Herdr 0.8.0 panes, read through Herdr's ANSI capture with its exact capability descriptor (`styled=1`, `cursor=0`, `identity=1`, `rows=20`).
 Claude 2.x draws its composer as a bare `❯` + U+00A0 row between two solid `─` rules, and this home's configured statusLine plus Claude's permission-mode hint render on the two rows directly below the closing rule.
-The statusLine's first glyph is `→` (U+2192), which is Cursor's own prompt glyph, so the cursorless "bottom-most shape wins" rule selected the statusLine as a bare composer at `kind=bare first=18 last=19` within the 20-row tail, read the statusLine and the hint row as wrapped typed input, and answered `pending` on a composer holding nothing.
+The statusLine's first glyph is `→` (U+2192), which the classifier previously admitted as an agent prompt glyph, so the cursorless "bottom-most shape wins" rule selected the statusLine as a bare composer at `kind=bare first=18 last=19` within the 20-row tail, read the statusLine and the hint row as wrapped typed input, and answered `pending` on a composer holding nothing.
 `fm_task_inbox_ring` (`bin/fm-task-inbox-lib.sh`) defers on exactly that verdict, and `bin/fm-watch.sh`'s re-ring calls the same function, so both the first doorbell and every retry were skipped and the worker never saw the steer.
 
 The capture is a read-only `herdr pane read <pane> --source recent --format ansi` of five live worker panes; each 20-row tail is fed to the shared classifier with the descriptor above, resolving the lazy identity sentinel with the pane's real `claude<TAB>idle` identity:
@@ -988,15 +898,13 @@ That extraction is the disconfirming measurement: before the fix the extracted "
 The same panes accepted `fm_backend_send_text_submit` at the same moment because herdr's submit core confirms delivery from native `agent get` state and only falls back to the composer verdict when that state stays idle, so the working path never asked the question the doorbell's pre-send gate asks.
 
 `test_matrix_claude_arrow_statusline_footer` in `tests/fm-composer-lib.test.sh` carries the shape with its statusLine and hint rows, and pins the two protections the fix must not remove: real unsubmitted text in that same composer under that same statusLine still reads `pending`, and so does the stray mouse report.
-`test_composer_footer_demotion_needs_a_proven_pair` pins the three bounds of the demotion - a blank row ends the footer zone, a separator pair that closed over no agent-glyph row demotes nothing, and Cursor's half-block-bounded `→` composer is untouched - plus the strict posture that an unanchored statusLine row alone never proves an empty composer.
+`test_composer_footer_demotion_needs_a_proven_pair` pins the bounds of the demotion: a blank row ends the footer zone, a separator pair that closed over no agent-glyph row demotes nothing, and an unanchored arrow statusLine never proves an empty composer.
 The footer zone is a property of any envelope a glyph row inside it proves, not of the separator pair specifically, so the same statusLine footer under claude's BORDERED composer (the shape a wide pane renders) is demoted identically; `test_composer_footer_zone_is_shape_independent` carries that box shape, asserts the statusLine is never the extracted composer content, and pins both counterweights - typed text inside that same box under that same footer still reads `pending`, and codex's startup banner, which holds no glyph row and therefore proves nothing, still yields to the live bare row drawn contiguously below it.
 
-The demotion is deliberately ASYMMETRIC: `empty` is the only verdict that authorizes `fm-send` to type into a pane, so the rule may move a verdict toward refusing but never toward `empty`.
-It therefore counts a footer zone only when every row in it is demonstrably furniture - omp's status row, a braille animation row, claude's permission-mode hint row (`⏵⏵ bypass permissions on`), or a row leading with an agent glyph OTHER than the one that proved the envelope, which is what the `→` statusLine is on a `❯` claude pane.
-A run containing unclaimed activity (`Working on request...`, `→ ran npm test (3 failures)`) is not furniture in either row order and keeps invalidating the envelope above it, and a row leading with the SAME glyph the envelope was proven by (`❯ my typed draft`) is a live composer that keeps winning, so a visible draft is never overwritten.
-`test_composer_footer_zone_refuses_rather_than_allows` pins both directions on the bordered-box and separator-pair shapes.
+The footer-zone admission rules, including the arrow statusLine exception and refusal on unclaimed activity, are owned by [`bin/fm-composer-lib.sh`](../../bin/fm-composer-lib.sh).
+`test_composer_footer_zone_refuses_rather_than_allows` pins refusal on activity and preservation of a live draft on the bordered-box and separator-pair shapes.
 
-Coverage is the bordered box and the separator pair, the two shapes claude 2.x renders. The opencode left bar is wired into the same rule but is **unexercised**: every left-bar row this repo records leads with plain text, and opencode's own prompt character is `>`, a shell glyph deliberately outside the agent set, so no opencode shape recorded here can prove a left-bar envelope or open a footer zone beneath one.
+Coverage is the bordered box and the separator pair, the two shapes claude 2.x renders.
 
 The live refresh for this entry is the cursorless arm added to the composer-matrix guard, which re-reads each harness's already-proven-idle pane the way every non-tmux backend reads it and fails naming the harness and version when that read is `pending`:
 
@@ -1052,23 +960,18 @@ The steering channel's one behavioral assumption - a real worker agent follows t
 FM_SEND_INBOX_LIVE_E2E=1 tests/fm-send-inbox-doorbell-live-e2e.test.sh
 ```
 
-Observed output (combined across the full run and the grok rerun after the advisory-skip narrowing landed):
+Observed output excerpt for retained harnesses:
 
 ```text
 ok - claude (2.1.241 (Claude Code)): the doorbell reached a real worker, which acted and acked with the mv
 ok - codex (codex-cli 0.147.0): the doorbell reached a real worker, which acted and acked with the mv
-ok - opencode (1.18.21): the doorbell reached a real worker, which acted and acked with the mv
 ok - pi (0.84.1): the doorbell reached a real worker, which acted and acked with the mv
-# grok (grok 1.0.5 (5115b46bc909) [stable]): idle composer never classified empty; proceeding as production does (advisory check skips only on pending)
-ok - grok (grok 1.0.5 (5115b46bc909) [stable]): the doorbell reached a real worker, which acted and acked with the mv
-# harness absent, not verified here: kimi
-ok - muse (Muse Code 0.2.1 (0.2.1-R1215.1)): the doorbell reached a real worker, which acted and acked with the mv
 ```
 
-All six installed harnesses honored the doorbell contract with real model turns: each listed the inbox named by the doorbell, read its record, executed the instruction inside it, and acknowledged with the atomic `mv`.
-Two findings from the run shaped the shipped behavior: an OpenCode vendor update modal swallowed the first doorbell and the single re-ring recovered it, which is exactly the watcher ladder's job; and grok 1.0.5's idle composer never classifies `empty` (a classifier drift owned by the [Composer classification matrix](#composer-classification-matrix) guard, whose refresh for grok 1.0.5 is still owed), which motivated the ring's advisory pre-check not to skip on ambiguity - a doorbell into an ambiguous composer is a recoverable constant line, while skipping on ambiguity would starve steering for any harness the classifier cannot positively identify.
+The three retained harnesses in that run honored the doorbell contract with real model turns: each listed the inbox named by the doorbell, read its record, executed the instruction inside it, and acknowledged with the atomic `mv`.
+The run also established the rationale for the advisory pre-check: a doorbell into an ambiguous composer is a recoverable constant line, while skipping on ambiguity would starve steering for any harness the classifier cannot positively identify.
 The current pending-composer ring contract is owned by `bin/fm-task-inbox-lib.sh`.
-Kimi was not installed on the verification machine; its receive path is the same one-line-plus-shell contract, and the portable ladder and enqueue regressions in `tests/fm-task-inbox.test.sh` and `tests/fm-send-inbox.test.sh` cover every harness-independent half.
+The portable ladder and enqueue regressions in `tests/fm-task-inbox.test.sh` and `tests/fm-send-inbox.test.sh` cover the harness-independent path.
 This guard is the refresh command after any harness upgrade; it spends a small number of real tokens per installed harness, reports an absent harness explicitly, and refuses a run that verified nothing.
 
 The doorbell no longer prints the inbox's absolute path, so its length no longer grows with the home's depth.
@@ -1080,13 +983,8 @@ The run below, on 2026-09-30 on tmux 3.6, Linux (WSL2), with the same command, c
 ```text
 ok - claude (2.1.285 (Claude Code)): the doorbell reached a real worker, which acted and acked with the mv
 ok - codex (codex-cli 0.157.0): the doorbell reached a real worker, which acted and acked with the mv
-ok - opencode (1.18.33): the doorbell reached a real worker, which acted and acked with the mv
-# harness absent, not verified here: grok
-# harness absent, not verified here: kimi
-# harness absent, not verified here: muse
 ```
 
-OpenCode needed `FM_SEND_INBOX_LIVE_TIMEOUT=560` because its configured model was still mid-turn at the default 240 seconds.
 Pi 0.87.1 was installed but not verified: its configured model returned an account error (`The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account`) before it read the inbox.
 
 ## Waiting-worker command ceilings
@@ -1127,211 +1025,6 @@ That refusal does not establish a blanket ban on foreground waits; the separate 
 The [shared pause rules](../../bin/fm-brief.sh) own the current worker wait policy, and the [shared driving block](../../bin/fm-dod-lib.sh) owns pipeline reattachment and gate handling.
 Verified on 2026-11-20 on Linux with Claude Code 2.1.329: a worker started `date +%s; sleep 20; echo "bg-probe exited at $(date +%s)"` with `run_in_background: true` and ended its turn, and a task notification with `<status>completed</status>` and exit code 0 started its next turn, whose output file read `1795166663` then `bg-probe exited at 1795166683`.
 The generated brief and shared pipeline-driving prompt contracts are covered by `tests/fm-brief.test.sh` and `tests/fm-dod-lib.test.sh`, including the Claude-only native-wait exception with and without the wait flag; rerun these commands after upgrading any of the three harnesses and update the numbers in the brief when they move.
-
-## Gemini
-
-The Gemini crewmate adapter was verified on 2026-09-04 with gemini-cli 0.58.0 on Linux, Node v24.20.0, tmux 3.4.
-Every check below ran in throwaway scratch worktrees against the real CLI; no task worktree was used and no agent was left running.
-The credential was supplied only through the `GEMINI_API_KEY` environment variable and its value appears nowhere in this record.
-
-### Trust options are not equivalent
-
-The refusal an untrusted launch produces, and its headless exit status:
-
-```sh
-gemini -p 'say OK'; echo "rc=$?"
-```
-
-```text
-Gemini CLI is not running in a trusted directory. To proceed, either use `--skip-trust`, set the `GEMINI_CLI_TRUST_WORKSPACE=true` environment variable, or trust this directory in interactive mode.
-rc=55
-```
-
-Both documented options clear that refusal, but only one loads project configuration.
-The A/B below ran twice in ONE worktree carrying a project `AfterAgent` hook, with the same config home and the same prompt, changing only the trust mechanism:
-
-```text
---skip-trust                 project-hook-fired=NO   untrusted-warnings=0   turn=✦ ECHO
-TRUST_WORKSPACE=true         project-hook-fired=YES  untrusted-warnings=0   turn=✦ FOXTROT
-```
-
-`gemini skills list` names the cause directly in the untrusted case:
-
-```text
-Skipping project agents due to untrusted folder. To enable, ensure that the project root is trusted.
-Project hooks disabled because the folder is not trusted.
-```
-
-This is why `bin/fm-spawn.sh` launches with `GEMINI_CLI_TRUST_WORKSPACE=true` and why `--skip-trust` must not be substituted for it.
-
-### Busy signal
-
-A full turn was captured every two seconds. The status row above the separator carries the one ASCII token, and the phase text beside it is model-generated:
-
-```text
-busy_1 | 1 |  ⠸ Thinking... (esc to cancel, 1s)
-busy_5 | 1 |  ⠸ Begin Counting Methodically (esc to cancel, 9s)
-busy_6 | 1 |  ⠇ Continue Enumerating Concepts (esc to cancel, 11s)
-busy_7 | 0 |
-busy_12 | 0 |
-```
-
-The idle capture taken before the prompt also contained no `(esc to cancel,`.
-Because the phase text varies per turn and the spinner is braille, neither is usable; `(esc to cancel,` is the only stable rendered token, and the adapter uses the semantic hooks below as its actual state source.
-
-### Hook lifecycle
-
-`BeforeAgent`, `AfterAgent`, `SessionStart`, and `SessionEnd` were registered on one probe that appends its event name, then driven through a normal turn, an Escape interrupt, and `/quit`:
-
-```text
---- after startup ---   SessionStart
---- mid-turn ---        SessionStart, BeforeAgent
---- after INTERRUPT --- SessionStart, BeforeAgent, AfterAgent
---- after /quit ---     SessionStart, BeforeAgent, AfterAgent, SessionEnd, SessionEnd
-```
-
-Two facts the adapter depends on come from that run: `AfterAgent` closes a turn that was CANCELLED, not only one that completed, and `SessionEnd` fired TWICE for a single `/quit`, so the repeated idle event must be harmless.
-The `AfterAgent` payload carried the worktree as `cwd`, which is what binds a hook to its task:
-
-```text
-keys: ['cwd', 'hook_event_name', 'prompt', 'prompt_response', 'session_id', 'stop_hook_active', 'timestamp', 'transcript_path']
-hook_event_name = AfterAgent
-stop_hook_active = False
-prompt = 'Say the single word CEDAR and stop.'
-```
-
-On the cancelled turn the same payload carried `prompt_response = '[no response text]'`.
-
-### Autonomous end-to-end worker
-
-One throwaway worker was launched exactly as the spawn launches one - positional brief, `-y`, workspace trust - and observed from start to idle:
-
-```text
-t=5s   (esc to cancel, 2s)
-t=30s  busy marker present
-idle at ~34s, busy marker count 0
-worker-output.txt: DELIVERED
-turn-end hook fires: 1
-```
-
-Its pane showed `✓ WriteFile worker-output.txt → Accepted (+1, -0)` with no approval gate, confirming `-y` runs unattended, and `Executing Hook: fm-turn-end` in the status row after the turn.
-
-The adapter was then driven through the REAL `bin/fm-spawn.sh` and `bin/fm-control.sh` against a real Gemini pane in an isolated home:
-
-```text
-spawned gm-e2e harness=gemini kind=ship mode=no-mistakes yolo=off window=... worktree=...
-hooks installed by spawn (state/<id>.gemini-settings.json): ['BeforeAgent', 'AfterAgent', 'SessionEnd']
-t=4s   state: working · source: pane · harness busy (gemini-hook)
-t=8s   state: working · source: pane · harness busy (gemini-hook)
-after turn: v1 gen=... state=idle source=gemini-hook event=after-agent
-e2e-output.txt: SEAWORTHY
-interrupt-delivered gm-e2e harness=gemini backend=tmux verified=agent-alive cancel=unconfirmed
-after interrupt: v1 gen=... state=idle source=gemini-hook event=after-agent
-stopped gm-e2e harness=gemini backend=tmux endpoint=... worktree=...
-```
-
-The interrupt line is the one worth keeping: `AfterAgent` closed the record on a CANCELLED turn, which is why a gemini interrupt needs no `fm-interrupt` fallback event.
-A single Escape on a long turn printed `ℹ Request cancelled.`, dropped the busy token, and left the agent running; `/quit` then exited with status 0 and printed `To resume this session: gemini --resume <session-id>`, and resuming by that id restored the full transcript.
-
-### Identity markers
-
-Env var NAMES were read from a real Gemini tool process launched under a Claude primary; no value of `GEMINI_API_KEY` was read.
-
-```text
-GEMINI_CLI=[1]
-AI_AGENT=[claude-code_2-1-260_agent]
-TRUSTWS=[true]
-CLAUDECODE=[1]
-```
-
-`GEMINI_CLI` is unset in the launching environment, so it is Gemini's own; `CLAUDECODE` is inherited, which is why `bin/fm-harness.sh` tests `GEMINI_CLI` first.
-`AI_AGENT` carried the CLAUDE primary's value and is therefore an inherited launcher marker, never a Gemini identity.
-
-Ancestry cannot substitute for the marker on this platform:
-
-```sh
-node -e 'const{execSync}=require("child_process");console.log(execSync("ps -o comm= -p "+process.pid).toString().trim())'
-```
-
-```text
-MainThread
-```
-
-The shipped CLI is a node bundle, so its live process never presents as `node` and neither ancestry arm matches it.
-
-The same shape breaks pane liveness, which the end-to-end run surfaced as a hard refusal rather than a silent wrong answer:
-
-```text
-error: task gm-e2e's endpoint reads 'ambiguous' rather than a positively classified state; refusing to send a lifecycle key into an unattributed endpoint
-```
-
-A live gemini pane's foreground group read `comm=MainThread` and `argv0=/home/<user>/.local/node/bin/node`, so `bin/fm-gemini-lib.sh` now identifies it from argv[1] instead.
-After that change the same endpoint classified `alive` while the worker ran and `dead` once it exited, so the rule is not simply always positive.
-`tests/fm-gemini-harness.test.sh` pins that boundary so it is not later documented away, and `tests/fm-busy-adapter-wiring.test.sh` drives the generated hooks through the real writer and classifier.
-
-```sh
-bin/fm-test-run.sh tests/fm-gemini-harness.test.sh tests/fm-busy-adapter-wiring.test.sh
-```
-
-### Credential wedge and its blast radius
-
-With no resolvable credential the pane wedges on `Enter Gemini API Key` rather than failing.
-That dialog is a credential FIELD, so lifecycle text sent to a wedged pane is submitted into it and stored.
-Observed after an ordinary exit was delivered to such a pane: a `~/.gemini/gemini-credentials.json` (mode 0600) appeared that had not existed before, and a later credential-less run stopped refusing cleanly and instead reached the API:
-
-```text
-before: rc=41  When using Gemini API, you must specify the GEMINI_API_KEY environment variable.
-after : rc=1   API key not valid. Please pass a valid API key.  (API_KEY_INVALID)
-```
-
-Clearing that stored credential restored both behaviours:
-
-```text
-GEMINI_API_KEY=<from the operator's own store> gemini --skip-trust -p 'Reply with exactly the word NOVEMBER.'  ->  NOVEMBER  rc=0
-env -u GEMINI_API_KEY gemini --skip-trust -p hi                                                              ->  rc=41
-```
-
-The adapter reference records the operational rule this produces: never drive lifecycle text into a gemini pane showing that dialog; treat it as a credential blocker and retire the endpoint instead.
-The credential must also be present before the session-provider daemon starts, since a long-lived tmux or Herdr server hands panes the environment it was started with.
-
-### Settings placement
-
-Firstmate's hooks are NOT written into the worktree's `.gemini/settings.json`, because unlike Claude's `settings.local.json` that path is the project's own committed settings file.
-They go to a firstmate-owned `state/<id>.gemini-settings.json` reached through `GEMINI_CLI_SYSTEM_SETTINGS_PATH`.
-Two measurements support that choice.
-Hooks from the system layer fired under `--skip-trust` in an untrusted folder, so the busy contract does not depend on the trust decision:
-
-```text
-=== events (UNTRUSTED workspace, --skip-trust) ===
-BeforeAgent
-AfterAgent
-```
-
-And hook arrays MERGE across layers rather than overriding, so a project's own hooks keep running alongside firstmate's:
-
-```text
-=== which AfterAgent hooks ran (trusted workspace, both layers define AfterAgent) ===
-PROJECT
-SYSTEM
-```
-
-A second end-to-end spawn against a project that already committed its own `.gemini/settings.json` confirmed the file was untouched, that `git status` reported only the worker's own new output file, and that teardown removed firstmate's settings file:
-
-```text
-t=4s   state: working · source: pane · harness busy (gemini-hook)
-t=8s   state: working · source: pane · harness busy (gemini-hook)
-after turn: state=idle source=gemini-hook event=after-agent
-e2e2-output.txt: ANCHOR
-project .gemini/settings.json: {"context":{"fileName":"GEMINI.md"}}   (unchanged)
-interrupt-delivered gm2 harness=gemini backend=tmux verified=agent-alive cancel=unconfirmed
-stopped gm2 harness=gemini backend=tmux
-teardown gm2 complete; state/gm2.gemini-settings.json removed
-```
-
-### Not verified
-
-Gemini as a PRIMARY or SECONDMATE runtime is unverified and is refused by `bin/fm-spawn.sh`: no wake protocol exists under `docs/supervision-protocols/` and no turn-end guard adapter was built or exercised.
-No reasoning-effort axis was found; `gemini --help` on 0.58.0 exposes no effort, reasoning, or thinking flag, so the record-and-omit contract applies.
 
 ## Herdr
 
@@ -1378,7 +1071,7 @@ The CLI matrix was checked directly:
 | Literal send | `herdr pane send-text <pane> <text> --session <name>` | Left text unsubmitted until Enter. |
 | Keys | `herdr pane send-keys <pane> enter|escape|ctrl+c --session <name>` | Enter and Escape worked; Ctrl-C interrupted foreground work. |
 | Capture | `herdr pane read <pane> --source recent --lines N` | Small N could return empty below viewport height; a 200-line request plus local trim was stable. |
-| Viewport capture | `herdr pane read <pane> --source visible` | Verified on 2026-09-17 against Herdr 0.8.0 (protocol 19): `herdr pane read --help` documents `--source <SOURCE>` with `[possible values: visible, recent, recent-unwrapped, detection]`; `--source visible` exited 0 and returned 51 lines (the viewport) while `--source recent --lines 200` returned 200. This is the viewport-only read behind `fm_backend_herdr_visible_capture`, which Kimi's trust-dialog gate requires. |
+| Viewport capture | `herdr pane read <pane> --source visible` | Verified on 2026-09-17 against Herdr 0.8.0 (protocol 19): `herdr pane read --help` documents `--source <SOURCE>` with `[possible values: visible, recent, recent-unwrapped, detection]`; `--source visible` exited 0 and returned 51 lines (the viewport) while `--source recent --lines 200` returned 200. This is the viewport-only read behind `fm_backend_herdr_visible_capture`. |
 | Styled viewport capture | `herdr pane read <pane> --source visible --format ansi` | Verified on 2026-09-26 against Herdr 0.9.0 with Claude Code 2.1.283: the flag pair exited 0 and returned the viewport with SGR attributes intact, which is the styled read behind `fm_backend_herdr_visible_capture_ansi` that ghost/placeholder stripping needs (see "Claude exit behind the slash-command popup" below). |
 | Native state | `herdr agent get <pane>` | Working and done transitions were visible on some harnesses; live Claude Code 2.1.236 on Herdr 0.8.0 kept `agent_status=idle` for an entire landed turn, including a multi-second tool call, so submit confirmation falls through to the shared composer verdict. Native `busy` remains positive activity evidence, while native `idle` cannot close a turn and the adapter's semantic lifecycle decides worker state. |
 | Restart | guarded named-session stop then start | Workspace, tab, pane, and labels persisted; the agent process and registration did not. |
@@ -1807,7 +1500,7 @@ Real captures verified these active distinctions:
 - Claude and Codex use bare `❯` and `›` agent composers.
 - Pi uses content between complete separator rows and requires exact native Pi identity.
 - Dim or faint suggestion text is ghost content, while normally styled text is pending input.
-- Grok dark truecolor placeholders are ghost content, while bright truecolor typed input remains pending.
+- Dark truecolor placeholders are ghost content, while bright truecolor typed input remains pending; [`bin/fm-composer-lib.sh`](../../bin/fm-composer-lib.sh) owns the thresholds and theme constraints.
 - A bare shell prompt has no safe agent-composer container and is unknown.
 - Codex 0.154's idle braille starfield rows are composer furniture, with the dated Herdr evidence and refresh command in [Composer classification matrix](#composer-classification-matrix).
 
@@ -2067,166 +1760,6 @@ Observed guarantee: a Desktop-owned thread can write Firstmate lifecycle files w
 The missing guarantee remains a supported shell-callable bridge that lets Firstmate perform those operations against the same visible Desktop endpoint.
 App-server partial methods and raw socket experiments do not satisfy that bridge contract.
 
-## Cursor Agent CLI
-
-Cursor runs crewmate, scout, secondmate, and primary work; [`supervision.md`](supervision.md#cursor-primary-park-2026-08-13) owns the primary evidence.
-The evidence below was produced on 2026-08-11 against the installed signed CLI on macOS 26.5.2 arm64 with tmux 3.6a, running as `kunchenguid`, and extended on 2026-08-13 with the tmux composer verdict below.
-
-- Binary: `~/.local/bin/cursor-agent`, canonicalizing into `~/.local/share/cursor-agent/versions/2026.08.11-e8db854/cursor-agent`.
-- Version: `cursor-agent --version` reported `2026.08.11-e8db854`, and `cursor-agent status` reported a logged-in account.
-- Both installed names, `cursor-agent` and the legacy alias `agent`, resolve into that same versioned install tree.
-
-Resolution prints the STABLE launcher rather than the canonical target, because the canonical path carries a version the CLI replaces on its own auto-update.
-
-### Process identity
-
-`#{pane_current_command}` and `ps -o comm=` disagree for cursor, which is why identity reads both:
-
-| Source | Observed value |
-| --- | --- |
-| `#{pane_current_command}` | `node` |
-| `ps -o comm=` | `/Users/<user>/.local/bin/cursor-agent` |
-| child argv | `.../bin/cursor-agent --use-system-ca .../versions/2026.08.11-e8db854/index.js --trust --yolo` |
-
-`node` matches no harness name pattern, so a cursor pane is identified from Cursor's own name or install tree in the path or argv[0].
-An unrelated `node` or `agent` matches neither and classifies `other`, which the liveness callers fold into `ambiguous` rather than `dead`.
-A live cursor pane returned `alive`; a plain shell pane in the same run returned `dead`.
-
-### Environment markers and detection ordering
-
-Read from the live agent process and from a tool subprocess it spawned:
-
-| Marker | Where observed |
-| --- | --- |
-| `CURSOR_INVOKED_AS=cursor-agent` | the agent process itself, and its children |
-| `CURSOR_AGENT=1` | child/tool processes only |
-| `CURSOR_CONVERSATION_ID=<uuid>` | child/tool processes |
-| `AGENT_TRANSCRIPTS=<projects-root>/<slug>/agent-transcripts` | child/tool processes |
-
-Cursor does not clear an inherited `CLAUDECODE`, so ordering decides the verdict within the marker layer.
-With both markers set and ancestry silent, `bin/fm-harness.sh` reports `cursor`; with `CLAUDECODE` alone it still reports `claude`.
-[Harness detection precedence](#harness-detection-precedence) owns what happens when a structural ancestor of another harness is present, which outranks either marker.
-
-### Composer
-
-Cursor's composer is a BARE row whose prompt glyph is `→` (U+2192); there is no border.
-Its idle placeholder is `Plan, search, build anything` in a fresh session and `Add a follow-up` after a completed turn.
-
-The styled capture of an idle composer row was:
-
-```
-ESC[48;2;21;21;21m ESC[2m→ ESC[0;7mESC[48;2;21;21;21mPESC[0;2mESC[48;2;21;21;21mlan, search, build anythingESC[0m
-```
-
-The glyph and the placeholder tail are dim (SGR 2), but the cell under the terminal cursor is reverse video (SGR 0;7).
-Reverse video is neither dim nor a dark foreground, so ghost stripping leaves a lone `P` and an idle composer read `pending` before the fix.
-After teaching the shared classifier the glyph, both placeholders, and the plain-row remnant rule, the same captures read `empty` on the styled cursorless backends, while real typed text - including text typed to exactly match the placeholder - still read `pending`.
-An unstyled capture has no ghost-strip proof and correctly stays `unknown`.
-
-#### tmux composer verdict, corrected 2026-08-13
-
-The 2026-08-11 record that a Cursor pane's tmux composer verdict is `unknown` in every state described the cursor-ANCHORED read, which remains true: `#{cursor_y}` was 25 with `#{cursor_flag}` 0 on an idle pane, pointing below the footer, so tmux's cursor row is not a composer locator for Cursor.
-Read cursorlessly, the same live capture classifies correctly, so the composite verdict is no longer `unknown`:
-
-```text
-cursor_y=25  cursor_flag=0
-with-cursor : unknown      cursorless : empty     (idle composer)
-with-cursor : unknown      cursorless : pending   (real typed text, not submitted)
-with-cursor : unknown      cursorless : unknown   (agent exited to a shell)
-```
-
-`bin/fm-tmux-lib.sh` therefore reclassifies cursorlessly only when the pane's foreground process group is provably Cursor, so every other harness keeps the strict blank-cursor-row posture.
-That supplies the genuine composer-empty proof required for away-mode escalation delivery.
-A live injection through `bin/fm-supervise-daemon.sh`'s own `inject_msg` into a real Cursor pane returned 0 and the pane processed the typed `FIRSTMATE_OP: v1 away-supervisor:` escalation.
-
-`tests/fm-tmux-agent-liveness.test.sh` pins this with real processes and no Cursor installed: it asserts the cursor-anchored source is blind, that the composite still reads `empty` idle and `pending` with typed text, that an identical screen stays `unknown` when the pane is not Cursor, and that a stale Cursor screen over a dead shell never reads `empty`.
-
-### Busy state
-
-Cursor writes a per-conversation transcript at `<projects-root>/<workspace-slug>/agent-transcripts/<conversation-id>/<conversation-id>.jsonl`.
-Each turn is bracketed by a `role:user` open and a typed `{"type":"turn_ended","status":...}` close.
-Observed closes: `success` for a completed turn, and `aborted` with `"error":"User aborted/interrupted manually."` after a single Escape.
-
-The trailing close landed 0 seconds after the pane's busy footer cleared on a normal turn.
-The transcript does NOT accumulate one close per turn, so a count of closes is not a progress signal; only the trailing record is.
-After an interrupt the aborted close was observed within seconds in some runs and not within twenty seconds in others, so `bin/fm-control-lib.sh` deliberately claims no cancellation acknowledgement for cursor.
-
-Binding never reconstructs cursor's workspace-slug directory name, which collapses path separators.
-Cursor records the exact absolute workspace path in each project directory's `.workspace-trusted`, and the binding matches on that value.
-
-### Rendered busy token, delivery only
-
-Mid-turn the pane showed a braille spinner plus a verb, and `ctrl+c to stop` on the composer row; both the verb line and that token were absent the instant the turn ended.
-The same version rendered `Working` in one turn and `Running` in the next, so the TOKEN is matched and the verb is not.
-This row is a delivery guard for submit acknowledgement only; recorded worker state comes from the transcript fold.
-
-### Launch, lifecycle, and skills
-
-| Fact | Observed |
-| --- | --- |
-| Workspace trust | `--trust` suppressed the prompt; `--yolo` alone did NOT, and the prompt blocks a fresh worktree |
-| Autonomy | `--yolo` (alias of `--force`); the footer renders `Run Everything` |
-| Worktree | `-w/--worktree` allocates a SECOND worktree under `~/.cursor/worktrees` and is never passed |
-| Effort | no effort flag exists; requested effort stays in task metadata |
-| Interrupt | single Escape; the pane showed `Cancelled` and the composer returned to its placeholder, so no clear key is needed |
-| Exit | `/exit` |
-| Skill invocation | `/<skill>`; cursor discovers firstmate's user-level skills, and `/no-mistakes` autocompleted with firstmate's own description and invoked the skill |
-| Slash popup | real: the first Enter closes the popup and a SECOND Enter submits, the same hazard as grok, covered by the submit core's retried Enter |
-
-### End-to-end
-
-A throwaway scout was spawned through `bin/fm-spawn.sh --scout --backend tmux` on a real cursor worker and driven to completion:
-
-1. the launch delivered its brief positionally and the agent executed it;
-2. `state/<id>.cursor-session` was written with the task worktree;
-3. the transcript fold read `busy` mid-turn and `idle` after it;
-4. `bin/fm-send.sh` delivered a steer through the then-current typed path and exited 0;
-5. `bin/fm-control.sh <id> interrupt` cancelled a running turn;
-6. `bin/fm-control.sh <id> exit` stopped the agent;
-7. `bin/fm-teardown.sh` refused until the scout's report and decision gate were satisfied, then removed the session record.
-
-### Herdr backend
-
-The tmux run above is the reference; this section is the separate Herdr proof, produced on 2026-08-12 against Herdr 0.8.0 (client and server, protocol 19) and the same signed `cursor-agent` 2026.08.11-e8db854 on macOS 26.5.2 arm64.
-Every step ran inside an isolated `fm-lab-` session provisioned by `bin/fm-herdr-lab.sh`, launched from a neutral parent outside any Herdr pane, with the live default session's pane count checked before, during, and after; it stayed at 7 throughout.
-
-**Herdr's native agent state is unusable for Cursor.**
-A 60-sample probe of `agent get` across a full turn reported `agent_status=blocked` in every state - idle, mid-turn, and after.
-The typed submit path's idle baseline is therefore structurally unreachable for Cursor, and every typed send falls into the composer branch.
-
-| Pane state | Composer verdict | Rendered footer |
-| --- | --- | --- |
-| Idle | `empty` | no busy token |
-| Text typed, not submitted | `pending` | no busy token |
-| Mid-turn | `pending` (placeholder plus `ctrl+c to stop` on one row) | `ctrl+c to stop` |
-
-Herdr draws the composer's rules with the half-block glyphs U+2584 and U+2580 rather than the box-drawing family.
-Before those were taught to the shared edge detector, a bare composer's wrap region ran through its own closing rule and swallowed the model and path footer, so an idle pane read `pending`.
-Measured as an A/B on the same live pane, the pre-fix classifier returned `pending` and the current one returned `empty`.
-
-The idle fix alone did not confirm typed delivery, because the composer branch reads the mid-turn row instead.
-With the rendered-footer transition in place, a typed-plane `bin/fm-send.sh` invocation exited 0 and the steer executed in the pane; the same send previously exited 1 with `delivery unconfirmed; verdict=pending` on a message that had actually landed.
-
-The rest of the lifecycle was driven end to end on that worker:
-
-1. `bin/fm-spawn.sh --scout --backend herdr` placed the worker and it executed its brief;
-2. the transcript fold read `busy` mid-turn and `idle` after, unchanged from tmux, so the recorded worker state is backend-agnostic;
-3. `bin/fm-control.sh <id> interrupt` reported `cancel=unconfirmed` by design and the pane showed `Cancelled`, with the footer and the fold both returning to idle;
-4. `bin/fm-control.sh <id> exit` stopped the agent through the slash popup and the pane returned to its shell;
-5. `bin/fm-teardown.sh` refused until the scout's report and decision gate were satisfied, then removed the session record and returned the worktree.
-
-Other harnesses on Herdr are unaffected by the edge-detector change.
-All seven live panes of the running default session - one Pi, four Claude, two plain shells - classified identically under the pre-fix and current classifiers.
-
-**Typed-submit confirmation is verified on tmux and Herdr.**
-
-The portable regression is `tests/fm-cursor-harness.test.sh`, the composer captures are pinned in `tests/fm-composer-lib.test.sh`, and the Herdr submit and footer behavior is pinned in `tests/fm-backend-herdr.test.sh`.
-Refresh this harness-dependent proof before accepting a cursor upgrade:
-
-```sh
-FM_HARNESS_LIVENESS_DRIFT=1 bin/fm-test-run.sh tests/fm-harness-liveness-drift-live-e2e.test.sh
-```
-
 ## Away-posture supervision
 
 ### 2026-10-14 guarded away local landing
@@ -2262,7 +1795,7 @@ ok - entry review: queue failure preserves the mandate and refuses silent succes
 ok - entry review: quiet entry never queues an away work review
 ```
 
-The primary-path fixture covers Claude, Codex, OpenCode, omp, Cursor, Grok, and Kimi at the shared entry boundary; it does not claim live dispatch on each harness or backend.
+The primary-path fixture covers Claude, Codex, Pi, and omp at the shared entry boundary; it does not claim live dispatch on each harness or backend.
 The existing host regression `test_away_entry_and_refresh_reach_the_engine_without_a_fleet_event` in `tests/fm-supervision-host.test.sh` exercises entry through the real host, watcher, grant, drain, outcome store, and acknowledgement with a fixture engine and no productive worker.
 Live first-worker execution remains outside that fixture's proof.
 

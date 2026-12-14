@@ -169,7 +169,7 @@ case "${1:-}" in
     ;;
   server)
     {
-      for name in FM_HOME FM_ROOT_OVERRIDE FM_STATE_OVERRIDE FM_DATA_OVERRIDE FM_PROJECTS_OVERRIDE FM_CONFIG_OVERRIDE CURSOR_AGENT CURSOR_INVOKED_AS CLAUDECODE PI_CODING_AGENT GROK_AGENT FM_SUPERVISION_MODEL FM_HERDR_SENTINEL HERDR_SESSION; do
+      for name in FM_HOME FM_ROOT_OVERRIDE FM_STATE_OVERRIDE FM_DATA_OVERRIDE FM_PROJECTS_OVERRIDE FM_CONFIG_OVERRIDE CLAUDECODE PI_CODING_AGENT FM_SUPERVISION_MODEL FM_HERDR_SENTINEL HERDR_SESSION; do
         eval 'value=${'"$name"'-<unset>}'
         printf '%s=%s\n' "$name" "$value"
       done
@@ -1234,12 +1234,12 @@ test_server_ensure_scrubs_home_and_harness_identity() {
   PATH="$fb:$PATH" FM_HERDR_SERVER_ENV_LOG="$log" FM_HERDR_SERVER_MARKER="$marker" FM_HERDR_SENTINEL=kept \
     FM_HOME=/tmp/wrong-home FM_ROOT_OVERRIDE=/tmp/wrong-root FM_STATE_OVERRIDE=/tmp/wrong-state \
     FM_DATA_OVERRIDE=/tmp/wrong-data FM_PROJECTS_OVERRIDE=/tmp/wrong-projects FM_CONFIG_OVERRIDE=/tmp/wrong-config \
-    CURSOR_AGENT=1 CURSOR_INVOKED_AS=cursor-agent CLAUDECODE=1 PI_CODING_AGENT=true GROK_AGENT=1 FM_SUPERVISION_MODEL=autoarm \
+    CLAUDECODE=1 PI_CODING_AGENT=true FM_SUPERVISION_MODEL=autoarm \
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_server_ensure fmtest' "$ROOT"
   expect_code 0 $? "server_ensure should start under a polluted launcher environment"
   output=$(cat "$log")
   for name in FM_HOME FM_ROOT_OVERRIDE FM_STATE_OVERRIDE FM_DATA_OVERRIDE FM_PROJECTS_OVERRIDE FM_CONFIG_OVERRIDE \
-    CURSOR_AGENT CURSOR_INVOKED_AS CLAUDECODE PI_CODING_AGENT GROK_AGENT FM_SUPERVISION_MODEL; do
+    CLAUDECODE PI_CODING_AGENT FM_SUPERVISION_MODEL; do
     assert_contains "$output" "$name=<unset>" "server_ensure leaked $name into the long-lived Herdr server"
   done
   assert_contains "$output" "FM_HERDR_SENTINEL=kept" "server_ensure removed an unrelated environment variable"
@@ -3959,48 +3959,13 @@ test_composer_state_real_text_is_pending() {
   pass "fm_backend_herdr_composer_state: real composer text reads pending"
 }
 
-# Issue #3436: Grok 1.0.5's real bottom border is three columns wider than
-# the aligned top and content rows. Herdr has no cursor anchor, so the old
-# geometry verdict was unknown even when this composer was genuinely idle.
-test_composer_state_grok_oversized_title_preserves_safe_verdicts() {
-  local dir log resp fb out
-  dir="$TMP_ROOT/composer-grok-oversized-title"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
-  printf '%s\n' \
-    '  ╭──────────────────────────────────────────────────────────────────────────╮' \
-    '  │ ❯                                                                        │' \
-    '  ╰────────────────────────────────────────────────────────── Grok 4.6 (xhigh) ─╯' \
-    '' \
-    '  Shift+Tab:mode  │  Ctrl+x:shortcuts' > "$resp/1.out"
-  printf '%s\n' \
-    '  ╭──────────────────────────────────────────────────────────────────────────╮' \
-    '  │ ❯ deploy the fix                                                         │' \
-    '  ╰────────────────────────────────────────────────────────── Grok 4.6 (xhigh) ─╯' > "$resp/2.out"
-  printf '%s\n' \
-    '  ╭──────────────────────────────────────────────────────────────────────────╮' \
-    '  │ ❯                                                                        │' \
-    '  ╰────────────────────────────────────────────────────────── unknown surface ─╯' > "$resp/3.out"
-  fb=$(make_herdr_fakebin "$dir")
-
-  out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
-    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_composer_state default:w1:p2' "$ROOT" )
-  [ "$out" = empty ] || fail "issue #3436's idle Grok/Herdr composer should read empty, got '$out'"
-  out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
-    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_composer_state default:w1:p2' "$ROOT" )
-  [ "$out" = pending ] || fail "typed text inside Grok's oversized box should stay pending, got '$out'"
-  out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
-    bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_composer_state default:w1:p2' "$ROOT" )
-  [ "$out" = unknown ] || fail "an oversized unrecognized title should stay unknown, got '$out'"
-  pass "fm_backend_herdr_composer_state: Grok's exact title overhang is empty while pending and unproved panes remain safe"
-}
-
-# Live-verified incident (2026-07-03, real grok 0.2.82 on herdr, isolated
-# session): typing "/compact" opens the completion popup; the FIRST Enter
-# closes the popup and EXPANDS the composer into an argument-hint placeholder
-# ("/compact compaction instructions") rather than submitting - the composer
-# still reads real, unsubmitted text and the footer still shows "Enter:send".
-# A prior raw-diff verification saw the popup vanish and the text change and
-# declared this "submitted". The structural composer-row read must still call
-# this pending.
+# Typing "/compact" opens a completion popup; the FIRST Enter closes the popup
+# and EXPANDS the composer into an argument-hint placeholder ("/compact
+# compaction instructions") rather than submitting - the composer still reads
+# real, unsubmitted text and the footer still shows "Enter:send". A prior
+# raw-diff verification saw the popup vanish and the text change and declared
+# this "submitted". The structural composer-row read must still call this
+# pending.
 test_composer_state_popup_placeholder_fill_is_pending() {
   local dir log resp fb out
   dir="$TMP_ROOT/composer-popup-placeholder"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
@@ -4263,33 +4228,30 @@ test_composer_state_claude_dim_ghost_row_with_real_text_is_pending() {
   pass "fm_backend_herdr_composer_state: real typed text on the same claude prompt row still reads pending"
 }
 
-# grok's TRUECOLOR placeholder gap (harness-adapters "Known gap"), now covered by
-# the same owner. grok renders its composer inside a bordered box whose border
-# and placeholder/hint text use a dark, muted truecolor foreground (verified live
-# against grok 0.2.93: border 38;2;86;82;110, muted 38;2;50;47;70, hint
-# 38;2;110;106;134; real input is the BRIGHT 38;2;224;222;244), while the "❯"
-# prompt glyph stays bright. The dark placeholder drops and the row reads empty.
-test_composer_state_grok_dark_truecolor_placeholder_is_empty() {
+# Dark-truecolor placeholder inside a bordered composer box: the border and
+# muted placeholder use dark truecolor foregrounds while the "❯" prompt glyph
+# stays bright. The dark placeholder drops and the row reads empty.
+test_composer_state_bordered_dark_truecolor_placeholder_is_empty() {
   local dir log resp fb out
-  dir="$TMP_ROOT/composer-grok-truecolor-ghost"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
+  dir="$TMP_ROOT/composer-bordered-truecolor-ghost"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
   printf '  \x1b[38;2;86;82;110m\xe2\x95\xad\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x95\xae\x1b[39m\n  \x1b[38;2;86;82;110m\xe2\x94\x82\x1b[38;2;224;222;244m \xe2\x9d\xaf \x1b[38;2;50;47;70mType a message...\x1b[38;2;86;82;110m \xe2\x94\x82\x1b[39m\n  \x1b[38;2;86;82;110m\xe2\x95\xb0\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x95\xaf\x1b[39m\n' > "$resp/1.out"
   fb=$(make_herdr_fakebin "$dir")
   out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_composer_state default:w1:p2' "$ROOT" )
-  [ "$out" = empty ] || fail "a grok bordered composer whose only content is a dark-truecolor placeholder must read empty, got '$out'"
-  pass "fm_backend_herdr_composer_state: grok's dark-truecolor placeholder (the TRUECOLOR gap) reads empty"
+  [ "$out" = empty ] || fail "a bordered composer whose only content is a dark-truecolor placeholder must read empty, got '$out'"
+  pass "fm_backend_herdr_composer_state: bordered dark-truecolor placeholder reads empty"
 }
 
-# grok's bordered composer with REAL bright typed input must still read pending.
-test_composer_state_grok_bright_truecolor_real_text_is_pending() {
+# A bordered composer with REAL bright typed input must still read pending.
+test_composer_state_bordered_bright_truecolor_real_text_is_pending() {
   local dir log resp fb out
-  dir="$TMP_ROOT/composer-grok-truecolor-real"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
+  dir="$TMP_ROOT/composer-bordered-truecolor-real"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
   printf '  \x1b[38;2;86;82;110m\xe2\x95\xad\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x95\xae\x1b[39m\n  \x1b[38;2;86;82;110m\xe2\x94\x82\x1b[38;2;224;222;244m \xe2\x9d\xaf fix the login bug \x1b[38;2;86;82;110m\xe2\x94\x82\x1b[39m\n  \x1b[38;2;86;82;110m\xe2\x95\xb0\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x94\x80\xe2\x95\xaf\x1b[39m\n' > "$resp/1.out"
   fb=$(make_herdr_fakebin "$dir")
   out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_composer_state default:w1:p2' "$ROOT" )
-  [ "$out" = pending ] || fail "real bright typed text in a grok bordered composer must read pending, got '$out'"
-  pass "fm_backend_herdr_composer_state: grok's real bright typed input still reads pending"
+  [ "$out" = pending ] || fail "real bright typed text in a bordered composer must read pending, got '$out'"
+  pass "fm_backend_herdr_composer_state: bordered bright truecolor real typed input still reads pending"
 }
 
 test_composer_state_codex_bare_prompt_glyph_is_empty() {
@@ -4708,56 +4670,48 @@ test_send_text_submit_idle_native_pending_plus_rendered_busy_is_queued() {
   pass "fm_backend_herdr_send_text_submit: idle native baseline uses a rendered busy footer to confirm a queued Enter"
 }
 
-# --- the never-idle-native-state harness (real cursor on herdr) --------------
-# Measured live on cursor-agent 2026.08.11-e8db854 under herdr: `agent get`
-# reports a cursor pane `blocked` in EVERY state - idle, mid-turn, and after -
-# so the idle-baseline native path is structurally unreachable and every typed
-# send lands in the composer branch. Cursor's mid-turn composer row renders its own
-# `Add a follow-up` placeholder beside a right-aligned `ctrl+c to stop`, so the
-# content verdict is `pending` on a composer holding no user text, and every
-# typed steer reported delivery unconfirmed on a message that had actually landed.
-# The bytes below are the real captures from that pane.
+# --- the never-idle-native-state harness (footer-transition confirmation) ----
+# When `agent get` reports a pane `blocked` even while idle, the native
+# idle-baseline path is structurally unreachable and every typed send lands in
+# the composer branch. A mid-turn composer row that renders a right-aligned
+# busy hint beside its placeholder still classifies `pending` as composer
+# content, so delivery confirmation uses the idle-to-busy rendered-footer
+# transition across our Enter.
 
-# The idle capture: no busy token anywhere, which is the pre-Enter baseline.
-herdr_cursor_idle_plain() {
-  printf '%b' ' ▄▄▄▄▄▄▄▄▄▄\n  → Add a follow-up\n ▀▀▀▀▀▀▀▀▀▀\n  Cursor Grok 4.5 High · 7%%           Run Everything\n  ~/.treehouse/curhd-ae68cd/1/curhd · 39418af\n'
+herdr_footer_idle_plain() {
+  printf '%b' ' ▄▄▄▄▄▄▄▄▄▄\n  › Add a follow-up\n ▀▀▀▀▀▀▀▀▀▀\n  gpt-5.5 high · 7%%\n'
 }
 
-# The mid-turn capture, plain: the spinner verb rotates, the `ctrl+c to stop`
-# token does not, which is why the token is what the matcher keys on.
-herdr_cursor_midturn_plain() {
-  printf '%b' ' ⠘⠆ Running  59 tokens\n ▄▄▄▄▄▄▄▄▄▄\n  → Add a follow-up                   ctrl+c to stop\n ▀▀▀▀▀▀▀▀▀▀\n  1 task\n  Cursor Grok 4.5 High · 7%%           Run Everything\n  ~/.treehouse/curhd-ae68cd/1/curhd · 39418af\n'
+herdr_footer_midturn_plain() {
+  printf '%b' ' ⠘⠆ Running  59 tokens\n ▄▄▄▄▄▄▄▄▄▄\n  › Add a follow-up                   esc to interrupt\n ▀▀▀▀▀▀▀▀▀▀\n  1 task\n  gpt-5.5 high · 7%%\n'
 }
 
-# The same mid-turn rows as herdr renders them with styling: the glyph and the
-# placeholder tail are dim, the cell under the parked terminal cursor is
-# reverse video, and the busy token trails on the SAME row.
-herdr_cursor_midturn_ansi() {
-  printf '%b' ' \033[0m\033[38;2;21;21;21m▄▄▄▄▄▄▄▄▄▄\033[0m\r\n \033[0m\033[48;2;21;21;21m \033[0m\033[2m\033[48;2;21;21;21m→ \033[0m\033[7m\033[48;2;21;21;21mA\033[0m\033[2m\033[48;2;21;21;21mdd a follow-up\033[0m\033[48;2;21;21;21m                   \033[0m\033[2m\033[48;2;21;21;21mctrl+c to stop\033[0m\033[48;2;21;21;21m \033[0m\r\n \033[0m\033[38;2;21;21;21m▀▀▀▀▀▀▀▀▀▀\033[0m\r\n  \033[0m\033[38;5;4m1 task\033[0m\r\n  \033[0m\033[2mCursor Grok 4.5 High\033[0m \033[0m\033[2m·\033[0m \033[0m\033[2m7%%\033[0m           \033[0m\033[38;5;5mRun Everything\033[0m\r\n  \033[0m\033[2m~/.treehouse/curhd-ae68cd/1/curhd · 39418af\033[0m\r\n'
+herdr_footer_midturn_ansi() {
+  printf '%b' ' \033[0m\033[38;2;21;21;21m▄▄▄▄▄▄▄▄▄▄\033[0m\r\n \033[0m\033[48;2;21;21;21m \033[0m\033[2m\033[48;2;21;21;21m› \033[0m\033[7m\033[48;2;21;21;21mA\033[0m\033[2m\033[48;2;21;21;21mdd a follow-up\033[0m\033[48;2;21;21;21m                   \033[0m\033[2m\033[48;2;21;21;21mesc to interrupt\033[0m\033[48;2;21;21;21m \033[0m\r\n \033[0m\033[38;2;21;21;21m▀▀▀▀▀▀▀▀▀▀\033[0m\r\n  \033[0m\033[38;5;4m1 task\033[0m\r\n  \033[0m\033[2mgpt-5.5 high\033[0m \033[0m\033[2m·\033[0m \033[0m\033[2m7%%\033[0m\r\n'
 }
 
-# Non-vacuity anchor for the two submit tests below: the real mid-turn capture
+# Non-vacuity anchor for the two submit tests below: the mid-turn capture
 # genuinely reads `pending`, so the confirmation those tests assert can only be
 # coming from the rendered-footer transition and never from a softened composer
 # verdict. The composer verdict is deliberately NOT relaxed - a right-aligned
 # status token on the composer row is content the shared classifier must keep
 # treating as content for every other caller.
-test_composer_state_cursor_midturn_row_reads_pending() {
+test_composer_state_midturn_row_with_busy_token_reads_pending() {
   local dir log resp fb out
-  dir="$TMP_ROOT/composer-cursor-midturn"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
-  herdr_cursor_midturn_ansi > "$resp/1.out"
+  dir="$TMP_ROOT/composer-footer-midturn"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
+  herdr_footer_midturn_ansi > "$resp/1.out"
   fb=$(make_herdr_fakebin "$dir")
   out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_composer_state default:w1:p2' "$ROOT" )
-  [ "$out" = pending ] || fail "cursor's mid-turn composer row carries a busy token and must stay 'pending' as composer CONTENT, got '$out'"
-  pass "fm_backend_herdr_composer_state: cursor's mid-turn placeholder-plus-busy-token row reads pending (why delivery needs a separate signal)"
+  [ "$out" = pending ] || fail "a mid-turn composer row carrying a busy token must stay 'pending' as composer CONTENT, got '$out'"
+  pass "fm_backend_herdr_composer_state: mid-turn placeholder-plus-busy-token row reads pending (why delivery needs a separate signal)"
 }
 
-test_rendered_busy_state_reads_the_cursor_busy_token() {
+test_rendered_busy_state_reads_the_busy_token() {
   local dir log resp fb idle_out busy_out fail_out
   dir="$TMP_ROOT/rendered-busy"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
-  herdr_cursor_idle_plain > "$resp/1.out"
-  herdr_cursor_midturn_plain > "$resp/2.out"
+  herdr_footer_idle_plain > "$resp/1.out"
+  herdr_footer_midturn_plain > "$resp/2.out"
   printf '1\n' > "$resp/3.exit"
   fb=$(make_herdr_fakebin "$dir")
   idle_out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
@@ -4766,17 +4720,17 @@ test_rendered_busy_state_reads_the_cursor_busy_token() {
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_rendered_busy_state default:w1:p2' "$ROOT" )
   fail_out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
     bash -c '. "$0/bin/backends/herdr.sh"; fm_backend_herdr_rendered_busy_state default:w1:p2' "$ROOT" )
-  [ "$idle_out" = idle ] || fail "an idle cursor pane renders no busy token and must read idle, got '$idle_out'"
-  [ "$busy_out" = busy ] || fail "a mid-turn cursor pane renders 'ctrl+c to stop' and must read busy, got '$busy_out'"
+  [ "$idle_out" = idle ] || fail "an idle pane renders no busy token and must read idle, got '$idle_out'"
+  [ "$busy_out" = busy ] || fail "a mid-turn pane renders 'esc to interrupt' and must read busy, got '$busy_out'"
   [ "$fail_out" = unknown ] || fail "an unreadable pane must read unknown, never idle, got '$fail_out'"
   pass "fm_backend_herdr_rendered_busy_state: busy/idle/unknown from the rendered footer, with an unreadable pane never reading idle"
 }
 
 test_send_text_submit_confirms_never_idle_native_state_via_footer_transition() {
   local dir log resp fb out enter_count
-  dir="$TMP_ROOT/submit-cursor-footer-transition"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
+  dir="$TMP_ROOT/submit-footer-transition"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
   # 1: send-text
-  # 2: agent get - cursor is `blocked` even while idle, so the native
+  # 2: agent get - pane reports `blocked` even while idle, so the native
   #    idle-baseline path is unreachable and the composer branch runs
   # 3: pane read - rendered footer baseline: no busy token, so the pane was NOT
   #    mid-turn before our Enter
@@ -4785,9 +4739,9 @@ test_send_text_submit_confirms_never_idle_native_state_via_footer_transition() {
   # 6: pane read - rendered footer now busy: an idle-to-busy transition ACROSS
   #    our Enter, which is the submission proof
   printf '{"result":{"agent":{"agent_status":"blocked"}}}\n' > "$resp/2.out"
-  herdr_cursor_idle_plain > "$resp/3.out"
-  herdr_cursor_midturn_ansi > "$resp/5.out"
-  herdr_cursor_midturn_plain > "$resp/6.out"
+  herdr_footer_idle_plain > "$resp/3.out"
+  herdr_footer_midturn_ansi > "$resp/5.out"
+  herdr_footer_midturn_plain > "$resp/6.out"
   herdr_submit_identity_prefix "$resp" codex
   fb=$(make_herdr_fakebin "$dir")
   out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
@@ -4800,14 +4754,14 @@ test_send_text_submit_confirms_never_idle_native_state_via_footer_transition() {
 
 test_send_text_submit_never_idle_native_state_keeps_pending_without_a_transition() {
   local dir log resp fb out
-  dir="$TMP_ROOT/submit-cursor-no-transition"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
+  dir="$TMP_ROOT/submit-footer-no-transition"; mkdir -p "$dir/responses"; log="$dir/log"; resp="$dir/responses"; : > "$log"
   # The pane was ALREADY mid-turn before our Enter, so its busy footer is not
   # evidence about OUR message: the verdict must stay pending rather than
   # borrowing someone else's turn as proof of our delivery.
   printf '{"result":{"agent":{"agent_status":"blocked"}}}\n' > "$resp/2.out"
-  herdr_cursor_midturn_plain > "$resp/3.out"
-  herdr_cursor_midturn_ansi > "$resp/5.out"
-  herdr_cursor_midturn_ansi > "$resp/7.out"
+  herdr_footer_midturn_plain > "$resp/3.out"
+  herdr_footer_midturn_ansi > "$resp/5.out"
+  herdr_footer_midturn_ansi > "$resp/7.out"
   herdr_submit_identity_prefix "$resp" codex
   fb=$(make_herdr_fakebin "$dir")
   out=$( PATH="$fb:$PATH" FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" \
@@ -6089,7 +6043,6 @@ test_busy_state_unknown_on_no_agent
 test_composer_state_bare_prompt_is_empty
 test_composer_state_styled_placeholder_draft_is_pending
 test_composer_state_real_text_is_pending
-test_composer_state_grok_oversized_title_preserves_safe_verdicts
 test_composer_state_popup_placeholder_fill_is_pending
 test_composer_state_unknown_on_capture_failure
 test_composer_state_inactive_session_fails_fast_without_server_autostart
@@ -6106,8 +6059,8 @@ test_composer_state_claude_unbordered_prompt_is_pending
 test_composer_state_bare_prompt_below_stale_bordered_banner_wins
 test_composer_state_claude_dim_prompt_suggestion_ghost_is_empty
 test_composer_state_claude_dim_ghost_row_with_real_text_is_pending
-test_composer_state_grok_dark_truecolor_placeholder_is_empty
-test_composer_state_grok_bright_truecolor_real_text_is_pending
+test_composer_state_bordered_dark_truecolor_placeholder_is_empty
+test_composer_state_bordered_bright_truecolor_real_text_is_pending
 test_composer_state_codex_bare_prompt_glyph_is_empty
 test_composer_state_codex_faint_suggestion_is_empty
 test_composer_state_codex_non_faint_same_text_is_pending
@@ -6130,8 +6083,8 @@ test_send_text_submit_preexisting_working_does_not_confirm_failed_enter
 test_send_text_submit_idle_baseline_does_not_confirm_failed_enter
 test_send_text_submit_idle_native_empty_composer_confirms_delivery
 test_send_text_submit_idle_native_pending_plus_rendered_busy_is_queued
-test_composer_state_cursor_midturn_row_reads_pending
-test_rendered_busy_state_reads_the_cursor_busy_token
+test_composer_state_midturn_row_with_busy_token_reads_pending
+test_rendered_busy_state_reads_the_busy_token
 test_send_text_submit_confirms_never_idle_native_state_via_footer_transition
 test_send_text_submit_never_idle_native_state_keeps_pending_without_a_transition
 test_send_text_submit_confirms_despite_codex_idle_tip_composer

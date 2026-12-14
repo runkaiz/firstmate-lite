@@ -35,7 +35,7 @@ mkdir -p "$TMP_ROOT"
 TMP_ROOT=$(cd "$TMP_ROOT" && pwd)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-VERIFIED_HARNESSES="claude codex opencode pi grok kimi cursor muse omp devin"
+VERIFIED_HARNESSES="claude codex pi omp agy"
 
 # The expectation table, written out independently of the implementation so a
 # silent change to either side shows up here. The fourth field is the composer
@@ -45,14 +45,9 @@ verified_adapter_contract() {  # <harness> -> exit command, interrupt key, repea
   case "$1" in
     claude) printf '/exit\tEscape\t1\t\n' ;;
     codex) printf '/quit\tEscape\t1\t\n' ;;
-    opencode) printf '/exit\tEscape\t2\t\n' ;;
     pi) printf '/quit\tEscape\t1\t\n' ;;
     omp) printf '/quit\tEscape\t1\t\n' ;;
-    devin) printf '/quit\tEscape\t2\t\n' ;;
-    grok) printf '/exit\tC-c\t1\t\n' ;;
-    kimi) printf '/exit\tEscape\t1\t\n' ;;
-    cursor) printf '/exit\tEscape\t1\t\n' ;;
-    muse) printf '/exit\tEscape\t1\tC-u\n' ;;
+    agy) printf '/quit\tEscape\t1\t\n' ;;
     *) return 1 ;;
   esac
 }
@@ -69,13 +64,6 @@ verified_adapter_contract() {  # <harness> -> exit command, interrupt key, repea
 #   pane     optional capture-pane override, for an adapter whose busy verdict
 #            is read from the rendered tail.
 #   key-times  every named key with its wall-clock send time.
-#   devin    optional Devin screen model, which capture-pane renders as the
-#            rows devin 3000.11.1 draws: `running`, `armed`, `cancelled`,
-#            `idle`, `primed`, or `picker`. Escape moves running->armed (the
-#            `esc again` hint), armed->cancelled, primed (an idle agent whose
-#            last Escape was a moment ago) ->picker, and picker->idle unless
-#            FM_FAKE_DEVIN_PICKER_STUCK is set. Real sleeps apply while it
-#            exists, so key-times carry the true gap between presses.
 # Two transitions make it a lifecycle model rather than a recorder: a literal
 # that is the harness's exit command flips `command` to a shell (the agent
 # stopped), and a literal carrying a launch brief flips it to the value in
@@ -88,30 +76,6 @@ make_tmux_stub() {  # <dir> -> echoes fakebin dir
 #!/usr/bin/env bash
 set -u
 D=$FM_FAKE_DIR
-# The rows devin 3000.11.1 renders for each modelled screen (live capture).
-devin_screen() {  # <running|armed|cancelled|idle|picker>
-  # The idle placeholder is dark truecolor text, as Devin draws it.
-  local composer=$'❭ \e[38;2;124;124;124mAsk Devin to build features, fix bugs, or work on your code\e[0m'
-  case "$1" in
-    running|armed)
-      printf ' ○ Running command\n │ $ sleep 30\n'
-      if [ "$1" = armed ]; then
-        printf '⢀⣀ Running tools · 6s (esc again to interrupt)\n'
-      else
-        printf '⢀⡄ Running tools · 6s (esc twice to interrupt)\n'
-      fi
-      composer='❭ Guide Devin while it works'
-      ;;
-    cancelled) printf ' ✗ Canceled due to user interrupt\n ✱ Canceled. What should Devin do?\n' ;;
-    idle) printf ' done\n' ;;
-    picker)
-      printf ' done\nRevert to step:\n────\n/ Type to search\n────\n❭ Step 1\n  Append the line...\n'
-      printf 'type search · ↑↓ select · ↵ revert · esc cancel\n'
-      return 0
-      ;;
-  esac
-  printf '──── (bypass permissions on) ─\n%s\n────\nSWE-2 Medium\n' "$composer"
-}
 case "${1:-}" in
   send-keys)
     shift
@@ -136,38 +100,16 @@ case "${1:-}" in
     else
       printf '%s\n' "$payload" >> "$D/keys"
       printf '%s %s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" "$payload" >> "$D/key-times"
-      if [ "$payload" = Escape ] && [ -f "$D/devin" ]; then
-        case "$(cat "$D/devin")" in
-          running) printf armed > "$D/devin" ;;
-          armed) printf cancelled > "$D/devin" ;;
-          primed) printf picker > "$D/devin" ;;
-          picker) [ -n "${FM_FAKE_DEVIN_PICKER_STUCK:-}" ] || printf idle > "$D/devin" ;;
-        esac
-      fi
       if [ -n "${FM_FAKE_INTERRUPT_STOPS_AGENT:-}" ] \
          && { [ "$payload" = Escape ] || [ "$payload" = C-c ]; }; then
         printf 'zsh' > "$D/command"
-      fi
-      if [ "$payload" = Escape ] && [ -n "${FM_FAKE_MUSE_LOG:-}" ]; then
-        if [ -n "${FM_FAKE_MUSE_DISAPPEAR_BEFORE_ACK:-}" ]; then
-          : > "$D/muse-ack-pending"
-        else
-          printf '%s\n' '{"schema_version":1,"payload_type":"runtime.session","payload":{"kind":"run","run_id":"run-1","event":{"kind":"terminal","terminal":"cancelled","reason":null}}}' >> "$FM_FAKE_MUSE_LOG"
-        fi
       fi
     fi
     exit 0 ;;
   display-message)
     for a in "$@"; do
       case "$a" in
-        *cursor_y*)
-          # A modelled Devin screen parks the cursor on its composer row.
-          if [ -f "$D/devin" ]; then
-            devin_screen "$(cat "$D/devin")" | awk '/^❭ /{ print NR - 1; exit }'
-          else
-            printf '1\n'
-          fi
-          exit 0 ;;
+        *cursor_y*) printf '1\n'; exit 0 ;;
         *pane_current_command*) cat "$D/command"; printf '\n'; exit 0 ;;
         *pane_current_path*) cat "$D/cwd"; printf '\n'; exit 0 ;;
       esac
@@ -186,7 +128,7 @@ case "${1:-}" in
         exit 0
       fi
     fi
-    if [ -f "$D/devin" ]; then devin_screen "$(cat "$D/devin")"; elif [ -f "$D/pane" ]; then cat "$D/pane"; else printf '╭────╮\n│    │\n╰────╯\n'; fi
+    if [ -f "$D/pane" ]; then cat "$D/pane"; else printf '╭────╮\n│    │\n╰────╯\n'; fi
     exit 0 ;;
   list-windows)
     if [ -f "$D/windows" ]; then cat "$D/windows"; fi
@@ -197,13 +139,6 @@ SH
   chmod +x "$fb/tmux"
   cat > "$fb/sleep" <<'SH'
 #!/usr/bin/env bash
-if [ -f "$FM_FAKE_DIR/devin" ]; then exec /bin/sleep "$@"; fi
-if [ -n "${FM_FAKE_MUSE_DISAPPEAR_BEFORE_ACK:-}" ] \
-   && [ -e "$FM_FAKE_DIR/muse-ack-pending" ]; then
-  rm -f "$FM_FAKE_DIR/muse-ack-pending"
-  printf 'zsh' > "$FM_FAKE_DIR/command"
-  printf '%s\n' '{"schema_version":1,"payload_type":"runtime.session","payload":{"kind":"run","run_id":"run-1","event":{"kind":"terminal","terminal":"cancelled","reason":null}}}' >> "$FM_FAKE_MUSE_LOG"
-fi
 exit 0
 SH
   chmod +x "$fb/sleep"
@@ -254,12 +189,9 @@ add_task() {
 run_control() {
   local dir=$1; shift
   env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-    FM_CONTROL_POLL=0.01 FM_CONTROL_SETTLE_WAIT=0.05 \
+    FM_CONTROL_POLL=0.01 \
     FM_CONTROL_EXIT_WAIT=0.05 FM_CONTROL_LAUNCH_WAIT=0.05 \
-    FM_FAKE_MUSE_LOG="${FM_FAKE_MUSE_LOG:-}" \
-    FM_FAKE_MUSE_DISAPPEAR_BEFORE_ACK="${FM_FAKE_MUSE_DISAPPEAR_BEFORE_ACK:-}" \
     FM_FAKE_INTERRUPT_STOPS_AGENT="${FM_FAKE_INTERRUPT_STOPS_AGENT:-}" \
-    FM_FAKE_DEVIN_PICKER_STUCK="${FM_FAKE_DEVIN_PICKER_STUCK:-}" \
     "$CONTROL" "$@" 2>&1
 }
 
@@ -284,11 +216,7 @@ test_exit_types_each_harness_verified_command() {
   for harness in $VERIFIED_HARNESSES; do
     dir=$(new_case "exit-$harness")
     add_task "$dir" t1 "$harness"
-    if [ "$harness" = cursor ]; then
-      alive_as "$dir" cursor-agent
-    else
-      alive_as "$dir" "$harness"
-    fi
+    alive_as "$dir" "$harness"
     out=$(run_control "$dir" t1 exit); rc=$?
     expect_code 0 "$rc" "exit on $harness should succeed"$'\n'"$out"
     IFS=$'\t' read -r expected key repeat clear <<< "$(verified_adapter_contract "$harness")"
@@ -304,13 +232,7 @@ test_interrupt_sends_each_harness_verified_key() {
   for harness in $VERIFIED_HARNESSES; do
     dir=$(new_case "int-$harness")
     add_task "$dir" t1 "$harness"
-    # Devin sends its second press only onto a running turn.
-    [ "$harness" != devin ] || printf running > "$dir/fake/devin"
-    if [ "$harness" = cursor ]; then
-      alive_as "$dir" cursor-agent
-    else
-      alive_as "$dir" "$harness"
-    fi
+    alive_as "$dir" "$harness"
     out=$(run_control "$dir" t1 interrupt); rc=$?
     expect_code 0 "$rc" "interrupt on $harness should succeed"$'\n'"$out"
     IFS=$'\t' read -r expected key repeat clear <<< "$(verified_adapter_contract "$harness")"
@@ -325,176 +247,61 @@ test_interrupt_sends_each_harness_verified_key() {
   pass "fm-control interrupt: every verified harness gets its own verified key and repeat count"
 }
 
-devin_as() {  # <case-dir> <screen>
-  alive_as "$1" devin
-  printf '%s' "$2" > "$1/fake/devin"
-}
-
-# Seconds between the first two named keys sent.
-first_key_gap() {  # <case-dir>
-  awk 'NR == 1 { a = $1 } NR == 2 { printf "%.3f", $1 - a; exit }' "$1/fake/key-times"
-}
-
-test_devin_interrupt_invalidates_busy() {
-  local dir out gap
-  dir=$(new_case devin-busy)
-  add_task "$dir" t1 devin
-  devin_as "$dir" running
-  "$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" t1 >/dev/null
-  out=$(run_control "$dir" t1 interrupt) || fail "Devin interrupt failed: $out"
-  assert_contains "$out" 'cancel=unconfirmed' 'Devin cancellation must not claim semantic confirmation'
-  assert_grep 'state=unknown source=fm-interrupt' "$dir/home/state/t1.busy-state" 'cancelled Devin turn stayed busy'
-  [ "$(cat "$dir/fake/devin")" = cancelled ] || fail "the second press should have cancelled the armed turn"
-  gap=$(first_key_gap "$dir")
-  awk -v g="$gap" 'BEGIN{exit !(g >= 0.5)}' \
-    || fail "Devin's second Escape came ${gap}s after the first; under 0.5s a turn ending between them pairs into the revert picker"
-  pass "fm-control Devin interrupt: second press only after the armed hint, then busy invalidated without fabricating idle"
-}
-
-# The revert-picker hazard: on an idle Devin a fast double Escape opens the
-# /revert picker, where Enter reverts file changes. A turn that ended just
-# before the interrupt must get exactly one Escape and keep its busy record.
-test_devin_idle_interrupt_sends_one_press() {
-  local dir out before
-  dir=$(new_case devin-idle)
-  add_task "$dir" t1 devin
-  devin_as "$dir" idle
-  "$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" t1 >/dev/null
-  before=$(cat "$dir/home/state/t1.busy-state")
-  out=$(run_control "$dir" t1 interrupt) || fail "an idle Devin interrupt should still deliver: $out"
-  [ "$(keys_sent "$dir")" = Escape ] \
-    || fail "an idle Devin must receive exactly one Escape, never the pair that opens its revert picker, got: $(keys_sent "$dir")"
-  assert_contains "$out" 'cancel=not-running' 'an unarmed Devin interrupt must say no running turn was cancelled'
-  [ "$(cat "$dir/home/state/t1.busy-state")" = "$before" ] \
-    || fail "an interrupt that cancelled nothing must not rewrite Devin's busy record"
-  [ "$(cat "$dir/fake/devin")" = idle ] || fail "the idle Devin screen changed: $(cat "$dir/fake/devin")"
-  pass "fm-control Devin interrupt: an idle agent gets one Escape and reports not-running"
-}
-
-test_devin_exit_after_turn_ended_types_quit_once() {
-  local dir out rc
-  dir=$(new_case devin-exit-race)
-  add_task "$dir" t1 devin
-  devin_as "$dir" idle
-  "$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" t1 >/dev/null
-  out=$(run_control "$dir" t1 exit); rc=$?
-  expect_code 0 "$rc" "exiting a Devin whose turn already ended should succeed"$'\n'"$out"
-  [ "$(keys_sent "$dir")" = Escape ] \
-    || fail "exit on a Devin whose turn already ended must send one Escape, got: $(keys_sent "$dir")"
-  [ "$(literals "$dir")" = /quit ] || fail "exit should type /quit once, got: $(literals "$dir")"
-  pass "fm-control Devin exit: a busy record whose turn already ended never opens the revert picker"
-}
-
-test_devin_interrupt_dismisses_revert_picker() {
-  local dir out
-  dir=$(new_case devin-picker)
-  add_task "$dir" t1 devin
-  devin_as "$dir" primed
-  out=$(run_control "$dir" t1 interrupt) || fail "a Devin interrupt that opened the picker should close it: $out"
-  assert_contains "$out" 'cancel=not-running revert-picker=dismissed' 'the dismissed picker should be reported'
-  [ "$(cat "$dir/fake/devin")" = idle ] || fail "the revert picker was left open: $(cat "$dir/fake/devin")"
-  [ -z "$(literals "$dir")" ] || fail "nothing may be typed into the revert picker, got: $(literals "$dir")"
-  ! grep -qx Enter "$dir/fake/keys" || fail "Enter reverts in the picker and must never be sent"
-  pass "fm-control Devin interrupt: a revert picker a press opened is closed with Escape, never Enter"
-}
-
-test_devin_stuck_picker_refuses_and_exit_types_nothing() {
-  local dir out rc
-  dir=$(new_case devin-stuck)
-  add_task "$dir" t1 devin
-  devin_as "$dir" primed
-  out=$(FM_FAKE_DEVIN_PICKER_STUCK=1 run_control "$dir" t1 interrupt); rc=$?
-  expect_code 1 "$rc" "a revert picker that will not close must fail the interrupt"$'\n'"$out"
-  assert_contains "$out" 'never Enter' 'the refusal should warn against Enter'
-  dir=$(new_case devin-exit-picker)
-  add_task "$dir" t1 devin
-  devin_as "$dir" picker
-  out=$(FM_FAKE_DEVIN_PICKER_STUCK=1 run_control "$dir" t1 exit); rc=$?
-  expect_code 1 "$rc" "exit must refuse while the revert picker is open"$'\n'"$out"
-  [ -z "$(literals "$dir")" ] || fail "exit typed into the revert picker: $(literals "$dir")"
-  ! grep -qx Enter "$dir/fake/keys" || fail "exit pressed Enter in the revert picker"
-  pass "fm-control Devin: an open revert picker refuses every typed command"
-}
-
 # A recorded harness can carry a raw launch command's basename, so the tables
 # are reached through one prefix rule rather than an exact string match.
 test_harness_family_resolution() {
-  local pair recorded want got
+  local pair recorded want got removed
   for pair in claude:claude claude-latest:claude codex:codex codex-cli:codex \
-      opencode:opencode grok:grok grok-2:grok kimi:kimi cursor:cursor \
-      cursor-agent:cursor muse:muse muse-bin-0.1.0:muse pi:pi \
-      omp:omp devin:devin; do
+      pi:pi omp:omp agy:agy; do
     recorded=${pair%%:*}
     want=${pair#*:}
     got=$(fm_control_harness_family "$recorded") \
       || fail "'$recorded' should resolve to the $want adapter"
     [ "$got" = "$want" ] || fail "'$recorded' should resolve to $want, got '$got'"
   done
-  fm_control_harness_family someagent \
-    && fail "an unrecognized launch command must not be guessed into an adapter family"
-  fm_control_harness_family '' \
-    && fail "an empty harness must not resolve to an adapter family"
-  # omp is exact: an omp* prefix would claim unrelated commands such as ompd.
-  fm_control_harness_family ompd \
-    && fail "ompd must not be guessed into the omp adapter"
-  fm_control_harness_family comp \
-    && fail "comp must not be guessed into the omp adapter"
+  for removed in someagent '' cursor cursor-agent opencode grok grok-2 kimi gemini muse rovo devin ompd comp; do
+    fm_control_harness_family "$removed" \
+      && fail "'$removed' must not resolve to an adapter family"
+  done
   pass "fm-control-lib: a recorded harness resolves to its verified adapter without guessing"
 }
 
 test_prefixed_recorded_harness_reaches_each_control_verb() {
   local dir out rc
   dir=$(new_case prefixed-interrupt)
-  add_task "$dir" t1 grok-2
-  alive_as "$dir" grok-2
+  add_task "$dir" t1 codex-cli
+  alive_as "$dir" codex-cli
   out=$(run_control "$dir" t1 interrupt); rc=$?
   expect_code 0 "$rc" "interrupt should resolve a prefixed recorded harness"$'\n'"$out"
-  [ "$(keys_sent "$dir")" = C-c ] \
-    || fail "a grok-prefixed task should receive grok's interrupt key"
-  assert_contains "$out" "harness=grok" \
+  [ "$(keys_sent "$dir")" = Escape ] \
+    || fail "a codex-prefixed task should receive codex's interrupt key"
+  assert_contains "$out" "harness=codex" \
     "interrupt should report the verified adapter that supplied its mechanics"
 
   dir=$(new_case prefixed-exit)
-  add_task "$dir" t1 grok-2
-  alive_as "$dir" grok-2
+  add_task "$dir" t1 codex-cli
+  alive_as "$dir" codex-cli
   out=$(run_control "$dir" t1 exit); rc=$?
   expect_code 0 "$rc" "exit should resolve a prefixed recorded harness"$'\n'"$out"
-  [ "$(literals "$dir")" = /exit ] \
-    || fail "a grok-prefixed task should receive grok's exit command"
-  assert_contains "$out" "stopped t1 harness=grok" \
+  [ "$(literals "$dir")" = /quit ] \
+    || fail "a codex-prefixed task should receive codex's exit command"
+  assert_contains "$out" "stopped t1 harness=codex" \
     "exit should report the verified adapter that supplied its mechanics"
   pass "fm-control: prefixed recorded harnesses reach interrupt and exit mechanics"
 }
 
-test_opencode_interrupts_twice_and_others_once() {
-  # The one adapter that differs, asserted through the delivered keys rather
-  # than the table, so a regression in either shows up here.
-  local dir
-  dir=$(new_case int-double)
-  add_task "$dir" t1 opencode
-  alive_as "$dir" opencode
-  run_control "$dir" t1 interrupt >/dev/null
-  [ "$(keys_sent "$dir" | wc -l | tr -d ' ')" = 2 ] \
-    || fail "opencode should receive a double Escape"
-  dir=$(new_case int-single)
-  add_task "$dir" t1 claude
-  alive_as "$dir" claude
-  run_control "$dir" t1 interrupt >/dev/null
-  [ "$(keys_sent "$dir" | wc -l | tr -d ' ')" = 1 ] \
-    || fail "claude should receive a single Escape"
-  pass "fm-control interrupt: opencode needs a double Escape, claude a single one"
-}
-
 test_unverified_harness_is_refused() {
-  local dir out rc
-  dir=$(new_case unverified)
-  add_task "$dir" t1 someagent
-  alive_as "$dir" someagent
-  out=$(run_control "$dir" t1 exit); rc=$?
-  expect_code 1 "$rc" "an unverified harness should refuse"
-  assert_contains "$out" "no verified control mechanics" "refusal should name the missing verification"
-  [ -z "$(literals "$dir")" ] || fail "an unverified harness must receive no bytes"
-  pass "fm-control: a harness with no verified control mechanics is refused, not guessed at"
+  local dir out rc harness
+  for harness in someagent cursor opencode grok kimi gemini muse rovo devin; do
+    dir=$(new_case "unverified-$harness")
+    add_task "$dir" t1 "$harness"
+    alive_as "$dir" "$harness"
+    out=$(run_control "$dir" t1 exit); rc=$?
+    expect_code 1 "$rc" "an unverified harness ($harness) should refuse"
+    assert_contains "$out" "no verified control mechanics" "refusal should name the missing verification for $harness"
+    [ -z "$(literals "$dir")" ] || fail "an unverified harness ($harness) must receive no bytes"
+  done
+  pass "fm-control: unverified and removed harnesses are refused, not guessed at"
 }
 
 # --- 2. backend capability matrix -------------------------------------------
@@ -502,8 +309,6 @@ test_unverified_harness_is_refused() {
 test_backend_key_capability_matrix() {
   local backend key
   for backend in tmux herdr; do
-    # C-u is the composer clear muse's interrupt needs; every session provider
-    # normalizes it (bin/backends/*.sh).
     for key in Escape Enter C-c C-u; do
       fm_control_backend_supports_key "$backend" "$key" \
         || fail "$backend should be able to deliver $key"
@@ -515,10 +320,10 @@ test_backend_key_capability_matrix() {
 }
 
 # A verified adapter is not automatically verified for every task kind, and the
-# check has to sit on the pre-stop side of a relaunch: muse has no primary
-# supervision protocol, so bin/fm-spawn.sh refuses it for a secondmate, and
-# discovering that only after the running agent was stopped would strand the
-# secondmate with no agent at all.
+# check has to sit on the pre-stop side of a relaunch: agy's separate primary
+# integration does not enable secondmate launches, so bin/fm-spawn.sh refuses
+# it for a secondmate, and discovering that only after the running agent was
+# stopped would strand the secondmate with no agent at all.
 test_harness_kind_capability() {
   local harness
   for harness in $VERIFIED_HARNESSES; do
@@ -527,9 +332,9 @@ test_harness_kind_capability() {
     fm_control_harness_supports_kind "$harness" scout \
       || fail "$harness should be able to run a scout task"
   done
-  fm_control_harness_supports_kind muse secondmate \
-    && fail "muse has no primary supervision protocol and must not claim a secondmate"
-  for harness in claude codex opencode pi grok kimi omp; do
+  fm_control_harness_supports_kind agy secondmate \
+    && fail "agy must not claim a secondmate"
+  for harness in claude codex pi omp; do
     fm_control_harness_supports_kind "$harness" secondmate \
       || fail "$harness should be able to run a secondmate"
   done
@@ -949,49 +754,6 @@ test_interrupt_without_acknowledgement_preserves_busy_state() {
   pass "fm-control interrupt: unconfirmed delivery preserves observed busy state"
 }
 
-test_muse_interrupt_confirms_adapter_acknowledgement() {
-  local dir root log out rc
-  dir=$(new_case confirmed)
-  add_task "$dir" t1 muse
-  alive_as "$dir" muse
-  root="$dir/muse-sessions"
-  log="$root/2026/08/08/session-1/session.jsonl"
-  mkdir -p "$(dirname "$log")"
-  printf '%s\n' \
-    "{\"schema_version\":1,\"payload_type\":\"runtime.session.metadata\",\"payload\":{\"kind\":\"metadata\",\"record\":{\"workspace_root\":\"$dir/wt-t1\"}}}" \
-    '{"schema_version":1,"payload_type":"runtime.session","payload":{"kind":"run","run_id":"run-1","event":{"kind":"started","prompt":"work"}}}' > "$log"
-  printf 'sessions_root=%s\nworkspace_root=%s\nbinding_id=test\n' \
-    "$root" "$dir/wt-t1" > "$dir/home/state/t1.muse-session"
-  out=$(FM_FAKE_MUSE_LOG="$log" run_control "$dir" t1 interrupt); rc=$?
-  expect_code 0 "$rc" "muse interrupt should observe its adapter acknowledgement"$'\n'"$out"
-  assert_contains "$out" "verified=agent-alive cancel=confirmed" \
-    "the result should report muse's cancelled terminal acknowledgement"
-  pass "fm-control interrupt: muse confirms cancellation from its session log"
-}
-
-test_interrupt_revalidates_agent_after_acknowledgement_wait() {
-  local dir root log out rc
-  dir=$(new_case ack-race)
-  add_task "$dir" t1 muse
-  alive_as "$dir" muse
-  root="$dir/muse-sessions"
-  log="$root/2026/08/08/session-1/session.jsonl"
-  mkdir -p "$(dirname "$log")"
-  printf '%s\n' \
-    "{\"schema_version\":1,\"payload_type\":\"runtime.session.metadata\",\"payload\":{\"kind\":\"metadata\",\"record\":{\"workspace_root\":\"$dir/wt-t1\"}}}" \
-    '{"schema_version":1,"payload_type":"runtime.session","payload":{"kind":"run","run_id":"run-1","event":{"kind":"started","prompt":"work"}}}' > "$log"
-  printf 'sessions_root=%s\nworkspace_root=%s\nbinding_id=test\n' \
-    "$root" "$dir/wt-t1" > "$dir/home/state/t1.muse-session"
-  out=$(FM_FAKE_MUSE_LOG="$log" FM_FAKE_MUSE_DISAPPEAR_BEFORE_ACK=1 \
-    run_control "$dir" t1 interrupt); rc=$?
-  expect_code 1 "$rc" "interrupt should fail when the agent stops during acknowledgement polling"
-  assert_contains "$out" "agent is 'dead' after its interrupt key" \
-    "the final postcondition should observe the agent after acknowledgement polling"
-  assert_not_contains "$out" "interrupt-delivered" \
-    "a stale pre-wait liveness proof must not be published"
-  pass "fm-control interrupt: postconditions are revalidated after acknowledgement polling"
-}
-
 test_exit_accepts_agent_stopped_by_busy_interrupt() {
   local dir out rc gen
   dir=$(new_case interrupt-stops)
@@ -1037,33 +799,6 @@ test_agent_that_does_not_stop_fails_closed() {
   pass "fm-control exit: a stubborn agent reports delivered input and an unconfirmed exit"
 }
 
-test_grok_interrupt_without_acknowledgement_reports_unconfirmed() {
-  local dir out rc
-  dir=$(new_case nosettle)
-  add_task "$dir" t1 grok
-  alive_as "$dir" grok
-  printf '╭────╮\n│    │\n╰────╯\n Ctrl+c:cancel\n' > "$dir/fake/pane"
-  out=$(run_control "$dir" t1 interrupt); rc=$?
-  expect_code 0 "$rc" "grok interrupt delivery should not depend on inferred cancellation"$'\n'"$out"
-  assert_contains "$out" "verified=agent-alive cancel=unconfirmed" \
-    "a rendered busy hint is not a cancellation acknowledgement"
-  pass "fm-control interrupt: grok reports delivery without claiming cancellation"
-}
-
-test_grok_idle_footer_does_not_confirm_cancellation() {
-  local dir out rc
-  dir=$(new_case settles)
-  add_task "$dir" t1 grok
-  alive_as "$dir" grok
-  printf '╭────╮\n│    │\n╰────╯\n Shift+Tab:mode │ Ctrl+.:shortcuts\n' > "$dir/fake/pane"
-  out=$(run_control "$dir" t1 interrupt); rc=$?
-  expect_code 0 "$rc" "grok interrupt delivery should succeed"$'\n'"$out"
-  assert_contains "$out" "verified=agent-alive cancel=unconfirmed" \
-    "an idle footer is not an explicit cancellation acknowledgement"
-  [ "$(keys_sent "$dir")" = "C-c" ] || fail "grok should receive C-c, got: $(keys_sent "$dir")"
-  pass "fm-control interrupt: grok's idle footer does not confirm cancellation"
-}
-
 # --- 6. marker non-regression -----------------------------------------------
 
 test_secondmate_control_command_carries_no_marker() {
@@ -1107,13 +842,7 @@ pi||
 pi|codex|
 claude|claude|
 codex|codex|
-opencode|opencode|
 omp|omp|
-grok|grok|
-kimi|kimi|
-cursor|cursor|
-muse|muse|
-rovo|rovo|
 agy|agy|'
   while IFS='|' read -r harness label want; do
     [ -n "$harness" ] || continue
@@ -1319,12 +1048,6 @@ test_afk_background_computation_is_not_worker_occupancy
 test_return_count_excludes_nine_preserved_stopped_records
 test_exit_types_each_harness_verified_command
 test_interrupt_sends_each_harness_verified_key
-test_devin_interrupt_invalidates_busy
-test_devin_idle_interrupt_sends_one_press
-test_devin_exit_after_turn_ended_types_quit_once
-test_devin_interrupt_dismisses_revert_picker
-test_devin_stuck_picker_refuses_and_exit_types_nothing
-test_opencode_interrupts_twice_and_others_once
 test_unverified_harness_is_refused
 test_harness_family_resolution
 test_relaunch_resume_flag_is_per_adapter_and_reference_owner
@@ -1354,12 +1077,8 @@ test_exit_refuses_an_open_background_picker
 test_exit_refuses_the_confirming_enter
 test_exit_names_a_picker_that_renders_after_the_submit
 test_interrupt_without_acknowledgement_preserves_busy_state
-test_muse_interrupt_confirms_adapter_acknowledgement
-test_interrupt_revalidates_agent_after_acknowledgement_wait
 test_exit_accepts_agent_stopped_by_busy_interrupt
 test_agent_that_does_not_stop_fails_closed
-test_grok_interrupt_without_acknowledgement_reports_unconfirmed
-test_grok_idle_footer_does_not_confirm_cancellation
 test_secondmate_control_command_carries_no_marker
 test_fm_send_still_marks_the_same_secondmate_task
 

@@ -50,7 +50,6 @@ as_session() {  # <home> <script>
 
 # The command string one tracked registration runs.
 claude_cmd() { jq -r --arg e "$1" '.hooks[$e][].hooks[] | select(.command | contains("fm-host-mirror.sh")) | .command' "$ROOT/.claude/settings.json"; }
-cursor_cmd() { jq -r --arg e "$1" '.hooks[$e][] | select(.command | contains("fm-host-mirror.sh")) | .command' "$ROOT/.cursor/hooks.json"; }
 
 # Inside an as_session script: one Claude prompt-submit (captain) or Stop
 # (main) hook payload carrying <text>, through the mirror's hook writer.
@@ -73,21 +72,16 @@ test_every_harness_registration_writes_the_mirror() {
   local home out
   home=$(make_home harnesses)
   CLAUDE_PROMPT=$(claude_cmd UserPromptSubmit) CLAUDE_STOP=$(claude_cmd Stop) \
-  CURSOR_PROMPT=$(cursor_cmd beforeSubmitPrompt) CURSOR_RESPONSE=$(cursor_cmd afterAgentResponse) \
   as_session "$home" '
-    run() { printf "%s" "$2" | env CLAUDE_PROJECT_DIR="$PRIMARY_ROOT" CURSOR_PROJECT_DIR="$PRIMARY_ROOT" \
+    run() { printf "%s" "$2" | env CLAUDE_PROJECT_DIR="$PRIMARY_ROOT" \
       bash -c "cd \"$PRIMARY_ROOT\" && $1"; }
     run "$CLAUDE_PROMPT" "{\"hook_event_name\":\"UserPromptSubmit\",\"prompt_id\":\"c1\",\"prompt\":\"claude captain\"}"
     run "$CLAUDE_STOP" "{\"hook_event_name\":\"Stop\",\"prompt_id\":\"c1\",\"last_assistant_message\":\"claude main\"}"
-    run "$CURSOR_PROMPT" "{\"hook_event_name\":\"beforeSubmitPrompt\",\"generation_id\":\"u1\",\"prompt\":\"cursor captain\",\"cursor_version\":\"x\"}"
-    run "$CURSOR_RESPONSE" "{\"hook_event_name\":\"afterAgentResponse\",\"generation_id\":\"u1\",\"text\":\"cursor main\",\"cursor_version\":\"x\"}"
   ' || fail "a tracked mirror hook failed"
   out=$(entries "$home")
   assert_equals "captain|claude captain
-main|claude main
-captain|cursor captain
-main|cursor main" "$out" "every tracked registration must write its captain prompt and main reply, in order"
-  pass "mirror: the Claude and Cursor registrations each write the captain's prompt and main's reply"
+main|claude main" "$out" "the tracked Claude registration must write its captain prompt and main reply, in order"
+  pass "mirror: the Claude registrations write the captain's prompt and main's reply"
 }
 
 # Non-host invariance: on a home opted out by config/supervision-host-off, every
@@ -102,14 +96,11 @@ test_home_that_opted_out_is_untouched() {
   snapshot() { (cd "$1/state" && find . -type f ! -name .lock | LC_ALL=C sort | while IFS= read -r f; do printf '%s %s\n' "$f" "$(cksum < "$f")"; done); }
   before=$(snapshot "$home")
   CLAUDE_PROMPT=$(claude_cmd UserPromptSubmit) CLAUDE_STOP=$(claude_cmd Stop) \
-  CURSOR_PROMPT=$(cursor_cmd beforeSubmitPrompt) CURSOR_RESPONSE=$(cursor_cmd afterAgentResponse) \
   as_session "$home" '
-    run() { printf "%s" "$2" | env CLAUDE_PROJECT_DIR="$PRIMARY_ROOT" CURSOR_PROJECT_DIR="$PRIMARY_ROOT" \
+    run() { printf "%s" "$2" | env CLAUDE_PROJECT_DIR="$PRIMARY_ROOT" \
       bash -c "cd \"$PRIMARY_ROOT\" && $1"; }
     run "$CLAUDE_PROMPT" "{\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"hello\"}"
-    run "$CURSOR_PROMPT" "{\"hook_event_name\":\"beforeSubmitPrompt\",\"prompt\":\"hello\",\"cursor_version\":\"x\"}"
     run "$CLAUDE_STOP" "{\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"hi\"}"
-    run "$CURSOR_RESPONSE" "{\"hook_event_name\":\"afterAgentResponse\",\"text\":\"hi\",\"cursor_version\":\"x\"}"
   ' > "$home/writers.out" 2>&1 || fail "a mirror registration failed on a home that opted out: $(cat "$home/writers.out")"
   [ ! -s "$home/writers.out" ] || fail "a mirror registration printed on a home that opted out: $(cat "$home/writers.out")"
   after=$(snapshot "$home")
@@ -118,25 +109,21 @@ test_home_that_opted_out_is_untouched() {
 }
 
 # Default-on for Claude: with no config/supervision-host, the Claude
-# registrations write the mirror, while Cursor's stay file-gated and write
-# nothing.
+# registrations write the mirror.
 test_home_without_the_file_mirrors_only_claude() {
   local home out
   home=$(make_home without-file 0)
   CLAUDE_PROMPT=$(claude_cmd UserPromptSubmit) CLAUDE_STOP=$(claude_cmd Stop) \
-  CURSOR_PROMPT=$(cursor_cmd beforeSubmitPrompt) CURSOR_RESPONSE=$(cursor_cmd afterAgentResponse) \
   as_session "$home" '
-    run() { printf "%s" "$2" | env CLAUDE_PROJECT_DIR="$PRIMARY_ROOT" CURSOR_PROJECT_DIR="$PRIMARY_ROOT" \
+    run() { printf "%s" "$2" | env CLAUDE_PROJECT_DIR="$PRIMARY_ROOT" \
       bash -c "cd \"$PRIMARY_ROOT\" && $1"; }
     run "$CLAUDE_PROMPT" "{\"hook_event_name\":\"UserPromptSubmit\",\"prompt_id\":\"c1\",\"prompt\":\"claude captain\"}"
     run "$CLAUDE_STOP" "{\"hook_event_name\":\"Stop\",\"prompt_id\":\"c1\",\"last_assistant_message\":\"claude main\"}"
-    run "$CURSOR_PROMPT" "{\"hook_event_name\":\"beforeSubmitPrompt\",\"generation_id\":\"u1\",\"prompt\":\"cursor captain\",\"cursor_version\":\"x\"}"
-    run "$CURSOR_RESPONSE" "{\"hook_event_name\":\"afterAgentResponse\",\"generation_id\":\"u1\",\"text\":\"cursor main\",\"cursor_version\":\"x\"}"
   ' || fail "a tracked mirror hook failed"
   out=$(entries "$home")
   assert_equals "captain|claude captain
-main|claude main" "$out" "only the Claude registrations may write the mirror on a home without the file"
-  pass "mirror: without config/supervision-host the Claude registrations write the mirror and Cursor's stay inert"
+main|claude main" "$out" "the Claude registrations must write the mirror on a home without the file"
+  pass "mirror: without config/supervision-host the Claude registrations write the mirror"
 }
 
 test_writers_are_inert_on_a_home_that_opted_out() {
@@ -160,8 +147,6 @@ test_operational_foreign_and_unowned_input_is_dropped() {
   as_session "$home" '
     printf "%s" "{\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"\342\201\243FIRSTMATE_OP: v1 watcher: signal: demo.status\"}" \
       | FM_ROOT_OVERRIDE="$PRIMARY_ROOT" "$MIRROR" hook claude
-    printf "%s" "{\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"from cursor\",\"cursor_version\":\"x\"}" \
-      | FM_ROOT_OVERRIDE="$PRIMARY_ROOT" "$MIRROR" hook claude
     printf "%s" "{\"hook_event_name\":\"PreToolUse\",\"prompt\":\"not dialog\"}" \
       | FM_ROOT_OVERRIDE="$PRIMARY_ROOT" "$MIRROR" hook claude
     printf "%s" "{\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"\\n\\n<task-notification>\\n<summary>Stop hook feedback</summary>\\n</task-notification>\"}" \
@@ -170,7 +155,7 @@ test_operational_foreign_and_unowned_input_is_dropped() {
       | FM_ROOT_OVERRIDE="$PRIMARY_ROOT" "$MIRROR" hook claude
   ' || fail "a writer failed"
   assert_equals "captain|kept" "$(entries "$home")" \
-    "operational input, a harness-started turn, a Cursor payload on the Claude registration, and a non-dialog event must not be mirrored"
+    "operational input, a harness-started turn, and a non-dialog event must not be mirrored"
 
   other=$(make_home unowned)
   sleep 30 &
@@ -445,16 +430,14 @@ test_recreated_mirror_continues_past_both_cursors() {
 # proven to record the session's dialog from its first captain prompt.
 test_only_proven_writers_are_verified() {
   local harness
-  for harness in claude cursor; do
-    "$MIRROR" verified "$harness" || fail "$harness has proven writers but is not verified"
-  done
-  for harness in codex grok opencode omp pi kimi unknown; do
+  "$MIRROR" verified claude || fail "claude has proven writers but is not verified"
+  for harness in codex omp pi agy cursor grok opencode kimi unknown; do
     if "$MIRROR" verified "$harness"; then
       fail "$harness has no proven writer but is verified"
     fi
   done
   expect_code 2 "$("$MIRROR" verified >/dev/null 2>&1; echo $?)" "verified without a harness must be a usage error"
-  pass "only Claude and Cursor, the primaries with proven writers, have a verified dialog mirror"
+  pass "only Claude, the primary with proven writers, has a verified dialog mirror"
 }
 
 test_every_harness_registration_writes_the_mirror

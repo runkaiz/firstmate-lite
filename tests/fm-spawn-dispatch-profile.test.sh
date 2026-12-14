@@ -43,19 +43,11 @@ make_spawn_fakebin() {
 shift
 exec "$@"
 SH
-  cat > "$fakebin/cursor-agent" <<'SH'
-#!/usr/bin/env bash
-if [ "${1:-}" = --list-models ]; then
-  [ "${FM_FAKE_CURSOR_LIST_STATUS:-0}" -eq 0 ] || exit "${FM_FAKE_CURSOR_LIST_STATUS}"
-  printf '%b\n' "${FM_FAKE_CURSOR_MODELS:-Available models\ncursor-grok-4.5-high - Grok 4.5 High}"
-fi
-exit 0
-SH
   cat > "$fakebin/quota-axi" <<'SH'
 #!/usr/bin/env bash
 exit 1
 SH
-  chmod +x "$fakebin/timeout" "$fakebin/cursor-agent" "$fakebin/quota-axi"
+  chmod +x "$fakebin/timeout" "$fakebin/quota-axi"
   make_spawn_pi_probe "$fakebin" pi
   printf '%s\n' "$fakebin"
 }
@@ -79,7 +71,7 @@ make_spawn_case() {
 
 enable_dispatch_profile() {
   local home=$1
-  printf '%s\n' '{"rules":[{"when":"current events","use":{"harness":"grok","model":"grok-4","effort":"high"}}],"default":{"harness":"codex","model":"gpt-5","effort":"medium"}}' \
+  printf '%s\n' '{"rules":[{"when":"current events","use":{"harness":"claude","model":"claude-sonnet-4-6","effort":"high"}}],"default":{"harness":"codex","model":"gpt-5","effort":"medium"}}' \
     > "$home/config/crew-dispatch.json"
 }
 
@@ -111,9 +103,6 @@ run_spawn() {
   CLAUDE_CONFIG_DIR="${FM_TEST_CLAUDE_CONFIG_DIR:-}" \
     FM_FAKE_LAUNCH_LOG="$launchlog" FM_FAKE_PANE_LOG="${FM_TEST_PANE_LOG:-}" \
     FM_FAKE_PI_VERSION="${FM_TEST_PI_VERSION:-0.84.0}" \
-    FM_FAKE_CURSOR_MODELS="${FM_TEST_CURSOR_MODELS:-}" \
-    FM_FAKE_CURSOR_LIST_STATUS="${FM_TEST_CURSOR_LIST_STATUS:-0}" \
-    GROK_HOME="$home/grok-home" \
     fm_test_run_spawn "$home" "$wt" "$fakebin" "$@"
 }
 
@@ -313,22 +302,6 @@ test_claude_spawn_refuses_when_the_brief_record_cannot_publish() {
   pass "a claude spawn whose launch-brief record cannot publish stops with a clear error and sends no launch"
 }
 
-test_non_cursor_launch_clears_inherited_cursor_markers() {
-  local rec id out status launch
-  id=profile-claude-cursor-markers-z1b
-  rec=$(make_spawn_case profile-claude-cursor-markers claude "$id")
-  read_case_record "$rec"
-
-  out=$(CURSOR_AGENT=1 CURSOR_INVOKED_AS=cursor-agent \
-    run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
-  status=$?
-  expect_code 0 "$status" "claude spawn under Cursor markers should succeed"
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI" \
-    "non-cursor launch must clear both inherited Cursor identity markers"
-  pass "non-cursor launches clear inherited Cursor identity markers"
-}
-
 test_relative_home_overrides_launch_with_absolute_cross_process_paths() {
   local rec id out status launch home_real
   id=profile-relative-paths-z1b
@@ -345,7 +318,7 @@ test_relative_home_overrides_launch_with_absolute_cross_process_paths() {
       FM_PROJECTS_OVERRIDE=home/projects FM_CONFIG_OVERRIDE=home/config \
       FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$WT_DIR" TMUX="fake,1,0" \
       CLAUDE_CONFIG_DIR='' FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" \
-      GROK_HOME=home/grok-home PATH="$FAKEBIN_DIR:$PATH" \
+      PATH="$FAKEBIN_DIR:$PATH" \
       "$SPAWN" "$id" "$PROJ_DIR" --mode no-mistakes --yolo off 2>&1
   )
   status=$?
@@ -374,7 +347,7 @@ test_home_defaults_preserve_absolute_or_resolve_relative_paths() {
       FM_PROJECTS_OVERRIDE=home/projects FM_CONFIG_OVERRIDE=home/config \
       FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$WT_DIR" TMUX="fake,1,0" \
       CLAUDE_CONFIG_DIR='' FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" \
-      GROK_HOME=home/grok-home PATH="$FAKEBIN_DIR:$PATH" \
+      PATH="$FAKEBIN_DIR:$PATH" \
       "$SPAWN" "$relative_id" "$PROJ_DIR" --mode no-mistakes --yolo off 2>&1
   )
   status=$?
@@ -394,7 +367,7 @@ test_home_defaults_preserve_absolute_or_resolve_relative_paths() {
       FM_PROJECTS_OVERRIDE="$linked_home/projects" FM_CONFIG_OVERRIDE="$linked_home/config" \
       FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$WT_DIR" TMUX="fake,1,0" \
       CLAUDE_CONFIG_DIR='' FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" \
-      GROK_HOME="$linked_home/grok-home" PATH="$FAKEBIN_DIR:$PATH" \
+      PATH="$FAKEBIN_DIR:$PATH" \
       "$SPAWN" "$absolute_id" "$PROJ_DIR" --mode no-mistakes --yolo off 2>&1
   )
   status=$?
@@ -422,7 +395,7 @@ test_absolute_override_spelling_is_preserved_in_launch_paths() {
       FM_PROJECTS_OVERRIDE="$linked_home/projects" FM_CONFIG_OVERRIDE="$linked_home/config" \
       FM_SPAWN_NO_GUARD=1 FM_FAKE_PANE_PATH="$WT_DIR" TMUX="fake,1,0" \
       CLAUDE_CONFIG_DIR='' FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" \
-      GROK_HOME="$linked_home/grok-home" PATH="$FAKEBIN_DIR:$PATH" \
+      PATH="$FAKEBIN_DIR:$PATH" \
       "$SPAWN" "$id" "$PROJ_DIR" --mode no-mistakes --yolo off 2>&1
   )
   status=$?
@@ -548,15 +521,15 @@ test_exhausted_profile_spawns_next_configured_candidate() {
   id=profile-quota-switch-z15
   rec=$(make_spawn_case profile-quota-switch claude "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":[{"harness":"grok","model":"grok-4","effort":"high"},{"harness":"codex","model":"gpt-5","effort":"medium"}]}' > "$HOME_DIR/config/crew-dispatch.json"
-  FM_HOME="$HOME_DIR" "$ROOT/bin/fm-quota-failover.sh" record --harness grok --model grok-4 --why "usage limit reached" \
+  printf '%s\n' '{"default":[{"harness":"claude","model":"claude-opus-4-7","effort":"high"},{"harness":"codex","model":"gpt-5","effort":"medium"}]}' > "$HOME_DIR/config/crew-dispatch.json"
+  HOME="$HOME_DIR/user-home" CLAUDE_CONFIG_DIR='' FM_HOME="$HOME_DIR" "$ROOT/bin/fm-quota-failover.sh" record --harness claude --model claude-opus-4-7 --why "usage limit reached" \
     || fail "recording the quota failure should succeed"
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
-    "$id" "$PROJ_DIR" --harness grok --model grok-4 --effort high)
+    "$id" "$PROJ_DIR" --harness claude --model claude-opus-4-7 --effort high)
   status=$?
   expect_code 0 "$status" "spawn on an exhausted profile should launch the next candidate: $out"
-  assert_contains "$out" "quota: grok grok-4 is exhausted" "spawn did not explain the switch"
+  assert_contains "$out" "quota: claude claude-opus-4-7 is exhausted" "spawn did not explain the switch"
   assert_contains "$out" "spawned $id harness=codex" "spawn did not launch the next configured candidate"
   assert_meta_profile "$HOME_DIR/state/$id.meta" codex gpt-5 medium
   pass "a spawn on a known-exhausted profile launches the next configured candidate"
@@ -567,15 +540,15 @@ test_spawn_defers_when_every_candidate_is_exhausted() {
   id=profile-quota-defer-z16
   rec=$(make_spawn_case profile-quota-defer claude "$id")
   read_case_record "$rec"
-  printf '%s\n' '{"default":[{"harness":"grok","model":"grok-4","effort":"high"},{"harness":"codex","model":"gpt-5","effort":"medium"}]}' > "$HOME_DIR/config/crew-dispatch.json"
-  FM_HOME="$HOME_DIR" "$ROOT/bin/fm-quota-failover.sh" record --harness grok --model grok-4 >/dev/null
-  FM_HOME="$HOME_DIR" "$ROOT/bin/fm-quota-failover.sh" record --harness codex --model gpt-5 >/dev/null
+  printf '%s\n' '{"default":[{"harness":"claude","model":"claude-opus-4-7","effort":"high"},{"harness":"codex","model":"gpt-5","effort":"medium"}]}' > "$HOME_DIR/config/crew-dispatch.json"
+  HOME="$HOME_DIR/user-home" CLAUDE_CONFIG_DIR='' FM_HOME="$HOME_DIR" "$ROOT/bin/fm-quota-failover.sh" record --harness claude --model claude-opus-4-7 >/dev/null
+  HOME="$HOME_DIR/user-home" CLAUDE_CONFIG_DIR='' FM_HOME="$HOME_DIR" "$ROOT/bin/fm-quota-failover.sh" record --harness codex --model gpt-5 >/dev/null
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
-    "$id" "$PROJ_DIR" --harness grok --model grok-4 --effort high)
+    "$id" "$PROJ_DIR" --harness claude --model claude-opus-4-7 --effort high)
   status=$?
   expect_code 75 "$status" "spawn with no quota left anywhere should defer"
-  assert_contains "$out" "deferred: grok grok-4 is exhausted" "the deferral did not say why"
+  assert_contains "$out" "deferred: claude claude-opus-4-7 is exhausted" "the deferral did not say why"
   assert_absent "$HOME_DIR/state/$id.meta" "a deferred spawn must leave no task record"
   pass "a spawn with every configured candidate exhausted defers with exit 75"
 }
@@ -805,207 +778,19 @@ test_codex_crewmate_launch_disables_the_hook_layer() {
   pass "a codex crewmate launches with no hook layer and keeps its turn-end signal"
 }
 
-
-
-test_grok_threads_model_and_reasoning_effort() {
-  local rec id out status launch
-  id=profile-grok-z5
-  rec=$(make_spawn_case profile-grok grok "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model grok-4 --effort high)
-  status=$?
-  expect_code 0 "$status" "grok spawn with profile flags should succeed"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" grok grok-4 high
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "grok --always-approve --model 'grok-4' --reasoning-effort 'high'" \
-    "grok launch did not thread model and reasoning-effort flags"
-  assert_not_contains "$launch" "--effort" "grok launch must use --reasoning-effort, not --effort"
-  pass "grok receives --model and --reasoning-effort profile flags"
-}
-
-test_grok_omits_invalid_max_reasoning_effort() {
-  local rec id out status launch
-  id=profile-grok-max-z6
-  rec=$(make_spawn_case profile-grok-max grok "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model grok-4 --effort max)
-  status=$?
-  expect_code 0 "$status" "grok spawn with unsupported max reasoning effort should omit the effort flag"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" grok grok-4 max
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "grok --always-approve --model 'grok-4' \"\$('${ROOT}/bin/fm-operational-input.sh' encode launch-brief < " \
-    "grok launch did not preserve the model flag and typed brief when max effort was omitted"
-  assert_not_contains "$launch" "--reasoning-effort" "grok launch must omit unsupported max reasoning effort"
-  assert_not_contains "$launch" "--effort" "grok launch must not fall back to --effort for reasoning effort"
-  pass "grok omits unsupported max reasoning effort"
-}
-
-test_grok_omits_invalid_xhigh_reasoning_effort() {
-  local rec id out status launch
-  id=profile-grok-xhigh-z6b
-  rec=$(make_spawn_case profile-grok-xhigh grok "$id")
-  read_case_record "$rec"
-
-  # grok 0.2.99 rejects xhigh (accepted set is only low|medium|high).
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model grok-4 --effort xhigh)
-  status=$?
-  expect_code 0 "$status" "grok spawn with unsupported xhigh reasoning effort should omit the effort flag"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" grok grok-4 xhigh
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "grok --always-approve --model 'grok-4' \"\$('${ROOT}/bin/fm-operational-input.sh' encode launch-brief < " \
-    "grok launch did not preserve the model flag and typed brief when xhigh effort was omitted"
-  assert_not_contains "$launch" "--reasoning-effort" "grok launch must omit unsupported xhigh reasoning effort"
-  assert_not_contains "$launch" "--effort" "grok launch must not fall back to --effort for reasoning effort"
-  pass "grok omits unsupported xhigh reasoning effort"
-}
-
-test_cursor_threads_model_workspace_and_omits_effort_axis() {
-  local rec id out status launch
-  id=profile-cursor-z6c
-  rec=$(make_spawn_case profile-cursor cursor "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
-    --model cursor-grok-4.5-high --effort high)
-  status=$?
-  expect_code 0 "$status" "cursor spawn with a model-qualified reasoning class should succeed"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" cursor cursor-grok-4.5-high high
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "--trust --yolo --model 'cursor-grok-4.5-high' --workspace '$WT_DIR'" \
-    "cursor launch did not carry trust, autonomy, model, and exact workspace flags"
-  # The executable is RESOLVED, never named: `cursor` is not the CLI, so a
-  # literal `cursor agent` command cannot run on a machine that has only the
-  # real installed names.
-  assert_not_contains "$launch" "cursor agent --trust" \
-    "cursor launch must resolve its executable, not invoke a literal 'cursor agent'"
-  assert_contains "$launch" "cursor-agent" "cursor launch did not resolve a cursor executable"
-  # -w/--worktree would allocate a SECOND worktree under ~/.cursor/worktrees and
-  # break the isolation contract the spawn assertion depends on.
-  assert_not_contains "$launch" " --worktree" "cursor launch must never allocate a second worktree"
-  assert_not_contains "$launch" " -w " "cursor launch must never allocate a second worktree"
-  # An inherited CLAUDECODE would otherwise outrank cursor's own marker.
-  assert_contains "$launch" "env -u CLAUDECODE" "cursor launch must clear foreign primary markers"
-  assert_contains "$launch" "encode launch-brief" "cursor launch did not deliver the brief positionally"
-  assert_not_contains "$launch" "--effort" "cursor launch must not invent a separate effort flag"
-  assert_not_contains "$launch" "--reasoning-effort" "cursor launch must not invent a separate reasoning-effort flag"
-  assert_grep 'harness=cursor' "$HOME_DIR/state/$id.meta" "cursor harness was not recorded in meta"
-  assert_grep 'model=cursor-grok-4.5-high' "$HOME_DIR/state/$id.meta" "cursor model was recorded as default"
-  pass "cursor receives its model-qualified reasoning class and exact task workspace"
-}
-
-test_cursor_refuses_model_absent_from_live_catalog() {
-  local rec id out status
-  id=profile-cursor-unsupported-z6d
-  rec=$(make_spawn_case profile-cursor-unsupported cursor "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
-    --model cursor-grok-4.5)
-  status=$?
-  expect_code 1 "$status" "cursor spawn should refuse a model absent from a successful catalog"
-  assert_contains "$out" "Cursor model 'cursor-grok-4.5' is not available" \
-    "cursor model refusal did not identify the unavailable model"
-  assert_contains "$out" "--list-models" \
-    "cursor model refusal did not tell the caller how to find valid ids"
-  [ ! -s "$LAUNCH_LOG" ] || fail "cursor model refusal must happen before launch"
-  pass "cursor refuses model ids absent from its resolved binary's live catalog"
-}
-
-test_cursor_failed_catalog_probe_does_not_block_spawn() {
-  local rec id out status launch
-  id=profile-cursor-catalog-unreachable-z6e
-  rec=$(make_spawn_case profile-cursor-catalog-unreachable cursor "$id")
-  read_case_record "$rec"
-
-  FM_TEST_CURSOR_LIST_STATUS=124 \
-    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" \
-      --model cursor-catalog-unreachable)
-  status=$?
-  expect_code 0 "$status" "cursor spawn should fail open when the bounded catalog query fails"
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "--model 'cursor-catalog-unreachable'" \
-    "failed catalog lookup incorrectly removed the requested model"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" cursor cursor-catalog-unreachable default
-  pass "cursor preserves the requested model when its live catalog is unreachable"
-}
-
-test_opencode_threads_model_and_effort_variant() {
-  local rec id out status launch
-  id=profile-opencode-z7
-  rec=$(make_spawn_case profile-opencode opencode "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model anthropic/claude-sonnet-4-5 --effort high)
-  status=$?
-  expect_code 0 "$status" "opencode spawn with model and effort should succeed"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" opencode anthropic/claude-sonnet-4-5 high
-  launch=$(cat "$LAUNCH_LOG")
-  # opencode 1.18.32's config schema carries per-model reasoning effort as
-  # agent.<name>.variant, so the effort rides the OPENCODE_CONFIG_CONTENT JSON
-  # the launch already writes, keyed to the resolved model on the default
-  # build agent, never as a launch flag.
-  assert_contains "$launch" \
-    "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"*\":\"allow\"},\"agent\":{\"build\":{\"model\":\"anthropic/claude-sonnet-4-5\",\"variant\":\"high\"}}}' opencode --model 'anthropic/claude-sonnet-4-5' --prompt" \
-    "opencode launch did not write the effort as the build agent's variant in its config"
-  assert_not_contains "$launch" "--effort" "opencode launch must not pass unsupported --effort"
-  assert_not_contains "$launch" "--variant" "opencode launch must not pass run-only --variant"
-  assert_not_contains "$launch" "--thinking" "opencode launch must not pass pi thinking flag"
-  pass "opencode receives --model and the effort as its config's agent variant"
-}
-
-test_opencode_without_effort_keeps_launch_config_unchanged() {
-  local rec id out status launch
-  id=profile-opencode-noeffort-z7b
-  rec=$(make_spawn_case profile-opencode-noeffort opencode "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model anthropic/claude-sonnet-4-5)
-  status=$?
-  expect_code 0 "$status" "opencode spawn without effort should succeed"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" opencode anthropic/claude-sonnet-4-5 default
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" \
-    "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"*\":\"allow\"}}' opencode --model 'anthropic/claude-sonnet-4-5' --prompt" \
-    "opencode launch without effort must keep the permission-only config byte-identical"
-  assert_not_contains "$launch" '"variant"' "opencode launch without effort must not write a variant"
-  pass "opencode without an effort keeps its launch config unchanged"
-}
-
-test_opencode_emits_variant_for_openai_family_effort() {
-  local rec id out status launch
-  id=profile-opencode-openai-z7c
-  rec=$(make_spawn_case profile-opencode-openai opencode "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model openai/gpt-5.6-sol --effort xhigh)
-  status=$?
-  expect_code 0 "$status" "opencode spawn with an openai model and effort should succeed"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" opencode openai/gpt-5.6-sol xhigh
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" \
-    "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"*\":\"allow\"},\"agent\":{\"build\":{\"model\":\"openai/gpt-5.6-sol\",\"variant\":\"xhigh\"}}}' opencode --model 'openai/gpt-5.6-sol' --prompt" \
-    "opencode launch did not write the openai family effort as the build agent's variant"
-  pass "opencode emits the variant for an effort the openai family exposes"
-}
-
-test_opencode_omits_variant_when_model_family_lacks_effort() {
-  local rec id out status launch
-  id=profile-opencode-omit-z7d
-  rec=$(make_spawn_case profile-opencode-omit opencode "$id")
-  read_case_record "$rec"
-
-  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model anthropic/claude-sonnet-4-5 --effort medium)
-  status=$?
-  expect_code 0 "$status" "opencode spawn with an unsupported family effort should succeed"
-  assert_meta_profile "$HOME_DIR/state/$id.meta" opencode anthropic/claude-sonnet-4-5 medium
-  launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" \
-    "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"*\":\"allow\"}}' opencode --model 'anthropic/claude-sonnet-4-5' --prompt" \
-    "opencode must keep the permission-only config when the model family lacks the effort"
-  assert_not_contains "$launch" '"variant"' "opencode must omit the variant when the model family lacks the effort"
-  pass "opencode omits the variant for an effort outside the model family's list"
+test_removed_harnesses_refuse_spawn() {
+  local harness rec id out status
+  for harness in cursor opencode grok kimi gemini muse rovo devin; do
+    id="removed-$harness-z5"
+    rec=$(make_spawn_case "removed-$harness" claude "$id")
+    read_case_record "$rec"
+    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness "$harness")
+    status=$?
+    expect_code 1 "$status" "removed harness '$harness' must refuse spawn: $out"
+    [ ! -s "$LAUNCH_LOG" ] || fail "removed harness '$harness' launched despite refusal"
+    assert_absent "$HOME_DIR/state/$id.meta" "removed harness '$harness' wrote task metadata"
+  done
+  pass "all 8 removed adapters refuse spawn cleanly before endpoint or metadata creation"
 }
 
 test_native_effort_validator_keeps_axes_separate() {
@@ -1360,7 +1145,7 @@ test_pi_exclude_tools_absent_and_empty_lists() {
 
 test_exclude_tools_non_pi_runtime_refuses_non_empty_list() {
   local harness rec id out status
-  for harness in claude codex grok; do
+  for harness in claude codex omp; do
     id="excl-refuse-${harness}-z9i"
     rec=$(make_spawn_case "excl-refuse-${harness}" "$harness" "$id")
     read_case_record "$rec"
@@ -1496,7 +1281,7 @@ test_claude_forwards_firstmate_config_dir_when_set() {
   status=$?
   expect_code 0 "$status" "claude spawn with CLAUDE_CONFIG_DIR set should succeed"
   launch=$(cat "$LAUNCH_LOG")
-  assert_contains "$launch" "CLAUDE_CONFIG_DIR='$CASE_DIR/claude-work' env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI CLAUDE_CODE_DISABLE_FAST_MODE=1 CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude --dangerously-skip-permissions $(claude_worker_add_dirs "$HOME_DIR" "$id")--settings '$HOME_DIR/state/$id.claude-settings.json'" \
+  assert_contains "$launch" "CLAUDE_CONFIG_DIR='$CASE_DIR/claude-work' CLAUDE_CODE_DISABLE_FAST_MODE=1 CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude --dangerously-skip-permissions $(claude_worker_add_dirs "$HOME_DIR" "$id")--settings '$HOME_DIR/state/$id.claude-settings.json'" \
     "claude launch did not forward firstmate's CLAUDE_CONFIG_DIR to the crewmate pane"
   pass "claude forwards firstmate's CLAUDE_CONFIG_DIR so the crewmate uses the same credential store"
 }
@@ -1562,8 +1347,7 @@ assert_browser_mcp_launch() {
 python3 - "$@" <<'PYTHON'
 import json, os, sys
 with open(os.environ['FM_BROWSER_CAPTURE'], 'w') as f:
-    json.dump({'argv': sys.argv[1:], 'opencode': os.environ.get('OPENCODE_CONFIG_CONTENT'),
-               'gemini': os.environ.get('GEMINI_CLI_SYSTEM_SETTINGS_PATH')}, f)
+    json.dump({'argv': sys.argv[1:]}, f)
 PYTHON
 SH
   chmod +x "$FAKEBIN_DIR/$harness"
@@ -1598,18 +1382,6 @@ elif harness == 'codex':
             assert actual['transport']['command'] == command
             assert actual['transport']['args'] == [config]
     assert 'service_tier="default"' in overrides
-elif harness == 'opencode':
-    settings = json.loads(data['opencode'])
-    assert settings['permission'] == {'*': 'allow'}
-    assert settings['agent']['build']['variant'] == 'high'
-    if 'mcp' in settings:
-        entry = settings['mcp']['browser']
-        assert entry['type'] == 'local' and entry['enabled'] is True
-        server = {'command': entry['command'][0], 'args': entry['command'][1:]}
-elif harness == 'gemini':
-    settings = json.loads(Path(data['gemini']).read_text())
-    assert set(settings['hooks']) == {'BeforeAgent', 'AfterAgent', 'SessionEnd'}
-    server = settings.get('mcpServers', {}).get('browser')
 if expected == 'attached':
     assert server == {'command': command, 'args': [config]}, server
 else:
@@ -1626,8 +1398,8 @@ PYTHON
 }
 
 test_browser_mcp_attaches_to_supported_launches() {
-  local harness kind rec id out profile_args target
-  for harness in claude codex opencode; do
+  local harness kind rec id out target
+  for harness in claude codex; do
     for kind in ship scout; do
       id="browser-$harness-$kind"
       rec=$(make_spawn_case "$id" "$harness" "$id")
@@ -1635,12 +1407,10 @@ test_browser_mcp_attaches_to_supported_launches() {
       mv "$HOME_DIR/config" "$HOME_DIR/pinned config's"
       ln -s "pinned config's" "$HOME_DIR/config"
       write_browser_mcp_pins "$HOME_DIR"
-      profile_args=()
-      [ "$harness" != opencode ] || profile_args=(--model openai/gpt-5 --effort high)
       if [ "$kind" = scout ]; then
-        out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout "${profile_args[@]}")
+        out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
       else
-        out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "${profile_args[@]}")
+        out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
       fi
       expect_code 0 "$?" "$harness $kind spawn failed: $out"
       assert_browser_mcp_launch "$harness" "$id" attached
@@ -1652,11 +1422,11 @@ exec "$(dirname "$0")/tmux-original" "$@"
 SH
       chmod +x "$FAKEBIN_DIR/tmux"
       target=$(sed -n 's/^window=//p' "$HOME_DIR/state/$id.meta")
-      out=$(FM_FAKE_DUPLICATE_WINDOW="${target#*:}" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch "${profile_args[@]}")
+      out=$(FM_FAKE_DUPLICATE_WINDOW="${target#*:}" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch)
       expect_code 0 "$?" "$harness $kind relaunch failed: $out"
       assert_browser_mcp_launch "$harness" "$id" attached
       write_browser_mcp_pins "$HOME_DIR" 0000000000000000000000000000000000000000000000000000000000000000
-      if out=$(FM_FAKE_DUPLICATE_WINDOW="${target#*:}" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch "${profile_args[@]}"); then
+      if out=$(FM_FAKE_DUPLICATE_WINDOW="${target#*:}" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch); then
         fail "$harness $kind relaunch accepted a drifted pin"
       fi
       assert_contains "$out" 'not the pinned chrome_sha256' 'relaunch must recheck the pins'
@@ -1668,7 +1438,7 @@ SH
 
 test_browser_mcp_bad_pin_refuses_supported_launches() {
   local harness kind rec id out
-  for harness in claude codex opencode; do
+  for harness in claude codex; do
     for kind in ship scout; do
       id="browser-bad-$harness-$kind"
       rec=$(make_spawn_case "$id" "$harness" "$id")
@@ -1691,40 +1461,14 @@ test_browser_mcp_bad_pin_refuses_supported_launches() {
   pass 'every supported runtime refuses invalid pins before provisioning ships and scouts'
 }
 
-test_browser_mcp_gemini_remains_unattached() {
-  local kind pin rec id out
-  for kind in ship scout; do
-    for pin in valid invalid; do
-      id="browser-gemini-$kind-$pin"
-      rec=$(make_spawn_case "$id" gemini "$id")
-      read_case_record "$rec"
-      if [ "$pin" = valid ]; then
-        write_browser_mcp_pins "$HOME_DIR"
-      else
-        write_browser_mcp_pins "$HOME_DIR" 0000000000000000000000000000000000000000000000000000000000000000
-      fi
-      if [ "$kind" = scout ]; then
-        out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
-      else
-        out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
-      fi
-      expect_code 0 "$?" "Gemini $kind with $pin browser pins failed: $out"
-      assert_browser_mcp_launch gemini "$id" absent
-    done
-  done
-  pass 'Gemini ships and scouts remain unattached regardless of browser pins'
-}
-
 test_browser_mcp_absent_and_unsupported_launches() {
-  local harness rec id out profile_args
-  for harness in claude codex opencode gemini pi; do
+  local harness rec id out
+  for harness in claude codex pi; do
     id="browser-none-$harness"
     rec=$(make_spawn_case "$id" "$harness" "$id")
     read_case_record "$rec"
     case "$harness" in pi*) write_browser_mcp_pins "$HOME_DIR" 0000000000000000000000000000000000000000000000000000000000000000 ;; esac
-    profile_args=()
-    [ "$harness" != opencode ] || profile_args=(--model openai/gpt-5 --effort high)
-    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "${profile_args[@]}")
+    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
     expect_code 0 "$?" "$harness spawn without a supported browser configuration failed: $out"
     assert_browser_mcp_launch "$harness" "$id" absent
   done
@@ -2108,7 +1852,7 @@ claude_expected_launch() {  # <launch> <home> <id> <permission-flag>
   [ "$(printf '%s' "$doorbell" | "$ROOT/bin/fm-operational-input.sh" doorbell-kind)" = launch-brief ] \
     || doorbell="not a launch-brief doorbell"
   quoted="'$(printf '%s' "$doorbell" | sed "s/'/'\\\\''/g")'"
-  printf '%s' "export COMPACT_ADVISER_DISABLE=1; $(task_inbox_export "$2" "$3")$(fm_test_launch_git_prefix "$1")env -u CURSOR_AGENT -u CURSOR_INVOKED_AS -u GEMINI_CLI CLAUDE_CODE_DISABLE_FAST_MODE=1 CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude $4 $(claude_worker_add_dirs "$2" "$3")--settings '$2/state/$3.claude-settings.json' $CLAUDE_CONTROL_CHANNEL_FLAG $quoted"
+  printf '%s' "export COMPACT_ADVISER_DISABLE=1; $(task_inbox_export "$2" "$3")$(fm_test_launch_git_prefix "$1")CLAUDE_CODE_DISABLE_FAST_MODE=1 CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false CLAUDE_CODE_SEND_FEEDBACK=0 claude $4 $(claude_worker_add_dirs "$2" "$3")--settings '$2/state/$3.claude-settings.json' $CLAUDE_CONTROL_CHANNEL_FLAG $quoted"
 }
 
 test_claude_permission_mode_bypass_matches_absent_launch() {
@@ -2348,7 +2092,6 @@ if [ "${1:-}" = --fast-mode ]; then
 fi
 
 if [ "${1:-}" = --browser-mcp ]; then
-  test_browser_mcp_gemini_remains_unattached
   test_browser_mcp_attaches_to_supported_launches
   test_browser_mcp_bad_pin_refuses_supported_launches
   test_browser_mcp_absent_and_unsupported_launches
@@ -2366,7 +2109,6 @@ test_launch_profile_reports_controls_without_inventing_effective_values
 test_no_profile_keeps_claude_profile_defaults
 test_claude_launch_brief_publishes_record_doorbell
 test_claude_spawn_refuses_when_the_brief_record_cannot_publish
-test_non_cursor_launch_clears_inherited_cursor_markers
 test_relative_home_overrides_launch_with_absolute_cross_process_paths
 test_home_defaults_preserve_absolute_or_resolve_relative_paths
 test_absolute_override_spelling_is_preserved_in_launch_paths
@@ -2384,16 +2126,7 @@ test_codex_threads_model_and_effort
 test_codex_threads_model_and_max_effort
 test_codex_omits_max_effort_for_unsupported_model
 test_codex_crewmate_launch_disables_the_hook_layer
-test_grok_threads_model_and_reasoning_effort
-test_grok_omits_invalid_max_reasoning_effort
-test_grok_omits_invalid_xhigh_reasoning_effort
-test_cursor_threads_model_workspace_and_omits_effort_axis
-test_cursor_refuses_model_absent_from_live_catalog
-test_cursor_failed_catalog_probe_does_not_block_spawn
-test_opencode_threads_model_and_effort_variant
-test_opencode_without_effort_keeps_launch_config_unchanged
-test_opencode_emits_variant_for_openai_family_effort
-test_opencode_omits_variant_when_model_family_lacks_effort
+test_removed_harnesses_refuse_spawn
 test_native_effort_validator_keeps_axes_separate
 test_native_pi_ultra_is_explicit_and_model_scoped
 test_batch_preserves_native_ultra
@@ -2416,7 +2149,6 @@ test_lavish_absent_config_preserves_destination_ambient
 test_browser_mcp_attaches_to_supported_launches
 test_browser_mcp_bad_pin_refuses_supported_launches
 test_browser_mcp_absent_and_unsupported_launches
-test_browser_mcp_gemini_remains_unattached
 test_claude_omits_config_dir_prefix_when_unset
 test_claude_permission_mode_bypass_matches_absent_launch
 test_claude_permission_mode_auto_swaps_only_the_permission_flag

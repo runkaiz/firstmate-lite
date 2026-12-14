@@ -562,7 +562,7 @@ assert serial["selection"].split(";")[-1] == "jobs=1"
 PY
 
   timeout_repo="$tmp/timeout-repo"
-  timeout_script=tests/fm-vendor-auth-probe.test.sh
+  timeout_script=tests/fm-classify-decision-key.test.sh
   mkdir -p "$timeout_repo/bin" "$timeout_repo/tests"
   cp "$RUNNER" "$timeout_repo/bin/fm-test-run.sh"
   cp "$ROOT/tests/git-config-helpers.sh" "$timeout_repo/tests/"
@@ -588,7 +588,7 @@ SH
   rc=$?
   set -e
   [ "$rc" -eq 1 ] || fail "single-script automatic timeout must fail the run, got $rc"
-  grep -Eq '^FM_TEST_END .+ tests/fm-vendor-auth-probe\.test\.sh exit=124 ' "$tmp/timeout.out" \
+  grep -Eq '^FM_TEST_END .+ tests/fm-classify-decision-key\.test\.sh exit=124 ' "$tmp/timeout.out" \
     || fail "single unproven changed script did not receive the automatic timeout: $(cat "$tmp/timeout.out")"
   [ ! -e "$timeout_repo/should-not-run" ] || fail "automatic timeout helper did not own the single changed script"
 
@@ -721,7 +721,7 @@ test_family_proofs_run_in_separate_concurrent_phases() {
   cp "$ROOT/bin/fm-timeout-lib.sh" "$repo/bin/fm-timeout-lib.sh"
   chmod +x "$repo/bin/fm-test-run.sh"
   for script in \
-    fm-dod-lib.test.sh fm-vendor-auth-probe.test.sh \
+    fm-dod-lib.test.sh fm-classify-decision-key.test.sh \
     fm-pr-check-security.test.sh fm-teardown.test.sh; do
     cat >"$repo/tests/$script" <<'SH'
 #!/usr/bin/env bash
@@ -733,7 +733,7 @@ SH
 
   (cd "$repo" && bin/fm-test-run.sh \
       tests/fm-pr-check-security.test.sh tests/fm-dod-lib.test.sh \
-      tests/fm-teardown.test.sh tests/fm-vendor-auth-probe.test.sh --jobs 4) \
+      tests/fm-teardown.test.sh tests/fm-classify-decision-key.test.sh --jobs 4) \
     >"$tmp/out" 2>"$tmp/err" \
     || fail "cross-family phase fixture failed: $(cat "$tmp/err")"
 
@@ -1061,9 +1061,9 @@ test_list_scheduled_non_lane_selections_use_serial_weights() {
   local -a scripts=(
     tests/fm-operational-input.test.sh
     tests/fm-lint.test.sh
-    tests/fm-muse-harness.test.sh
+    tests/fm-agy-harness.test.sh
     tests/fm-captain-hold-lifecycle.test.sh
-    tests/fm-kimi-harness.test.sh
+    tests/fm-omp-harness.test.sh
     tests/fm-brief.test.sh
   )
   tmp=$(fm_test_tmproot fm-test-run-non-lane-schedule)
@@ -1081,8 +1081,8 @@ test_list_scheduled_non_lane_selections_use_serial_weights() {
     printf '\n' >>"$repo/$script"
   done
   printf '%s\n' \
-    tests/fm-kimi-harness.test.sh \
-    tests/fm-muse-harness.test.sh \
+    tests/fm-omp-harness.test.sh \
+    tests/fm-agy-harness.test.sh \
     tests/fm-brief.test.sh \
     tests/fm-captain-hold-lifecycle.test.sh \
     tests/fm-lint.test.sh \

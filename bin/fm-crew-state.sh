@@ -1182,7 +1182,7 @@ if [ "$TASK_BACKEND" = herdr ]; then
         BUSY_SOURCE=${BUSY_RECORD#* }
         BUSY_SOURCE=${BUSY_SOURCE%% *}
         case "$BUSY_SOURCE" in
-          *-hook|*-ext|opencode-plugin)
+          *-hook|*-ext)
             if fm_busy_source_trusted "$HARNESS" "$BUSY_SOURCE"; then
               emit working pane "harness busy ($BUSY_SOURCE)"
             fi

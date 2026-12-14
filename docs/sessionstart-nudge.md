@@ -26,8 +26,8 @@ The tier is a property of the harness surface, not of the home.
 
 | Tier | What the adapter does | Used by |
 | --- | --- | --- |
-| Run | Executes `bin/fm-session-start.sh` through the native session-open adapter and gates its ordered digest into model context before the first turn. | Claude, `codex exec`, omp, Cursor, agy |
-| Nudge | Asks the agent to run the digest through the native adapter or the tracked session-start instruction. | Grok, OpenCode, and run-tier sources routed to the nudge |
+| Run | Executes `bin/fm-session-start.sh` through the native session-open adapter and gates its ordered digest into model context before the first turn. | Claude, `codex exec`, omp, agy |
+| Nudge | Asks the agent to run the digest through the native adapter or the tracked session-start instruction. | Run-tier sources routed to the nudge |
 
 Codex's interactive TUI has no tracked session-open, compaction, or re-emit channel and is not covered by either tier.
 
@@ -38,12 +38,8 @@ Codex's interactive TUI has no tracked session-open, compaction, or re-emit chan
 | Claude | Run | [Claude](#claude) |
 | Codex exec | Run | [Codex exec](#codex-exec) |
 | Codex interactive TUI | Uncovered | [Codex interactive TUI](#codex-interactive-tui) |
-| OpenCode | Nudge | [OpenCode](#opencode) |
-| Grok | Nudge | [Grok](#grok) |
-| Cursor | Run | [Cursor](#cursor) |
 | omp | Run | [omp](#omp) |
 | Antigravity CLI TUI | Run | [Antigravity CLI](#antigravity-cli) |
-| Cursor compaction | Uncovered | [Cursor compaction](#cursor-compaction) |
 
 ### Why the run tier exists
 
@@ -251,47 +247,6 @@ Codex 0.146.0 does not fire the tracked project `SessionStart` hook in its inter
 Firstmate ships no global hook and has no tracked compaction or re-emit channel for it.
 Firstmate does not claim instruction-refresh delivery for this surface.
 
-### OpenCode
-
-OpenCode is a nudge-tier harness.
-The `.opencode/plugins/fm-primary-sessionstart-nudge.js` plugin does three things:
-
-- It listens for `session.created`.
-- It runs once per session id.
-- It calls `client.session.promptAsync` only when the wrapper prints a nudge.
-
-Interactive TUI delivery is supported.
-Headless `opencode run` is intentionally fail-open, because the process can exit before the queued turn.
-That early exit is also why OpenCode cannot use the run tier.
-
-The OpenCode nudge runs only on `session.created`.
-The watcher-arm and turn-end plugins run later, on `session.idle`.
-The guard lets the watcher coordinator act first, so the plugins do not race for one lifecycle event.
-
-### Grok
-
-Grok is a nudge-tier harness.
-`.grok/hooks/fm-primary-sessionstart-nudge.json` registers a project `SessionStart` hook and invokes the wrapper through inline-defaulted `${GROK_WORKSPACE_ROOT:-}`.
-The project hook runs when the checkout is trusted.
-Grok currently discards hook stdout from model context.
-So this path is intentionally fail-open and cannot use the run tier.
-
-Grok's guaranteed-loading alternative is a global token-guarded hook like the pattern used by `bin/fm-spawn.sh`.
-That alternative expands trust and writes outside this repository.
-So Firstmate never installs it or grants folder trust automatically.
-
-### Cursor
-
-Cursor is a run-tier harness for session open.
-`.cursor/hooks.json` registers `sessionStart`, anchored through `$CURSOR_PROJECT_DIR` with a 180s timeout, invoking `bin/fm-sessionstart-cursor.sh`.
-Cursor's payload has no `source` field, so the registration supplies `--source` itself.
-The adapter returns the digest as `additional_context`.
-Project hooks load only when the workspace is launched with `--trust`.
-
-Cursor's `sessionStart` fires at every session open with no source distinction, including a resumed session.
-So a resume re-runs the full digest.
-That is redundant and idempotent rather than a lost helm.
-
 ### omp
 
 omp is a run-tier harness.
@@ -301,7 +256,7 @@ It has `before_agent_start` await the wrapper and return one persistent context 
 `session_compact` is the compaction equivalent.
 
 omp's `session_start` carries no reason field (verified 18.1.11).
-So the source is derived following the Cursor precedent:
+So the source is derived as follows:
 
 | omp session start | Source |
 | --- | --- |
@@ -321,18 +276,6 @@ The adapter gives the shared run wrapper the source-free re-emit path, which run
 The hook delivers the resulting digest as an injected system message and supplies the startup proof required to acquire a new agy lock.
 Start a new interactive conversation with workspace hooks enabled if the lock refuses that proof.
 The [agy record](verification/agy.md#primary-startup-and-supervision) covers the verified launch surface.
-
-### Cursor compaction
-
-Cursor compaction is uncovered and has no tracked transport.
-Cursor's `preCompact` response can return only `user_message` and is absent from Cursor's `additional_context` step set.
-So it cannot inject a re-emit digest.
-Delivering one needs its own design and is deliberately deferred to a follow-up.
-A Cursor primary does not re-emit its digest after a compaction.
-
-Cursor's compaction surface is uncovered in the same sense as [Codex's interactive TUI](#codex-interactive-tui).
-Firstmate registers nothing for `preCompact`.
-So a compacted Cursor session keeps whatever context survived rather than receiving a fresh digest.
 
 ## Regression coverage
 
@@ -369,28 +312,11 @@ It uses a TERM-resistant digest that exceeds its budget and proves that the dige
 - Leaves no completion proof.
 - Exits 0.
 
-### Native startup and Ahoy tests
-
-The [verification record](verification/supervision.md#native-session-start-delivery) scopes the Ahoy coverage in `tests/fm-opencode-primary-live-e2e.test.sh`.
-
-### Cursor tests
-
-`tests/fm-cursor-primary.test.sh` proves the Cursor adapter over real processes:
-
-- `sessionStart` emits the whole digest as `additional_context` with a caller-supplied `--source`.
-- It stays silent in a child worktree.
-- It lets the run wrapper stand down on the Cursor-delivered duplicate.
-- It keeps `preCompact` unregistered, so the deferred surface cannot be reintroduced unnoticed.
-
-`FM_CURSOR_PRIMARY_LIVE_E2E=1 tests/fm-cursor-primary-live-e2e.test.sh` proves the injected digest actually reaches model context in a real cursor-agent session.
-
 ### Live run-tier guards
 
 `tests/fm-sessionstart-hook-live-e2e.test.sh` is the opt-in live guard for the Claude and Codex exec run-tier adapters.
 It confirms each installed adapter in that suite invokes the run wrapper and delivers its output into context.
 It verifies context-preserving reopen sources for those adapters, and context-reset delivery wherever their tracked TUI surface is reachable.
-
-Cursor uses the separate primary live guard named in [Cursor tests](#cursor-tests) because its source-free `sessionStart` and stop-hook park are validated together.
 
 ### Guard, monitoring, and away-mode tests
 

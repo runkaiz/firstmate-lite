@@ -389,10 +389,10 @@ fm_backend_source() {  # <name>
   # word-split an unquoted expansion, so a space-separated string is one path.
   case "$name" in
     tmux)
-      set -- fm-tmux-lib.sh fm-composer-lib.sh fm-cursor-lib.sh fm-session-lock-lib.sh fm-agent-process-lib.sh fm-gemini-lib.sh
+      set -- fm-tmux-lib.sh fm-composer-lib.sh fm-session-lock-lib.sh fm-agent-process-lib.sh
       ;;
     herdr)
-      set -- fm-composer-lib.sh fm-transition-lib.sh fm-agent-process-lib.sh fm-session-lock-lib.sh fm-gemini-lib.sh
+      set -- fm-composer-lib.sh fm-transition-lib.sh fm-agent-process-lib.sh fm-session-lock-lib.sh
       ;;
     *)
       return 1
@@ -603,11 +603,11 @@ fm_backend_busy_state() {  # <backend> <target>
 # fm_backend_composer_state: classify the composer/input area of <target> as
 # empty|pending|pending-unproven|unknown for callers that need a pre-submit
 # input guard, a submit acknowledgement, or a launch-readiness check. It is
-# exposed so a caller other than the send path (the away-mode daemon's
-# supervisor-pane pending-input guard in bin/fm-supervise-daemon.sh, and
-# fm-spawn.sh's kimi readiness/delivery checks) can ask the same question
-# without duplicating per-backend composer reading. Every adapter's named
-# classifier is a THIN wrapper - capture plus a capability descriptor fed to
+# exposed so a caller other than the send path (such as the away-mode daemon's
+# supervisor-pane pending-input guard in bin/fm-supervise-daemon.sh) can ask
+# the same question without duplicating per-backend composer reading. Every
+# adapter's named classifier is a THIN wrapper - capture plus a capability
+# descriptor fed to
 # the one shared shape owner (bin/fm-composer-lib.sh,
 # fm_composer_classify_screen) - so no backend can hold a private shape
 # assumption.

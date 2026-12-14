@@ -121,10 +121,21 @@ SH
 }
 
 test_agy_claims_no_inherited_launcher_marker() {
-  local fakebin out
+  local fakebin neutral_bin out
+  # Blind real ancestry so running this test inside agy itself cannot turn
+  # the test runner's own parent process into a false positive.
+  neutral_bin=$(fm_fakebin "$TMP_ROOT/anc-neutral")
+  cat > "$neutral_bin/ps" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *"ppid="*) printf '%s\n' 1; exit 0 ;;
+  *) printf '%s\n' bash; exit 0 ;;
+esac
+SH
+  chmod +x "$neutral_bin/ps"
   # AGENT=1 was observed on a live agy TUI as inherited launcher state, so it
-  # must never promote to an agy identity the way GEMINI_CLI does for gemini.
-  out=$(AGENT=1 "$HARNESS")
+  # must never promote to an agy identity.
+  out=$(AGENT=1 PATH="$neutral_bin:$PATH" "$HARNESS")
   [ "$out" != agy ] \
     || fail "an inherited AGENT=1 must never claim the agy identity, got '$out'"
   # Drive the hazard the other way: agy does not clear an inherited CLAUDECODE,
@@ -385,7 +396,6 @@ test_agy_control_mechanics_are_the_verified_ones() {
   [ "$(fm_control_interrupt_key agy)" = Escape ] || fail "agy must interrupt on Escape"
   [ "$(fm_control_interrupt_repeat agy)" = 1 ] || fail "agy must interrupt on a single press"
   [ -z "$(fm_control_interrupt_clear_key agy)" ] || fail "agy must need no clear key"
-  [ "$(fm_control_interrupt_ack_source agy)" = none ] || fail "agy must have no ack source"
   [ "$(fm_control_exit_command agy)" = /quit ] || fail "agy must exit on /quit"
   pass "fm-control-lib: agy mechanics are Escape once, no clear key, and /quit"
 }

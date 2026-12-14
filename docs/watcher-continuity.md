@@ -19,22 +19,20 @@ In this document, an arm is one run of `bin/fm-watch-arm.sh`, which starts a wat
 
 ## Ownership
 
-On omp, OpenCode, Cursor, and Claude primaries, one component owns re-arming the watcher.
-Codex and Grok keep their own protocols; see [Manual recovery and other harnesses](#manual-recovery-and-other-harnesses).
+On omp and Claude primaries, one component owns re-arming the watcher.
+Codex and Antigravity CLI keep their own protocols; see [Manual recovery and other harnesses](#manual-recovery-and-other-harnesses).
 
 | Harness | Re-arm owner |
 | --- | --- |
 | omp | `.omp/extensions/fm-primary-omp-watch.ts` |
-| OpenCode | `.opencode/plugins/fm-primary-watch-arm.js` |
-| Cursor | `.cursor/hooks.json` `stop` hook (`bin/fm-turnend-guard-cursor.sh`) |
 | Claude | `.claude/settings.json` Stop `asyncRewake` hook (`bin/fm-claude-stop-autoarm.sh`) |
 
 A home that runs the supervision host also changes what the owner runs; see [Supervision host](#supervision-host).
 
-### omp and OpenCode adapters
+### omp adapter
 
-omp's `.omp/extensions/fm-primary-omp-watch.ts` and OpenCode's `.opencode/plugins/fm-primary-watch-arm.js` own continuous re-arm after an actionable child close.
-Each adapter:
+omp's `.omp/extensions/fm-primary-omp-watch.ts` owns continuous re-arm after an actionable child close.
+The adapter:
 
 - Starts the next arm before delivering the wake prompt.
 - Checks current session-lock ownership at launch.
@@ -49,12 +47,6 @@ omp's replacement follows its generation-owner contract in `.omp/extensions/fm-p
 
 - It retires the predecessor arm at replacement shutdown before the successor arms.
 - It reports no shutdown reason, so every shutdown with a pending actionable close persists the handoff for the next owning `session_start` to replay.
-
-### Cursor stop hook
-
-Cursor's `.cursor/hooks.json` `stop` hook (`bin/fm-turnend-guard-cursor.sh`) owns routine tokenless re-arm for a Cursor primary.
-It re-arms by parking that awaited hook on `bin/fm-watch-arm.sh` and returning an actionable close as one follow-up.
-[`turnend-guard.md`](turnend-guard.md#harness-integrations) owns its Pi-host stand-down, loop bounds, and supersession baton.
 
 ### Claude Stop hook
 
@@ -104,9 +96,9 @@ The host owns successive watcher cycles through the same arm.
 
 This section covers what each re-arm owner does between an actionable close and the wake reaching the model.
 
-### omp and OpenCode successor start
+### omp successor start
 
-After an actionable omp or OpenCode child close, the adapter:
+After an actionable omp child close, the adapter:
 
 1. Waits for the predecessor process to close.
 2. Starts and verifies one singleton successor.
@@ -171,7 +163,7 @@ It enters its poll loop immediately and keeps scanning signals, stale panes, and
 - A genuine auto-arm failure describes the automatic mechanism as broken and never directs a routine manual background arm.
 - Terminal arm-output classification (`started`, `attached`, or `FAILED`) remains defense in depth for the manual recovery path.
 - Codex retains its bounded foreground checkpoint protocol.
-- Grok retains its tracked background-task notification protocol.
+- Antigravity CLI retains its tracked background watcher protocol.
 
 No adapter starts a replacement with a fire-and-forget shell `&` from a model command.
 The Claude hook's detached handling successor is launched by the hook itself, which waits for the successor's status line before it exits.
@@ -389,12 +381,11 @@ A live foreign holder therefore cannot strand a TERM'd watcher in this marker-lo
 
 ## Regression coverage
 
-### omp and OpenCode watch adapters
+### omp watch adapter
 
 `tests/fm-omp-harness.test.sh` checks omp's first-cycle-or-explicit-repair tool metadata, ownership-based redundant-call no-ops, actionable wake delivery, and handling confirmation against the successor host.
 It also covers a host-only close retained across session replacement and a close split across stream chunks arriving as one whole follow-up.
 `tests/fm-guard-stale-banner.test.sh` checks that the current omp extension pair tolerates a fresh-beacon handoff and that missing or mismatched ownership evidence still alarms.
-The OpenCode live guard is recorded in [the watcher continuity verification](verification/supervision.md#watcher-continuity).
 
 ### Arm, recovery, triage, and lock suites
 
@@ -475,15 +466,12 @@ It also covers generation-claim single-flight, stuck-claim supersession, superse
 
 ## Active limits and verification
 
-The goal is continuity without a Pi, omp, or OpenCode model-memory re-arm step.
+The goal is continuity without an omp model-memory re-arm step.
 No zero-latency guarantee is claimed, because lock verification, watcher startup, and bounded retry delays remain deliberate safety work.
-OpenCode support targets persistent TUI sessions rather than headless `opencode run`.
 
 The other harnesses rely on these mechanisms:
 
 - Claude depends on the Stop `asyncRewake` rewake.
-- Cursor depends on its awaited stop-hook park.
-- Grok retains native background-completion notifications.
 - Codex retains bounded foreground checkpoints.
 - Antigravity CLI receives completion notifications from its [tracked background watcher task](supervision-protocols/agy.md).
 

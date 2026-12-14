@@ -43,10 +43,7 @@ test_stripped_unbordered_content_uses_plain_content() {
     [ "$out" = unknown ] \
       || fail "stripped unbordered content '$plain' must retain its unknown safety verdict, got '$out'"
   done
-  # muse draws `⟩` at luminance ~150, the tightest margin over the 128 ghost
-  # threshold in the fleet, so a raised threshold really can strip it to empty
-  # and leave only the plain row. This branch is what keeps that pane readable.
-  for plain in '❯' '›' '⟩'; do
+  for plain in '❯' '›'; do
     out=$(classify 0 '' '' sensitive "$plain")
     [ "$out" = empty ] \
       || fail "a stripped agent glyph '$plain' must remain empty, got '$out'"
@@ -82,9 +79,7 @@ test_agent_glyphs_are_empty_bordered_and_bare() {
   out=$(classify 0 '›'); [ "$out" = empty ] || fail "bare codex '›' should read empty, got '$out'"
   out=$(classify 1 '❯'); [ "$out" = empty ] || fail "bordered claude '❯' should read empty, got '$out'"
   out=$(classify 1 '›'); [ "$out" = empty ] || fail "bordered codex '›' should read empty, got '$out'"
-  out=$(classify 0 '⟩'); [ "$out" = empty ] || fail "bare muse '⟩' should read empty, got '$out'"
-  out=$(classify 1 '⟩'); [ "$out" = empty ] || fail "bordered muse '⟩' should read empty, got '$out'"
-  pass "fm_composer_classify_content: agent prompt glyphs (❯ claude, › codex, ⟩ muse) read empty bordered or bare"
+  pass "fm_composer_classify_content: agent prompt glyphs (❯ claude, › codex) read empty bordered or bare"
 }
 
 # --- Empty content and idle placeholder -------------------------------------
@@ -126,9 +121,6 @@ test_real_text_is_pending() {
   local out
   out=$(classify 0 '❯ fix findings 1 and 3'); [ "$out" = pending ] || fail "bare '❯ <text>' should be pending, got '$out'"
   out=$(classify 1 '> deploy staging now'); [ "$out" = pending ] || fail "bordered '> <text>' should be pending, got '$out'"
-  # muse restores the interrupted prompt into its composer after Escape, as real
-  # bright text. Reading that as pending is correct - it really is unsubmitted.
-  out=$(classify 0 '⟩ second turn to interrupt'); [ "$out" = pending ] || fail "bare '⟩ <text>' should be pending, got '$out'"
   # A slash-command popup argument-hint placeholder is still unsubmitted text.
   out=$(classify 1 '/compact compaction instructions'); [ "$out" = pending ] || fail "a popup placeholder fill should be pending, got '$out'"
   pass "fm_composer_classify_content: real unsubmitted text reads pending (including a popup argument-hint fill)"
@@ -139,12 +131,11 @@ test_real_text_is_pending() {
 # correctness matrix (audit data/fm-composer-consolidation-audit-s1, task
 # fm-composer-thin-adapter-refactor-r1).
 #
-# Fixtures are the audit's byte-level captures of six REAL idle harnesses:
+# Retained audit fixtures include byte-level captures of REAL idle harnesses:
 # claude 2.1.226 (bare `❯` + U+00A0 NO-BREAK SPACE), codex 0.146.0 (bold `›`
 # + SGR-2 dim hint), codex 0.154.0 (the same `›` amid a braille starfield over
-# a status footer, captured through Herdr on 2026-09-15), muse (truecolor `⟩`, 38;2;90;160;255), pi (blank row
-# between solid `─` rules), opencode 1.14.46 (left-bar `┃` rows), and grok
-# 1.0.0 (bordered box with a TITLED bottom border), plus a claude prompt row
+# a status footer, captured through Herdr on 2026-09-15), pi (blank row
+# between solid `─` rules), plus a claude prompt row
 # whose glyph follows a bare SGR reset (`ESC[m` `❯` U+00A0).
 #
 # Capability profiles: tmux (styled+cursor+identity), herdr (styled+identity),
@@ -220,57 +211,64 @@ test_matrix_claude_arrow_statusline_footer() {
 }
 
 test_composer_footer_demotion_needs_a_proven_pair() {
-  # The demotion is bounded in three directions, and each bound is a case
+  # The demotion is bounded in two directions, and each bound is a case
   # where a lower glyph row IS the live composer.
   local screen out claude_idle pi_idle
   claude_idle=$(printf 'claude\tidle'); pi_idle=$(printf 'pi\tidle')
   # 1. Contiguity: a blank row ends the footer zone, so a composer redrawn
   #    below an old rule pair still wins.
-  screen=$'────────────────────────\n❯ old draft\n────────────────────────\n  → repo git:(main)\n\n→'
+  screen=$'────────────────────────\n❯ old draft\n────────────────────────\n  › repo git:(main)\n\n›'
   assert_screen "blank row reopens lower candidates" empty "$CAPS_STYLED_NOID" "$screen"
   # 2. Proof: a pair that closed over NO agent-glyph row proves no composer,
   #    so nothing below it is demoted. pi's own blank pair is exactly that.
-  screen=$'────────────────────────\n\n────────────────────────\n→'
+  screen=$'────────────────────────\n\n────────────────────────\n›'
   assert_screen "an unproven pair demotes nothing" empty "$CAPS_STYLED_NOID" "$screen"
-  # 3. No pair at all: Cursor draws its `→` composer between half-block rules,
-  #    which are not separator rules, so its footer rows change nothing.
-  screen=$' ▄▄▄▄▄▄▄▄\n  →\n ▀▀▀▀▀▀▀▀\n  Cursor Grok 4.5 High · 6.7%   Run Everything\n  ~/wt · 64cdd3a'
-  assert_screen "cursor keeps its own bare composer" empty "$CAPS_STYLED_NOID" "$screen"
   # A later pair WITHOUT a glyph row must reopen candidates the earlier proven
   # pair had closed, so the zone cannot leak down a screen.
-  screen=$'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\n  → repo git:(main)\n────────────────────────\n────────────────────────\n→'
+  screen=$'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\n  › repo git:(main)\n────────────────────────\n────────────────────────\n›'
   assert_screen "a later unproven pair reopens candidates" empty "$CAPS_STYLED_NOID" "$screen"
   # And the strict posture is untouched: a footer row alone proves nothing.
   out=$(fm_composer_classify_screen "$CAPS_STYLED_NOID" $'transcript\n  → repo git:(main) | Opus 5')
   [ "$out" != empty ] \
     || fail "an unanchored statusline row must never prove an empty composer, got '$out'"
+  out=$(fm_composer_classify_screen "$CAPS_STYLED_NOID" '→')
+  [ "$out" = unknown ] || fail "a retired adapter glyph must not prove a composer, got '$out'"
   pass "fm_composer_classify_screen: footer demotion needs a contiguous, glyph-proven pair"
 }
 
 test_composer_footer_zone_is_shape_independent() {
   # The same captain-facing failure on the BORDERED composer: claude 2.x
-  # renders its composer inside a rounded box on a wide pane, and this home's
-  # statusLine (opening with `→`, Cursor's prompt glyph) plus the permission
-  # hint still land on the two contiguous rows below the closing border. The
-  # footer-zone invariant is a property of an envelope proven by a glyph row
-  # inside it, not of the pi separator pair, so it must hold here too.
-  local box footer screen out claude_idle
+  # renders its composer inside a rounded box on a wide pane, and a user
+  # statusLine opening with a foreign prompt glyph (`›`, Codex's prompt glyph)
+  # plus the permission hint still land on the two contiguous rows below the
+  # closing border. The footer-zone invariant is a property of an envelope
+  # proven by a glyph row inside it, not of the pi separator pair, so it must
+  # hold here too.
+  local box footer screen out claude_idle footer_glyph
   claude_idle=$(printf 'claude\tidle')
   box=$'transcript line\n╭───────────────────────────╮\n│ ❯'"$NBSP"$'                        │\n╰───────────────────────────╯'
-  footer=$'\n → repo git:(fm/branch)× | Opus 5 | ctx 15%\n ⏵⏵ bypass permissions on'
-  screen="$box$footer"
-  assert_screen "boxed claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" '' "$claude_idle"
-  assert_screen "boxed claude idle under an arrow statusline styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
-  assert_screen "boxed claude idle under an arrow statusline unstyled" empty "$CAPS_PLAIN" "$screen"
-  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
-  case "$out" in
-    *'repo git:'*|*'bypass permissions'*)
-      fail "the statusline footer must never be extracted as composer content, got '$out'" ;;
-  esac
-  # The protection this must NOT remove: real unsubmitted text inside that same
-  # bordered composer, under that same footer, still refuses.
-  screen=$'transcript line\n╭───────────────────────────╮\n│ ❯ half-typed draft        │\n╰───────────────────────────╯'"$footer"
-  assert_screen "boxed claude typed under an arrow statusline" pending "$CAPS_STYLED" "$screen" '' "$claude_idle"
+  for footer_glyph in '→' '›'; do
+    footer=$'\n '"$footer_glyph"$' repo git:(fm/branch)× | Opus 5 | ctx 15%\n ⏵⏵ bypass permissions on'
+    screen="$box$footer"
+    assert_screen "boxed claude idle under an arrow statusline on herdr" empty "$CAPS_STYLED" "$screen" '' "$claude_idle"
+    assert_screen "boxed claude idle under an arrow statusline styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
+    assert_screen "boxed claude idle under an arrow statusline unstyled" empty "$CAPS_PLAIN" "$screen"
+    assert_screen "boxed claude idle under an arrow statusline on tmux" empty "$CAPS_TMUX" "$screen" 2 probe-absent
+    out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
+    case "$out" in
+      *'repo git:'*|*'bypass permissions'*)
+        fail "the statusline footer must never be extracted as composer content, got '$out'" ;;
+    esac
+    # The protection this must NOT remove: real unsubmitted text inside that same
+    # bordered composer, under that same footer, still refuses.
+    screen=$'transcript line\n╭───────────────────────────╮\n│ ❯ half-typed draft        │\n╰───────────────────────────╯'"$footer"
+    assert_screen "boxed claude typed under an arrow statusline" pending "$CAPS_STYLED" "$screen" '' "$claude_idle"
+    assert_screen "boxed claude typed under an arrow statusline without identity" pending "$CAPS_STYLED_NOID" "$screen"
+    assert_screen "boxed claude typed under an arrow statusline unstyled" pending "$CAPS_PLAIN" "$screen"
+    assert_screen "boxed claude typed under an arrow statusline on tmux" pending "$CAPS_TMUX" "$screen" 2 probe-absent
+    out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
+    [ "$out" = 'half-typed draft' ] || fail "boxed draft extraction included footer furniture: '$out'"
+  done
   # The deliberate counterexample, pinned as such: codex's startup banner has
   # no glyph row inside it, so it proves no composer, opens no footer zone, and
   # the live bare row contiguously below it keeps winning.
@@ -299,6 +297,10 @@ test_composer_footer_zone_refuses_rather_than_allows() {
   #    furniture in EITHER row order, even when one of the rows leads with a
   #    foreign agent glyph, so the envelope above it stays stale.
   for screen in \
+    $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\nWorking on request...\n› ran npm test (3 failures)' \
+    $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\n› ran npm test (3 failures)\nWorking on request...' \
+    $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\nWorking on request...\n› ran npm test (3 failures)' \
+    $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\n› ran npm test (3 failures)\nWorking on request...' \
     $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\nWorking on request...\n→ ran npm test (3 failures)' \
     $'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\n→ ran npm test (3 failures)\nWorking on request...' \
     $'────────────────────────\n❯'"$NBSP"$'\n────────────────────────\nWorking on request...\n→ ran npm test (3 failures)' \
@@ -337,89 +339,20 @@ test_matrix_codex_dim_hint_row() {
   pass "matrix: codex's dim hint is empty when styling proves it, unknown (never pending) when it cannot"
 }
 
-test_matrix_muse_truecolor_glyph_survives_signal_loss() {
-  # Real idle muse: truecolor `⟩` (38;2;90;160;255, luminance ~149.9) under a
-  # TITLED rule. Two independent signals prove emptiness: the glyph surviving
-  # the ghost strip, and the UNSTRIPPED plain row carrying an agent glyph.
-  # Drive them apart: with the luma threshold raised past the glyph's
-  # luminance, the ghost strip erases it, and the verdict must survive on the
-  # plain-row signal alone.
-  local screen plain out
-  screen=$'── Voice input (⌥ + v to start) ─────\n'"${ESC}[0m${ESC}[38;2;90;160;255m⟩${ESC}[0m"
-  plain=$'── Voice input (⌥ + v to start) ─────\n⟩'
-  assert_screen "muse idle on tmux" empty "$CAPS_TMUX" "$screen" 1
-  assert_screen "muse idle on herdr" empty "$CAPS_STYLED" "$screen"
-  assert_screen "muse idle styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
-  assert_screen "muse idle unstyled" empty "$CAPS_PLAIN" "$plain"
-  out=$(FM_COMPOSER_GHOST_LUMA_MAX=200 fm_composer_classify_screen "$CAPS_STYLED" "$screen")
-  [ "$out" = empty ] || fail "muse must stay empty when the ghost strip eats its glyph (plain-row signal), got '$out'"
-  pass "matrix: muse's ⟩ reads empty everywhere and survives losing the styled-glyph signal"
-}
-
-test_matrix_cursor_reverse_video_placeholder_remnant() {
-  # Real idle cursor-agent (2026.08.11-e8db854), captured byte-for-byte from a
-  # live pane: the `→ ` glyph and the placeholder tail are dim (SGR 2), but the
-  # cell under the terminal cursor is REVERSE VIDEO (SGR 0;7). Reverse video is
-  # neither dim nor a dark foreground, so the ghost stripper keeps that one
-  # character and an idle composer reduces to a lone `P`.
-  local row screen plain out stripped
-  row="${ESC}[48;2;21;21;21m ${ESC}[2m→ ${ESC}[0;7m${ESC}[48;2;21;21;21mP"
-  row="${row}${ESC}[0;2m${ESC}[48;2;21;21;21mlan, search, build anything${ESC}[0m"
-  screen=$'transcript\n\n'"$row"
-  plain=$'transcript\n\n  → Plan, search, build anything'
-
-  # NON-VACUOUSNESS: prove the remnant really survives stripping. If the ghost
-  # stripper ever learned SGR 7, `stripped` would be empty and the verdict below
-  # would come from the empty-content path instead, silently retiring the
-  # plain-row branch this case exists to cover.
-  stripped=$(printf '%s' "$row" | fm_composer_strip_ghost)
-  fm_composer_normalize_trim_var stripped
-  [ "$stripped" = P ] \
-    || fail "cursor's reverse-video remnant must survive ghost stripping as 'P', got '$stripped'"
-
-  assert_screen "cursor idle on herdr" empty "$CAPS_STYLED" "$screen"
-  assert_screen "cursor idle styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
-  # An UNSTYLED capture carries no ghost-strip proof, so a bare row matching a
-  # placeholder is indistinguishable from typed text and must stay unknown -
-  # the same degradation every other bare-row placeholder already takes.
-  assert_screen "cursor idle unstyled" unknown "$CAPS_PLAIN" "$plain"
-
-  # The dangerous direction: text a user actually TYPED is uniformly bright, so
-  # stripping leaves it EQUAL to the plain row. Even when that text is exactly
-  # the placeholder, it must stay pending - never a false empty.
-  local typed typed_plain
-  typed="${ESC}[48;2;21;21;21m ${ESC}[2m→ ${ESC}[0m${ESC}[38;2;224;222;244mAdd a follow-up${ESC}[0m"
-  typed_plain=$'transcript\n\n  → Add a follow-up'
-  assert_screen "cursor typed placeholder text stays pending" pending \
-    "$CAPS_STYLED" $'transcript\n\n'"$typed"
-  # Without styling there is no proof either way, so it must not read empty.
-  out=$(fm_composer_classify_screen "$CAPS_PLAIN" "$typed_plain")
-  [ "$out" != empty ] \
-    || fail "an unstyled cursor row matching the placeholder must not read empty, got '$out'"
-  pass "matrix: cursor's reverse-video placeholder remnant reads empty; real typed text stays pending"
-}
-
 test_matrix_herdr_halfblock_rule_bounds_bare_wrap() {
   # Herdr draws a composer's rules with half-block glyphs (▄ above, ▀ below)
   # rather than the box-drawing family. Without treating those as edges, a bare
   # composer's WRAP region walks through its own closing rule and swallows the
   # footer, whose real content turns an idle pane into a false `pending`.
-  # Captured live from a herdr cursor pane.
-  local screen plain out
-  plain=$'transcript\n ▄▄▄▄▄▄▄▄\n  → Add a follow-up\n ▀▀▀▀▀▀▀▀\n  Cursor Grok 4.5 High · 6.7%   Run Everything\n  ~/wt · 64cdd3a'
-  # The closing rule must bound the region, so the footer below is not input.
+  local screen out
   fm_composer_row_has_edge ' ▀▀▀' \
     || fail "a half-block rule row must count as a structural edge"
   fm_composer_row_has_edge ' ▄▄▄' \
     || fail "the upper half-block rule must count as a structural edge"
-  # Non-vacuousness: the footer rows really are non-blank content that would be
-  # swallowed if the rule did not bound the region.
-  case "$plain" in *"Run Everything"*) : ;; *) fail "fixture lost its footer content" ;; esac
-  ESC_LOCAL=$(printf '\033')
-  screen=$'transcript\n ▄▄▄▄▄▄▄▄\n'"  ${ESC_LOCAL}[2m→ ${ESC_LOCAL}[0;7mA${ESC_LOCAL}[0;2mdd a follow-up${ESC_LOCAL}[0m"$'\n ▀▀▀▀▀▀▀▀\n  Cursor Grok 4.5 High · 6.7%   Run Everything\n  ~/wt · 64cdd3a'
+  screen=$'transcript\n ▄▄▄▄▄▄▄▄\n  ❯'"$NBSP"$'\n ▀▀▀▀▀▀▀▀\n  Status footer · Run Everything\n  ~/wt · 64cdd3a'
   out=$(fm_composer_classify_screen "$CAPS_STYLED" "$screen")
   [ "$out" = empty ] \
-    || fail "an idle cursor composer inside herdr half-block rules must read empty, got '$out'"
+    || fail "an idle bare composer inside herdr half-block rules must read empty, got '$out'"
   pass "matrix: herdr half-block rules bound a bare composer's wrap region"
 }
 
@@ -537,12 +470,48 @@ test_matrix_omp_idle_followup_suggestion() {
   for colored_typed in \
     "❯ ${ESC}[38;2;0;180;255mcyan typed input${ESC}[39m" \
     "› ${ESC}[38;2;90;160;90mgreen typed input${ESC}[39m" \
-    "⟩ ${ESC}[38;2;204;211;219mmuse bright typed${ESC}[39m" \
-    "→ ${ESC}[38;2;224;222;244mcursor bright typed${ESC}[39m" \
     "❯ ${ESC}[3m${ESC}[38;2;229;229;231mbright italic typed${ESC}[0m"; do
     assert_screen "colored real typed input stays pending ($colored_typed)" pending "$CAPS_STYLED" "$colored_typed"
   done
   pass "matrix: omp muted-grey idle follow-up suggestions read empty while typed, colored, and unstyled inputs stay safe"
+}
+
+test_matrix_omp_thinking_effort_hint() {
+  # OMP 19.6.0's empty borderless row has a right-aligned bright key glyph
+  # followed by italic muted text; normal typed copies must remain pending.
+  local hint status screen typed plain out caps
+  hint="${ESC}[38;2;0;180;255m⇧⇥${ESC}[39m ${ESC}[3m${ESC}[38;2;141;148;163mto change thinking effort"
+  status="${ESC}[0m ${ESC}[38;2;141;148;163mπ${ESC}[39m · GPT-5.2 · 4.7%/400K"
+  screen=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m                         $hint"$'\n'"$status"
+  plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi)
+  for caps in "$CAPS_STYLED" "$CAPS_STYLED_NOID" "$CAPS_TMUX"; do
+    assert_screen "omp bright thinking hint is empty" empty "$caps" "$screen" 2
+    typed=${screen/"$hint"/"${hint}${ESC}[0m"}
+    assert_screen "omp hint with same-row reset is empty" empty "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m$hint"$'\n'"$status"
+    assert_screen "hint styling without right-alignment gap is pending" pending "$caps" "$typed" 2
+    typed=${screen/❯ /❯ real typed input}
+    assert_screen "omp hint preserves typed prefix" pending "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m⇧⇥ to change thinking effort${ESC}[39m"$'\n'"$status"
+    assert_screen "omp typed copy of hint is pending" pending "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;0;180;255m⇧⇥${ESC}[39m to change thinking effort"$'\n'"$status"
+    assert_screen "bright key glyph alone is not furniture" pending "$caps" "$typed" 2
+    typed=${screen/to change thinking effort/to change thinking effort typed suffix}
+    assert_screen "omp hint with trailing text is pending" pending "$caps" "$typed" 2
+    typed=${screen/π/not-an-omp-footer}
+    # Keep the footer free of the independent context-usage status signature.
+    typed=${typed/4.7%\/400K/no context stats}
+    assert_screen "hint styling without omp status is pending" pending "$caps" "$typed" 2
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m                         $hint"$'\nwrapped user input\n'"$status"
+    assert_screen "hint-like text before wrapped user input is pending" pending "$caps" "$typed" 3
+  done
+  assert_screen "unstyled omp hint stays unknown" unknown "$CAPS_PLAIN" "$plain"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$screen")
+  [ -z "$out" ] || fail "omp hint must not be extracted as user input, got '$out'"
+  typed=${screen/❯ /❯ real typed input}
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$typed")
+  [ "$out" = 'real typed input' ] || fail "omp hint stripping must preserve typed input, got '$out'"
+  pass "matrix: omp thinking hint is furniture only with styling and adjacent status; real input remains pending"
 }
 
 # codex_cell <grey> <glyph>: one codex 0.154 starfield cell exactly as the
@@ -846,67 +815,6 @@ test_agy_separated_content_extraction() {
   pass "agy separated extraction removes only its first nonblank row's prompt, including wrapped drafts"
 }
 
-test_matrix_opencode_leftbar_signals() {
-  # Real idle opencode: `┃`-prefixed rows holding an "Ask anything" hint,
-  # blanks, and a Build-mode footer. Two independent idle signals: the shared
-  # idle-placeholder pattern (works on plain captures) and the ghost strip
-  # (works on styled captures even if the pattern is overridden away).
-  local screen typed dim_screen captured_idle captured_pending out
-  screen=$'  ┃\n  ┃  Ask anything... "What is the tech stack?"\n  ┃\n  ┃  Build · GPT-5.5 Fast OpenAI · high\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀'
-  dim_screen=$'  ┃\n  ┃  '"${ESC}[2mAsk anything...${ESC}[0m"$'\n  ┃\n  ┃  Build · GPT-5.5 Fast OpenAI · high\n  ╹▀▀▀▀'
-  assert_screen "opencode idle on tmux (cursor on hint)" empty "$CAPS_TMUX" "$dim_screen" 1
-  assert_screen "opencode idle on herdr" empty "$CAPS_STYLED" "$dim_screen"
-  assert_screen "opencode idle styled without identity" empty "$CAPS_STYLED_NOID" "$dim_screen"
-  assert_screen "opencode idle unstyled" empty "$CAPS_PLAIN" "$screen"
-  # This sanitized live OpenCode 1.18.30 capture preserves its U+2026 hint and
-  # RGB 128 styling. RGB 128 is deliberately outside the ghost threshold, so
-  # the placeholder spelling is the independent empty signal. The completed-
-  # turn row above the active composer also pins the incident's idle layout.
-  captured_idle=$'  ▣ Build · Big Pickle · 3.4s\n\n  ┃\n  ┃  '"${ESC}[38;2;128;128;128mAsk anything… \"Fix a TODO in the codebase\"${ESC}[38;2;255;255;255m"$'\n  ┃\n  ┃  Build · Big Pickle OpenCode Zen\n  ╹▀▀▀▀▀▀▀▀'
-  assert_screen "opencode 1.18.30 completed-turn idle hint on tmux" empty "$CAPS_TMUX" "$captured_idle" 3
-  captured_pending=$'  ▣ Build · Big Pickle · 3.4s\n\n  ┃\n  ┃  '"${ESC}[38;2;255;255;255mReply with OK.${ESC}[38;2;255;255;255m"$'\n  ┃\n  ┃  Build · Big Pickle OpenCode Zen\n  ╹▀▀▀▀▀▀▀▀'
-  assert_screen "opencode 1.18.30 completed-turn typed composer on tmux" pending "$CAPS_TMUX" "$captured_pending" 3
-  # Signal separation: with the idle pattern overridden to something that
-  # cannot match, a DIM-styled hint still proves empty through the ghost strip.
-  out=$(FM_COMPOSER_IDLE_RE='^NEVER-MATCHES$' fm_composer_classify_screen "$CAPS_TMUX" "$dim_screen" 1)
-  [ "$out" = empty ] || fail "a dim opencode hint must stay empty via the ghost strip alone, got '$out'"
-  typed=$'┃\n┃  refactor the parser please\n┃\n┃  Build · GPT-5.5 Fast OpenAI · high\n╹▀▀▀▀'
-  assert_screen "opencode typed on tmux" pending "$CAPS_TMUX" "$typed" 1
-  assert_screen "opencode typed on plain backends" unknown "$CAPS_PLAIN" "$typed"
-  typed=$'┃  Ask anything... please investigate\n┃\n┃  Build · GPT-5.5 Fast OpenAI · high\n╹▀▀▀▀'
-  assert_screen "opencode placeholder-like input on tmux" pending "$CAPS_TMUX" "$typed" 0
-  assert_screen "opencode placeholder-like input on plain backends" unknown "$CAPS_PLAIN" "$typed"
-  typed=$'┃  refactor the parser please\n┃\n┃  Build · GPT-5.5 Fast OpenAI · high'
-  assert_screen "opencode multiline draft above blank cursor row" pending "$CAPS_TMUX" "$typed" 1
-  pass "matrix: opencode's left-bar composer reads empty everywhere and scans the full active run"
-}
-
-test_matrix_grok_titled_bottom_border() {
-  # Grok 1.0.5 widened its titled BOTTOM border three columns past the top and
-  # content rows. This is the idle capture from issue #3436; Herdr has no
-  # cursor anchor, so the geometry mismatch used to make the proven box
-  # ambiguous and the verdict unknown, stranding away-mode injection.
-  local titled plain_border typed malformed placeholder_draft
-  titled=$'  ╭──────────────────────────────────────────────────────────────────────────╮\n  │ ❯                                                                        │\n  ╰────────────────────────────────────────────────────────── Grok 4.6 (xhigh) ─╯\n\n  Shift+Tab:mode  │  Ctrl+x:shortcuts'
-  plain_border=$'  ╭──────────────────────────────────────╮\n  │ ❯                                    │\n  ╰──────────────────────────────────────╯'
-  assert_screen "grok titled on tmux" empty "$CAPS_TMUX" "$titled" 1
-  assert_screen "grok titled on tmux bottom-border cursor" empty "$CAPS_TMUX" "$titled" 2
-  assert_screen "issue #3436 idle grok 1.0.5 on herdr" empty "$CAPS_STYLED" "$titled"
-  placeholder_draft=$'  ╭──────────────────────────────────────────────────────────────────────────╮\n  │ ❯ Type a message...                                                      │\n  ╰────────────────────────────────────────────────────────── Grok 4.6 (xhigh) ─╯'
-  assert_screen "grok bright placeholder-like draft on tmux" pending "$CAPS_TMUX" "$placeholder_draft" 1
-  assert_screen "grok placeholder on plain backends" empty "$CAPS_PLAIN" "$placeholder_draft"
-  assert_screen "grok titled unstyled" empty "$CAPS_PLAIN" "$titled"
-  assert_screen "grok titled styled without identity" empty "$CAPS_STYLED_NOID" "$titled"
-  # The tolerance is additive: an untitled border still proves the same box.
-  assert_screen "grok untitled border" empty "$CAPS_TMUX" "$plain_border" 1
-  typed=$'  ╭──────────────────────────────────────────────────────────────────────────╮\n  │ ❯ deploy the fix                                                         │\n  ╰────────────────────────────────────────────────────────── Grok 4.6 (xhigh) ─╯'
-  assert_screen "grok typed on tmux" pending "$CAPS_TMUX" "$typed" 1
-  assert_screen "grok typed on herdr" pending "$CAPS_STYLED" "$typed"
-  malformed=$'  ╭──────────────────────────────────────────────────────────────────────────╮\n  │ ❯                                                                        │\n  ╰────────────────────────────────────────────────────────── unknown surface ─╯'
-  assert_screen "oversized unknown title on herdr" unknown "$CAPS_STYLED" "$malformed"
-  pass "matrix: grok's real oversized titled bottom is empty while typed and unproved panes stay safe"
-}
-
 test_matrix_claude_titled_top_rule() {
   # A named Claude Code session draws its title into the composer's TOP rule
   # (issues #5601 and #5558; observed on herdr as
@@ -958,19 +866,6 @@ test_matrix_claude_titled_top_rule() {
   assert_screen "untitled claude idle on herdr" empty "$CAPS_STYLED" \
     "$bottom"$'\n❯'"$NBSP"$'\n'"$bottom"$'\n'"$footer" '' "$claude_idle"
   pass "matrix: claude's titled top rule proves an idle composer empty and a draft pending (#5601, #5558)"
-}
-
-test_matrix_kimi_bordered_shell_glyph_box() {
-  # Kimi's bordered `│ > │` composer - the shape fm-spawn.sh's retired
-  # spawn-local regex used to own. Now the shared owner proves it everywhere,
-  # which is what kimi launch-readiness and delivery route through.
-  local screen
-  screen=$'╭────────────────────────╮\n│ >                      │\n╰────────────────────────╯'
-  assert_screen "kimi idle on tmux" empty "$CAPS_TMUX" "$screen" 1
-  assert_screen "kimi idle unstyled" empty "$CAPS_PLAIN" "$screen"
-  assert_screen "kimi idle on herdr" empty "$CAPS_STYLED" "$screen"
-  assert_screen "kimi idle styled without identity" empty "$CAPS_STYLED_NOID" "$screen"
-  pass "matrix: kimi's bordered shell-glyph box reads empty through the shared owner (spawn's fourth copy retired)"
 }
 
 test_matrix_claude_reset_prefixed_glyph() {
@@ -1084,23 +979,16 @@ test_cursorless_bare_wrap_region_classifies() {
 }
 
 test_cursorless_container_rejects_contiguous_lower_activity() {
-  local box leftbar grok kimi opencode
+  local box titled_box plain_box
   box=$'╭────────────────────────╮\n│ ❯                      │\n╰────────────────────────╯\nWorking on request...'
   assert_screen "stale box above activity on herdr" unknown "$CAPS_STYLED" "$box"
   assert_screen "stale box above activity styled without identity" unknown "$CAPS_STYLED_NOID" "$box"
   assert_screen "stale box above activity unstyled" unknown "$CAPS_PLAIN" "$box"
 
-  leftbar=$'┃\n┃  Ask anything...\n┃\n┃  Build · GPT-5.5 Fast OpenAI · high\n╹▀▀▀▀▀▀▀▀\nWorking on request...'
-  assert_screen "stale left-bar above activity on herdr" unknown "$CAPS_STYLED" "$leftbar"
-  assert_screen "stale left-bar above activity styled without identity" unknown "$CAPS_STYLED_NOID" "$leftbar"
-  assert_screen "stale left-bar above activity unstyled" unknown "$CAPS_PLAIN" "$leftbar"
-
-  grok=$'╭────────────────────────╮\n│ ❯                      │\n╰──────── Grok 4.5 ──────╯\n\nGrok status'
-  kimi=$'╭────────────────────────╮\n│ >                      │\n╰────────────────────────╯\n\nKimi status'
-  opencode=$'┃\n┃  Ask anything...\n┃\n┃  Build · GPT-5.5 Fast OpenAI · high\n╹▀▀▀▀▀▀▀▀\n\nOpenCode status'
-  assert_screen "blank-separated grok footer" empty "$CAPS_STYLED_NOID" "$grok"
-  assert_screen "blank-separated kimi footer" empty "$CAPS_PLAIN" "$kimi"
-  assert_screen "left-bar floor and blank-separated footer" empty "$CAPS_STYLED_NOID" "$opencode"
+  titled_box=$'╭────────────────────────╮\n│ ❯                      │\n╰─────── Status ─────────╯\n\nFooter status'
+  plain_box=$'╭────────────────────────╮\n│ >                      │\n╰────────────────────────╯\n\nFooter status'
+  assert_screen "blank-separated titled-box footer" empty "$CAPS_STYLED_NOID" "$titled_box"
+  assert_screen "blank-separated plain-box footer" empty "$CAPS_PLAIN" "$plain_box"
   pass "fm_composer_classify_screen: cursorless containers reject only contiguous unclaimed activity"
 }
 
@@ -1151,10 +1039,6 @@ test_selected_content_is_composer_scoped_and_wrap_normalized() {
   out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen")
   [ "$out" = 'unrelated draft' ] \
     || fail "box extraction should contain only normalized selected composer rows, got '$out'"
-  screen=$'hello captain in transcript\n┃ hello\n┃ captain\n┃ Build · GPT-5.5 Fast OpenAI · high'
-  out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen")
-  [ "$out" = 'hello captain' ] \
-    || fail "left-bar extraction should join user rows without footer furniture, got '$out'"
   screen=$'╭────────────────────╮\n│ ❯ '"${ESC}[2mType a message...${ESC}[0m"$'│\n╰────────────────────╯'
   out=$(fm_composer_extract_selected_content "$CAPS_STYLED_NOID" "$screen")
   [ -z "$out" ] \
@@ -1201,20 +1085,16 @@ test_composer_footer_demotion_needs_a_proven_pair
 test_composer_footer_zone_is_shape_independent
 test_composer_footer_zone_refuses_rather_than_allows
 test_matrix_codex_dim_hint_row
-test_matrix_muse_truecolor_glyph_survives_signal_loss
-test_matrix_cursor_reverse_video_placeholder_remnant
 test_matrix_herdr_halfblock_rule_bounds_bare_wrap
 test_matrix_omp_status_row_bounds_bare_composer
 test_matrix_omp_idle_followup_suggestion
+test_matrix_omp_thinking_effort_hint
 test_matrix_codex_idle_starfield_furniture
 test_matrix_pi_separated_needs_identity
 test_matrix_pi_dollar_status_footer_is_empty
 test_matrix_agy_separated_needs_identity
 test_agy_separated_content_extraction
-test_matrix_opencode_leftbar_signals
-test_matrix_grok_titled_bottom_border
 test_matrix_claude_titled_top_rule
-test_matrix_kimi_bordered_shell_glyph_box
 test_matrix_claude_reset_prefixed_glyph
 test_strict_blank_row_divergence
 test_bare_wrap_region_classifies

@@ -420,7 +420,6 @@ for _teardown_source in \
   fm-marker-lib.sh \
   fm-tmux-lib.sh \
   fm-composer-lib.sh \
-  fm-cursor-lib.sh \
   fm-nm-run-lib.sh \
   fm-wake-lib.sh \
   fm-path-lib.sh \
@@ -995,31 +994,6 @@ default_branch() {
 meta_value() {
   local meta=$1 key=$2
   fm_meta_get "$meta" "$key"
-}
-
-# Where a harness's firstmate-owned global turn-end registry entry lives is
-# owned by bin/fm-control-lib.sh, so teardown and the control plane's relaunch
-# retire the same artifact rather than each carrying its own copy of the path.
-remove_grok_turnend_auth() {
-  local state_dir=$1 id=$2 token_path token='' path
-  token_path=$(fm_control_harness_turnend_token_path grok "$state_dir" "$id") || return 1
-  if [ -n "$token_path" ] && [ -f "$token_path" ]; then
-    IFS= read -r token < "$token_path" || [ -n "$token" ] || return 1
-  fi
-  path=$(fm_control_harness_turnend_auth_path grok "$token") || return 1
-  [ -n "$path" ] || return 0
-  rm -f -- "$path"
-}
-
-remove_kimi_turnend_auth() {
-  local state_dir=$1 id=$2 token_path token='' path
-  token_path=$(fm_control_harness_turnend_token_path kimi "$state_dir" "$id") || return 1
-  if [ -n "$token_path" ] && [ -f "$token_path" ]; then
-    IFS= read -r token < "$token_path" || [ -n "$token" ] || return 1
-  fi
-  path=$(fm_control_harness_turnend_auth_path kimi "$token") || return 1
-  [ -n "$path" ] || return 0
-  rm -f -- "$path"
 }
 
 retire_busy_state() {
@@ -1624,7 +1598,7 @@ validate_worktree_teardown_safety() {
     echo "Restore the git index state, or get the captain's explicit OK to discard, then --force." >&2
     return 1
   fi
-  dirty=$(printf '%s\n' "$dirty_raw" | grep -vE '^\?\? (\.claude/|\.fm-(grok|kimi)-turnend$)' || true)
+  dirty=$(printf '%s\n' "$dirty_raw" | grep -vE '^\?\? \.claude/' || true)
 
   if ! unpushed_raw=$(git -C "$WT" log --oneline HEAD --not --remotes -- 2>/dev/null); then
     if worktree_safety_blocked_by_lock "commits not on a remote"; then
@@ -2894,19 +2868,14 @@ fi
 # needs a byte-identical private owner record; canonical launches never own a
 # project's local settings file.
 remove_generated_worker_wiring() {
-  local relative tracked
-  for relative in .claude/settings.local.json .opencode/plugins/fm-turn-end.js \
-    .opencode/plugins/fm-busy-state.js .fm-grok-turnend .fm-kimi-turnend; do
-    tracked=$(git -C "$WT" ls-files -- "$relative" 2>/dev/null) || return 1
-    [ -z "$tracked" ] || continue
-    if [ "$relative" = .claude/settings.local.json ]; then
-      if [ ! -f "$STATE/$ID.claude-settings.json" ] \
-        || ! cmp -s "$STATE/$ID.claude-settings.json" "$WT/$relative"; then
-        continue
-      fi
-    fi
-    rm -f -- "$WT/$relative" || return 1
-  done
+  local relative=.claude/settings.local.json tracked
+  tracked=$(git -C "$WT" ls-files -- "$relative" 2>/dev/null) || return 1
+  [ -z "$tracked" ] || return 0
+  if [ ! -f "$STATE/$ID.claude-settings.json" ] \
+    || ! cmp -s "$STATE/$ID.claude-settings.json" "$WT/$relative"; then
+    return 0
+  fi
+  rm -f -- "$WT/$relative" || return 1
 }
 
 # Best-effort: drop the local task branch so the shared repo does not accumulate refs.
@@ -2988,8 +2957,6 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
     "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}" || exit 1
 fi
 
-remove_grok_turnend_auth "$STATE" "$ID" || exit 1
-remove_kimi_turnend_auth "$STATE" "$ID" || exit 1
 fm_backend_clear_transition "$BACKEND" "$STATE" "$T" || true
 # Remove the per-task temp root (/tmp/fm-<id>/, incl. its gotmp/) recorded by spawn.
 # Read before the state-file rm below; empty (pre-fix tasks without tasktmp=) is a no-op.
@@ -3025,13 +2992,11 @@ fm_wake_queue_prune_task "$STATE" "$ID" "$T" 2>/dev/null || true
 rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
   "$STATE/$ID.quota-failover" \
   "$(fm_wake_signal_seen_path "$STATE" "$STATE/$ID.turn-ended")" \
-  "$STATE/$ID.pi-ext.ts" "$STATE/$ID.omp-ext.ts" "$STATE/$ID.grok-turnend-token" \
-  "$STATE/$ID.kimi-turnend-token" "$STATE/$ID.muse-session" \
-  "$STATE/$ID.muse-session-current" "$STATE/$ID.cursor-session" \
+  "$STATE/$ID.pi-ext.ts" "$STATE/$ID.omp-ext.ts" \
   "$STATE/$ID.control-relaunch" "$STATE/$ID.control-relaunch.meta-prior" \
   "$STATE/$ID.control-relaunch.brief-prior" "$STATE/$ID.control-relaunch.note" \
-  "$STATE/$ID.reconcile-nudged" "$STATE/$ID.gemini-settings.json" \
-  "$STATE/$ID.claude-settings.json" "$STATE/$ID.devin-config.json" \
+  "$STATE/$ID.reconcile-nudged" \
+  "$STATE/$ID.claude-settings.json" \
   "$STATE/.$ID.branch-outcome-index" \
   "$STATE/.secondmate-relaunch-$ID" "$STATE/.secondmate-relaunch-bound-$ID"
 # The steering inbox (bin/fm-task-inbox-lib.sh) is runtime state for the
