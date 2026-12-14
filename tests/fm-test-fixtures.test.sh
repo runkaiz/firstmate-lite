@@ -377,6 +377,71 @@ SH
   pass "shared helpers and runner keep fixture Git off an inherited repository location"
 )
 
+test_fixture_process_cleanup_on_every_exit() {
+  local mode expected dir rc pid identity current foreign
+  sleep 600 >/dev/null 2>&1 &
+  foreign=$!
+  fm_test_track_process "$foreign"
+  for mode in success failure INT TERM HUP QUIT; do
+    dir="$TMP_ROOT/process-cleanup-$mode"
+    mkdir -p "$dir"
+    case "$mode" in
+      success) expected=0 ;;
+      failure) expected=7 ;;
+      INT) expected=130 ;;
+      TERM) expected=143 ;;
+      HUP) expected=129 ;;
+      QUIT) expected=131 ;;
+    esac
+    rc=0
+    FM_TEST_SKIP_ORPHAN_REAP=1 bash -eu -s -- "$ROOT" "$dir" "$mode" "$foreign" <<'SH' || rc=$?
+. "$1/tests/fixtures.sh"
+dir=$2
+mode=$3
+foreign=$4
+fixture=$(fm_test_tmproot fm-owned-processes)
+printf '%s\n' "$fixture" > "$dir/fixture.path"
+printf '%s\n' "$FM_TEST_PROCESS_REGISTRY" > "$dir/registry.path"
+fakebin=$(fm_test_make_spawn_fakebin "$fixture")
+"$fakebin/herdr" workspace create --label test --session test > "$fixture/workspace.json"
+ws=$(jq -r '.result.workspace.workspace_id' "$fixture/workspace.json")
+"$fakebin/herdr" tab create --workspace "$ws" --label worker --session test > "$fixture/tab.json"
+fm_test_fake_herdr_pane "$fakebin" wseed wseed:t1 wseed:p1
+mkdir "$fixture/state"
+fm_test_write_herdr_meta "$fixture/state/seeded.meta" seeded harness=codex
+fm_test_fake_herdr_from_metas "$fakebin" "$fixture/state"
+"$fakebin/herdr" status --json > /dev/null
+sleep 600 >/dev/null 2>&1 &
+fm_test_track_process "$!"
+[ "$(wc -l < "$FM_TEST_PROCESS_REGISTRY" | tr -d ' ')" = 5 ]
+while IFS=$'\t' read -r pid identity; do
+  kill -0 "$pid"
+done < "$FM_TEST_PROCESS_REGISTRY"
+cp "$FM_TEST_PROCESS_REGISTRY" "$dir/processes"
+printf '%s\t%s\n' "$foreign" 'stale identity' >> "$FM_TEST_PROCESS_REGISTRY"
+tab=$(jq -r '.result.tab.tab_id' "$fixture/tab.json")
+"$fakebin/herdr" tab close "$tab" --session test
+case "$mode" in
+  success) exit 0 ;;
+  failure) exit 7 ;;
+  *) kill -s "$mode" "$$" ;;
+esac
+SH
+    expect_code "$expected" "$rc" "fixture child did not exit through $mode cleanup"
+    assert_absent "$(cat "$dir/fixture.path")" "$mode cleanup retained the fixture directory"
+    assert_absent "$(cat "$dir/registry.path")" "$mode cleanup retained the process registry"
+    while IFS=$'\t' read -r pid identity; do
+      current=$(fm_test_pid_identity "$pid" 2>/dev/null) || current=
+      [ "$current" != "$identity" ] || fail "$mode cleanup left owned process $pid running"
+    done < "$dir/processes"
+    kill -0 "$foreign" 2>/dev/null || fail "$mode cleanup stopped an unrelated process"
+  done
+  kill "$foreign"
+  wait "$foreign" 2>/dev/null || true
+  pass "fixture cleanup stops every pane seeding path on normal, failed and signal exits without stopping unrelated processes"
+}
+
+test_fixture_process_cleanup_on_every_exit
 test_git_config_isolation || fail "Git fixture config isolation"
 test_inherited_git_location_isolation || fail "Git fixture location isolation"
 test_agent_standin_survives_a_multicall_sleep || fail "agent stand-in multicall case"

@@ -238,8 +238,8 @@ A later merged poll consumes only that matching persisted value; with no match i
 Teardown is fail-closed for ship worktrees: [`bin/fm-teardown.sh`](../bin/fm-teardown.sh) owns the delivery or explicit branch-retention proofs and clean-copy gates.
 A native task copy is only removed after teardown passes [`bin/fm-git-worktree-lib.sh`](../bin/fm-git-worktree-lib.sh)'s exact ownership proof: a contradictory reservation or a supported live endpoint refuses without touching either task, and no discard authority relaxes that.
 Allocation and return serialize on one project lock per machine-local Firstmate tree: every home reachable through local parent links shares that lock, and a home seeded from another machine anchors its own, because a lock taken on this filesystem is neither held nor observable across that boundary.
-Before a native task copy is removed, teardown concludes the task's own no-mistakes run when it is parked at a gate, including a run whose head the task copy cannot resolve - the shared runs-ledger continuation proof is the only recognition for that case, so cleanup never orphans a parked run the pipeline advanced past the submitted head.
-[`bin/fm-teardown.sh`](../bin/fm-teardown.sh)'s header owns the landed-work proofs, ownership proof, endpoint-close refusal, PR-discovery fallback, pre-teardown run conclusion, and stale-lock recovery procedure; [`tests/fm-teardown-endpoint-safety.test.sh`](../tests/fm-teardown-endpoint-safety.test.sh) pins the endpoint-close boundary.
+Native teardown removes the task copy and retires its local task records after the landing, ownership, endpoint and process checks pass; no-mistakes run cancellation remains a separate pipeline action.
+[`bin/fm-teardown.sh`](../bin/fm-teardown.sh)'s header owns the landed-work proofs, ownership proof, endpoint-close refusal, PR-discovery fallback, and stale-lock recovery procedure; [`tests/fm-teardown-endpoint-safety.test.sh`](../tests/fm-teardown-endpoint-safety.test.sh) pins the endpoint-close boundary.
 
 ## Project memory belongs to projects
 

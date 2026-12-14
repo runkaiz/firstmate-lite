@@ -28,7 +28,7 @@ This repository *is* the first mate: a set of instructions, skills, and small sc
 On a Linux machine you need:
 
 - A supported coding agent, logged in to its own account; the walkthrough below uses Claude Code.
-- `git`, Node.js, and Python 3.9+ for the built-in backlog.
+- `git`, `lsof`, Node.js, and Python 3.9+ for the built-in backlog.
 - [Herdr](https://herdr.dev) (the terminal workspace where workers get their own tabs) and `jq`.
   Each worker gets its own isolated copy of your project through `git worktree`, so no extra copy tool is needed.
 - For the default GitHub workflow: the `gh` CLI, logged in with `gh auth login`, and `no-mistakes` (the review-and-ship pipeline).

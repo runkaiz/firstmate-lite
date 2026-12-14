@@ -161,7 +161,9 @@ save() { local tmp="$STATE.tmp.$$"; cat > "$tmp" && mv "$tmp" "$STATE"; }
 # after FM_FAKE_HERDR_SHELL_SECS and is killed when its pane closes.
 new_shell_pid() {
   sleep "${FM_FAKE_HERDR_SHELL_SECS:-600}" </dev/null >/dev/null 2>&1 &
-  printf '%s' "$!"
+  local pid=$!
+  fm_test_track_process "$pid"
+  printf '%s' "$pid"
 }
 kill_shells() {  # <jq-select-expression-over-tabs>
   local pid
@@ -463,6 +465,7 @@ fm_test_fake_herdr_pane() {
   state="$fakebin/.herdr-state.json"
   sleep "${FM_FAKE_HERDR_SHELL_SECS:-600}" >/dev/null 2>&1 &
   spid=$!
+  fm_test_track_process "$spid"
   jq --arg w "$ws" --arg t "$tab" --arg p "$pane" --arg c "$cwd" --arg a "$agent" --argjson s "$spid" '
     (if any(.workspaces[]; .workspace_id == $w) then . else .workspaces += [{workspace_id:$w, label:$w}] end)
     | .tabs += [{tab_id:$t, label:"1", workspace_id:$w, pane_id:$p, cwd:$c, shell_pid:$s, agent:$a}]' \
@@ -634,7 +637,9 @@ for meta in '$state'/*.meta; do
   status='$status'
   case " \${FM_FAKE_HERDR_WORKING_PANES:-} " in *" \$id "*) status=working ;; esac
   sleep "\${FM_FAKE_HERDR_SHELL_SECS:-600}" </dev/null >/dev/null 2>&1 &
-  jq --arg w "\$ws" --arg t "\$tab" --arg p "\$pane" --arg a "\$agent" --arg st "\$status" --argjson s "\$!" '
+  spid=\$!
+  fm_test_track_process "\$spid"
+  jq --arg w "\$ws" --arg t "\$tab" --arg p "\$pane" --arg a "\$agent" --arg st "\$status" --argjson s "\$spid" '
     (if any(.workspaces[]; .workspace_id == \$w) then . else .workspaces += [{workspace_id:\$w, label:\$w}] end)
     | .tabs += [{tab_id:\$t, label:"1", workspace_id:\$w, pane_id:\$p, cwd:"/", shell_pid:\$s, agent:\$a, status:\$st}]' \\
     "\$fakebin/.herdr-state.json" > "\$fakebin/.herdr-state.json.seed" &&

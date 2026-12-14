@@ -244,7 +244,7 @@ fleet_sync() {
 
 install_cmd() {
   case "$1" in
-    node|git|gh|curl|jq) echo "brew install $1  # or the platform's package manager" ;;
+    node|git|gh|curl|jq|lsof) echo "brew install $1  # or the platform's package manager" ;;
     no-mistakes) echo "curl -fsSL https://raw.githubusercontent.com/kunchenguid/no-mistakes/main/docs/install.sh | sh" ;;
     quota-axi) echo "npm install -g $1" ;;
     *) return 1 ;;
@@ -314,7 +314,7 @@ workflow_delivery_tools() {
   [ "$need_validation" = 0 ] || printf '%s\n' no-mistakes
   return 0
 }
-COMMON_TOOLS="node git $(workflow_delivery_tools | tr '\n' ' ')"
+COMMON_TOOLS="node git lsof $(workflow_delivery_tools | tr '\n' ' ')"
 if ! fm_backlog_backend_manual "$CONFIG"; then COMMON_TOOLS="$COMMON_TOOLS python3"; fi
 if [ -e "$CONFIG/crew-dispatch.json" ] || [ -L "$CONFIG/crew-dispatch.json" ]; then
   COMMON_TOOLS="$COMMON_TOOLS jq"

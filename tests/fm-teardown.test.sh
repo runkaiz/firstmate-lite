@@ -1312,7 +1312,7 @@ SH
 add_idle_shell() {  # <case-dir>
   sleep 600 >/dev/null 2>&1 &
   printf '%s\n' "$!" > "$1/fakebin/.idle-shell-pid"
-  printf '%s\n' "$!" >> "$TMP_ROOT/.idle-shells"
+  fm_test_track_process "$!"
 }
 
 # Flat (non-projected) Herdr endpoint whose fake pane exists until a locked
@@ -2471,8 +2471,3 @@ test_gh_error_and_content_absent_refuses
 test_teardown_records_the_task_pipeline_spend
 test_teardown_skips_pipeline_spend_when_disabled
 test_teardown_records_unavailable_spend_for_a_gone_worktree
-
-# Stop the stand-in idle shells the Herdr cases started.
-while IFS= read -r idle_shell_pid; do
-  kill "$idle_shell_pid" 2>/dev/null || true
-done < <(cat "$TMP_ROOT/.idle-shells" 2>/dev/null)

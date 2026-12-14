@@ -205,6 +205,30 @@ FM_TEST_OWNER_IDENTITY=$(fm_test_pid_identity "$$") || {
   return 1
 }
 
+FM_TEST_PROCESS_REGISTRY=$(mktemp "$FM_TEST_TMPDIR/.fm-test-process.$$.XXXXXX") || return 1
+export ROOT FM_TEST_TMPDIR FM_TEST_PROCESS_REGISTRY
+
+fm_test_track_process() {
+  local pid=$1 identity
+  identity=$(fm_test_pid_identity "$pid" 2>/dev/null) || return 0
+  printf '%s\t%s\n' "$pid" "$identity" >> "$FM_TEST_PROCESS_REGISTRY"
+}
+export -f fm_test_pid_identity fm_test_track_process
+
+fm_test_reap_processes() {
+  local pid identity current
+  [ -f "$FM_TEST_PROCESS_REGISTRY" ] || return 0
+  while IFS=$'\t' read -r pid identity; do
+    case "$pid" in ''|*[!0-9]*|0|"$$") continue ;; esac
+    [ -n "$identity" ] || continue
+    current=$(fm_test_pid_identity "$pid" 2>/dev/null) || continue
+    [ "$current" = "$identity" ] || continue
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done < "$FM_TEST_PROCESS_REGISTRY"
+  rm -f "$FM_TEST_PROCESS_REGISTRY"
+}
+
 # --- process-event runner reaping -------------------------------------------
 #
 # A process-event runner is detached into its own process group and reparents to
@@ -310,6 +334,7 @@ fm_test_cleanup() {
   local d
   fm_test_reap_watchers
   fm_test_reap_procevent_homes
+  fm_test_reap_processes
   for d in "${FM_TEST_CLEANUP_DIRS[@]:-}"; do
     [ -n "$d" ] && fm_test_remove_tree "$d"
   done
