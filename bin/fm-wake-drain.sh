@@ -2,8 +2,9 @@
 # Present durable watcher wake records, retire unusable rows and replay rows of
 # already-handled process-event results, optionally acknowledge handled records,
 # annotate every unread line for validated signal status keys, surface unread
-# informational status lines, OPEN DECISIONS, and captain-call record
-# divergence, then assert liveness.
+# informational status lines, latest unpresented captain-relevant task events
+# (STATUS OUTCOME BACKSTOP), OPEN DECISIONS, and captain-call record divergence,
+# then assert liveness.
 # Successful queued-wake presentations refresh the proactive preference on
 # stderr, keeping stdout records unchanged.
 #
@@ -13,7 +14,8 @@
 # .main.status-wake-presented stores tab-separated wake binding, task,
 # status byte endpoint, and file identity after successful presentation.
 # Acknowledgement records terminal receipts only for snapshots bound to its
-# consumed rows or empty-queue recovery generation.
+# consumed rows or empty-queue recovery generation; annotations bind to their
+# signal and backstops to the cutoff or recovery:<generation> when no row exists.
 #
 # Keep sequence-bound row consumption independent from generation-bound episode
 # retirement; docs/watcher-continuity.md owns the recovery contract.

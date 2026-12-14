@@ -56,6 +56,9 @@ It is not deterministic across the verified adapters: codex resumes only from a 
 `relaunch` uses the brief on disk - not a harness-private session - as the durable instruction when the backend can prove the old agent stopped and the composer is empty.
 A relaunch does take one session reference when the endpoint's own runtime recorded it - see [the relaunch transaction](#transactional-relaunch) - but that is a relaunch input, not a caller-facing verb.
 
+After a confirmed `exit`, use `relaunch` before sending typed steering or raw keys; ordinary steering-inbox messages remain preserved for recovery.
+`bin/fm-control.sh` owns the stop receipt, and `bin/fm-send.sh` owns the locked pre-delivery check that prevents input reaching a stopped worker's shell.
+
 ## Transactional relaunch
 
 `relaunch` replaces the runtime identity and runs as a transaction with a journal at `state/<id>.control-relaunch`, the prior record preserved beside it, and a ship or scout's prior instructions preserved when a progress note is appended.

@@ -286,6 +286,7 @@ fm_pr_metadata_identity_parse() {
         fm_pr_head_valid "$value" || return 1
         ;;
       worker_stopped=*)
+        # Lifecycle bookkeeping may follow PR identity; it grants no poll authority.
         stop_count=$((stop_count + 1))
         [ "$stop_count" -eq 1 ] || return 1
         value=${line#worker_stopped=}

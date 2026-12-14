@@ -31,7 +31,7 @@ Markers are compact trailing HTML comments, deliberately cheap because marker by
 
 ```markdown
 - Treehouse pool slots share one repo, so workers must create their task branch before editing. <!--a:2026-08-03-->
-- Local watcher beacon freshness defaults to 300s under `FM_GUARD_GRACE`. <!--p:2026-07-20-->
+- Recheck the provider outage before dispatch; the status page expects recovery on 2026-07-21. <!--p:2026-07-20-->
 - Never restart the shared no-mistakes daemon while runs are active. <!--P-->
 - Codex writes its trust prompt to stderr, not stdout. <!--a:2026-07-28/6-->
 ```
@@ -146,7 +146,7 @@ Archive provenance stays verbose rather than compact because the cold tier is ne
 
 ```markdown
 ## 2026-08-08 stow
-- (from learnings.md, tier: perishable, reinforced: 2026-06-30) Local watcher beacon freshness defaults to 300s under `FM_GUARD_GRACE`... [archived: unreinforced 39d]
+- (from learnings.md, tier: perishable, reinforced: 2026-06-30) Recheck the provider outage before dispatch; the status page expects recovery on 2026-07-21... [archived: unreinforced 39d]
 ```
 
 Reasons include `unreinforced <N>d`, `unreinforced <N>p`, `budget oldest-first`, and `legacy-unvalidated`.

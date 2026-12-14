@@ -41,8 +41,7 @@
 # container proof is `unknown` and callers defer. This replaced tmux's
 # permissive "blank cursor row = empty = safe to inject" rule fleet-wide: a
 # blank row under the cursor can be a modal dialog, a dead shell between
-# transcript rules, or a mid-redraw pane, and the away-mode injector types
-# escalations into whatever it calls empty. Positive container proof means one
+# transcript rules, or a mid-redraw pane. Positive container proof means one
 # of the shapes in the catalogue below.
 #
 # THE SHAPE CATALOGUE (all verified against real harnesses; byte-level
@@ -150,7 +149,7 @@
 # followed by U+00A0 NO-BREAK SPACE. POSIX `[[:space:]]` includes U+00A0 only
 # under some locales, so every trim used to be locale-dependent: the same live
 # pane read `empty` under a UTF-8 shell and `pending` under LC_ALL=C (a
-# daemon, launchd, or ssh context), deferring every away-mode escalation.
+# launchd or ssh context), preventing safe delivery.
 # fm_composer_normalize_trim_var is the one fix: it maps every code point
 # Unicode gives the property White_Space=Yes outside ASCII onto a plain ASCII
 # space before any trim or comparison, byte-exactly, so the verdict cannot

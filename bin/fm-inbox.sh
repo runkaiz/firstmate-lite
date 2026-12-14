@@ -59,7 +59,7 @@
 # is a strict total order and two replies recorded in the same second are both
 # readable. One reply per note: a second one is refused.
 # `ready` is the read-only primary-readiness projection (lock, wake-consumer
-# health, away posture, observation time). It never acquires the session lock
+# health, observation time). It never acquires the session lock
 # and never infers liveness from a lock file, a session, or a pane.
 #
 # Configuration. A region, a model id and an AWS profile name somebody's account

@@ -623,7 +623,8 @@ The [shared ghost-text contract](../bin/fm-composer-lib.sh) owns style handling,
 
 If the ANSI capture ever fails, the plain fallback declares itself unstyled.
 The classifier then degrades a glyph row carrying trailing text to `unknown` instead of misreading ghost suggestions as typed input.
-A bare shell prompt is never an empty agent composer, so typed delivery proceeds only on an affirmative `empty` result rather than injecting into a dead shell.
+A bare shell prompt is never an empty agent composer and supplies no affirmative `empty` result.
+The [control plane's stopped-worker safeguard](agent-control.md) governs reactivation before typed steering.
 
 ### Operational input markers
 

@@ -75,9 +75,8 @@
 # (default 1, 0 disables) before returning: submit confirmation only proves the
 # text was accepted, but the harness needs a beat to spin up the turn before its
 # busy footer appears, so an immediate peek would otherwise see the stale idle
-# pane. The pause is typed-plane-only; the inbox plane, the shared submit core
-# (used by the away-mode daemon, which only needs "submitted"), and the --key
-# path do not pay it.
+# pane. The pause is typed-plane-only; the inbox plane, the shared submit core,
+# and the --key path do not pay it.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -569,7 +568,10 @@ fm_send_feed_resolved_holds() { # <answer-text>
 # back to recorded meta, or from strict explicit-target shape validation.
 
 # Typed input can execute a shell command after an agent exits. Serialize it
-# with lifecycle control. Inbox enqueue itself cannot reactivate an agent.
+# with lifecycle control: for a recorded task, revalidate its endpoint, refuse
+# any stop receipt, and require an alive backend verdict before text or raw keys.
+# An unmatched explicit backend target has no task metadata for this guard.
+# Inbox enqueue itself cannot reactivate an agent.
 SEND_CONTROL_LOCK=
 fm_send_release_control() {
   [ -z "$SEND_CONTROL_LOCK" ] || fm_lock_release "$SEND_CONTROL_LOCK"

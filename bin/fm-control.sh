@@ -34,7 +34,11 @@
 #              every uncommitted change. Interrupts first when the task reads
 #              busy, then submits the harness's exit command. Postcondition:
 #              the backend's recovery-grade classifier reports the agent gone.
-#              Already-stopped is success (idempotent). An endpoint that reads
+#              Already-stopped is success (idempotent). A successful exit writes
+#              worker_stopped=<spawn_gen> (or legacy without a generation) into
+#              task metadata under the metadata lock while holding the control
+#              lock. Relaunch republishes metadata without that receipt.
+#              An endpoint that reads
 #              `missing` is put through the control plane's per-backend absence
 #              proof (fm_control_endpoint_absence_verdict) before anything is
 #              claimed about it, because `missing` also covers an endpoint that

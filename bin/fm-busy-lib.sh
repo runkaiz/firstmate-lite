@@ -83,9 +83,8 @@
 # busy fallback that survives the redesign, because agy has no Firstmate worker
 # busy hook (see references/harness/agy.md); it is scoped to harness=agy and
 # can never classify another adapter. The delivery guards in
-# bin/fm-composer-lib.sh match rendered footers for submit acknowledgement and
-# away-mode supervisor injection only; neither is a recorded worker state
-# source.
+# bin/fm-composer-lib.sh match rendered footers for submit acknowledgement;
+# they are not a recorded worker state source.
 #
 # Codex negotiation (fm_busy_codex_appserver_observable,
 # fm_busy_codex_hooks_verified): the approved contract prefers Codex's
