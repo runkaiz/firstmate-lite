@@ -2,25 +2,12 @@
 # Firstmate watcher.
 # Classifies supervision wakes in bash. In normal mode it absorbs benign wakes
 # and keeps blocking; it queues and exits only for actionable wakes.
-# The no-verb signal and stale path is absorb-only-on-positive-evidence: a wake
-# is absorbed only when the crew shows it is still working through an actively
-# running no-mistakes step or a backend busy signal, or, for a no-verb signal,
-# when a ship or scout's authoritative current state is a declared paused: wait. Every other
-# no-verb wake surfaces, so a crew that finishes (or stops undeclared) is never
-# silently swallowed. A declared wait, either a paused: external wait or a
-# verified captain-held transfer, is the separate idle absorb case and
-# re-surfaces only on its long bounded cadence; a paused: wait's declaring status
-# signal and later turn-ends are absorbed too, so the cadence is its only recheck.
-# A finished task whose worker was deliberately stopped (worker_stopped= matching
-# its spawn_gen, current status done: with no open decision) is the one dead or
-# missing endpoint that is absorbed, because cleanup closed it on purpose.
-# That cadence is hours long and condition-aware: a paused: line naming
-# `until <UTC ISO 8601>` is rechecked when that time passes, but a declared time
-# beyond FM_PAUSE_RESURFACE_SECS cannot extend the ordinary recheck cadence.
+# See docs/architecture.md, "Event-driven supervision", for absorption,
+# declared-wait rechecks, and endpoint recovery.
 # Printed reason lines:
 #   signal: <file>...      status/turn-end signals, surfaced when a listed status
-#                          span has a captain-relevant event OR a no-verb signal lacks
-#                          positive execution evidence
+#                          span has a captain-relevant event or the batch fails
+#                          signal_crew_absorbable
 #   stale: <window>        a Herdr endpoint whose native agent state shows no
 #                          agent (wedge_dead_record), reported once per agent
 #                          incarnation rather than re-escalated, unless the
@@ -256,21 +243,6 @@ esac
 # Busy state is decided by the semantic contract in bin/fm-busy-lib.sh, which
 # is the single owner of per-harness sources, source attribution, and the one
 # remaining rendered-text fallback (AGY only).
-# Always-on wake triage: most wakes during a long crew validation are benign (a
-# working: note or turn-end while a pipeline runs, a no-change heartbeat). Rather
-# than wake firstmate's LLM for each, this watcher classifies every wake in bash
-# and ABSORBS the benign majority - it advances the suppression marker, logs to a
-# debug log, and keeps blocking WITHOUT enqueuing or exiting. The no-verb signal
-# / stale path is absorb-only-on-positive-evidence. The shared proof is an actively
-# running no-mistakes step or a busy pane, plus a declared paused: wait for a
-# no-verb signal, via signal_crew_absorbable over fm-crew-state.sh.
-# Every other crew that stopped its turn is SURFACED, so a finish reported
-# only through interactive pane menus (no done: status) is never swallowed. An
-# ACTIONABLE wake (a captain-relevant signal, a no-verb signal without
-# working or declared-wait proof, any check, an endpoint with no agent other
-# than a deliberately stopped finished worker, or anything unknown) is written to
-# the durable queue and exits. That wakes the LLM through the background-task
-# completion.
 # A crew that declared a pause is idling on a known external wait, so its stale
 # pane is absorbed rather than wedge-escalated.
 # A declared wait uses this cadence while the endpoint remains live or ambiguous;
@@ -592,16 +564,8 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallba
   wake "$reason"
 }
 
-# 0 when <task>'s dead or missing endpoint was closed on purpose after it
-# finished: bin/fm-control.sh exit recorded worker_stopped= for the task's
-# current spawn_gen (bin/fm-teardown.sh's one-pass stop of a finished worker,
-# which may then close the idle endpoint while it retains the copy for leftover
-# inspection), and the status log's current declaration is still done: with no
-# decision the fold holds open. A relaunch republishes metadata without that
-# receipt, and any later decision or non-terminal event changes the current
-# declaration, so either one re-arms the ordinary once-per-incarnation recovery
-# report. Every other dead or missing endpoint, including a stopped worker that
-# had not finished, still takes wedge_dead_record.
+# Read without taking the task-control lock so a probe cannot block a lifecycle command.
+# The receipt contract is in docs/agent-control.md, "Stop receipts".
 stopped_finished_endpoint() {  # <task>
   local task=$1 meta stopped gen kind current
   [ -n "$task" ] || return 1

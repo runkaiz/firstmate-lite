@@ -56,8 +56,14 @@ It is not deterministic across the verified adapters: codex resumes only from a 
 `relaunch` uses the brief on disk - not a harness-private session - as the durable instruction when the backend can prove the old agent stopped and the composer is empty.
 A relaunch does take one session reference when the endpoint's own runtime recorded it - see [the relaunch transaction](#transactional-relaunch) - but that is a relaunch input, not a caller-facing verb.
 
-After a confirmed `exit`, use `relaunch` before sending typed steering or raw keys; ordinary steering-inbox messages remain preserved for recovery.
-`bin/fm-control.sh` owns the stop receipt, and `bin/fm-send.sh` owns the locked pre-delivery check that prevents input reaching a stopped worker's shell.
+### Stop receipts
+
+`bin/fm-control-lib.sh` owns the metadata write for the stop receipt, which records `worker_stopped` for the current `spawn_gen` (or `legacy` for a record without a generation) under the task metadata lock.
+Task control writes it after a verified stop or its endpoint-absence proof.
+Teardown can also write it for a finished task before closing a proven idle, childless shell, including when cleanup must retain the copy for inspection.
+`bin/fm-send.sh` owns the locked pre-delivery check that prevents input reaching a stopped worker's shell.
+After a confirmed `exit`, use `relaunch` before sending typed steering or raw keys.
+Ordinary steering-inbox messages remain preserved for recovery.
 
 ## Transactional relaunch
 

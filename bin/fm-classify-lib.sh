@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared wake classifier: the common source of truth for captain-relevant status
 # tests, declared-external-wait vocabulary, and the working/paused absorb
-# classification that makes no-verb signal and stale-pane wakes safe to absorb.
+# classification that makes no-verb signals safe to absorb.
 # Sourced by the watcher (bin/fm-watch.sh) and wake drain (bin/fm-wake-drain.sh).
 #
 # Most functions are pure, side-effect-free reads of status files: each takes
@@ -26,10 +26,9 @@
 # There are four documented exceptions. The absorb classification
 # (crew_absorb_class and its working/paused wrappers) is NOT a pure status-file
 # read: it reuses bin/fm-crew-state.sh, which may make a bounded no-mistakes call,
-# to decide whether a crew that just stopped its turn or went stale is working,
-# deliberately paused, or neither. Callers run it ONLY on no-verb signal handling
-# and first sighting of a stale hash, never on every wake, so the per-wake triage
-# stays cheap. status_open_decisions_incremental (see "incremental (cursor-backed)
+# to decide whether a crew with a no-verb signal is working, deliberately
+# paused, or neither. Callers reserve it for no-verb signals to keep per-wake
+# triage cheap. status_open_decisions_incremental (see "incremental (cursor-backed)
 # open-decisions fold" below) also writes: it persists a per-status-file byte
 # cursor and folded open-set as a side effect, so a per-drain fleet-wide scan
 # stays bounded by new appends instead of re-reading each task's whole lifetime
@@ -68,7 +67,7 @@ unset _fm_classify_nounset
 
 # Captain-relevant status verbs. A status line carrying any of these is work
 # firstmate must see. Lines without these verbs are no-verb signals: the watcher
-# absorbs them only with positive provably-working evidence.
+# checks them with signal_crew_absorbable.
 # FM_CAPTAIN_RE overrides the whole set when a home
 # needs a custom verb vocabulary; absent, this default applies.
 #
@@ -2498,8 +2497,6 @@ crew_is_provably_working() {  # <id>
 }
 
 # 0 if crew <id>'s authoritative current state is a declared external-wait pause.
-# The stale path absorbs such a crew (on a long re-surface cadence) instead of
-# escalating a possible wedge.
 crew_is_paused() {  # <id>
   [ "$(crew_absorb_class "$1")" = paused ]
 }
@@ -2518,7 +2515,7 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # space-separated file list the caller classified with the span read above, and
 # call this only for a batch whose span read found no captain-relevant event.
 # The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
-# when no decision the fold holds is open and Herdr confirms the worker is live,
+# when no decision the fold holds is open and Herdr activity reads idle or done,
 # and because the watcher's stale path keeps rechecking a declared wait
 # on its bounded cadence and still reports confirmed endpoint death at once.
 # Files are mapped to task ids by stripping the .status / .turn-ended suffix;
