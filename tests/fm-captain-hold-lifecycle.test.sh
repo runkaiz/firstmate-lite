@@ -1142,7 +1142,7 @@ EOF
 }
 
 test_terminal_single_owner_status_decision_does_not_block_empty_inventory() {
-  local home id open secondmate
+  local home id open
   home=$(make_home stale-terminal-decision)
   id=sample-terminal-review
   mkdir -p "$home/data/$id"
@@ -1170,163 +1170,64 @@ test_terminal_single_owner_status_decision_does_not_block_empty_inventory() {
   run_captain "$home" verify "$id" >/dev/null || fail "resolved reopening blocked verification"
   run_teardown "$home" "$id" >/dev/null 2> "$home/terminal-teardown.err" \
     || fail "terminal single-owner stale status decision blocked teardown: $(cat "$home/terminal-teardown.err")"
-
-  secondmate=sample-secondmate
-  write_origin_meta "$home" "$secondmate" secondmate
-  printf 'blocked [key=route]: waiting\ndone: heartbeat complete\nnote: cleanup complete\n' \
-    > "$home/state/$secondmate.status"
-  if run_captain "$home" complete "$secondmate" --none \
-    > "$home/secondmate-terminal.out" 2> "$home/secondmate-terminal.err"; then
-    fail "secondmate terminal status decision was incorrectly cleared"
-  fi
   pass "terminal single-owner stale status decisions do not block empty inventory"
 }
 
-test_secondmate_hold_stays_in_authoritative_home() {
-  local parent mate fakebin origin json
-  parent=$(make_home main-routing)
-  mate="$TMP_ROOT/sample-mate-home"
-  mkdir -p "$mate/data" "$mate/state" "$mate/config" "$mate/projects" "$mate/bin"
-  fm_git_init_commit "$mate/projects/sample"
-  fm_test_tasks_toml "$mate/.tasks.toml"
-  printf '# Synthetic secondmate home\n' > "$mate/AGENTS.md"
-  printf 'sample-mate\n' > "$mate/.fm-secondmate-home"
-  # A seeded home always carries its parent binding; teardown delivers the
-  # scout's final line through it before removing the record.
-  printf 'schema=fm-secondmate-parent.v1\nroute=local\nparent_home=%s\n' "$parent" \
-    > "$mate/.fm-secondmate-parent"
-  cat > "$mate/data/backlog.md" <<'EOF'
-## In flight
-
-## Queued
-
-## Done
-EOF
-  fakebin=$(fm_fakebin "$mate")
-  fm_test_fake_herdr "$fakebin"
-  fm_fake_exit0 "$fakebin" no-mistakes gh gh-axi
-  origin=sample-mate-review
-  mkdir -p "$mate/data/$origin"
-  tasks_in "$mate" add "$origin" "Investigate secondmate sample" --kind scout --repo sample --start >/dev/null
-  write_origin_meta "$mate" "$origin"
-  printf 'done: report and visual review complete\n' > "$mate/state/$origin.status"
-  printf '# Sample secondmate review\n\nOne captain choice remains.\n' > "$mate/data/$origin/report.md"
-  run_captain "$mate" hold sample-release-call --title "Choose the sample release" \
-    --reason "captain release choice pending" --repo sample --origin "$origin" >/dev/null \
-    || fail "secondmate-owned hold creation failed"
-  run_captain "$mate" complete "$origin" sample-release-call >/dev/null \
-    || fail "secondmate-owned completion failed"
-  # The parent registers the mate before its children are ever torn down;
-  # teardown resolves that registration to deliver the scout's final line.
-  printf -- '- sample-mate - synthetic scope (home: %s; scope: sample reviews; projects: sample; added 2026-07-14)\n' \
-    "$mate" > "$parent/data/secondmates.md"
-  fm_write_secondmate_meta "$parent/state/sample-mate.meta" "$mate" "" sample
-  run_teardown "$mate" "$origin" >/dev/null 2> "$mate/teardown.err" \
-    || fail "secondmate investigation teardown failed: $(cat "$mate/teardown.err")"
-  tasks_in "$mate" "done" "$origin" --report "data/$origin/report.md" --keep 0 >/dev/null
-  assert_absent "$parent/state/sample-mate.status" "local teardown revived retired parent delivery"
-  json=$(run_bearings "$parent") || fail "parent Bearings failed"
-  printf '%s' "$json" | jq -e '[.decisions_open[] | select(.owner == "sample-mate")] | length == 0' >/dev/null \
-    || fail "parent Bearings traversed retired supervisor state: $json"
-  assert_no_grep "sample-release-call" "$parent/data/backlog.md" "local call leaked into the parent backlog"
-  assert_grep "sample-release-call" "$mate/data/backlog.md" "local call left its authoritative backlog"
-  assert_present "$mate/data/$origin/report.md" "teardown erased the retained investigation report"
-  pass "local captain calls retain their authoritative backlog and do not revive parent delivery"
-}
-
-# Inside a secondmate home a hold and its answer reach the parent channel from
-# the script itself, keyed per hold occurrence, so a re-held task opens and
-# closes a distinct parent decision and a retry never duplicates a line. A main
-# home publishes nothing anywhere.
-test_legacy_home_holds_do_not_publish_parent_replies() {
-  local parent mate channel show
-  parent=$(make_home parent-channel)
-  mate=$(make_home retired-channel-home)
-  printf 'retired\n' > "$mate/.fm-secondmate-home"
-  printf 'schema=fm-secondmate-parent.v1\nroute=local\nparent_home=%s\n' "$parent" > "$mate/.fm-secondmate-parent"
-  channel="$parent/state/retired.status"
-  printf 'historical parent status\n' > "$channel"
-  run_captain "$mate" hold local-call --title 'Choose local release' --reason 'release pending' >/dev/null || fail "local hold failed"
-  show=$(tasks_in "$mate" show local-call --full)
-  assert_contains "$show" 'held: yes' "legacy home lost its local hold"
-  printf 'Proceed locally.\n' > "$mate/answer.txt"
-  run_captain "$mate" answer local-call --decision-file "$mate/answer.txt" --release >/dev/null || fail "local release failed"
-  printf 'Proceed with the second release.\n' > "$mate/answer.txt"
-  run_captain "$mate" hold local-call --reason 'second release' >/dev/null || fail "local rehold failed"
-  run_captain "$mate" answer local-call --decision-file "$mate/answer.txt" >/dev/null || fail "local answer failed"
-  run_captain "$mate" answer local-call --decision-file "$mate/answer.txt" >/dev/null || fail "local replay failed"
-  show=$(tasks_in "$mate" show local-call --full)
-  assert_contains "$show" 'state: done' "local answer did not close its call"
-  assert_contains "$show" 'Proceed with the second release.' "local answer bytes were lost"
-  assert_equals 'historical parent status' "$(cat "$channel")" "local hold operations rewrote retired parent state"
-  assert_absent "$parent/state/retired.inbox" "local hold operations recreated retired parent delivery"
-  pass "legacy home holds and answers stay local and preserve historical parent bytes"
-}
-
 test_local_reconcile_preserves_resolution_across_failed_retirement() {
-  local parent mate channel evidence out show rc request
-  parent=$(make_home reconcile-parent-channel)
-  mate=$(make_home reconcile-channel-mate)
-  printf 'reconcile-channel-mate\n' > "$mate/.fm-secondmate-home"
-  printf 'schema=fm-secondmate-parent.v1\nroute=local\nparent_home=%s\n' "$parent" \
-    > "$mate/.fm-secondmate-parent"
-  channel="$parent/state/reconcile-channel-mate.status"
-  evidence="$mate/reconcile-evidence.txt"
+  local home evidence out show rc request
+  home=$(make_home reconcile-retirement)
+  evidence="$home/reconcile-evidence.txt"
 
-  tasks_in "$mate" add reconcile-channel-call "Verify the mate call" --kind ship --repo sample >/dev/null \
-    || fail "could not create the reconcile channel call"
-  run_captain "$mate" hold reconcile-channel-call --reason "verify current release state" >/dev/null \
-    || fail "could not hold the reconcile channel call"
-  request_reconciles "$mate" reconcile-board reconcile-channel-call \
-    || fail "could not request the channel reconciliation"
+  tasks_in "$home" add reconcile-retire-call "Verify the release call" --kind ship --repo sample >/dev/null \
+    || fail "could not create the reconcile call"
+  run_captain "$home" hold reconcile-retire-call --reason "verify current release state" >/dev/null \
+    || fail "could not hold the reconcile call"
+  request_reconciles "$home" reconcile-board reconcile-retire-call \
+    || fail "could not request the reconciliation"
   printf 'The release has already landed.\n' > "$evidence"
-  request="$mate/state/reconcile-requests/reconcile-channel-call.request"
+  request="$home/state/reconcile-requests/reconcile-retire-call.request"
 
-  chmod 0500 "$mate/state/reconcile-requests"
+  chmod 0500 "$home/state/reconcile-requests"
   set +e
-  out=$(run_captain "$mate" reconcile close reconcile-channel-call \
+  out=$(run_captain "$home" reconcile close reconcile-retire-call \
     --evidence-file "$evidence" 2>&1)
   rc=$?
   set -e
-  chmod 0700 "$mate/state/reconcile-requests"
+  chmod 0700 "$home/state/reconcile-requests"
   [ "$rc" -ne 0 ] || fail "failed reconcile request retirement reported success"
-  assert_contains "$out" "reconcile-channel-call" \
+  assert_contains "$out" "reconcile-retire-call" \
     "the reconcile retirement failure did not name its task: $out"
-  show=$(tasks_in "$mate" show reconcile-channel-call --full)
+  show=$(tasks_in "$home" show reconcile-retire-call --full)
   assert_contains "$show" "state: done" "request retirement failure reversed the reconciled close"
   assert_contains "$show" "Resolution mode: reconciled" \
     "request retirement failure lost the reconciled resolution mode"
   [ -f "$request" ] || fail "the request retired despite its forced retirement failure"
-  assert_absent "$channel" "reconciliation revived retired parent delivery"
 
-  run_captain "$mate" reconcile close reconcile-channel-call --evidence-file "$evidence" >/dev/null \
-    || fail "the closed reconciliation could not finish publication and retirement"
-  [ ! -e "$request" ] || fail "the retry did not retire the published reconcile request"
-  assert_absent "$channel" "reconciliation revived retired parent delivery"
-  tasks_in "$mate" add answer-channel-call "Answer the mate call" --kind ship --repo sample >/dev/null \
-    || fail "could not create the normal-answer channel call"
-  run_captain "$mate" hold answer-channel-call --reason "captain answer needed" >/dev/null \
-    || fail "could not hold the normal-answer channel call"
-  request_reconciles "$mate" reconcile-board answer-channel-call \
+  run_captain "$home" reconcile close reconcile-retire-call --evidence-file "$evidence" >/dev/null \
+    || fail "the closed reconciliation could not finish request retirement"
+  [ ! -e "$request" ] || fail "the retry did not retire the reconcile request"
+  tasks_in "$home" add answer-retire-call "Answer the release call" --kind ship --repo sample >/dev/null \
+    || fail "could not create the normal-answer call"
+  run_captain "$home" hold answer-retire-call --reason "captain answer needed" >/dev/null \
+    || fail "could not hold the normal-answer call"
+  request_reconciles "$home" reconcile-board answer-retire-call \
     || fail "could not create the normal-answer retry trigger"
-  printf 'Proceed with the release.\n' > "$mate/answer.txt"
-  request="$mate/state/reconcile-requests/answer-channel-call.request"
-  chmod 0500 "$mate/state/reconcile-requests"
+  printf 'Proceed with the release.\n' > "$home/answer.txt"
+  request="$home/state/reconcile-requests/answer-retire-call.request"
+  chmod 0500 "$home/state/reconcile-requests"
   set +e
-  out=$(run_captain "$mate" answer answer-channel-call --decision-file "$mate/answer.txt" 2>&1)
+  out=$(run_captain "$home" answer answer-retire-call --decision-file "$home/answer.txt" 2>&1)
   rc=$?
   set -e
-  chmod 0700 "$mate/state/reconcile-requests"
+  chmod 0700 "$home/state/reconcile-requests"
   [ "$rc" -ne 0 ] || fail "failed normal-answer request retirement reported success"
-  show=$(tasks_in "$mate" show answer-channel-call --full)
+  show=$(tasks_in "$home" show answer-retire-call --full)
   assert_contains "$show" "state: done" "request retirement failure reversed the captain answer"
   [ -f "$request" ] || fail "the normal-answer retry trigger retired after its forced failure"
-  assert_absent "$channel" "reconciliation revived retired parent delivery"
-  run_captain "$mate" answer answer-channel-call --decision-file "$mate/answer.txt" >/dev/null \
+  run_captain "$home" answer answer-retire-call --decision-file "$home/answer.txt" >/dev/null \
     || fail "the normal-answer retry could not finish request retirement"
   [ ! -e "$request" ] || fail "the normal-answer retry left its request pending"
-  assert_absent "$channel" "reconciliation revived retired parent delivery"
-  pass "local resolutions survive failed request retirement without retired parent delivery"
+  pass "local resolutions survive failed request retirement"
 }
 
 # The one keyed-answer intake, fed through the real process-event runner by a
@@ -2661,8 +2562,6 @@ test_answer_before_cleanup_replay_preserves_the_retained_report() {
   pass "an answer before cleanup replay preserves the retained report"
 }
 
-
-
 test_unusable_pending_close_record_names_its_reason() {
   local home id wt rc err marker
   home=$(make_home unusable-pending-close-reason)
@@ -2857,8 +2756,6 @@ EOF
   assert_no_grep "$id" "$home/data/backlog.md" "cleanup wrote to the empty default-location backlog"
   pass "cleanup retains captain calls in the configured backlog"
 }
-
-
 
 test_merge_approval_releases_before_zero_done_retention() {
   local home id archive repo wt pr show
@@ -4193,8 +4090,6 @@ test_out_of_band_close_is_recordable
 test_visual_review_uses_shared_completion_owner
 test_none_inventory_and_resolved_prose_do_not_create_holds
 test_terminal_single_owner_status_decision_does_not_block_empty_inventory
-test_secondmate_hold_stays_in_authoritative_home
-test_legacy_home_holds_do_not_publish_parent_replies
 test_local_reconcile_preserves_resolution_across_failed_retirement
 test_bound_channel_answers_close_at_answer_time
 test_reconcile_never_closes_through_the_keyed_answer_intake

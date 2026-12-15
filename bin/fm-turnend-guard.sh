@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Turn-end guard for any firstmate PRIMARY session: the main home OR a
-# secondmate's own home. A secondmate runs its own primary firstmate session and
-# is guarded exactly like the main primary; only child crew/scout worktrees are
-# exempt (see the scoping block below and docs/turnend-guard.md).
+# Turn-end guard for the firstmate PRIMARY session; only child crew/scout
+# worktrees are exempt (see the scoping block below and docs/turnend-guard.md).
 #
 # fm-guard.sh (bin/fm-guard.sh) is pull-based: it only warns when some other
 # supervision script happens to run. A primary session that ends a turn without
@@ -15,14 +13,11 @@
 # and fail-open tradeoffs.
 #
 # Ships with TRACKED harness hook files at the repo root, so this file is
-# checked out into every worktree of this repo: the primary checkout, every
-# secondmate home (linked worktree or git-cloned), and any crewmate/scout task
-# worktree spawned to work on firstmate itself (the recursive "firstmate
-# improving itself" case). A secondmate home runs its OWN primary firstmate
-# session, so it must be guarded like the main primary; only child crew/scout
-# worktrees are exempt. It must therefore scope itself at runtime to a real
-# primary checkout - the main home or a genuinely marked secondmate home - and
-# stay a silent, fast no-op inside child task worktrees.
+# checked out into every worktree of this repo: the primary checkout and any
+# crewmate/scout task worktree spawned to work on firstmate itself (the
+# recursive "firstmate improving itself" case). It must therefore scope itself
+# at runtime to a real primary checkout and stay a silent, fast no-op inside
+# child task worktrees.
 #
 # Loop-guard, codex (default) mode: never block twice in the same turn.
 # Codex uses stop_hook_active (stopHookActive is also accepted with camel-case
@@ -88,33 +83,6 @@ for arg in "$@"; do
   esac
 done
 
-# A Claude secondmate's home carries .fm-busy-stop (bin/fm-spawn.sh), and this
-# guard is then the only Stop writer of the parent home's busy record for that
-# gen: every exit records the Stop's outcome, busy when exit 2 blocks it into a
-# continuation and idle otherwise. Claude runs Stop hooks in parallel, so a
-# second Stop writer could land after this one and flip the verdict.
-# shellcheck disable=SC2329 # Invoked by the EXIT trap below.
-record_parent_stop_state() {
-  local status=$? pointer="$FM_ROOT/.fm-busy-stop" key value writer='' state='' id='' gen='' verdict=idle event=stop
-  [ "$CLAUDE_MODE" -eq 1 ] || return 0
-  [ -f "$pointer" ] && [ ! -L "$pointer" ] || return 0
-  while IFS='=' read -r key value; do
-    case "$key" in
-      writer) writer=$value ;;
-      state) state=$value ;;
-      id) id=$value ;;
-      gen) gen=$value ;;
-    esac
-  done < "$pointer"
-  [ -n "$state" ] && [ -n "$id" ] && [ -n "$gen" ] && [ -x "$writer" ] || return 0
-  if [ "$status" -eq 2 ]; then
-    verdict=busy
-    event=stop-blocked
-  fi
-  "$writer" apply "$state" "$id" "$verdict" --gen "$gen" --source claude-hook --event "$event" >/dev/null 2>&1 || true
-}
-trap record_parent_stop_state EXIT
-
 # shellcheck source=bin/fm-supervision-lib.sh
 . "$SCRIPT_DIR/fm-supervision-lib.sh"
 # shellcheck source=bin/fm-primary-scope-lib.sh
@@ -141,17 +109,11 @@ if [ "$CLAUDE_MODE" -eq 0 ] && [ "$STOP_HOOK_ACTIVE" = "true" ]; then
 fi
 
 # --- scope precisely to a PRIMARY checkout ----------------------------------
-# A genuinely-marked secondmate home runs its OWN primary firstmate session, so
-# force-INCLUDE it as a guarded primary whether it is a linked
-# worktree (git-dir != git-common-dir) or it is a git-cloned plain checkout. This
-# mirrors the cd-guard's intent that a secondmate's own session is a guarded
-# primary. Only an UNMARKED checkout (or one with an invalid marker) falls
-# through to the linked-worktree exemption: firstmate hands out crewmate/scout
-# task worktrees as genuine linked `git worktree`s (bin/fm-spawn.sh aborts
-# otherwise), whose git-dir lives under the parent repo's .git/worktrees/<name>
-# and differs from the common (shared) git-dir, while a main, non-worktree
-# checkout has the two equal. Child worktrees never carry the gitignored marker,
-# so this exempts them while guarding every real secondmate home.
+# Firstmate hands out crewmate/scout task worktrees as genuine linked
+# `git worktree`s (bin/fm-spawn.sh aborts otherwise), whose git-dir lives under
+# the parent repo's .git/worktrees/<name> and differs from the common (shared)
+# git-dir, while a main, non-worktree checkout has the two equal. That
+# difference exempts child worktrees while guarding the primary checkout.
 fm_primary_scope_matches "$FM_ROOT" "$STATE" || exit 0
 
 # --- the actual predicate ----------------------------------------------------

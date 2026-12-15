@@ -24,23 +24,23 @@ bin/                 helper scripts, committed; read each script's header before
 .env                 private local credentials; LOCAL, gitignored (see docs/configuration.md)
 config/crew-harness  crewmate harness override; LOCAL, gitignored; absent or "default" = same as firstmate
 config/claude-permission-mode  optional one-token permission posture for every Claude worker launch: absent or "bypass" keeps --dangerously-skip-permissions, "auto" launches with --permission-mode auto; LOCAL, gitignored; see docs/configuration.md "Claude permission mode"
-config/claude-account config/pi-account  optional per-home worker account pin for Claude and Pi launches; LOCAL, gitignored, not inherited; absent keeps today's ambient account; present refuses a launch unless the pinned account resolves and is signed in (section 4 owns the refusal rule); see docs/configuration.md "Worker account pin"
+config/claude-account config/pi-account  optional per-home worker account pin for Claude and Pi launches; LOCAL, gitignored; absent keeps today's ambient account; present refuses a launch unless the pinned account resolves and is signed in (section 4 owns the refusal rule); see docs/configuration.md "Worker account pin"
 config/crew-dispatch.json  optional crewmate dispatch profiles; LOCAL, gitignored; firstmate-maintained but human-editable natural-language rules that choose a per-task harness/model/effort profile (section 4)
-config/resource-locks  optional per-machine declaration of the resources heavy commands hold and how many jobs each serves at once, read from the root home by every local home; LOCAL, gitignored; see docs/configuration.md "Resource locks"
+config/resource-locks  optional declaration of the machine resources heavy commands hold and how many jobs each serves at once; LOCAL, gitignored; see docs/configuration.md "Resource locks"
 config/backlog-backend  backlog mode override; LOCAL, gitignored; see docs/configuration.md "Backlog backend"
 config/backend  runtime session-provider backend override for new tasks; LOCAL, gitignored; see docs/configuration.md "Runtime backend" for selection and supported values
-config/worktree-allocator config/git-worktree-root  optional native task-copy configuration; LOCAL, gitignored, not inherited; see docs/configuration.md "Task worktree allocator"
+config/worktree-allocator config/git-worktree-root  optional native task-copy configuration; LOCAL, gitignored; see docs/configuration.md "Task worktree allocator"
 config/keep-ai-trailers  optional presence flag to keep AI co-author trailers in this home's fleet commits; LOCAL, gitignored; see docs/configuration.md "Commit attribution"
 config/startup-memory-budget     primary-authoritative per-home startup-memory budget; LOCAL, gitignored, materialized as 7,500 estimated tokens by locked primary bootstrap; see docs/configuration.md "Startup memory budget"
-config/stow-pass-horizon  optional presence flag opting this home in to /stow's default-off pass-count decay horizon; LOCAL, gitignored, and not inherited; see docs/configuration.md "Stow pass horizon"
+config/stow-pass-horizon  optional presence flag opting this home in to /stow's default-off pass-count decay horizon; LOCAL and gitignored; see docs/configuration.md "Stow pass horizon"
 config/herdr-presentation-spaces  optional "off" opt-out from, or "on" opt-in to, Herdr's default-on disposable single-task visual projection, which is unconfigured-default-on only at or above a Herdr version floor; LOCAL, gitignored; see docs/herdr-backend.md "Presentation spaces"
 config/trace-context  optional presence flag enabling default-off native W3C trace-context propagation to spawned agents; LOCAL, gitignored; see docs/configuration.md "Trace context propagation" and docs/trace-context.md
-config/brief-include.md  optional standing worker instructions appended verbatim as the last section of every ship and scout scaffold; LOCAL, gitignored, and not inherited; keep its text out of `## Firstmate spec`; see docs/configuration.md "Home brief include"
-config/house-decisions  optional `<key>: <rule>` lines registering the keyed worker asks firstmate answers itself; LOCAL, gitignored, and not inherited; see docs/configuration.md "House decisions"
-config/fleet-ledger  optional presence flag opting this home in to the default-off fleet activity ledger state/fleet-ledger.jsonl that outside tools can follow; LOCAL, gitignored, and not inherited; see docs/fleet-ledger.md
+config/brief-include.md  optional standing worker instructions appended verbatim as the last section of every ship and scout scaffold; LOCAL and gitignored; keep its text out of `## Firstmate spec`; see docs/configuration.md "Home brief include"
+config/house-decisions  optional `<key>: <rule>` lines registering the keyed worker asks firstmate answers itself; LOCAL and gitignored; see docs/configuration.md "House decisions"
+config/fleet-ledger  optional presence flag opting this home in to the default-off fleet activity ledger state/fleet-ledger.jsonl that outside tools can follow; LOCAL and gitignored; see docs/fleet-ledger.md
 config/firstmate-role  optional LOCAL, gitignored firstmate-repository publication role; see docs/configuration.md "Firstmate role" for operator opt-in
-config/wait-no-turns  optional waiting-worker presence flag; LOCAL, gitignored, and not inherited; docs/configuration.md "Waiting worker spends no turns" owns its behavior and harness exceptions
-config/pipeline-spend  optional presence flag opting this home in to default-off per-task no-mistakes spend recording in data/pipeline-spend.jsonl; LOCAL, gitignored, and not inherited; see docs/configuration.md "No-mistakes pipeline spend"
+config/wait-no-turns  optional waiting-worker presence flag; LOCAL and gitignored; docs/configuration.md "Waiting worker spends no turns" owns its behavior and harness exceptions
+config/pipeline-spend  optional presence flag opting this home in to default-off per-task no-mistakes spend recording in data/pipeline-spend.jsonl; LOCAL and gitignored; see docs/configuration.md "No-mistakes pipeline spend"
 config/watched-tools.json  optional list of the tools this home depends on, read by the update check armed with bin/fm-tool-update-check.sh; LOCAL, gitignored, firstmate-maintained but human-editable; see docs/configuration.md "Watched tool updates"
 data/                personal fleet records; LOCAL, gitignored as a whole
   backlog.md         task queue, dependencies, history
@@ -48,7 +48,6 @@ data/                personal fleet records; LOCAL, gitignored as a whole
   captain-shared.md  optional local shared captain-preference record; LOCAL, gitignored
   learnings.md       fleet-local operational facts and gotchas; LOCAL, gitignored; dated, evidence-backed, curated, and updated with inspect-then-update - rewrite and prune rather than append forever, the same contract as captain.md; created lazily, absent until this home has a learning to store
   projects.md        thin fleet navigation registry recording each project's standing delivery posture and optional ship-branch prefix; firstmate-private, parsed by fm-project-mode.sh (section 6)
-  secondmates.md      retained historical supervisor routing table; see docs/architecture.md "Retired multi-home supervision"
   <id>/brief.md      per-task crewmate brief
   <id>/report.md     scout task deliverable, written by the crewmate; survives teardown
   pipeline-spend.jsonl  optional per-task no-mistakes pipeline spend, written only when config/pipeline-spend is present; bin/fm-pipeline-spend.sh owns the schema

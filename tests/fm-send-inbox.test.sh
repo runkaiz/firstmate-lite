@@ -14,19 +14,14 @@
 #   4. The composer pre-check is advisory: visibly pending text skips the ring
 #      with a notice, and the steer is still durably sent (exit 0).
 #   5. A failed doorbell is still a sent steer (exit 0, record durable): the
-#      watcher's re-ring ladder owns delivery from the record on. A
-#      fire-and-forget record whose ring did not land is owed one retry ring.
+#      watcher's re-ring ladder owns delivery from the record on.
 #   6. Carve-outs keep the typed plane: a leading "/" (any harness), a leading
 #      "$" to codex, an explicit backend target, and the --key path.
-#   7. A marked secondmate steer carries its marker + corr token in the record
-#      body, and the pending-reply expectation is marked delivered at enqueue.
-#   8. Pending-reply bookkeeping failure after enqueue never reports a
-#      retryable send failure that could duplicate the durable instruction.
-#   9. An unwritable inbox is a real local failure: nonzero exit, nothing
-#      typed, and a just-created pending-reply expectation is discarded.
-#  10. An empty or whitespace-only text steer is refused before anything is
-#      marked, recorded, or typed - on the marked secondmate path that means
-#      no marker-only record and no pending-reply expectation.
+#   7. Task-metadata lock contention fails within a bound instead of hanging.
+#   8. An unwritable inbox is a real local failure: nonzero exit and nothing
+#      typed.
+#   9. An empty or whitespace-only text steer is refused before anything is
+#      recorded or typed.
 # Every case below that passes a literal `$...` message quotes it on purpose
 # (the point is sending an unexpanded `$` line), so SC2016 is disabled.
 # shellcheck disable=SC2016
@@ -117,7 +112,7 @@ test_deep_home_doorbell_stays_short() {
   run_send "$shallow" "$shallow/send.err" -- t1 "please continue" || fail "the shallow-home send failed"
   shallow_typed=$(cat "$shallow/send.log")
   deep="$TMP_ROOT/deep-home"
-  home="$deep/one/two/three/four/five/six/seven/eight-secondmate-homes-nest-under-long-worktree-paths"
+  home="$deep/one/two/three/four/five/six/seven/eight-homes-nest-under-long-worktree-paths"
   mkdir -p "$home/state"
   make_stubs "$deep" >/dev/null
   fm_test_herdr_task "$home" "$deep/fakebin" t1 "kind=ship" "harness=claude"
@@ -211,13 +206,6 @@ test_failed_ring_is_still_sent() {
   pass "fm-send inbox: a failed doorbell is still a durably sent steer"
 }
 
-# Contract: a fire-and-forget record stays outside the re-ring ladder, so a
-# ring that did not land at enqueue is owed exactly one retry by the watcher.
-
-
-# Without the flag a skipped fire-and-forget ring is not owed a retry.
-
-
 test_harness_invocations_stay_typed() {
   local dir err typed
   # A slash command must reach the harness's own parser, on any harness.
@@ -266,10 +254,6 @@ test_key_path_never_touches_inbox() {
   pass "fm-send planes: the --key lifecycle path never touches the inbox"
 }
 
-
-
-
-
 test_meta_lock_contention_fails_bounded() {
   local dir err rc holder marker lock i
   dir=$(setup_case meta-lock)
@@ -315,20 +299,18 @@ test_unwritable_inbox_fails_loudly() {
   assert_contains "$(cat "$err")" "inbox record could not be written" \
     "the failure should name the unwritable inbox"
   [ ! -s "$dir/send.log" ] || fail "a failed enqueue still typed something:"$'\n'"$(cat "$dir/send.log")"
-  pass "fm-send inbox: an unwritable record is a loud local failure that leaves no false expectation"
+  pass "fm-send inbox: an unwritable record is a loud local failure"
 }
 
 test_empty_message_refused() {
   local dir err rc
-  # The lived defect: an empty marked secondmate steer used to deliver a
-  # marker+corr record with no body and mint a pending-reply expectation the
-  # parent could never see resolved.
-  dir=$(setup_case empty-marked)
+  # A steer with no message argument at all is refused.
+  dir=$(setup_case empty-missing)
   err="$dir/send.err"
   fm_test_herdr_task "$dir/home" "$dir/fakebin" domain "kind=ship" "harness=codex"
-  run_send "$dir" "$err" -- fm-domain
+  run_send "$dir" "$err" -- domain
   rc=$?
-  [ "$rc" -ne 0 ] || fail "an empty secondmate steer should refuse"
+  [ "$rc" -ne 0 ] || fail "a steer with no message should refuse"
   assert_contains "$(cat "$err")" "nonempty message" \
     "the empty-message refusal should be explicit"
   [ ! -d "$dir/home/state/domain.inbox" ] || fail "an empty steer still wrote an inbox record"
@@ -358,7 +340,7 @@ test_empty_message_refused() {
   dir=$(setup_case keypath-after-refusal)
   err="$dir/send.err"
   run_send "$dir" "$err" -- t1 --key Enter || fail "a --key send should still succeed"
-  pass "fm-send: an empty or whitespace-only text steer refuses before marking, recording, or typing"
+  pass "fm-send: an empty or whitespace-only text steer refuses before recording or typing"
 }
 
 test_text_steer_rides_inbox

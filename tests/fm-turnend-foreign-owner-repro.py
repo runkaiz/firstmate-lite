@@ -46,7 +46,6 @@ def make(name):
     (root / "AGENTS.md").write_text("Synthetic diagnostic fixture. No fleet or project operations.\n")
     (root / "bin").symlink_to(REPO / "bin", target_is_directory=True)
     (root / "state/task.meta").write_text("project=synthetic\n")
-    (root / "state/home-summary.json").write_text("{}\n")
     env = BASE_ENV | {
         "FM_HOME": str(root),
         "FM_ROOT_OVERRIDE": str(root),
@@ -56,7 +55,6 @@ def make(name):
         "FM_PROJECTS_OVERRIDE": str(root / "projects"),
         "FM_POLL": "1",
         "FM_HEARTBEAT": "999999",
-        "FM_HOME_SUMMARY_INTERVAL": "999999",
         "FM_CHECK_INTERVAL": "999999",
         "FM_CLAUDE_AUTOARM_SYNC_WAIT_MS": "0",
     }

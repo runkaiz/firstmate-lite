@@ -1,20 +1,17 @@
 #!/usr/bin/env bash
 # Pre-register Claude Code's workspace trust for the directory a claude spawn is
 # about to launch into - the isolated task worktree of a ship or scout crewmate,
-# or the seeded home of a secondmate - so the agent reaches its brief or charter
-# instead of wedging on the trust dialog. In worktree mode it also carries
+# or a disposable lab home - so the agent reaches its brief instead of wedging
+# on the trust dialog. In worktree mode it also carries
 # forward the external-CLAUDE.md-import approval, but only when the primary
 # checkout already holds standing consent for it - see the consent-gating
 # block below for why that dialog is otherwise left for the worker to wedge
 # on rather than answered on the human's behalf.
 #
 # Usage: fm-claude-trust.sh <worktree> <project>
-#        fm-claude-trust.sh --secondmate-home <home> <id>
 #        fm-claude-trust.sh --lab-home <home>
 #   <worktree>  the isolated task worktree this spawn launches into
 #   <project>   the primary checkout that worktree belongs to
-#   <home>      the seeded secondmate home this spawn launches into
-#   <id>        the secondmate id that home must already be marked for
 #   --lab-home  a disposable lab home (bin/fm-lab-home.sh) a lab primary
 #               launches in
 # Prints one line naming what it registered; refuses loudly on anything else.
@@ -23,8 +20,7 @@
 # interactive workspace-trust dialog, and --dangerously-skip-permissions does
 # NOT cover it: `claude --help` records that the dialog is skipped only in
 # non-interactive mode (-p, or a non-TTY stdout), and a spawned pane is
-# interactive. Every fresh task worktree therefore hits it, and so does every
-# secondmate home the operator has not opened by hand. The dialog renders
+# interactive. Every fresh task worktree therefore hits it. The dialog renders
 # with the cursor on "No, exit" and firstmate's steering plane carries only
 # Enter, Escape and C-c with no arrow navigation, so firstmate cannot answer it
 # and must not try - pressing Enter would select exit. The agent wedges before
@@ -37,8 +33,8 @@
 # captain's own `~/.claude/CLAUDE.md` importing `~/.claude/RTK.md` - and it is
 # gated the same fail-closed way as trust: cursor on "No, disable", no arrow
 # navigation from firstmate's steering plane. Only worktree mode reaches this
-# second dialog's flags: a secondmate home has no separate "project" entry to
-# carry consent forward from, so its registration stays trust-only.
+# second dialog's flags: a lab home has no separate "project" entry to carry
+# consent forward from, so its registration stays trust-only.
 #
 # TWO PROJECT-CONFIG ENTRIES IN WORKTREE MODE, NOT ONE. Registering both flags
 # on the worktree entry alone (the original trust-only design) leaves the
@@ -90,9 +86,8 @@
 # own word: a primary checkout (git dir == common dir), a worktree of an
 # unrelated repo, a subdirectory of a worktree, a plain directory, and a home
 # directory are each refused. Refusal is a non-zero exit, never a warning and
-# never a silent skip. When <project> is itself a linked worktree (a
-# secondmate home spawned from, rather than as, the primary checkout),
-# refusing outright would wedge a relaunch that is otherwise perfectly valid:
+# never a silent skip. When <project> is itself a linked worktree of the
+# primary checkout, refusing outright would wedge a relaunch that is otherwise perfectly valid:
 # its own common dir already IS the primary checkout's own git dir (git's
 # git-common-dir answer never changes by which worktree asks), so the
 # checkout is derived structurally from it - its parent directory in the
@@ -109,49 +104,23 @@
 # not grow. Native task copies are linked git worktrees, which the structural
 # test accepts.
 #
-# SECONDMATE-HOME MODE. A secondmate home is a whole firstmate instance rather
-# than a task worktree, and bin/fm-home-seed.sh produces it in two shapes: a
-# linked worktree and a standalone clone of the firstmate repo (a primary
-# checkout). The worktree test above therefore cannot decide
-# this case at all - it refuses the standalone clone as a primary checkout,
-# which is why a claude secondmate in an explicit ~/fm-homes/<id> home met the
-# dialog with nothing registered. Git shape is not the evidence here; THE SEED
-# IS. The home must carry a .fm-secondmate-home marker that is a regular file
-# this user owns, never a symlink, naming exactly the <id> passed; it must hold
-# the firstmate instance files AGENTS.md and bin/; and each of its data, state,
-# config and projects paths must resolve inside the home. That is the set
-# bin/fm-home-seed.sh writes and bin/fm-spawn.sh's validate_firstmate_home_for_spawn
-# re-checks before launch, so this accepts exactly the homes a secondmate spawn
-# will launch into and nothing wider: a plain directory, a project checkout, an
-# ordinary firstmate checkout, a home marked for a different secondmate, and a
-# home whose operational directory escapes it are each refused. An ABSENT
-# operational directory is accepted for the same reason the spawn accepts one -
-# a test stricter than the spawn's own would move the wedge from the dialog to
-# a refusal without making any unseeded directory less trusted.
-#
-# Home-level trust is broader than worktree trust, since the pane starts in the
-# home and the secondmate works across it, so it is granted on that seed
-# evidence alone and never on a caller's word about what a path is. It is
-# trust-only: a secondmate home has no separate primary-checkout "project"
-# argument to gate external-imports consent against, so the two import flags
-# are never written there.
-#
 # LAB-HOME MODE. A disposable lab primary launches in a lab
-# home that is neither a task worktree nor a seeded secondmate home.
+# home that is not a task worktree.
 # The evidence is structural: the home must carry bin/fm-lab-home.sh's marker
 # (a regular file this user owns, never a symlink, holding the token
 # bin/fm-gate-refuse-lib.sh owns), hold
 # AGENTS.md and bin/, and be a primary git checkout whose top level is exactly
 # the argument, because Claude Code keys the launch to that root. It is
-# trust-only for the same reason as a secondmate home, and whoever tears the
-# lab down removes the entry again.
+# trust-only, because a lab home has no separate primary-checkout "project"
+# argument to gate external-imports consent against, and whoever tears the lab
+# down removes the entry again.
 #
 # Only the launching user's own store is written. In worktree mode: the
 # projects entries for the worktree path and the resolved canonical project
 # path in ${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json, which must be a regular
 # file this uid owns; every unrelated key and project entry is preserved, and
-# both entries land in one atomic replacement. In secondmate-home and lab-home
-# mode: the single projects entry for the registered home path, same store,
+# both entries land in one atomic replacement. In lab-home mode: the single
+# projects entry for the registered home path, same store,
 # same atomic replacement. fm-spawn.sh forwards CLAUDE_CONFIG_DIR onto the
 # claude launch verbatim rather than resolving it, and the pane starts in the
 # registered directory, so only an absolute value names the same store on both sides; a
@@ -175,7 +144,6 @@ unset CDPATH \
 
 usage() {
   echo "usage: fm-claude-trust.sh <worktree> <project>" >&2
-  echo "       fm-claude-trust.sh --secondmate-home <home> <id>" >&2
   echo "       fm-claude-trust.sh --lab-home <home>" >&2
   exit 2
 }
@@ -184,19 +152,10 @@ usage() {
 # names what the argument was expected to be so every shared refusal below reads
 # correctly in both modes.
 case "${1:-}" in
-  --secondmate-home)
-    [ "$#" -eq 3 ] || usage
-    MODE=secondmate-home
-    TARGET_ARG=$2
-    SUB_ID=$3
-    PROJ_ARG=
-    SCOPE_NOUN="secondmate home"
-    ;;
   --lab-home)
     [ "$#" -eq 2 ] || usage
     MODE=lab-home
     TARGET_ARG=$2
-    SUB_ID=
     PROJ_ARG=
     SCOPE_NOUN="lab home"
     ;;
@@ -207,7 +166,6 @@ case "${1:-}" in
     [ "$#" -eq 2 ] || usage
     MODE=worktree
     TARGET_ARG=$1
-    SUB_ID=
     PROJ_ARG=$2
     SCOPE_NOUN="task worktree"
     ;;
@@ -292,11 +250,11 @@ if [ "$MODE" = worktree ]; then
   # The external-imports flags must land on the primary checkout - its own git
   # dir equals the common dir - because that is exactly the path Claude Code's
   # own git-root canonicalization collapses every linked worktree to. When
-  # <project> is itself a linked worktree (a secondmate home spawned from,
-  # rather than as, the primary checkout), refusing outright would wedge a
-  # relaunch that is otherwise perfectly valid: PROJ_COMMON already IS that
-  # primary checkout's own git dir (git's git-common-dir answer never changes
-  # by which worktree asks), so the checkout is derived structurally from it -
+  # <project> is itself a linked worktree of the primary checkout, refusing
+  # outright would wedge a relaunch that is otherwise perfectly valid:
+  # PROJ_COMMON already IS that primary checkout's own git dir (git's
+  # git-common-dir answer never changes by which worktree asks), so the
+  # checkout is derived structurally from it -
   # its parent directory in the standard non-bare, non-GIT_DIR-overridden
   # layout this script already requires elsewhere - and verified, never
   # assumed: the candidate's own resolved git dir must equal PROJ_COMMON, the
@@ -317,7 +275,7 @@ if [ "$MODE" = worktree ]; then
     [ -n "$CANON_GIT_DIR" ] && [ "$CANON_GIT_DIR" = "$PROJ_COMMON" ] \
       || refuse "project '$PROJ_REAL' is a linked worktree whose primary checkout could not be resolved"
   fi
-elif [ "$MODE" = lab-home ]; then
+else
   LAB_MARKER="$TARGET_REAL/$FM_GATE_LAB_MARKER"
   [ ! -L "$LAB_MARKER" ] || refuse "'$LAB_MARKER' is a symlink; a lab home carries the marker as a regular file"
   if ! { [ -f "$LAB_MARKER" ] && [ -O "$LAB_MARKER" ] && fm_gate_lab_home "$TARGET_REAL"; }; then
@@ -333,38 +291,6 @@ elif [ "$MODE" = lab-home ]; then
   LAB_COMMON=$(common_dir_of "$TARGET_REAL") || true
   [ -n "$LAB_GIT_DIR" ] && [ "$LAB_GIT_DIR" = "$LAB_COMMON" ] \
     || refuse "'$TARGET_REAL' is a linked worktree, not the primary checkout a lab primary launches in"
-else
-  # The seed evidence, in the order that names the most useful reason first: the
-  # marker decides whether this is a secondmate home at all, the id decides
-  # whose, and the instance files and operational directories decide whether it
-  # is the shape bin/fm-home-seed.sh leaves behind. The marker is the token the
-  # whole boundary rests on, so it is judged as a file rather than as a value: a
-  # symlink is refused outright rather than followed, because a link is a way to
-  # make some other file's bytes stand in for the seed, and a marker this user
-  # does not own was planted by someone else.
-  [ -n "$SUB_ID" ] || refuse "no secondmate id was supplied, so '$TARGET_REAL' cannot be matched against its seed marker"
-  SUB_MARKER="$TARGET_REAL/.fm-secondmate-home"
-  [ ! -L "$SUB_MARKER" ] || refuse "'$SUB_MARKER' is a symlink; a seeded secondmate home carries the marker as a regular file"
-  [ -f "$SUB_MARKER" ] || refuse "'$TARGET_REAL' carries no .fm-secondmate-home marker, so it is not a seeded secondmate home"
-  [ -O "$SUB_MARKER" ] || refuse "'$SUB_MARKER' is not owned by this user"
-  SUB_MARKER_ID=$(cat "$SUB_MARKER" 2>/dev/null) || true
-  [ "$SUB_MARKER_ID" = "$SUB_ID" ] || refuse "'$TARGET_REAL' is marked for secondmate '${SUB_MARKER_ID:-unknown}', not '$SUB_ID'"
-  [ -f "$TARGET_REAL/AGENTS.md" ] || refuse "'$TARGET_REAL' has no AGENTS.md, so it is not a firstmate home"
-  [ -d "$TARGET_REAL/bin" ] || refuse "'$TARGET_REAL' has no bin/, so it is not a firstmate home"
-  for sub_dir_name in data state config projects; do
-    sub_dir="$TARGET_REAL/$sub_dir_name"
-    if [ -L "$sub_dir" ] && [ ! -e "$sub_dir" ]; then
-      refuse "'$sub_dir' is a broken symlink, so this home's $sub_dir_name directory cannot be shown to stay inside it"
-    fi
-    [ -e "$sub_dir" ] || continue
-    [ -d "$sub_dir" ] || refuse "'$sub_dir' is not a directory, so '$TARGET_REAL' is not a seeded secondmate home"
-    sub_dir_real=$(real_dir "$sub_dir") || true
-    [ -n "$sub_dir_real" ] || refuse "'$sub_dir' cannot be resolved"
-    case "$sub_dir_real" in
-      "$TARGET_REAL"/*) ;;
-      *) refuse "'$sub_dir' resolves to '$sub_dir_real', outside the home, so '$TARGET_REAL' is not a safe secondmate home" ;;
-    esac
-  done
 fi
 
 # The store write needs node, and a missing interpreter refuses like every other
@@ -420,8 +346,8 @@ fi
 # In worktree mode every flag lands on both the worktree entry and the project
 # entry in the same read-modify-write attempt, so a single rename either
 # records all of it or none of it - there is no state where the worktree entry
-# is fresh and the project entry stale, or the other way round. In
-# secondmate-home mode only the single home entry is written.
+# is fresh and the project entry stale, or the other way round. In lab-home
+# mode only the single home entry is written.
 #
 # The two external-imports flags (worktree mode only) are gated separately
 # from the trust flag, because they are a CONSENT grant, not a pre-approval

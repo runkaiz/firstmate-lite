@@ -16,7 +16,6 @@ GUARD="$ROOT/bin/fm-guard.sh"
 
 TMP_ROOT=$(fm_test_tmproot fm-wake-tests)
 
-
 test_concurrent_append_and_drain() {
   local dir state out1 out2 pids i pid count unique malformed sequence generation
   dir=$(make_case concurrent)
@@ -83,8 +82,6 @@ test_signal_catchup_without_running_watcher() {
   grep -F "signal: $status_file" "$out" >/dev/null || fail "signal written with no watcher was not caught"
   pass "signal written while no watcher runs is caught on next run"
 }
-
-
 
 test_check_output_is_queued() {
   local dir state fakebin out drain_out check_file
@@ -174,43 +171,26 @@ SH
   chmod +x "$1/.herdr-hook"
 }
 
-# Retired supervisor records are inert. Queue age, declared waits, pane state,
-# old progress receipts, and malformed marker paths confer no cross-home
-# supervision or delivery authority.
-test_retired_foreign_queues_are_preserved_without_supervision() {
-  local scenario dir state sub fakebin before after out marker
-  for scenario in old advancing paused busy idle unknown symlink-progress symlink-stall acknowledged empty; do
-    dir=$(make_case "retired-foreign-$scenario")
-    state="$dir/state"; sub="$dir/retired-home"; fakebin="$dir/fakebin"
-    mkdir -p "$sub/state" "$sub/data"
-    printf 'mate\n' > "$sub/.fm-secondmate-home"
-    printf 'private charter\n' > "$sub/data/charter.md"
-    fm_test_write_herdr_meta "$state/mate.meta" mate kind=secondmate harness=claude "home=$sub"
-    printf '100\t7\tcheck\tretained\tcheck: retained row\n' > "$sub/state/.wake-queue"
-    printf '100\t100-7\n' > "$state/.secondmate-wake-progress-mate"
-    printf '100-7\n' > "$state/.secondmate-wake-stall-mate"
+# A record whose kind is neither ship nor scout is inert: whatever its
+# declared wait or pane state, it confers no supervision or endpoint control.
+test_unsupported_kind_record_confers_no_endpoint_control() {
+  local scenario dir state fakebin before after out
+  for scenario in idle paused busy; do
+    dir=$(make_case "unsupported-kind-$scenario")
+    state="$dir/state"; fakebin="$dir/fakebin"
+    fm_test_write_herdr_meta "$state/legacy.meta" legacy kind=legacy harness=claude
     case "$scenario" in
-      advancing) printf '100\t8\tcheck\tnew\tcheck: next row\n' >> "$sub/state/.wake-queue" ;;
-      paused) printf 'paused: await release\n' > "$state/mate.status" ;;
-      busy) printf 'working: ongoing task\n' > "$state/mate.status" ;;
-      acknowledged) printf '7\n' > "$sub/state/.wake-acked" ;;
-      empty) : > "$sub/state/.wake-queue" ;;
-      symlink-*)
-        marker=${scenario#symlink-}
-        printf 'private marker target\n' > "$dir/target"
-        rm "$state/.secondmate-wake-$marker-mate"
-        ln -s "$dir/target" "$state/.secondmate-wake-$marker-mate"
-        ;;
+      paused) printf 'paused: await release\n' > "$state/legacy.status" ;;
+      busy) printf 'working: ongoing task\n' > "$state/legacy.status" ;;
     esac
-    [ ! -f "$state/mate.status" ] || prime_status_seen "$state" "$state/mate.status"
-    before=$(find "$sub" -type f -exec shasum -a 256 {} + | sort)
+    [ ! -f "$state/legacy.status" ] || prime_status_seen "$state" "$state/legacy.status"
+    before=$(cat "$state/legacy.meta")
     # Any endpoint control is forbidden; ordinary read probes remain available.
     retired_control_guard "$fakebin"
-    fm_test_herdr_seed "$fakebin" mate claude
+    fm_test_herdr_seed "$fakebin" legacy claude
     : > "$dir/watch.out"
     PATH="$fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_ROOT_OVERRIDE="$ROOT" \
       FM_RETIRED_CONTROL_LOG="$dir/control.log" \
-      FM_SECONDMATE_WAKE_STALL_SECS=1 FM_SECONDMATE_LIVENESS_SECS=0 \
       FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
       "$WATCH" > "$dir/watch.out" 2>&1 &
     local watch_pid=$! i=0
@@ -221,17 +201,12 @@ test_retired_foreign_queues_are_preserved_without_supervision() {
     kill "$watch_pid" 2>/dev/null || true
     wait "$watch_pid" 2>/dev/null || true
     out=$(cat "$dir/watch.out")
-    [ -f "$state/.last-watcher-beat" ] || fail "retired $scenario fixture never completed a watcher poll: $out"
-    after=$(find "$sub" -type f -exec shasum -a 256 {} + | sort)
-    assert_equals "$before" "$after" "retired $scenario watcher changed foreign records"
-    [ ! -s "$dir/control.log" ] || fail "retired $scenario watcher controlled an endpoint"
-    assert_no_grep 'secondmate-wake-loop' "$state/.wake-queue" "retired $scenario watcher created a supervisor alert"
-    case "$scenario" in
-      symlink-*) assert_equals 'private marker target' "$(cat "$dir/target")" "retired watcher changed a symlink target" ;;
-      *) assert_equals $'100\t100-7' "$(cat "$state/.secondmate-wake-progress-mate")" "retired watcher advanced a historical progress receipt" ;;
-    esac
+    [ -f "$state/.last-watcher-beat" ] || fail "unsupported-kind $scenario fixture never completed a watcher poll: $out"
+    after=$(cat "$state/legacy.meta")
+    assert_equals "$before" "$after" "unsupported-kind $scenario watcher changed the record"
+    [ ! -s "$dir/control.log" ] || fail "unsupported-kind $scenario watcher controlled an endpoint"
   done
-  pass "retired foreign queues preserve private bytes and confer no endpoint-control authority across ten states"
+  pass "a record that is neither ship nor scout confers no endpoint control across three states"
 }
 
 test_drain_asserts_watcher_liveness() {
@@ -1674,69 +1649,6 @@ test_drain_rotates_orphaned_scratch() {
   pass "drain rotates scratch files an interrupted drain left under the queue lock"
 }
 
-# --- secondmate endpoint liveness tick ---------------------------------------
-# bin/fm-watch.sh's secondmate_liveness_tick drives the shared
-# bin/fm-secondmate-liveness-lib.sh probe+relaunch machinery during ordinary
-# supervision: only a positively dead or missing recorded endpoint relaunches
-# (through the same guarded fm-spawn.sh --secondmate path the session-start
-# sweep uses), every relaunch emits exactly one `check` wake plus a durable
-# ledger line, inconclusive verdicts are triage-only, an unreachable remote
-# route is preserved, and the attempt bound parks a mate that keeps dying.
-
-# Retired liveness receipts never authorize endpoint control or a relaunch.
-# These are custody checks over historical inputs, including malformed and
-# unwritable receipts, rather than a restoration of the removed controller.
-test_retired_liveness_records_do_not_authorize_runtime_control() {
-  local scenario dir state sub out before after current
-  for scenario in dead missing busy held-lock ledger malformed-ledger readonly-ledger; do
-    dir=$(make_case "retired-liveness-$scenario"); state="$dir/state"; sub="$dir/legacy-home"
-    mkdir -p "$sub/state" "$sub/data"
-    printf 'mate\n' > "$sub/.fm-secondmate-home"
-    printf 'private charter\n' > "$sub/data/charter.md"
-    fm_test_write_herdr_meta "$state/mate.meta" mate kind=secondmate harness=claude "home=$sub"
-    printf 'historical cadence receipt\n' > "$state/.secondmate-liveness-tick"
-    printf '{"count":2,"last_attempt":1}\n' > "$state/.secondmate-relaunch-mate"
-    current=codex
-    case "$scenario" in
-      dead) current= ;;
-      missing) fm_test_write_herdr_meta "$state/mate.meta" gone kind=secondmate "home=$sub" ;;
-      busy) printf 'working: historical progress\n' > "$state/mate.status"; prime_status_seen "$state" "$state/mate.status" ;;
-      held-lock) mkdir "$state/.secondmate-liveness-mate.lock"; printf '%s\n' $$ > "$state/.secondmate-liveness-mate.lock/pid" ;;
-      malformed-ledger) printf 'historical invalid receipt\n' > "$state/.secondmate-relaunch-mate" ;;
-      readonly-ledger) chmod 444 "$state/.secondmate-relaunch-mate" ;;
-    esac
-    before=$(cat "$state/mate.meta" "$state/.secondmate-liveness-tick" "$state/.secondmate-relaunch-mate" "$sub/data/charter.md")
-    retired_control_guard "$dir/fakebin"
-    fm_test_herdr_seed "$dir/fakebin" mate ${current:+"$current"}
-    cat > "$dir/fakebin/ssh" <<'SH'
-#!/usr/bin/env bash
-printf called >> "${FM_RETIRED_CONTROL_LOG:?}"
-exit 99
-SH
-    chmod +x "$dir/fakebin/ssh"
-    : > "$dir/watch.out"
-    PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_ROOT_OVERRIDE="$ROOT" FM_STATE_OVERRIDE="$state" \
-      FM_RETIRED_CONTROL_LOG="$dir/control.log" \
-      FM_SECONDMATE_LIVENESS_SECS=1 FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
-      "$WATCH" > "$dir/watch.out" 2>&1 &
-    local watch_pid=$! i=0
-    while [ "$i" -lt 100 ] && [ ! -f "$state/.last-watcher-beat" ] && kill -0 "$watch_pid" 2>/dev/null; do
-      sleep 0.05
-      i=$((i + 1))
-    done
-    kill "$watch_pid" 2>/dev/null || true
-    wait "$watch_pid" 2>/dev/null || true
-    out=$(cat "$dir/watch.out")
-    [ -f "$state/.last-watcher-beat" ] || fail "retired liveness $scenario did not complete a poll: $out"
-    after=$(cat "$state/mate.meta" "$state/.secondmate-liveness-tick" "$state/.secondmate-relaunch-mate" "$sub/data/charter.md")
-    assert_equals "$before" "$after" "retired liveness $scenario changed private custody records"
-    [ ! -s "$dir/control.log" ] || fail "retired liveness $scenario controlled an endpoint"
-    assert_no_grep 'auto-relaunch' "$state/.wake-queue" "retired liveness $scenario published a relaunch outcome"
-  done
-  pass "retired endpoint liveness inputs preserve custody and authorize no runtime control across seven states"
-}
-
-
 test_self_held_lock_reclaims_instead_of_deadlocking
 test_subshell_lock_ownership_without_bashpid
 test_bounded_lock_handoff_after_contention
@@ -1753,7 +1665,7 @@ test_signal_catchup_without_running_watcher
 test_check_output_is_queued
 test_atomic_double_drain
 test_drain_dedupes_obvious_duplicates
-test_retired_foreign_queues_are_preserved_without_supervision
+test_unsupported_kind_record_confers_no_endpoint_control
 test_drain_asserts_watcher_liveness
 test_structural_signal_enrichment_preserves_raw_rows
 test_enrichment_preserves_all_unread_lines_and_status_file_failures
@@ -1771,4 +1683,3 @@ test_recovery_ack_failure_is_reported
 test_interruption_before_and_after_raw_commit
 test_wake_queue_prune_task
 test_drain_rotates_orphaned_scratch
-test_retired_liveness_records_do_not_authorize_runtime_control

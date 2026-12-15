@@ -1,16 +1,7 @@
 # Local ShellCheck option A measurement
 
-The 2026-09-05 lint-cost audit measured the seven roots from the missed-reply incident at commit `f09de8a3d3a550b13b4d535346fbc7b9ac0d6c19`:
-
-```text
-bin/fm-brief.sh
-bin/fm-parent-channel-lib.sh
-bin/fm-pending-reply-lib.sh
-bin/fm-secondmate-report.sh
-tests/fm-brief.test.sh
-tests/fm-classify-corr-token.test.sh
-tests/fm-pending-reply.test.sh
-```
+The 2026-09-05 lint-cost audit measured the seven roots from the missed-reply incident at commit `f09de8a3d3a550b13b4d535346fbc7b9ac0d6c19`: `bin/fm-brief.sh`, `tests/fm-brief.test.sh`, `tests/fm-classify-corr-token.test.sh`, and four status-routing roots since removed from the repository.
+This record's revision at commit `87b4e5ac` names all seven, and the reproduction below reads them from it.
 
 ShellCheck was the repository-pinned 0.11.0 Darwin arm64 build.
 The baseline was one source-aware invocation containing all seven roots.
@@ -31,15 +22,12 @@ Diagnostics are discarded because only process cost is under measurement.
 ```bash
 set -eu
 [ "$(bin/fm-lint.sh --required-version)" = "$(shellcheck --version | awk '/^version:/ {print $2; exit}')" ]
-roots=(
-  bin/fm-brief.sh
-  bin/fm-parent-channel-lib.sh
-  bin/fm-pending-reply-lib.sh
-  bin/fm-secondmate-report.sh
-  tests/fm-brief.test.sh
-  tests/fm-classify-corr-token.test.sh
-  tests/fm-pending-reply.test.sh
+roots=()
+while IFS= read -r root; do roots+=("$root"); done < <(
+  git show 87b4e5ac:docs/verification/lint-option-a.md |
+    awk '/^```text$/ { inside = 1; next } inside && /^```$/ { exit } inside'
 )
+[ "${#roots[@]}" -eq 7 ]
 rm -rf .lint-option-a-measurement
 mkdir .lint-option-a-measurement
 /usr/bin/time -lp -o .lint-option-a-measurement/baseline.time \

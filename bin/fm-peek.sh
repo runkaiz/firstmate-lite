@@ -18,10 +18,12 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 RAW_TARGET=$1
 N=${2:-40}
 
-REMOTE_META=$(fm_backend_meta_for_selector "$RAW_TARGET" "$STATE" 2>/dev/null || true)
-if [ -n "$REMOTE_META" ] && { [ "$(fm_meta_get "$REMOTE_META" kind)" = secondmate ] || [ -n "$(fm_meta_get "$REMOTE_META" remote_host)" ]; }; then
-  echo "error: persistent supervisor endpoint capture is unsupported; private records and endpoints are preserved" >&2
-  exit 1
+TARGET_META=$(fm_backend_meta_for_selector "$RAW_TARGET" "$STATE" 2>/dev/null || true)
+if [ -n "$TARGET_META" ]; then
+  case "$(fm_meta_get "$TARGET_META" kind)" in
+    ''|ship|scout) ;;
+    *) echo "error: $RAW_TARGET is not a ship or scout task record; its endpoint is not captured" >&2; exit 1 ;;
+  esac
 fi
 
 T=$(fm_backend_resolve_selector "$RAW_TARGET" "$STATE")

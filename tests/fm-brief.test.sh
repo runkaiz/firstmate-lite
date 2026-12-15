@@ -378,7 +378,7 @@ test_delivery_flags_are_refused_where_they_do_not_apply() {
 yolo on a ship brief|brief-refused-b1 some-proj --mode direct-PR --yolo on|--yolo is not a brief input
 yolo=value form on a ship brief|brief-refused-b2 some-proj --mode direct-PR --yolo=off|--yolo is not a brief input
 mode on a scout brief|brief-refused-b3 some-proj --scout --mode direct-PR|--mode applies only to ship briefs
-retired supervisor flag|brief-refused-b4 --secondmate --mode no-mistakes|unknown option: --secondmate
+unknown option|brief-refused-b4 --no-such-option --mode no-mistakes|unknown option: --no-such-option
 ROWS
   pass "fm-brief.sh: --yolo, scout --mode, and unknown options are refused, never silently dropped"
 }

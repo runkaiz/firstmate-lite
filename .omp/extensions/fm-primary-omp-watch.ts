@@ -4,7 +4,7 @@
 // extension-owned supervision contract; the omp-specific rules are stated once
 // here:
 //   - omp auto-discovers this file from <cwd>/.omp/extensions with no trust
-//     gate, so an omp primary or secondmate started inside its home loads it
+//     gate, so an omp primary started inside its home loads it
 //     without -e (naming it both ways loads it twice - verified, omp 18.1.11).
 //   - pi.sendUserMessage returns synchronously (no promise) in omp, so
 //     acceptance means the call returned; consumption is tracked at

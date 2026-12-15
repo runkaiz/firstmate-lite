@@ -25,9 +25,7 @@
 # the admission rule. docs/configuration.md "Resource locks" is the operator
 # reference.
 #
-# Declaration: config/resource-locks in the local root Firstmate home (the home
-# bin/fm-wake-lib.sh's fm_firstmate_root_home resolves), so every home on this
-# machine reads the same slots for the same machine's resources. One line per
+# Declaration: config/resource-locks in this Firstmate home. One line per
 # resource:
 #   <name> <slots> [<HH:MM>-<HH:MM>=<slots>]... <what it covers>
 # <name> starts with a letter or digit and holds only letters, digits, `.`, `_`,
@@ -80,22 +78,13 @@ die() {
   exit 1
 }
 
-# The declaration path: this home's own config directory when the home is the
-# local root (so an override of it applies), otherwise the root home's config/.
+# The declaration path: this home's own config directory, so an override of it
+# applies.
 declaration_path() {
-  local home config root home_real
+  local home config
   home="${FM_HOME:-${FM_ROOT_OVERRIDE:-$ROOT}}"
   config="${FM_CONFIG_OVERRIDE:-$home/config}"
   case "$config" in /*) ;; *) config="$PWD/$config" ;; esac
-  if [ -e "$home/.fm-secondmate-parent" ] || [ -L "$home/.fm-secondmate-parent" ]; then
-    # shellcheck source=bin/fm-wake-lib.sh
-    . "$SCRIPT_DIR/fm-wake-lib.sh"
-    root=$(fm_firstmate_root_home "$home") ||
-      die "could not resolve the root Firstmate home that declares resource locks for $home"
-    home_real=$(CDPATH='' cd -- "$home" 2>/dev/null && pwd -P) ||
-      die "Firstmate home $home cannot be resolved"
-    [ "$root" = "$home_real" ] || config="$root/config"
-  fi
   printf '%s/resource-locks\n' "$config"
 }
 

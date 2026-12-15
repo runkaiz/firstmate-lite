@@ -53,7 +53,7 @@ test_lib_classification() {
   done <<'ROWS'
 on the default branch is healthy|default||
 on a feature branch is the tangle|feature|fm/readme-restructure-d3|fm/readme-restructure-d3
-detached HEAD on default is healthy (worktrees, secondmate homes)|detached||
+detached HEAD on default is healthy (worktrees)|detached||
 ROWS
   # A non-git directory is not a tangle and must not error.
   out=$(fm_primary_tangle_branch "$TMP_ROOT" || true)

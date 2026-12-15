@@ -27,9 +27,9 @@
 #   state: <working|idle|parked|done|blocked|paused|failed|unknown> · source: <run-step|pane|status-log|landed|none> · <detail>
 #
 # Logic, in order:
-#   1. Resolve worktree + backend target + kind from state/<id>.meta. Retired
-#      persistent supervisor records (kind=secondmate or remote_host=) report
-#      unknown with source retired-supervisor and preserve their records.
+#   1. Resolve worktree + backend target + kind from state/<id>.meta. A record
+#      whose kind is neither ship nor scout reports unknown with source none
+#      and is preserved.
 #   2. Matching no-mistakes run for this crew's branch AND current code identity,
 #      active or terminal (from `axi status`, or the coarse `no-mistakes runs`
 #      fallback)? Branch name alone is not enough: a historical run on a reused
@@ -239,11 +239,11 @@ meta_value() {  # <key>
 WT=$(meta_value worktree)
 KIND=$(meta_value kind)
 HARNESS=$(meta_value harness)
-REMOTE_HOST=$(meta_value remote_host)
 [ -n "$KIND" ] || KIND=ship
-if [ "$KIND" = secondmate ] || [ -n "$REMOTE_HOST" ]; then
-  emit unknown retired-supervisor "persistent supervisor records are preserved but no longer supervised"
-fi
+case "$KIND" in
+  ship|scout) ;;
+  *) emit unknown none "task record kind '$KIND' is neither ship nor scout; it is preserved but not supervised" ;;
+esac
 
 # A torn-down (or never-created) worktree has no current state to read.
 if [ -z "$WT" ] || [ ! -d "$WT" ]; then
@@ -809,7 +809,7 @@ NM_DAEMON_ANSWER=""
 RUN_DEAD_DAEMON=""
 COARSE_STATUS=""
 SELECTED_RUN_ID=""
-# Scouts and secondmates never drive a no-mistakes validation of their own
+# Scouts never drive a no-mistakes validation of their own
 # worktree, so skip the lookup for them and read state from pane/log directly.
 if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/null 2>&1; then
   RUN_OUT=$(nm_run axi status)
@@ -1201,8 +1201,8 @@ fi
 # FM_CLASSIFY_RESOLVE_VERB), and any future decision-only sibling - is NOT a state:
 # it exists solely to CLOSE a keyed decision in the durable fold, so a trailing
 # resolved: must never become the current state or leak its resolution prose as the
-# detail. Skipping it lets a just-resolved idle crew (typically a secondmate, which
-# has no busy check above) fall through to the idle default instead of rendering
+# detail. Skipping it lets a just-resolved idle crew fall through to the idle
+# default instead of rendering
 # `unknown` with the resolution note as `doing`. map_log_state is the single owner of
 # the verb->state mapping (including the configurable paused verb), so reusing its
 # `unknown` verdict as the "not a state" test needs no second verb list here.

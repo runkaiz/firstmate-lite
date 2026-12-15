@@ -877,35 +877,6 @@ fm_test_write_herdr_meta() {
     herdr_session=fm-test "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "$@"
 }
 
-# fm_write_secondmate_meta <file> <home> [window] [projects] [harness]: write the
-# standard kind=secondmate meta block used across the secondmate suites. An empty
-# window records the Herdr endpoint fm-test:w<id>:p1 with its herdr fields
-# (tests/fixtures.sh fm_test_herdr_meta_fields), projects defaults to alpha, and
-# harness defaults to echo to match the common case.
-fm_write_secondmate_meta() {
-  local file=$1 home=$2 id window projects=${4:-alpha} harness=${5:-echo}
-  local -a endpoint
-  id=$(basename "$file" .meta)
-  window=${3:-}
-  if [ -n "$window" ]; then
-    endpoint=("window=$window")
-  else
-    endpoint=("window=fm-test:w$id:p1" backend=herdr herdr_session=fm-test
-      "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1")
-  fi
-  fm_write_meta "$file" \
-    "${endpoint[@]}" \
-    "endpoint_task_id=$id" \
-    "worktree=$home" \
-    "project=$home" \
-    "harness=$harness" \
-    "kind=secondmate" \
-    "mode=secondmate" \
-    "yolo=off" \
-    "home=$home" \
-    "projects=$projects"
-}
-
 # --- common assertions ------------------------------------------------------
 
 # assert_equals <expected> <actual> <msg>

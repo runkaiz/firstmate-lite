@@ -22,11 +22,11 @@ The report decides nothing about the record's fate, because such a lane routinel
 The once-marker groups `dead` and `missing` as one disappearance and records the agent incarnation it was reported for - the task's per-incarnation busy gen (`state/<id>.busy-gen`, minted by `bin/fm-busy-event.sh arm`, which changes exactly when the agent is replaced) - so it re-arms when the agent is replaced.
 When no busy incarnation token is readable for the task (it was never armed, or its sidecar is unreadable), the marker falls back to the endpoint target, so a record-less task is still reported once rather than on every poll.
 Those actionable wakes are written to a durable local queue (`state/.wake-queue`) only after generation-bound recovery evidence is published, so an interrupted watcher or handling turn can be recovered without losing the queue record.
-A legacy poll armed on a persistent `kind=secondmate` record is residue from a child's relayed PR: the watcher retires it without a merge outcome, notification marker, or wake, leaving the mate's lifecycle intact; `bin/fm-pr-check.sh` refuses new polls on such records.
+`bin/fm-pr-check.sh` arms merge polls only on ship and scout records.
 [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh)'s header owns synchronous acknowledgement, PR-specific poll notifications, marker-locked deduplication, and recovery ordering.
 After successful outcome publication, the watcher immediately delivers the emitter's local actionable poll row and publishes a private retirement receipt bound to the poll's registration, bytes, file identities, metadata, provider, URL, and task ID.
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
-A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task or persistent-secondmate cleanup.
+A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task cleanup.
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns synchronous acknowledgement, poll publication, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
 No-verb wakes, such as `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait, all read through `bin/fm-crew-state.sh`.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
@@ -198,11 +198,6 @@ The session-start bootstrap step keeps valid dispatch configuration silent unles
 When the file exists, `fm-spawn.sh` refuses crewmate and scout launches without an explicit harness, so `config/crew-harness` is only automatic when no dispatch profile file is active.
 Unsupported effort values are still recorded in task meta when passed to `fm-spawn.sh`, but the launch template omits any effort flag that the selected harness does not accept.
 That keeps spawn launch compatible across claude, codex, pi, omp, and agy while preserving the requested profile for later audit.
-
-## Retired multi-home supervision
-
-Persistent supervisor creation and lifecycle commands are retired; startup on a marked supervisor home refuses while its private history and directories remain untouched.
-Read-only historical identity helpers remain where shared worktree ownership and status classification need them.
 
 ## Delivery modes are explicit per task
 

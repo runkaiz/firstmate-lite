@@ -484,9 +484,8 @@ status_stamp_width() {  # -> characters a stamp adds to a line
 }
 
 # Strip the one well-formed time tag _fm_status_at_epoch accepts, for readers
-# that need a stamped line as the exact bytes it carried before stamping:
-# retry-dedup identity here, and the pending-reply escalation match in
-# bin/fm-pending-reply-lib.sh, which compares against its own literal spellings.
+# that need a stamped line as the exact bytes it carried before stamping, such
+# as retry-dedup identity here.
 # Every other [at=...] byte run - malformed, duplicate, or outside the canonical
 # bounds - is ordinary line bytes here, never a time tag, so a retry of it stays
 # a distinct event. A reader that instead asks where the HEAD ends owns a more
@@ -541,7 +540,7 @@ _fm_status_unstamped() {  # <status-line> <out-var> -> line with its stamp remov
 # later resolved line for the same key does not make the line new again, so a
 # caller that re-reads an unchanged source after an operator resolve appends
 # nothing. A caller that owns evidence of a new episode
-# decides that itself, as bin/fm-pending-reply-lib.sh's escalation does.
+# decides that itself.
 status_event_recorded() {  # <status-file> <new-status-line>
   local wanted line untimed
   [ -f "$1" ] || return 1
@@ -562,8 +561,8 @@ status_event_recorded() {  # <status-file> <new-status-line>
 # statement of the status-fold contract that fixes this - a needs-decision/blocked
 # line OPENS a keyed decision, and an explicit resolution or a verified
 # captain-held backlog transfer referencing that key CLOSES it.
-# Ship/scout terminal declarations supersede stale log decisions; a secondmate's
-# terminal event may describe other work and cannot close an unrelated decision.
+# Ship/scout terminal declarations supersede stale log decisions; a terminal
+# event from a record of any other kind cannot close an unrelated decision.
 # Who WRITES the closing line is owned elsewhere: the answering firstmate closes
 # at answer time through fm-send's --resolve-key (bin/fm-send.sh header), and a
 # worker self-closes only a blocker that cleared without an answer (bin/fm-brief.sh
@@ -592,11 +591,9 @@ status_event_recorded() {  # <status-file> <new-status-line>
 # ends at the first tag rather than special-casing "[key=...]".
 #
 # Correlation tokens. That bracket rule already covers every BRACKETED tag,
-# including the "[corr=<16 hex>]" form bin/fm-secondmate-report.sh writes. It
-# does not cover the UNBRACKETED token that bin/fm-pending-reply-lib.sh writes
-# (fm_pending_reply_corr_token), which a secondmate answering a marked request
-# echoes on its parent status line ahead of the key tag (bin/fm-brief.sh), so a
-# real transition routinely arrives as
+# including a "[corr=<16 hex>]" form. It does not cover an UNBRACKETED
+# "corr=<16 hex>" token written ahead of the key tag, so a transition can
+# arrive as
 #   needs-decision corr=<16 hex> [key=texte-du-mur]: <summary>
 #   resolved       corr=<16 hex> [key=texte-du-mur]: <how it was decided>
 # and a recovery turn can leave two such tokens on one line. All of those must
@@ -607,31 +604,27 @@ status_event_recorded() {  # <status-file> <new-status-line>
 # keeps that token, so its following word cannot impersonate a transition and
 # close a decision the captain is owed.
 #
-# The token grammar is OWNED by bin/fm-pending-reply-lib.sh
-# (fm_pending_reply_corr_token, FM_PENDING_REPLY_CORR_RE). That library sources
-# this one, so it cannot be sourced back here; the pattern below is a deliberate
-# second statement of the SHAPE alone, and tests/fm-classify-corr-token.test.sh
-# pins the two together through the real writers so they cannot drift.
+# The pattern below is the token grammar's only statement, and
+# tests/fm-classify-corr-token.test.sh pins it through the public folds.
 #
-# Recognition is deliberately narrow: EXACTLY the token that writer emits, whole
-# word, and nothing else. An arbitrary "<name>=<value>" token is NOT skipped.
+# Recognition is deliberately narrow: EXACTLY that token shape, whole word, and
+# nothing else. An arbitrary "<name>=<value>" token is NOT skipped.
 # Skipping unknown tokens would be the permissive road - it would let any
 # free-text word carrying an equals sign ("resolved x=1 [key=k]: ...") reduce to
 # a bare verb and impersonate a transition, which is the takeover the strict
 # parse and _fm_decision_key_transition_allowed exist to prevent. Recognising
-# only what a firstmate library actually writes costs one more line here each
+# only one exact shape costs one more line here each
 # time a real new token shape is introduced, and that is the intended trade: a
 # new shape is a deliberate, reviewed edit rather than a silent widening. A line
 # whose token is malformed, wrong-length, or merely mentioned in prose keeps its
 # extra words and therefore stays a non-transition, exactly as before.
 #
 # The 16 hex classes are written out literally rather than built from a
-# variable, the same way bin/fm-secondmate-report.sh validates the id it is
-# handed: a variable holding a glob is only re-read as a pattern under some
+# variable: a variable holding a glob is only re-read as a pattern under some
 # shells' expansion rules, and a safety parse must not turn on that.
 #
-# 0 if <word> is, in whole, an unbracketed correlation token this fleet's own
-# tooling writes. The bracketed form never reaches here: the tag rule above has
+# 0 if <word> is, in whole, an unbracketed correlation token of that shape.
+# The bracketed form never reaches here: the tag rule above has
 # already ended the verb parse at its opening bracket.
 _fm_classify_is_corr_token() {  # <word>
   case "$1" in
@@ -765,12 +758,11 @@ EOF
 # Reserved decision-key namespaces, and the rule that makes them mean something.
 #
 # A key like `pending-reply-<id>` names a decision that one library raises and is
-# the only thing that ever closes it. Every writer reaches this same stream: a
-# local mate appends straight into it, and a remote mate's lines are mirrored
-# into it verbatim. So without a rule here, any writer could claim a reserved
-# key with an unrelated note, take the key over in this fold, and permanently
-# block the owner's close - leaving a decision nothing will ever resolve - or
-# clear the owner's decision with a bare resolution.
+# the only thing that ever closes it. Every writer that can append to a task's
+# status log reaches this same stream. So without a rule here, any writer could
+# claim a reserved key with an unrelated note, take the key over in this fold,
+# and permanently block the owner's close - leaving a decision nothing will
+# ever resolve - or clear the owner's decision with a bare resolution.
 #
 # The rule is deliberately generic, so this fold needs no knowledge of any
 # particular owner: a reserved key may only be opened or closed by a line whose
@@ -815,7 +807,7 @@ _fm_status_kind() {
     done < "$meta"
     kind=${kind:-ship}
   fi
-  case "$kind" in ship|scout|secondmate) printf '%s' "$kind" ;; *) printf unknown ;; esac
+  case "$kind" in ship|scout) printf '%s' "$kind" ;; *) printf unknown ;; esac
 }
 
 _fm_decision_fold_line() {  # <open-set> <status-line> <resolve-verb> <held-verb> <kind>
@@ -1047,27 +1039,6 @@ EOF
   printf '%s' "$verb"
 }
 
-# The status file inside <state> that is this home's outbound parent channel
-# rather than a self-home task status log, printed; empty when there is none.
-# Only a remote mate home resolves one - its state/parent-replies.status is the
-# parent channel (bin/fm-parent-channel-lib.sh owns that resolution, sourced
-# lazily here because that library sources this one at its top level, so a
-# top-level source would be circular). A main home, a local mate - whose
-# channel lives in the parent home - or an unusable identity or binding keeps
-# every file, so ordinary task logs fold and wake exactly as before. The home
-# is the directory containing <state>, the <home>/state layout every caller of
-# these fleet-wide scans shares; a state dir outside such a home excludes
-# nothing. Callers compare the resolved path, never the file name, so a
-# parent-replies.status in any other home shape stays an ordinary task log.
-status_scan_parent_channel_exclude() {  # <state>
-  local state=$1 exclude
-  if ! command -v fm_parent_channel_outbound_status >/dev/null 2>&1; then
-    # shellcheck source=bin/fm-parent-channel-lib.sh
-    . "$_FM_CLASSIFY_LIB_DIR/fm-parent-channel-lib.sh"
-  fi
-  exclude=$(fm_parent_channel_outbound_status "$(dirname "$state")" "$state") || return 0
-  printf '%s\n' "$exclude"
-}
 
 # Fleet-wide wrapper around status_open_decisions: scans every task's status
 # log under <state> and prefixes each still-open decision with its owning task
@@ -1077,11 +1048,9 @@ status_scan_parent_channel_exclude() {  # <state>
 # one "<task>\t<key>\t<verb>\t<note>" line per open decision, in glob (task id)
 # order; prints nothing when none are open.
 scan_open_decisions() {  # <state>
-  local state=$1 f task open line exclude
-  exclude=$(status_scan_parent_channel_exclude "$state")
+  local state=$1 f task open line
   for f in "$state"/*.status; do
     [ -e "$f" ] || continue
-    [ "$f" = "$exclude" ] && continue
     task=$(basename "$f"); task="${task%.status}"
     open=$(status_open_decisions "$f") || continue
     [ -n "$open" ] || continue
@@ -1371,11 +1340,9 @@ status_open_decisions_incremental() {  # <status-file> [<captured-end-offset>]
 # the whole-file status_open_decisions, so a fleet-wide per-drain scan stays
 # bounded by new appends rather than total lifetime log size across every task.
 scan_open_decisions_incremental() {  # <state>
-  local state=$1 f task open line exclude
-  exclude=$(status_scan_parent_channel_exclude "$state")
+  local state=$1 f task open line
   for f in "$state"/*.status; do
     [ -e "$f" ] || continue
-    [ "$f" = "$exclude" ] && continue
     task=$(basename "$f"); task="${task%.status}"
     open=$(status_open_decisions_incremental "$f") || continue
     [ -n "$open" ] || continue
@@ -1390,11 +1357,9 @@ EOF
 }
 
 status_presentation_snapshot() {  # <state>
-  local state=$1 f task size ident exclude
-  exclude=$(status_scan_parent_channel_exclude "$state")
+  local state=$1 f task size ident
   for f in "$state"/*.status; do
     [ -e "$f" ] || continue
-    [ "$f" = "$exclude" ] && continue
     [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || continue
     task=$(basename "$f"); task="${task%.status}"
     size=$(_fm_status_file_size "$f") || return 1
@@ -2000,11 +1965,9 @@ status_line_is_unread_surface() {  # <status-line>
 # Prints nothing when none are unread. Directory scan rejects status symlinks
 # the same way scan_open_decisions does.
 scan_unread_surface_lines() {  # <state>
-  local state=$1 f task lines line exclude
-  exclude=$(status_scan_parent_channel_exclude "$state")
+  local state=$1 f task lines line
   for f in "$state"/*.status; do
     [ -e "$f" ] || continue
-    [ "$f" = "$exclude" ] && continue
     task=$(basename "$f"); task="${task%.status}"
     lines=$(status_new_lines_since_cursor "$f") || return 1
     [ -n "$lines" ] || continue
@@ -2521,44 +2484,6 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # Files are mapped to task ids by stripping the .status / .turn-ended suffix;
 # a no-verb wake with no such evidence (an undeclared idle stop may be a finish
 # or a wedge) must surface, so an empty/unresolvable list returns 1.
-# A kind=secondmate task's .status stream doubles as its routed-reply channel,
-# so the lines new since the watcher's classified position are read before any
-# busy evidence counts: a decision, blocker, terminal outcome, `note:`, any line
-# carrying a correlation marker (fm_pending_reply_corr_token, bracketed or not),
-# and any verb this library does not know is parent-directed content the
-# supervisor must read, so it surfaces regardless of how busy the mate is. Only
-# unmarked routine `working:` and `paused:` progress falls through
-# to the provably-working check, so a working mate's progress no longer wakes
-# the primary on every append while an unproven mate still surfaces. The span starts at the classified position its owner
-# reports (fm_wake_signal_seen_size, bin/fm-wake-lib.sh, loaded by every watcher
-# caller); a caller without that library reads the whole log, which can only
-# surface more. An unreadable span surfaces. Scoped to .status files - a mate's
-# bare turn-ended ping also requires a provably-working verdict.
-_fm_secondmate_status_new_lines_routine() {  # <status-file> <state>
-  local f=$1 state=$2 start=0 size chunk line verb
-  if command -v fm_wake_signal_seen_size >/dev/null 2>&1; then
-    start=$(fm_wake_signal_seen_size "$state" "$f")
-  fi
-  case "$start" in ''|*[!0-9]*) start=0 ;; esac
-  size=$(_fm_status_file_size "$f") || return 1
-  size=${size//[[:space:]]/}
-  case "$size" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$start" -le "$size" ] || start=0
-  [ "$start" -lt "$size" ] || return 0
-  chunk=$(_fm_status_read_span "$f" "$start" "$((size - start))") || return 1
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in *[![:space:]]*) ;; *) continue ;; esac
-    case "$line" in *corr=*) return 1 ;; esac
-    status_line_verb "$line" verb
-    case "$verb" in
-      working|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}") ;;
-      *) return 1 ;;
-    esac
-  done <<EOF
-$chunk
-EOF
-  return 0
-}
 signal_crew_absorbable() {  # <file> ...
   local f base dir task kind seen=""
   for f in "$@"; do
@@ -2572,9 +2497,6 @@ signal_crew_absorbable() {  # <file> ...
     esac
     [ -n "$task" ] || continue
     kind=$(grep '^kind=' "$dir/$task.meta" 2>/dev/null | tail -1 | cut -d= -f2-)
-    if [ "$kind" = secondmate ] && [ "${base##*.}" = status ]; then
-      _fm_secondmate_status_new_lines_routine "$f" "$dir" || return 1
-    fi
     case " $seen " in *" $task "*) continue ;; esac
     seen="$seen $task"
     case "$(crew_absorb_class "$task")" in

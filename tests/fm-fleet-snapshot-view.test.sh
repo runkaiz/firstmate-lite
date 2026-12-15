@@ -42,7 +42,7 @@ record_claude_idle() {  # <state-dir> <id>
 
 write_fixture() {  # <home>
   local home=$1 fixture_gen
-  mkdir -p "$home/projects/alpha-worktree" "$home/projects/scout-worktree" "$home/secondmate-home"
+  mkdir -p "$home/projects/alpha-worktree" "$home/projects/scout-worktree" "$home/projects/legacy-worktree"
   cat > "$home/data/backlog.md" <<EOF
 ## In flight
 - [ ] scout-task - Scout Task data/scout-task/report.md (repo: alpha) (kind: scout) (since 2026-07-07)
@@ -85,17 +85,16 @@ EOF
     "mode=scout" \
     "yolo=off"
   printf 'done: report ready\n' > "$home/state/scout-task.status"
-  fm_write_meta "$home/state/secondmate-task.meta" \
-    "window=fm-test:wsecondmate-task:p1" "backend=herdr" "endpoint_task_id=secondmate-task" "herdr_session=fm-test" \
-    "herdr_workspace_id=wsecondmate-task" "herdr_tab_id=wsecondmate-task:t1" "herdr_pane_id=wsecondmate-task:p1" \
-    "worktree=$home/secondmate-home" \
-    "project=$home/secondmate-home" \
+  # A record whose kind is neither ship nor scout is not a fleet task.
+  fm_write_meta "$home/state/legacy-task.meta" \
+    "window=fm-test:wlegacy-task:p1" "backend=herdr" "endpoint_task_id=legacy-task" "herdr_session=fm-test" \
+    "herdr_workspace_id=wlegacy-task" "herdr_tab_id=wlegacy-task:t1" "herdr_pane_id=wlegacy-task:p1" \
+    "worktree=$home/projects/legacy-worktree" \
+    "project=alpha" \
     "harness=codex" \
-    "kind=secondmate" \
-    "mode=secondmate" \
-    "home=$home/secondmate-home" \
-    "projects=alpha, beta, gamma, "
-  printf 'working: watching delegated scope\n' > "$home/state/secondmate-task.status"
+    "kind=legacy" \
+    "mode=legacy"
+  printf 'working: an unsupported record kind\n' > "$home/state/legacy-task.status"
   # A leftover record from a removed backend still renders as an unknown row.
   fm_write_meta "$home/state/cmux-task.meta" \
     "backend=cmux" \
@@ -150,7 +149,6 @@ test_fixture_snapshot_json() {
     | .paths.report.present == true
       and .hints.scout_report_present == true
   ' >/dev/null || fail "scout report pointer missing"
-
 
   printf '%s' "$out" | jq -e '
     .tasks[] | select(.id == "cmux-task")
@@ -744,11 +742,9 @@ test_view_renders_snapshot() {
     "view should render queued backlog row"
   assert_contains "$view" "| done-task | Done Task | alpha | ship | - | https://github.com/kunchenguid/firstmate/pull/7 |" \
     "view should render done backlog row"
-  assert_not_contains "$view" "| secondmate-task |" "retired supervisor must not appear as an ordinary worker"
-  pass "fleet view renders the snapshot without secondmate peek guidance"
+  assert_not_contains "$view" "| legacy-task |" "a record that is neither ship nor scout must not appear as a worker"
+  pass "fleet view renders the snapshot and omits records that are neither ship nor scout"
 }
-
-
 
 # A still-open decision must survive a LATER, UNRELATED terminal event on the same
 # append-only stream. This is the fmdev masking bug: last-event-wins read the trailing
@@ -757,17 +753,15 @@ test_view_renders_snapshot() {
 test_open_decision_survives_later_unrelated_event() {
   local home fakebin out
   home=$(make_home masking)
-  mkdir -p "$home/secondmate-home"
+  mkdir -p "$home/projects/scout-home"
   fm_write_meta "$home/state/masked-decision.meta" \
     "window=fm-test:wmasked-decision:p1" "backend=herdr" "endpoint_task_id=masked-decision" "herdr_session=fm-test" \
     "herdr_workspace_id=wmasked-decision" "herdr_tab_id=wmasked-decision:t1" "herdr_pane_id=wmasked-decision:p1" \
-    "worktree=$home/secondmate-home" \
-    "project=$home/secondmate-home" \
+    "worktree=$home/projects/scout-home" \
+    "project=$home/projects/scout-home" \
     "harness=claude" \
     "kind=scout" \
-    "mode=scout" \
-    "home=$home/secondmate-home" \
-    "projects=alpha"
+    "mode=scout"
   # needs-decision opened, then two LATER unrelated events (no resolution).
   printf 'needs-decision [key=race]: fix the reconcile-before-subscribe race\n' > "$home/state/masked-decision.status"
   printf 'working: implementing an unrelated subsystem\n' >> "$home/state/masked-decision.status"
@@ -785,24 +779,20 @@ test_open_decision_survives_later_unrelated_event() {
   pass "durable fold keeps an open decision past a later unrelated event"
 }
 
-
-
 # An open decision clears ONLY on an explicit resolution referencing its key, never
 # on an unrelated terminal line.
 test_open_decision_transfers_to_captain_hold() {
   local home fakebin out
   home=$(make_home captain-held-transfer)
-  mkdir -p "$home/secondmate-home"
+  mkdir -p "$home/projects/scout-home"
   fm_write_meta "$home/state/transferred-decision.meta" \
     "window=fm-test:wtransferred-decision:p1" "backend=herdr" "endpoint_task_id=transferred-decision" "herdr_session=fm-test" \
     "herdr_workspace_id=wtransferred-decision" "herdr_tab_id=wtransferred-decision:t1" "herdr_pane_id=wtransferred-decision:p1" \
-    "worktree=$home/secondmate-home" \
-    "project=$home/secondmate-home" \
+    "worktree=$home/projects/scout-home" \
+    "project=$home/projects/scout-home" \
     "harness=codex" \
     "kind=scout" \
-    "mode=scout" \
-    "home=$home/secondmate-home" \
-    "projects=sample"
+    "mode=scout"
   printf 'needs-decision [key=route]: choose a sample route\n' > "$home/state/transferred-decision.status"
   printf 'captain-held [key=route]: tracked by transferred-decision-route\n' >> "$home/state/transferred-decision.status"
   fakebin=$(make_fakebin "$home")
@@ -818,17 +808,15 @@ test_open_decision_transfers_to_captain_hold() {
 test_open_decision_clears_on_keyed_resolution() {
   local home fakebin out
   home=$(make_home resolution)
-  mkdir -p "$home/secondmate-home"
+  mkdir -p "$home/projects/scout-home"
   fm_write_meta "$home/state/resolved-decision.meta" \
     "window=fm-test:wresolved-decision:p1" "backend=herdr" "endpoint_task_id=resolved-decision" "herdr_session=fm-test" \
     "herdr_workspace_id=wresolved-decision" "herdr_tab_id=wresolved-decision:t1" "herdr_pane_id=wresolved-decision:p1" \
-    "worktree=$home/secondmate-home" \
-    "project=$home/secondmate-home" \
+    "worktree=$home/projects/scout-home" \
+    "project=$home/projects/scout-home" \
     "harness=codex" \
     "kind=scout" \
-    "mode=scout" \
-    "home=$home/secondmate-home" \
-    "projects=alpha"
+    "mode=scout"
   printf 'needs-decision [key=race]: fix the reconcile-before-subscribe race\n' > "$home/state/resolved-decision.status"
   printf 'done: an unrelated subtask finished\n' >> "$home/state/resolved-decision.status"
   printf 'resolved [key=race]: captain chose subscribe-then-reconcile\n' >> "$home/state/resolved-decision.status"
@@ -851,7 +839,7 @@ test_open_decision_clears_on_keyed_resolution() {
 # must not linger as pending. Decisions come purely from the keyed fold reconciled
 # against the crew lifecycle; report prose never opens or reopens a decision.
 test_completed_scout_report_is_pointer_not_pending() {
-  local home fakebin out kind terminal id phase single mate single_state mate_state
+  local home fakebin out kind terminal id phase single single_state
   home=$(make_home completed-scout)
   mkdir -p "$home/projects/scout-wt" "$home/data/lavish-103"
   fm_write_meta "$home/state/lavish-103.meta" \
@@ -878,8 +866,8 @@ test_completed_scout_report_is_pointer_not_pending() {
       and .hints.scout_report_present == true
   ' >/dev/null || fail "a completed scout report must be a pointer, not a pending decision: $out"
 
-  # Same terminal-supersession contract across ship/scout/secondmate, both snapshot
-  # modes, and reopen/resolve after cleanup.
+  # Same terminal-supersession contract across ship and scout, and
+  # reopen/resolve after cleanup.
   home=$(make_home terminal-cleanup)
   mkdir -p "$home/projects/task"
   fakebin=$(make_fakebin "$home")
@@ -897,9 +885,9 @@ test_completed_scout_report_is_pointer_not_pending() {
   done
   for phase in terminal reopened resolved; do
     case "$phase" in
-      terminal) single='[]'; mate='["access","choice"]'; single_state=idle; mate_state=parked ;;
-      reopened) single='["access","new-choice"]'; mate='["access","choice","new-choice"]'; single_state=parked; mate_state=parked ;;
-      resolved) single='[]'; mate='["choice"]'; single_state=idle; mate_state=parked ;;
+      terminal) single='[]'; single_state=idle ;;
+      reopened) single='["access","new-choice"]'; single_state=parked ;;
+      resolved) single='[]'; single_state=idle ;;
     esac
     for kind in ship scout; do
       for terminal in 'done' failed; do
@@ -911,14 +899,12 @@ test_completed_scout_report_is_pointer_not_pending() {
       done
     done
     out=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$SNAPSHOT" --json)
-    printf '%s' "$out" | jq -e --argjson single "$single" --argjson mate "$mate" \
-      --arg single_state "$single_state" --arg mate_state "$mate_state" '
+    printf '%s' "$out" | jq -e --argjson single "$single" --arg single_state "$single_state" '
       .tasks | length == 4 and all(.[];
-        (.kind == "secondmate") as $persistent
-        | (.hints.open_decisions | map(.key) | sort) == (if $persistent then $mate else $single end)
-          and .current_state.state == (if $persistent then $mate_state else $single_state end)
-          and .hints.blocked_event == (if $persistent then $mate else $single end | index("access") != null)
-          and .hints.pending_decision == (if $persistent then $mate else $single end | any(. != "access")))
+        (.hints.open_decisions | map(.key) | sort) == $single
+          and .current_state.state == $single_state
+          and .hints.blocked_event == ($single | index("access") != null)
+          and .hints.pending_decision == ($single | any(. != "access")))
     ' >/dev/null || fail "$phase snapshot revived a completed decision or lost a current one: $out"
   done
   pass "a completed scout's stale decision surfaces as a report pointer, not pending"
@@ -951,11 +937,6 @@ test_parked_scout_decision_stays_pending() {
   ' >/dev/null || fail "a scout still parked at a decision must stay pending: $out"
   pass "a scout still parked at a decision stays pending (terminal clear does not over-fire)"
 }
-
-# Home-summary validity treats persistent secondmates as registered homes, not
-# in-flight children. They have no backlog rows, so they must not produce
-# unowned_current or terminal_in_flight. Ordinary crew/ship metas still do.
-
 
 test_empty_fleet_json
 test_fixture_snapshot_json

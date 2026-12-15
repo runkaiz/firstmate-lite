@@ -463,12 +463,10 @@ SH
 # A pull request payload that satisfies every pre-merge condition by default,
 # with named fields overridden so one case drives exactly one condition.
 
-
 # write_forgejo_status_json <file> [state=<value>] [total_count=<n>]
 # Defaults to a successful combined status; total_count=0 renders the
 # unconfigured-CI shape verified against a real instance (empty state, zero
 # count), regardless of any state= override.
-
 
 # write_tea_logins_json <file> <name> <url> [<name> <url> ...]
 # Reproduces the multi-line pretty-printed shape of a real
@@ -496,10 +494,8 @@ write_tea_logins_json() {
 # mock, a matching login fixture, a pull request payload, and a successful
 # combined status. Echoes the case dir.
 
-
 # make_gitlab_case <name> [<field>=<value> ...]: a case dir with both forge
 # mocks and a merge request payload. Echoes the case dir.
-
 
 # mirror_path_without <dir> <tool> [<bindir> ...]: the whole search path
 # re-exposed by symlink except one tool, because a real copy anywhere on PATH
@@ -1658,31 +1654,10 @@ test_parses_pr_url_for_gh() {
   pass "fm-pr-merge parses a GitHub PR URL into gh number and --repo arguments"
 }
 
-
-
-
-
-
-
-
-
-
-
 # Each pre-merge condition, driven one at a time, so no condition can be
 # carried by another. The refusal names that condition, no merge is attempted,
 # and pr= is still recorded and the poll still armed exactly as the GitHub path
 # leaves them when live verification or the gh merge fails.
-
-
-
-
-
-
-
-
-
-
-
 
 # tea_merge_line <tea.log> [n]: the nth (default: last) merge invocation logged
 # against a .../pulls/<n>/merge endpoint, or empty if none.
@@ -1690,39 +1665,15 @@ tea_merge_line() {
   grep -F '/merge' "$1" 2>/dev/null | tail -1
 }
 
-
-
-
-
-
-
-
-
-
-
 # The combined status endpoint computes its state from one page of contexts,
 # so a failing context on a later page must still refuse the merge, and a
 # head whose every page is green must still merge.
-
-
-
-
-
-
-
 
 # The single most consequential finding in docs/forgejo-tea-integration.md:
 # "tea api" reports an HTTP-level failure (a head-out-of-date rejection
 # included) with exit status 0, verified against a real instance. A rejected
 # merge here must therefore be caught only by the follow-up confirm read, not
 # by trusting this mock's own (successful) exit status.
-
-
-
-
-
-
-
 
 test_github_still_forwards_sha_arg() {
   local case_dir rc
@@ -1748,36 +1699,19 @@ test_github_still_forwards_sha_arg() {
 # bin/fm-merge-outcome-lib.sh owns where that record goes; these cases pin the
 # behavior through the real merge entrypoint.
 
-# make_home_case <name> [<route> [<parent-home>]]: a case dir whose home is a
-# secondmate home bound to a parent, or a plain main home when no route is
-# given. Echoes the case dir; the home is "$case_dir/home".
+# make_home_case <name>: a case dir with a plain home. Echoes the case dir; the
+# home is "$case_dir/home".
 make_home_case() {
-  local name=$1 route=${2:-} parent=${3:-} case_dir home
+  local name=$1 case_dir home
   case_dir=$(make_case "$name")
   home="$case_dir/home"
   mkdir -p "$home" "$case_dir/wt"
-  if [ -n "$route" ]; then
-    printf '%s\n' mate-x >"$home/.fm-secondmate-home"
-    {
-      printf 'schema=fm-secondmate-parent.v1\n'
-      printf 'route=%s\n' "$route"
-      [ "$route" != local ] || printf 'parent_home=%s\n' "$parent"
-    } >"$home/.fm-secondmate-parent"
-  fi
   printf '%s\n' "$case_dir"
 }
 
-parent_reply_lines() {  # <file> <url>
-  grep -c -F "$2" "$1" 2>/dev/null || true
-}
-
-
-
-
-
 test_failed_merge_reports_nothing() {
   local case_dir rc
-  case_dir=$(make_home_case failed-merge-silent remote)
+  case_dir=$(make_home_case failed-merge-silent)
   add_gh_mocks_merge_fails "$case_dir"
 
   set +e
@@ -1787,18 +1721,10 @@ test_failed_merge_reports_nothing() {
   set -e
 
   expect_code 1 "$rc" "failed-merge-silent: a failed merge should propagate"
-  # The registration's ready line is a fact of its own; only a merge line
-  # would misreport the unlanded merge.
-  assert_no_grep 'merged-task-x1' "$case_dir/state/parent-replies.status" \
-    "failed-merge-silent: a merge that never landed was reported as landed"
+  assert_absent "$case_dir/state/task-x1.pr-poll-merge-notified" \
+    "failed-merge-silent: a merge that never landed recorded a merge acknowledgement"
   pass "a refused or failed merge reports no outcome"
 }
-
-
-
-
-
-
 
 test_main_home_merge_records_acknowledgement_without_wake() {
   local case_dir url
@@ -1813,8 +1739,6 @@ test_main_home_merge_records_acknowledgement_without_wake() {
     "main-merge-wake: synchronous merge queued a redundant notification"
   [ -f "$case_dir/state/task-x1.pr-poll-merge-notified" ] \
     || fail "main-merge-wake: merge acknowledgement was not recorded"
-  assert_absent "$case_dir/state/parent-replies.status" \
-    "main-merge-wake: a main home wrote a parent reply channel it does not have"
   pass "a synchronous self merge records acknowledgement without another wake"
 }
 
@@ -1907,8 +1831,6 @@ SH
     || fail "uncommitted-wake-retry: retry did not commit the canonical marker"
   pass "an uncommitted marker retry preserves at least one durable outcome"
 }
-
-
 
 test_github_zero_exit_queue_required_refuses_with_exact_retry
 test_github_closed_unqueued_outcome_omits_retry_flags
@@ -2472,8 +2394,6 @@ test_pr_identity_mismatch_refuses() {
   pass "a recorded pr= must match the URL"
 }
 
-
-
 # A required check that never reported has no entry in the rollup at all, so
 # it can only be found missing by reading the forge's own required set. Each
 # case drives the GitHub path through the public entrypoint with a faked forge.
@@ -2820,10 +2740,6 @@ test_allow_missing_follows_the_allow_red_rules() {
 
   pass "fm-pr-merge --allow-missing is single use and GitHub-only like --allow-red"
 }
-
-
-
-
 
 test_failed_merge_reports_nothing
 test_main_home_merge_records_acknowledgement_without_wake

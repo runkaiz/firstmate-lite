@@ -4,13 +4,9 @@
 #
 # The guarded update path advances a clean checkout to origin or an explicitly
 # supplied commit by fast-forward. It never forces, merges, or stashes work.
-# /updatefirstmate (bin/fm-update.sh) uses origin; persistent supervisor
-# convergence and cross-home recovery are no longer supported.
+# /updatefirstmate (bin/fm-update.sh) uses origin.
 # Tracked-file updates leave gitignored operational data, state, config,
-# projects, and validation records alone. Legacy identity markers remain
-# recognized by the safety guards, without enabling supervisor lifecycle work.
-
-SUB_HOME_MARKER="${SUB_HOME_MARKER:-.fm-secondmate-home}"
+# projects, and validation records alone.
 
 # --- helpers ---------------------------------------------------------------
 
@@ -34,23 +30,6 @@ default_branch() {
   return 1
 }
 
-# Resolve the PRIMARY checkout's current default-branch commit - the local-HEAD
-# sync target every secondmate follows. Reads the default branch *ref* rather than
-# HEAD, so even a primary stranded on a feature branch (the worktree tangle of
-# section 8) still yields the true default-branch tip instead of propagating a
-# stray feature branch to the fleet. Echoes the commit SHA, or returns 1.
-primary_head_commit() {
-  local root=$1 default
-  default=$(default_branch "$root") || return 1
-  git -C "$root" rev-parse --verify --quiet "refs/heads/$default^{commit}" 2>/dev/null || return 1
-}
-
-resolve_path() {
-  # Resolve to a canonical absolute path, falling back to the literal input
-  # when the directory does not exist (so callers can still dedup/skip on it).
-  ( cd "$1" 2>/dev/null && pwd -P ) || printf '%s\n' "$1"
-}
-
 resolved_existing_dir() {
   local path=$1
   [ -d "$path" ] || return 1
@@ -68,14 +47,9 @@ path_is_ancestor_of() {
   return 1
 }
 
-
-
-
-
-
 # A single fetch refreshes every worktree that shares an object store, so fetch
 # each distinct git-common-dir at most once. Used ONLY by the origin base mode;
-# the local-HEAD sync never fetches.
+# a local commit base never fetches.
 FETCHED=""
 fetch_once() {
   local dir=$1 common
@@ -107,36 +81,9 @@ changed_instr() {
   printf '%s' "$out"
 }
 
-
-
-
-
 dirty_status() {
-  local dir=$1 ignore_seed_marker=${2:-no}
-  if [ "$ignore_seed_marker" = yes ]; then
-    git -C "$dir" status --porcelain 2>/dev/null | awk -v marker="?? $SUB_HOME_MARKER" '$0 != marker { print; exit }'
-  else
-    git -C "$dir" status --porcelain 2>/dev/null | head -1
-  fi
+  git -C "$1" status --porcelain 2>/dev/null | head -1
 }
-
-
-
-
-
-
-
-# Prove that merging LOCAL into TARGET from their real merge base adds no tree
-# change to TARGET. A temporary index performs the three-way comparison without
-# touching the worktree or writing a merge commit. Conflicts or any remaining
-# content difference are not redundant and therefore stay diverged.
-
-
-# List this home's LIVE secondmate direct reports from state/<id>.meta records.
-# The meta file is the liveness signal; data/secondmates.md is only the fallback
-# for durable fields such as home= when an older/incomplete meta lacks them.
-# Output is pipe-delimited: id|home|window|meta-file.
-
 
 # Fast-forward one target to a base. Prints its status line. Sets globals for the
 # caller:
@@ -147,19 +94,15 @@ dirty_status() {
 #   origin       - fetch origin and advance to origin/<default> (the /updatefirstmate
 #                  path); requires an origin remote and network reachability.
 #   <commit-ish> - advance to that LOCAL commit with NO fetch and no origin
-#                  dependency (the local-HEAD secondmate sync). The commit must
-#                  already exist in the target's object store, which it always does
-#                  for a worktree of this same repo; a standalone clone that lacks
-#                  it is skipped rather than fetched.
+#                  dependency. The commit must already exist in the target's
+#                  object store; a target that lacks it is skipped rather than
+#                  fetched.
 # Guards are identical in both modes: never force/merge/stash; skip a dirty or
-# wrong-branch target and leave its work untouched. An optional secondmate id
-# enables the content-equivalent divergence proof and durable marker described
-# in this file's header.
+# wrong-branch target and leave its work untouched.
 FF_STATUS=""
 FF_INSTR=""
 ff_target() {
-  local dir=$1 label=$2 base_mode=$3 allow_detached=${4:-no} ignore_seed_marker=${5:-no}
-  [ "$#" -le 5 ] || { echo "error: retired supervisor synchronization arguments are unsupported" >&2; return 1; }
+  local dir=$1 label=$2 base_mode=$3 allow_detached=${4:-no}
   FF_STATUS="skipped"
   FF_INSTR=""
 
@@ -208,7 +151,7 @@ ff_target() {
     return 0
   fi
 
-  if [ -n "$(dirty_status "$dir" "$ignore_seed_marker")" ]; then
+  if [ -n "$(dirty_status "$dir")" ]; then
     echo "$label: skipped: dirty working tree"
     return 0
   fi
@@ -227,10 +170,7 @@ ff_target() {
     return 0
   fi
   if ! git -C "$dir" merge-base --is-ancestor HEAD "$base" 2>/dev/null; then
-
-
-      echo "$label: skipped: diverged from $base"
-
+    echo "$label: skipped: diverged from $base"
     return 0
   fi
 
@@ -247,8 +187,6 @@ ff_target() {
   # Public result for instruction-aware callers.
   # shellcheck disable=SC2034
   FF_INSTR="$instr"
-
-
   if [ -n "$instr" ]; then
     echo "$label: updated $before..$after (instructions changed: $instr)"
   else

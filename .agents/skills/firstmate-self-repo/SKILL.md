@@ -64,9 +64,3 @@ Never work around a refusal by pointing the task at a second checkout, fork, or 
 
 `/updatefirstmate` and every guarded sync pull **from** upstream, which is consumption, not publication, and stays allowed for every role.
 The boundary covers only traffic that writes to the upstream repository.
-
-## Legacy role receipts
-
-Retained historical homes still obey the [role receipt limits](../../../docs/configuration.md#firstmate-role-configfirstmate-role).
-Persistent supervisor propagation is no longer supported.
-Deliberately forged local records are outside this accidental-publication safeguard, not a provenance guarantee.

@@ -84,7 +84,7 @@ stand_down() {
 }
 
 # The same two eligibility owners the nudge wrapper uses, so a no-mistakes gate
-# agent and an unmarked task worktree can never run a session start for a home
+# agent and a linked task worktree can never run a session start for a home
 # they do not own. The extension's preflight-only status preserves that
 # intentional silence without mistaking it for a failed eligible attempt that needs the manual nudge.
 fm_is_gate_agent "$FM_ROOT" && stand_down

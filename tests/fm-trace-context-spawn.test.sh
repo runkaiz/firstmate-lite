@@ -156,7 +156,6 @@ test_enabled_records_and_injects_identical_carrier_before_launch() {
   expect_code 0 "$status" "enabled trace-context spawn should succeed"
   assert_contains "$out" "spawned $CASE_ID" "enabled spawn should report success"
   meta="$HOME_DIR/state/$CASE_ID.meta"
-  assert_absent "$HOME_DIR/state/home-summary.json" "ordinary task spawn recreated a retired supervisor summary"
 
   mtp=$(meta_traceparent "$meta")
   fm_trace_context_valid "$mtp" || fail "enabled spawn must record a valid traceparent= in meta (got '$mtp')"
@@ -292,38 +291,6 @@ test_session_start_freezes_env_override_and_ignores_later_edits() {
     || fail "session-frozen on must ignore a later FM_TRACE_CONTEXT=off"
   pass "session start freezes the env override and later config or environment edits do not alter spawns"
 }
-
-# End-to-end two-level enable path: the primary is enabled by the environment
-# override with NO config file, and that enablement must reach the newly launched
-# secondmate's own worker. Before the effective-override fix, the secondmate saw
-# only the (absent) inherited file and left its worker untraced despite holding
-# the delivered carrier. Enablement is what propagates; trace identity is not:
-# the worker is a routed task with its own trace boundary, so it must root a
-# fresh trace rather than adopt the Secondmate's carrier from the environment.
-
-
-# End-to-end two-level disable path: the primary is disabled by the environment
-# override while the config file is PRESENT (so it is copied into the secondmate
-# home). The override must still disable the secondmate's own worker, or
-# FM_TRACE_CONTEXT=off is not a real kill switch. Before the fix the copied file
-# re-enabled the nested worker.
-
-
-# The trace boundary is each routed task, not the routing agent: a persistent
-# Secondmate exports one TRACEPARENT into its process environment at its own
-# launch, and later routed requests never replace that environment. Two
-# unrelated tasks spawned sequentially from that one environment must root two
-# distinct traces, and neither may adopt the Secondmate's own trace id, while
-# each task still keeps one stable identity across its own relaunch.
-
-
-# Single-frozen-decision guarantee: for a secondmate spawn the recorded/injected
-# carrier and the delivered FM_TRACE_CONTEXT snapshot are always derived from ONE
-# effective decision, so they cannot disagree (no carrier paired with off, no
-# off snapshot paired with a carrier). This drives the file-decided path
-# (FM_TRACE_CONTEXT unset), which is exactly where the two-read correction matters
-# because the environment override is empty and only the config file decides.
-
 
 test_enabled_records_and_injects_identical_carrier_before_launch
 test_disabled_writes_and_injects_neither

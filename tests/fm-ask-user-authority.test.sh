@@ -8,8 +8,8 @@ set -u
 BRIEF="$ROOT/bin/fm-brief.sh"
 TMP_ROOT=$(fm_test_tmproot fm-ask-user-authority)
 
-test_primary_and_secondmate_instruction_generation() {
-  local home ship charter
+test_worker_authority_instruction_generation() {
+  local home ship
   home="$TMP_ROOT/home"
   mkdir -p "$home/data"
 
@@ -27,15 +27,7 @@ test_primary_and_secondmate_instruction_generation() {
     "generated implementation brief does not explain the ask-user authority bypass"
   assert_no_grep 'the captain, not you, owns the ask-user decisions' "$ship" \
     "generated implementation brief retained conflicting captain-only wording"
-
-  local rc=0 out
-  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" \
-    "$BRIEF" authority-mate --secondmate 2>&1) || rc=$?
-  [ "$rc" -ne 0 ] || fail "retired supervisor brief was accepted"
-  assert_contains "$out" 'unknown option: --secondmate' "retired brief refusal lost its reason"
-  charter="$home/data/authority-mate/brief.md"
-  assert_absent "$charter" "retired supervisor brief created authority instructions"
-  pass "workers receive the authority rule and retired supervisor charters are refused before publication"
+  pass "workers receive the ask-user authority rule"
 }
 
-test_primary_and_secondmate_instruction_generation
+test_worker_authority_instruction_generation

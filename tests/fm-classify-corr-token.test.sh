@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# tests/fm-classify-corr-token.test.sh - a status line may carry the correlation
-# token bin/fm-pending-reply-lib.sh embeds in a marked request and a secondmate
-# echoes back (bin/fm-brief.sh), between the verb and the rest of the line. Every
+# tests/fm-classify-corr-token.test.sh - a status line may carry a correlation
+# token (corr=<16 hex>) between the verb and the rest of the line. Every
 # verb-driven classification must read straight through that token, in BOTH
 # directions: a verb parse that keeps the token glued on matches no arm of the
 # decision fold, so the opener never opens, the closer never closes, and a
@@ -93,8 +92,8 @@ test_token_is_read_through_in_every_position_it_is_written_in() {
   out="$dir/drain.out"
 
   # Before the key, after the key, with no key at all, twice on one line (a
-  # recovery turn re-embedding), and in the bracketed shape the optional
-  # bin/fm-secondmate-report.sh helper writes. Every one is a real observed shape.
+  # recovery turn re-embedding), and in the bracketed shape. Every one is a real
+  # observed shape.
   printf 'needs-decision corr=%s [key=before]: token ahead of the key\n' "$CORR" > "$state/t1.status"
   printf 'needs-decision [key=after] corr=%s: token behind the key\n' "$CORR" > "$state/t2.status"
   printf 'blocked corr=%s: token and no key at all\n' "$CORR" > "$state/t3.status"

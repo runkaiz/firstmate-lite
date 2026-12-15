@@ -15,7 +15,6 @@ metadata:
 Use this procedure before adding, creating, removing, or initializing a project, or switching one to a no-mistakes mode.
 Cloning or registering a project is add intake and uses the same trigger.
 This skill is the single owner of Firstmate's project-management procedure.
-Persistent supervisor homes are unsupported; preserve any legacy homes and their private history.
 
 ## Preconditions and registry
 

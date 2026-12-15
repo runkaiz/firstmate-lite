@@ -16,11 +16,11 @@
 #                        open captain call (bin/fm-captain-hold.sh `open`), so
 #                        cleanup never retires the captain's own question
 #   bin/fm-bootstrap.sh  replays whatever a crash left behind, THIS HOME ONLY.
-# bin/fm-fleet-snapshot.sh's classifier and bin/fm-secondmate-reconcile.sh's
-# cross-home nudge stay defense in depth, not the primary mechanism.
+# bin/fm-fleet-snapshot.sh's classifier stays defense in depth, not the primary
+# mechanism.
 #
 # SCOPE. fm_backlog_transition_applies gates paired backlog mutations. It excludes
-# secondmates (persistent agents are never backlog items, AGENTS.md section 10),
+# records of any kind other than ship or scout (fm_backlog_kind_owns_item),
 # homes whose configured backlog backend is manual and markdown homes that keep
 # no backlog file. Those return-1 exemptions are never errors; an
 # unresolvable configured data directory, a backend resolution error, or
@@ -81,6 +81,13 @@ FM_BACKLOG_ROW_HOLD_KIND=
 # retained_incomplete | answered | stale | retired | noop.
 # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
 FM_BACKLOG_CLOSE_REPLAY_RESULT=
+
+# 0 when a task record of <kind> owns a backlog item: only ship and scout
+# records do, and an empty kind is the ship default.
+fm_backlog_kind_owns_item() {  # <kind>
+  case "${1:-ship}" in ship|scout) return 0 ;; esac
+  return 1
+}
 
 # Bounded execution is fm-timeout-lib.sh's alone; source it rather than
 # re-deriving a deadline here. It is stateless, so the memoisation reason this
@@ -293,7 +300,7 @@ fm_backlog_tasks_axi_addressing() {  # <data-dir> [queue-cli-args...]
 fm_backlog_transition_applies() {  # <config-dir> <data-dir> <kind>
   local config=$1 data authorized_data=$2 kind=$3 file root backend authorized_root
   FM_BACKLOG_TRANSITION_SKIP=
-  if [ "$kind" = none ] || [ "$kind" = secondmate ]; then
+  if ! fm_backlog_kind_owns_item "$kind"; then
     FM_BACKLOG_TRANSITION_SKIP="no ordinary worker backlog item"
     return 1
   fi

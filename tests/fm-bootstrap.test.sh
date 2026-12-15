@@ -297,11 +297,11 @@ SH
     FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
   [ -z "$out" ] || fail "local/manual home required unused workflow dependencies: $out"
   [ ! -s "$dir/calls" ] || fail "local/manual startup probed unused tools: $(cat "$dir/calls")"
-  fm_write_meta "$home/state/legacy.meta" 'kind=secondmate' 'mode=secondmate'
+  fm_write_meta "$home/state/legacy.meta" 'kind=legacy'
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
     FM_BOOTSTRAP_DETECT_ONLY=1 FM_UNUSED_TOOL_LOG="$dir/calls" "$ROOT/bin/fm-bootstrap.sh")
-  [ -z "$out" ] || fail "retired supervisor records revived setup requirements: $out"
-  [ ! -s "$dir/calls" ] || fail "retired supervisor records probed unused tools"
+  [ -z "$out" ] || fail "an unsupported-kind record revived setup requirements: $out"
+  [ ! -s "$dir/calls" ] || fail "an unsupported-kind record probed unused tools"
 
 
   printf '%s\n' '- remote [direct-PR] - fixture' >> "$home/data/projects.md"
@@ -676,10 +676,9 @@ test_fleet_sync_timeout_is_computed_before_launch() {
 }
 
 make_routine_bootstrap_fixture() {
-  local case_dir=$1 fakebin root home sm c1
+  local case_dir=$1 fakebin root home
   root="$case_dir/root"
   home="$case_dir/home"
-  sm="$case_dir/sm"
   fm_git_identity
   mkdir -p "$home/config" "$home/state"
   printf '%s\n' codex > "$home/config/crew-harness"
@@ -687,7 +686,6 @@ make_routine_bootstrap_fixture() {
     > "$home/config/crew-dispatch.json"
   git init -q -b main "$root"
   {
-    printf '%s\n' '.fm-secondmate-home'
     printf '%s\n' 'config/crew-harness'
     printf '%s\n' 'config/crew-dispatch.json'
     printf '%s\n' 'config/startup-memory-budget'
@@ -698,15 +696,6 @@ make_routine_bootstrap_fixture() {
   printf '%s\n' 'skill' > "$root/.agents/skills/example.md"
   git -C "$root" add -A
   git -C "$root" commit -qm initial
-  c1=$(git -C "$root" rev-parse HEAD)
-  git -C "$root" worktree add -q --detach "$sm" "$c1"
-  printf '%s\n' sm > "$sm/.fm-secondmate-home"
-  {
-    printf 'window=fm-test:w1:p1\n'
-    printf 'kind=secondmate\n'
-    printf 'harness=codex\n'
-    printf 'home=%s\n' "$sm"
-  } > "$home/state/sm.meta"
   fakebin=$(make_fake_toolchain "$case_dir")
   add_real_jq "$fakebin"
   printf '%s|%s|%s\n' "$root" "$home" "$fakebin"
@@ -727,7 +716,7 @@ test_routine_bootstrap_confirmations_are_silent() {
   local out
   out=$(run_routine_bootstrap_fixture bash "$TMP_ROOT/routine-silent")
   [ -z "$out" ] || fail "routine bootstrap confirmations should be silent, got: $out"
-  pass "bootstrap keeps routine tasks-axi, harness, dispatch, and already-live liveness confirmations silent"
+  pass "bootstrap keeps routine tasks-axi, harness, and dispatch confirmations silent"
 }
 
 test_routine_bootstrap_contract_runs_under_system_bash() {
@@ -841,9 +830,6 @@ test_network_phases_record_per_step_elapsed_times() {
   # A real clone with a real origin, so fm-fleet-sync.sh genuinely iterates it.
   fm_git_init_commit "$case_dir/home/projects/alpha"
   fm_git_add_origin "$case_dir/home/projects/alpha" "$case_dir/alpha-origin"
-  # A secondmate the liveness sweep must account for. Whatever verdict it reaches
-  # is owned elsewhere; what matters here is that the step is measured.
-  fm_write_secondmate_meta "$case_dir/home/state/mate-a.meta" "$case_dir/home"
 
   log="$case_dir/timings.tsv"
   PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$ROOT" \
@@ -871,7 +857,7 @@ test_network_phases_record_per_step_elapsed_times() {
     FM_BOOTSTRAP_NETWORK_LOCK_PID=$$ \
     "$ROOT/bin/fm-bootstrap.sh" >/dev/null 2>&1
   assert_absent "$log" "a run that never asked for timings recorded them anyway"
-  pass "bootstrap: each deferred network phase, secondmate, and clone records its own elapsed time"
+  pass "bootstrap: each deferred network phase and clone records its own elapsed time"
 }
 
 test_native_queue_ignores_external_compatibility_verdicts() {

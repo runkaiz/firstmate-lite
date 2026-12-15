@@ -46,13 +46,6 @@ make_primary_dir() {
   printf '%s\n' "$dir"
 }
 
-make_secondmate_dir() {
-  local dir=$1
-  make_primary_dir "$dir" >/dev/null
-  printf 'sm-autoarm-1\n' > "$dir/.fm-secondmate-home"
-  printf '%s\n' "$dir"
-}
-
 # A genuine linked git worktree: the shape every crewmate/scout task worktree
 # has (git-dir != git-common-dir), which must keep the hook inert.
 make_crewmate_worktree_dir() {
@@ -701,8 +694,6 @@ test_owner_mutex_contention_preserves_failure_episode_reset() {
   pass "auto-arm: owner-mutex contention preserves successor episode state"
 }
 
-
-
 test_arms_for_registered_custom_check_without_inflight() {
   local dir out status
   dir=$(make_primary_dir "$TMP_ROOT/check-need")
@@ -1296,18 +1287,6 @@ test_need_vanished_mid_cycle_closes_quietly() {
   pass "auto-arm: need vanishing mid-cycle closes without a rewake"
 }
 
-test_active_in_marked_secondmate_home() {
-  local dir out status
-  dir=$(make_secondmate_dir "$TMP_ROOT/secondmate")
-  : > "$dir/state/task.meta"
-  write_arm_fixture "$dir" actionable
-  out=$(run_autoarm "$dir" 2>/dev/null); status=$?
-  expect_code 2 "$status" "a marked secondmate home must get the same active auto-arm as the main primary"
-  [ -e "$dir/state/arm-ran" ] || fail "hook did not arm in a marked secondmate home"
-  [ "$(epoch_outcome "$dir")" = rewake ] || fail "secondmate epoch must record outcome=rewake"
-  pass "auto-arm: active in a marked secondmate home"
-}
-
 test_long_poll_grace_reaches_arm_wrapper() {
   local dir out status
   dir=$(make_primary_dir "$TMP_ROOT/long-poll-grace")
@@ -1421,7 +1400,6 @@ test_identityless_ledger_never_defers
 test_superseded_owner_never_reinvokes_the_arm
 test_superseded_owner_goes_silent_and_never_double_translates
 test_need_vanished_mid_cycle_closes_quietly
-test_active_in_marked_secondmate_home
 test_long_poll_grace_reaches_arm_wrapper
 test_plain_arm_banner_keeps_its_wake_line_cap
 test_arguments_never_arm

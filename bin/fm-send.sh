@@ -5,7 +5,7 @@
 # <target> is an exact task id, a legacy fm-<id> label resolved through this
 # home's metadata, or an explicit well-formed backend endpoint.
 # FM_HOME must be explicit so a steer cannot silently address another home.
-# Retired persistent supervisor records and remote supervisor targets refuse.
+# A recorded task whose kind is neither ship nor scout refuses.
 # Empty and whitespace-only messages refuse before recording or typing.
 #
 # INBOX: ordinary text to a recorded task is a durable sequenced record under
@@ -203,14 +203,13 @@ fm_send_resolve_target() { # <raw-target>
 
   meta=$(fm_backend_meta_for_selector "$raw" "$STATE" 2>/dev/null || true)
   if [ -n "$meta" ]; then
-    if [ "$(fm_meta_get "$meta" kind)" = secondmate ]; then
-      echo "error: persistent supervisor targets are unsupported; private metadata and endpoints are preserved" >&2
-      return 1
-    fi
-    if [ -n "$(fm_meta_get "$meta" remote_host)" ]; then
-      echo "error: persistent remote supervisor targets are unsupported; private metadata and endpoints are preserved" >&2
-      return 1
-    fi
+    case "$(fm_meta_get "$meta" kind)" in
+      ''|ship|scout) ;;
+      *)
+        echo "error: $raw is not a ship or scout task record; its metadata and endpoint are preserved" >&2
+        return 1
+        ;;
+    esac
     RESOLUTION_TRIED="meta=$meta; backend=from-meta"
     target=$(fm_backend_target_of_meta "$meta")
     if [ -z "$target" ]; then
@@ -291,7 +290,6 @@ shift
 # must precede --key or the message text; everything after the last flag is the
 # message exactly as before, so ordinary sends are byte-identical.
 RESOLVE_KEYS=
-FIRE_AND_FORGET_ID=
 fm_send_add_resolve_key() { # <key>
   local k=$1
   case "$k" in
@@ -322,26 +320,6 @@ while :; do
     fm_send_add_resolve_key "${1#--resolve-key=}" || exit 1
     shift
     ;;
-  --fire-and-forget)
-    [ $# -ge 2 ] || {
-      echo "error: --fire-and-forget requires a delivery id" >&2
-      exit 1
-    }
-    [ -z "$FIRE_AND_FORGET_ID" ] || {
-      echo "error: duplicate --fire-and-forget" >&2
-      exit 1
-    }
-    FIRE_AND_FORGET_ID=$2
-    shift 2
-    ;;
-  --fire-and-forget=*)
-    [ -z "$FIRE_AND_FORGET_ID" ] || {
-      echo "error: duplicate --fire-and-forget" >&2
-      exit 1
-    }
-    FIRE_AND_FORGET_ID=${1#--fire-and-forget=}
-    shift
-    ;;
   *) break ;;
   esac
 done
@@ -349,15 +327,6 @@ done
 
   fm_backend_validate "$TARGET_BACKEND" || exit 1
 
-
-# Classify a from-firstmate -> secondmate request. Only a task selector resolved
-# through this home's meta whose authoritative kind is secondmate is marked: the
-# secondmate then routes its reply via the status path (see fm-marker-lib.sh).
-# An explicit backend target (the escape hatch for endpoints outside this home)
-# and any crewmate/scout target are left unmarked, and so is the --key path.
-MARK_FROM_FIRSTMATE=0
-TARGET_TASK_ID=
-fm_send_known_undelivered_cleanup() { return 0; }
 
 
 # Validate the answerer-closes request before any durable mutation or send: the
@@ -401,8 +370,8 @@ fm_send_hold_resolved_id() { # <task-id> <decision-key>
 }
 
 # Close-note body for --resolve-key. Ordinary keys keep answered: <excerpt>.
-# A pending-reply-* key uses the owning library's vocabulary so the reserved-key
-# fold actually closes it (fm_pending_reply_close_note_for_key).
+# A pending-reply-* key uses its reserved-key vocabulary so the reserved-key
+# fold in bin/fm-classify-lib.sh actually closes it.
 fm_send_resolve_close_note() { # <key> <excerpt>
   case "$1" in
     pending-reply-*)
@@ -412,24 +381,6 @@ fm_send_resolve_close_note() { # <key> <excerpt>
     *) printf 'answered: %s' "$2" ;;
   esac
 }
-
-if [ -n "$FIRE_AND_FORGET_ID" ]; then
-  printf '%s' "$FIRE_AND_FORGET_ID" | grep -Eq '^[a-f0-9]{16}$' ||
-    {
-      echo "error: --fire-and-forget delivery id must be 16 lowercase hex characters" >&2
-      exit 1
-    }
-  [ "$MARK_FROM_FIRSTMATE" = 1 ] ||
-    {
-      echo "error: --fire-and-forget requires a recorded secondmate task selector" >&2
-      exit 1
-    }
-  [ -z "$RESOLVE_KEYS" ] ||
-    {
-      echo "error: --fire-and-forget cannot accompany --resolve-key" >&2
-      exit 1
-    }
-fi
 
 if [ -n "$RESOLVE_KEYS" ]; then
   if [ -z "$TARGET_SELECTOR" ] || [ -z "$TARGET_META" ]; then
@@ -592,11 +543,6 @@ fm_send_require_active_worker() {
 }
 
 if [ "${1:-}" = "--key" ]; then
-  [ -z "$FIRE_AND_FORGET_ID" ] ||
-    {
-      echo "error: --fire-and-forget cannot accompany --key" >&2
-      exit 1
-    }
   case "$*" in
   *--resolve-key*)
     echo "error: --resolve-key cannot accompany --key; answering a decision requires a text answer" >&2
@@ -615,12 +561,11 @@ if [ "${1:-}" = "--key" ]; then
 else
   MESSAGE=$*
   if [ -z "${MESSAGE//[[:space:]]/}" ]; then
-    echo "error: a text steer requires a nonempty message; nothing was sent (an empty marked request would deliver only marker and correlation bytes and leave the parent waiting on a reply to nothing)" >&2
+    echo "error: a text steer requires a nonempty message; nothing was sent" >&2
     exit 1
   fi
 
-  # The pre-marker answer text, kept for the closing resolved note so the
-  # durable ledger records the plain answer without marker or corr bytes.
+  # The answer text, kept for the closing resolved note.
   RESOLVE_ANSWER_TEXT=$MESSAGE
 
   # Data-plane selection (see the header): text addressed to a task selector
@@ -629,18 +574,14 @@ else
   # - a leading "/" (slash command), or a leading "$" to a codex target (skill
   # invocation). An explicit backend target stays typed
   # even when it happens to match local metadata: it names an endpoint, not a
-  # task, the same boundary that keeps it unmarked and outside --resolve-key.
+  # task, the same boundary that keeps it outside --resolve-key.
   INBOX_PLANE=0
   if [ -n "$TARGET_SELECTOR" ]; then
-    if [ -n "$FIRE_AND_FORGET_ID" ]; then
-      INBOX_PLANE=1
-    else
-      case "$RESOLVE_ANSWER_TEXT" in
-      /*) ;;
-      \$*) [ "$TARGET_HARNESS" = codex ] || INBOX_PLANE=1 ;;
-      *) INBOX_PLANE=1 ;;
-      esac
-    fi
+    case "$RESOLVE_ANSWER_TEXT" in
+    /*) ;;
+    \$*) [ "$TARGET_HARNESS" = codex ] || INBOX_PLANE=1 ;;
+    *) INBOX_PLANE=1 ;;
+    esac
   fi
 
   if [ "$INBOX_PLANE" = 1 ]; then
@@ -662,19 +603,16 @@ else
     if [ "$CURRENT_INBOX_TARGET" != "$T" ] ||
       [ "$CURRENT_INBOX_BACKEND" != "$TARGET_BACKEND" ] ||
       { [ -n "${FM_SEND_EXPECTED_SPAWN_GEN:-}" ] &&
-        [ "$CURRENT_INBOX_SPAWN_GEN" != "$FM_SEND_EXPECTED_SPAWN_GEN" ]; } ||
-      [ -n "$(fm_meta_get "$TARGET_META" remote_host)" ]; then
+        [ "$CURRENT_INBOX_SPAWN_GEN" != "$FM_SEND_EXPECTED_SPAWN_GEN" ]; }; then
       fm_lock_release "$INBOX_META_LOCK"
 
       echo "error: steer not sent to $INBOX_TASK_ID: the task retired or changed endpoint during target resolution" >&2
       exit 1
     fi
     if [ "${FM_SEND_IDEMPOTENT:-0}" = 1 ]; then
-      INBOX_RECORD=$(fm_task_inbox_write_idempotent "$STATE" "$INBOX_TASK_ID" "$MESSAGE" \
-        "${FIRE_AND_FORGET_ID:+fire-and-forget}") || inbox_write_rc=$?
+      INBOX_RECORD=$(fm_task_inbox_write_idempotent "$STATE" "$INBOX_TASK_ID" "$MESSAGE") || inbox_write_rc=$?
     else
-      INBOX_RECORD=$(fm_task_inbox_write "$STATE" "$INBOX_TASK_ID" "$MESSAGE" \
-        "${FIRE_AND_FORGET_ID:+fire-and-forget}") || inbox_write_rc=$?
+      INBOX_RECORD=$(fm_task_inbox_write "$STATE" "$INBOX_TASK_ID" "$MESSAGE") || inbox_write_rc=$?
     fi
     if [ "${inbox_write_rc:-0}" -ne 0 ]; then
       fm_lock_release "$INBOX_META_LOCK"
@@ -683,10 +621,6 @@ else
       exit 1
     fi
     fm_lock_release "$INBOX_META_LOCK"
-    # Enqueue IS durable delivery to the task's record: mark the pending
-    # expectation delivered now, without resolving it - only a correlated
-    # parent report acknowledges the request.
-
     # The answer is durably sent: close each answered decision at enqueue time
     # (answerer-closes; see the header contract).
     if [ -n "$RESOLVE_KEYS" ]; then
@@ -699,18 +633,6 @@ else
     ring_rc=0
     fm_task_inbox_ring "$TARGET_BACKEND" "$T" "$INBOX_RECORD" "$EXPECTED_LABEL" || ring_rc=$?
     ring_retry="the watcher will re-ring"
-    if [ -n "$FIRE_AND_FORGET_ID" ] \
-      && [ -e "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}/wait-no-turns" ]; then
-      case "$ring_rc" in
-      1|2)
-        if fm_task_inbox_mark_retry "$STATE" "$INBOX_TASK_ID" "$INBOX_RECORD"; then
-          ring_retry="the watcher will ring it once more"
-        else
-          ring_retry="its one retry ring could not be recorded, so nothing will ring it again"
-        fi
-        ;;
-      esac
-    fi
     case "$ring_rc" in
     1) echo "fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at $INBOX_RECORD and $ring_retry" >&2 ;;
     2) echo "fm-send: doorbell did not reach $T; the steer is durably recorded at $INBOX_RECORD and $ring_retry" >&2 ;;
@@ -757,8 +679,6 @@ else
     send_rc=$?
   fi
   if [ "$send_rc" -ne 0 ]; then
-    fm_send_known_undelivered_cleanup ||
-      echo "error: known-undelivered pending-reply state could not be reset for $TARGET_TASK_ID" >&2
     echo "error: text not sent to $T ($TARGET_BACKEND send failed; tried $RESOLUTION_TRIED)" >&2
     exit 1
   fi
@@ -766,8 +686,6 @@ else
   empty)
     ;;
   send-failed)
-    fm_send_known_undelivered_cleanup ||
-      echo "error: known-undelivered pending-reply state could not be reset for $TARGET_TASK_ID" >&2
     echo "error: text not sent to $T ($TARGET_BACKEND send failed; tried $RESOLUTION_TRIED)" >&2
     exit 1
     ;;
@@ -777,10 +695,6 @@ else
     # steer and keeps rendering it). That is not a proven failure, so never
     # re-type the message: verify the pane instead. Exit 3 is the documented
     # delivered-unconfirmed status.
-    # The pending-reply expectation is deliberately NOT discarded here:
-    # dropping it would silently stop tracking a marked request that very
-    # likely landed. It stays armed on its unconfirmed-delivery marker, so a
-    # correlated report still resolves it and an unanswered one still
     echo "fm-send: text delivered to $T but submission is unconfirmed (verdict=pending; tried $RESOLUTION_TRIED); do not retype or blindly resend - verify with fm-peek.sh, then re-send '--key Enter' only if the composer still holds the text" >&2
     exit 3
     ;;
@@ -790,9 +704,6 @@ else
     exit 1
     ;;
   esac
-  # Delivery confirmed. Mark the pending expectation delivered without resolving
-  # it: only a correlated parent report acknowledges the request.
-
   # Delivery is fully confirmed: close each answered decision in this home's
   # ledger (answerer-closes; see the header contract).
   if [ -n "$RESOLVE_KEYS" ]; then

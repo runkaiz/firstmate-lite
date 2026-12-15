@@ -3,13 +3,10 @@
 # CONTROL-PLANE mechanics.
 #
 # Data plane vs control plane (captain-approved root architecture, 2026-07-13).
-# bin/fm-send.sh is the DATA plane: conversational text for the agent to read,
-# always routing-marked for a kind=secondmate target so the reply comes back
-# through the status path. That marking is exactly right for a message and
-# exactly wrong for a lifecycle command: a marked "/quit" arrives as ordinary
-# chat ("[fm-from-firstmate] /quit") that the agent reasons ABOUT instead of
-# executing. bin/fm-control.sh is the CONTROL plane: allowlisted lifecycle
-# verbs addressed to an exact task id, with the per-harness mechanics owned
+# bin/fm-send.sh is the DATA plane: conversational text for the agent to read.
+# Text is exactly wrong for a lifecycle command: a "/quit" sent as a message
+# arrives as ordinary chat that the agent reasons ABOUT instead of executing.
+# bin/fm-control.sh is the CONTROL plane: allowlisted lifecycle verbs addressed to an exact task id, with the per-harness mechanics owned
 # here rather than improvised per harness in agent prose.
 #
 # This file owns three capability tables plus their pure artifact-path tables.
@@ -92,18 +89,17 @@ fm_control_harness_family() {  # <recorded-harness>
   esac
 }
 
-# Which task kinds an adapter is verified to run. agy accepts crewmate/scout
-# tasks here; agy's separate primary integration does not enable secondmate
-# launches. The control plane asks this BEFORE it stops anything, so an
-# incompatible relaunch target is refused while the current agent is still
-# running rather than after it has been stopped.
+# Which task kinds an adapter is verified to run: every verified adapter runs
+# ship and scout tasks, and no other kind. The control plane asks this BEFORE
+# it stops anything, so an incompatible relaunch target is refused while the
+# current agent is still running rather than after it has been stopped.
 fm_control_harness_supports_kind() {  # <harness> <kind>
   local harness=${1-} kind=${2-}
   fm_control_harness_supported "$harness" || return 1
-  case "$harness" in
-    agy) [ "$kind" != secondmate ] || return 1 ;;
+  case "$kind" in
+    ship|scout) return 0 ;;
   esac
-  return 0
+  return 1
 }
 
 # The key that cancels a running turn: a single Escape for every verified

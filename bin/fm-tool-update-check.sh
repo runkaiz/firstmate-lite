@@ -42,8 +42,8 @@
 # rev-list), so a watched project is never mutated.
 #
 # The watched tools live in config/watched-tools.json, which is local and
-# gitignored, and is never propagated to another home. Adding a tool is a config
-# edit, never a code change. docs/configuration.md owns that schema.
+# gitignored. Adding a tool is a config edit, never a code change.
+# docs/configuration.md owns that schema.
 #
 # Probing costs real time, so `check` runs its probes at most once per
 # FM_TOOL_UPDATE_INTERVAL (default 900, 0 disables the gate, otherwise 60..86400)

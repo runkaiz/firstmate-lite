@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behavioral coverage for the visible startup-memory budget, its safe parser,
-# accounting command, primary-to-secondmate convergence, and exact reread bytes.
+# accounting command, and safe budget reads.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -78,7 +78,7 @@ run_bootstrap() {
 }
 
 test_primary_bootstrap_materializes_visible_default() {
-  local rec root home fakebin out second rc
+  local rec root home fakebin out rc
   rec=$(new_bootstrap_world materialize)
   root=${rec%%|*}
   home=${rec#*|}
@@ -96,15 +96,6 @@ test_primary_bootstrap_materializes_visible_default() {
   [ "$(<"$home/config/startup-memory-budget")" = 321 ] \
     || fail "bootstrap replaced a valid captain-selected budget"
 
-  second="$TMP_ROOT/materialize/secondmate"
-  mkdir -p "$second/config" "$second/data" "$second/state"
-  printf '%s\n' sm > "$second/.fm-secondmate-home"
-  rc=0
-  out=$(run_bootstrap "$root" "$second" "$fakebin" 2>&1) || rc=$?
-  expect_code 1 "$rc" "historical supervisor bootstrap must refuse"
-  assert_contains "$out" 'persistent supervisor homes are no longer supported' "historical bootstrap refusal lost its reason"
-  [ ! -e "$second/config/startup-memory-budget" ] \
-    || fail "secondmate bootstrap created an independent budget instead of awaiting inheritance"
   pass "primary bootstrap materializes only the visible default and preserves valid captain choices"
 }
 
@@ -192,32 +183,29 @@ test_budget_accounting_reports_all_three_files_and_safe_failure() {
   pass "budget accounting sums the three startup files and reports safe failures"
 }
 
-test_primary_budget_converges_with_exact_reread_and_safe_failures() {
+test_budget_read_preserves_bytes_and_refuses_unsafe_links() {
   local home target out rc before
-  home="$TMP_ROOT/legacy-budget"
+  home="$TMP_ROOT/budget-read"
   mkdir -p "$home/config" "$home/data" "$home/state"
-  printf 'legacy\n' > "$home/.fm-secondmate-home"
   printf '321\n' > "$home/config/startup-memory-budget"
-  out=$(FM_HOME="$home" "$BUDGET" report) || fail "legacy budget read failed"
-  assert_contains "$out" 'effective_budget_tokens=321' "legacy budget bytes were ignored"
-  assert_equals 321 "$(cat "$home/config/startup-memory-budget")" "legacy read changed private budget"
+  out=$(FM_HOME="$home" "$BUDGET" report) || fail "budget read failed"
+  assert_contains "$out" 'effective_budget_tokens=321' "budget bytes were ignored"
+  assert_equals 321 "$(cat "$home/config/startup-memory-budget")" "budget read changed the private budget"
   target="$home/saved-budget"
   mv "$home/config/startup-memory-budget" "$target"
   ln -s "$target" "$home/config/startup-memory-budget"
   before=$(cat "$target")
   rc=0
   out=$(FM_HOME="$home" "$BUDGET" read 2>&1) || rc=$?
-  [ "$rc" -ne 0 ] || fail "unsafe legacy budget link was accepted"
-  assert_contains "$out" 'symlink' "unsafe legacy budget refusal lost its reason"
+  [ "$rc" -ne 0 ] || fail "unsafe budget link was accepted"
+  assert_contains "$out" 'symlink' "unsafe budget refusal lost its reason"
   assert_equals "$before" "$(cat "$target")" "unsafe read changed the symlink target"
-  assert_present "$home/.fm-secondmate-home" "legacy read erased the home marker"
-  assert_absent "$home/state/.fm-inherited-config-reread" "legacy read recreated inheritance state"
-  pass "legacy budget inspection preserves private state and refuses unsafe links"
+  pass "budget inspection preserves private state and refuses unsafe links"
 }
 
 test_primary_bootstrap_materializes_visible_default
 test_safe_parser_rejects_ambiguous_and_unsafe_values
 test_budget_accounting_reports_all_three_files_and_safe_failure
-test_primary_budget_converges_with_exact_reread_and_safe_failures
+test_budget_read_preserves_bytes_and_refuses_unsafe_links
 
 echo '# all fm-startup-memory-budget tests passed'

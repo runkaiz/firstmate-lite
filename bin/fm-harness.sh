@@ -60,8 +60,8 @@ harness_marker() {
   # command. It is a PRECEDENCE override, never evidence on its own: it wins
   # over an inherited CLAUDECODE only when an omp process is genuinely in the
   # ancestry, so `FM_OMP_HARNESS=omp omp` started from a Claude pane identifies
-  # as omp, while the same variable leaking from an omp secondmate into that
-  # home's claude worker (whose ancestry holds no omp) changes nothing. The
+  # as omp, while the same variable leaking from an omp primary into its claude
+  # worker (whose ancestry holds no omp) changes nothing. The
   # anchored ancestry arm below covers a plain hand-started `omp` by itself.
   if [ "${FM_OMP_HARNESS:-}" = omp ] && ancestry_names_omp; then
     echo omp
@@ -324,7 +324,6 @@ case "${1:-}" in
     [ "$#" -eq 0 ] || shift
     harness_ancestry_descent "$descent_pid" ${1+"$@"}
     ;;
-  secondmate|secondmate-model|secondmate-effort) echo "error: persistent secondmate harness selection is no longer supported" >&2; exit 2 ;;
   crew) resolve_crew ;;
   *) detect_own ;;
 esac

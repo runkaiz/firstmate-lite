@@ -1,30 +1,15 @@
 #!/usr/bin/env bash
 # Tests for bin/fm-update.sh: fast-forward-only self-update of a running
-# firstmate repo and every registered secondmate home.
+# firstmate repo.
 #
 # The guarantees under test mirror fm-fleet-sync.sh and prime directive #3:
 #   - The running firstmate repo (on its default branch) fast-forwards from
-#     origin; a leased secondmate home (detached HEAD on the default branch)
-#     fast-forwards the same way.
-#   - A dirty, offline, wrong-branch, or genuinely unique diverged target is
-#     skipped and reported, never forced or stashed, so unlanded work survives.
-#     Divergence leaves a durable reconciliation record, while a clean local
-#     result already present upstream after a squash merge heals automatically.
-#   - The update is a single-parent fast-forward (never a merge commit) and a
-#     fast-forward of one worktree never disturbs another worktree's checkout
-#     or the shared default branch.
-#   - The caller-action summary is correct: reread-firstmate flips to yes only
-#     when the instruction surface (AGENTS.md / bin / .agents/skills) changed, and
-#     the two secondmate action sets are disjoint and correctly gated -
-#     restart-secondmates carries EVERY live mate this pass left on origin's tip
-#     whose recorded runtime can prove a restart, INCLUDING one that was already
-#     there and one whose advance touched no instruction surface, because a
-#     restart is also what re-resolves launch-time harness wiring; a live mate
-#     whose runtime cannot prove a restart falls to nudge-secondmates; and a mate
-#     whose home was skipped or whose endpoint is stopped gets no action at all.
-#   - Secondmate homes resolve from both state/<id>.meta and the
-#     data/secondmates.md registry, deduped, and the firstmate repo is never
-#     re-processed as one of its own secondmates.
+#     origin.
+#   - A wrong-branch or detached target is skipped and reported, never forced
+#     or stashed, so unlanded work survives.
+#   - The update is a single-parent fast-forward (never a merge commit).
+#   - reread-firstmate flips to yes only when the instruction surface
+#     (AGENTS.md / bin / .agents/skills) changed.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -67,24 +52,6 @@ new_world() {
   printf '%s\n' "$w"
 }
 
-# Add a historical secondmate home as a DETACHED worktree of the firstmate repo,
-# plus its state meta. Args: world id [harness] [backend].
-add_sm() {
-  local w=$1 id=$2 harness=${3:-claude} backend=${4:-}
-  git -C "$w/main" worktree add -q --detach "$w/$id" main
-  {
-    printf 'window=main:w1:p1\n'
-    printf 'endpoint_task_id=%s\n' "$id"
-    printf 'worktree=%s/%s\n' "$w" "$id"
-    printf 'project=%s/%s\n' "$w" "$id"
-    printf 'kind=secondmate\n'
-    printf 'harness=%s\n' "$harness"
-    [ -z "$backend" ] || printf 'backend=%s\n' "$backend"
-    printf 'home=%s/%s\n' "$w" "$id"
-  } > "$w/home/state/$id.meta"
-  printf '%s\n' "$id" > "$w/$id/.fm-secondmate-home"
-}
-
 # Advance origin by one commit. mode=instr changes the whole instruction surface
 # (AGENTS.md, bin, .agents/skills) plus README; mode=bin changes only bin/, which
 # a running agent re-executes rather than holding; mode=readme changes only README.
@@ -108,35 +75,30 @@ bump_origin() {
 run_update() {
   local w=$1
   PATH="$w/fakebin:$PATH" \
-    FM_SSH_BIN="${FM_TEST_SSH_BIN:-ssh}" \
     FM_ROOT_OVERRIDE="$w/main" FM_HOME="$w/home" "$UPDATE" 2>/dev/null
 }
 
-# --- T1: main + secondmate behind, instruction change; FF, not a merge ------
-# Combines the former T1 (fast-forward + reread + nudge signalling) and T2
-# (the advance is a single-parent fast-forward, never a merge commit) into one
+# --- T1: main behind, instruction change; FF, not a merge ------------------
+# Combines the former T1 (fast-forward + reread signalling) and T2 (the
+# advance is a single-parent fast-forward, never a merge commit) into one
 # world so both contracts are proven against the same update run.
-test_updates_main_and_secondmate() {
-  local w out prior
+test_updates_main() {
+  local w out
   w=$(new_world t1)
-  add_sm "$w" sm1
-  prior=$(git -C "$w/sm1" rev-parse HEAD)
   bump_origin "$w" instr
   out=$(run_update "$w")
   assert_contains "$out" "firstmate: updated " "firstmate fast-forwarded"
   assert_contains "$out" "reread-firstmate: yes" "instruction change triggers reread"
   [ "$(git -C "$w/main" rev-parse HEAD)" = "$(git -C "$w/main" rev-parse origin/main)" ] || fail "firstmate did not reach origin"
   [ "$(git -C "$w/main" symbolic-ref --short HEAD)" = main ] || fail "default branch changed"
-  [ "$(git -C "$w/sm1" rev-parse HEAD)" = "$prior" ] || fail "update changed a historical supervisor home"
   [ "$(git -C "$w/main" rev-list --parents -n1 HEAD | wc -w | tr -d ' ')" -eq 2 ] || fail "update created a merge commit"
-  pass "root update fast-forwards and preserves historical homes"
+  pass "root update fast-forwards without a merge commit"
 }
 
 # --- T3: README-only change does not trigger a reread ----------------------
 test_reread_gate_is_instruction_only() {
   local w out
   w=$(new_world t3)
-  add_sm "$w" sm1
   bump_origin "$w" readme
 
   out=$(run_update "$w")
@@ -145,50 +107,6 @@ test_reread_gate_is_instruction_only() {
   assert_contains "$out" "reread-firstmate: no" "non-instruction change skips reread"
   pass "non-instruction updates do not request an instruction reread"
 }
-
-# --- T3b: a bin/-only advance restarts too ---------------------------------
-# Helpers under bin/ do reload themselves on the next call, but the mate's agent
-# still froze its launch-time harness wiring before this pass, so the restart is
-# not redundant and the old bin/-only carve-out no longer applies.
-
-
-# --- T3c: an unverifiable runtime receives the fallback nudge ----------------
-
-
-# --- T3d: an already-stopped mate is left to startup recovery ---------------
-
-
-# --- T3e: a legacy remote advance still restarts ---------------------------
-# The host's instr= suffix is reporting detail; the parent no longer routes on it,
-# so an older host that cannot report a diff can no longer suppress the restart.
-
-
-# --- T4: dirty secondmate is skipped, its edit preserved -------------------
-
-
-# --- T5: diverged secondmate is skipped, its commit preserved --------------
-
-
-
-
-# --- T6: the git side is idempotent; the restart set is not -----------------
-# This is the SSHHIP case: that mate's home was already at the target commit, so
-# the old classifier skipped it entirely and its agent kept running the launch-time
-# wiring it started with. An already-current live mate must still be restarted.
-
-
-# --- T6b: an already-current mate that cannot be restarted stays honest -----
-# Unconditional restart must not become an unconditional CLAIM of one.
-
-
-# --- T7: registry backstop + dedup + self-exclusion, one world -------------
-# One world carries every secondmate-resolution edge at once:
-#   reg1 - registered in secondmates.md only, NO live meta (registry backstop);
-#   sm1  - present in BOTH meta and the registry (must be processed exactly once);
-#   selfish - a bogus registry line pointing the firstmate repo at itself.
-# Asserts: reg1 advances but is NOT nudged (no live metadata); sm1 advances,
-# is processed once, and IS nudged; the firstmate repo is never re-processed.
-
 
 # --- T9: firstmate repo on a feature branch is skipped ---------------------
 test_firstmate_wrong_branch_skipped() {
@@ -223,8 +141,6 @@ test_firstmate_detached_head_skipped() {
     || fail "detached firstmate HEAD moved"
   pass "T10 firstmate detached HEAD is skipped"
 }
-
-
 
 # --- T12: a self-update rebinds a locally armed watch on the primary --------
 # A self-update fast-forwards bin/ in place, changing bytes an armed
@@ -262,7 +178,7 @@ test_primary_update_rebinds_local_watch() {
   pass "T12 a self-update rebinds a locally armed watch on the primary"
 }
 
-test_updates_main_and_secondmate
+test_updates_main
 test_reread_gate_is_instruction_only
 test_firstmate_wrong_branch_skipped
 test_firstmate_detached_head_skipped
