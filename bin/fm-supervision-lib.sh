@@ -89,6 +89,7 @@ fm_supervision_status() {
   local home=${FM_HOME:-${FM_ROOT_OVERRIDE:-${1%/*}}}
   local backlog=${FM_DATA_OVERRIDE:-$home/data}/backlog.md
   local queue=${FM_WAKE_QUEUE:-$state/.wake-queue}
+  # shellcheck disable=SC2034 # Keep the sourced backend's configuration local to this call.
   local FM_HOME=$home FM_ROOT=${FM_ROOT:-} FM_BACKEND_CONFIG_DIR
   # shellcheck source=/dev/null
   . "$FM_SUP_LIB_DIR/fm-backend.sh"
