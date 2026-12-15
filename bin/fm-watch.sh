@@ -4,11 +4,16 @@
 # and keeps blocking; it queues and exits only for actionable wakes.
 # The no-verb signal and stale path is absorb-only-on-positive-evidence: a wake
 # is absorbed only when the crew shows it is still working through an actively
-# running no-mistakes step or a backend busy signal. Every other no-verb wake surfaces, so a crew
-# that finishes (or stops and waits) is never silently swallowed. A declared wait,
-# either a paused: external wait or a verified captain-held transfer, is the
-# separate idle absorb case and re-surfaces only on its long bounded cadence,
-# although its initial no-verb status signal still surfaces in normal mode.
+# running no-mistakes step or a backend busy signal, or, for a no-verb signal,
+# when its authoritative current state is a declared paused: wait. Every other
+# no-verb wake surfaces, so a crew that finishes (or stops undeclared) is never
+# silently swallowed. A declared wait, either a paused: external wait or a
+# verified captain-held transfer, is the separate idle absorb case and
+# re-surfaces only on its long bounded cadence; a paused: wait's declaring status
+# signal and later turn-ends are absorbed too, so the cadence is its only recheck.
+# A finished task whose worker was deliberately stopped (worker_stopped= matching
+# its spawn_gen, current status done: with no open decision) is the one dead or
+# missing endpoint that is absorbed, because cleanup closed it on purpose.
 # That cadence is hours long and condition-aware: a paused: line naming
 # `until <UTC ISO 8601>` is rechecked when that time passes, but a declared time
 # beyond FM_PAUSE_RESURFACE_SECS cannot extend the ordinary recheck cadence.
@@ -18,7 +23,9 @@
 #                          positive execution evidence
 #   stale: <window>        a Herdr endpoint whose native agent state shows no
 #                          agent (wedge_dead_record), reported once per agent
-#                          incarnation rather than re-escalated; a declared
+#                          incarnation rather than re-escalated, unless the
+#                          finished task's worker was deliberately stopped
+#                          (stopped_finished_endpoint); a declared
 #                          external-wait pause or verified captain-held transfer
 #                          is absorbed instead with its own long re-surface
 #                          cadence, never as a wedge, and that recheck reason
@@ -255,12 +262,13 @@ esac
 # and ABSORBS the benign majority - it advances the suppression marker, logs to a
 # debug log, and keeps blocking WITHOUT enqueuing or exiting. The no-verb signal
 # / stale path is absorb-only-on-positive-evidence. The shared proof is an actively
-# running no-mistakes step or a busy pane via crew_is_provably_working over
-# fm-crew-state.sh.
+# running no-mistakes step or a busy pane, plus a declared paused: wait for a
+# no-verb signal, via signal_crew_absorbable over fm-crew-state.sh.
 # Every other crew that stopped its turn is SURFACED, so a finish reported
 # only through interactive pane menus (no done: status) is never swallowed. An
 # ACTIONABLE wake (a captain-relevant signal, a no-verb signal without
-# working proof, any check, an endpoint with no agent, or anything unknown) is written to
+# working or declared-wait proof, any check, an endpoint with no agent other
+# than a deliberately stopped finished worker, or anything unknown) is written to
 # the durable queue and exits. That wakes the LLM through the background-task
 # completion.
 # A crew that declared a pause is idling on a known external wait, so its stale
@@ -582,6 +590,43 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallba
   printf '%s %s' "$verdict" "$id" > "$marker"
   clear_write_tracking "$key"
   wake "$reason"
+}
+
+# 0 when <task>'s dead or missing endpoint was closed on purpose after it
+# finished: bin/fm-control.sh exit recorded worker_stopped= for the task's
+# current spawn_gen (bin/fm-teardown.sh's one-pass stop of a finished worker,
+# which may then close the idle endpoint while it retains the copy for leftover
+# inspection), and the status log's current declaration is still done: with no
+# decision the fold holds open. A relaunch republishes metadata without that
+# receipt, and any later decision or non-terminal event changes the current
+# declaration, so either one re-arms the ordinary once-per-incarnation recovery
+# report. Every other dead or missing endpoint, including a stopped worker that
+# had not finished, still takes wedge_dead_record.
+stopped_finished_endpoint() {  # <task>
+  local task=$1 meta stopped gen kind current
+  [ -n "$task" ] || return 1
+  meta="$STATE/$task.meta"
+  [ -f "$meta" ] && [ ! -L "$meta" ] || return 1
+  stopped=$(fm_meta_get "$meta" worker_stopped)
+  [ -n "$stopped" ] || return 1
+  gen=$(fm_meta_get "$meta" spawn_gen)
+  [ "$stopped" = "${gen:-legacy}" ] || return 1
+  kind=$(fm_meta_get "$meta" kind)
+  current=$(status_current_line "$STATE/$task.status" "${kind:-ship}")
+  [ "$(status_line_verb "$current")" = "done" ]
+}
+
+# Absorb a deliberately stopped finished worker's dead or missing endpoint (see
+# stopped_finished_endpoint), logging once per stop receipt rather than every
+# poll. The marker shares wedge_dead_record's file but never matches its
+# "<verdict> <id>" body, so a record that stops qualifying is reported in full.
+absorb_stopped_finished() {  # <window> <task> <agent-state>
+  local win=$1 task=$2 agent_state=$3 marker body
+  marker="$STATE/.dead-reported-$(window_key "$win")"
+  body="stopped-finished $(fm_meta_get "$STATE/$task.meta" worker_stopped)"
+  [ "$(cat "$marker" 2>/dev/null || true)" != "$body" ] || return 0
+  printf '%s' "$body" > "$marker"
+  triage_log "absorbed stale (agent $agent_state after a deliberate stop of finished task $task): $win"
 }
 
 # Absorb a stale pane under a declared external-wait pause (paused:) or a
@@ -1644,16 +1689,20 @@ EOF
     # Triage: a signal is ACTIONABLE when any of these holds (cheapest first):
     #   - any status file gained a captain-relevant event since it was last
     #     classified (its whole new span, not merely its last line);
-    #   - or it is a no-verb wake (a bare turn-end, a working: note) with no
-    #     positive evidence the crew is still executing - the crew stopped its turn
-    #     with no actively-running pipeline and no busy pane, so it may be done
+    #   - or it is a no-verb wake (a bare turn-end, a working: or paused: note)
+    #     with no positive evidence the crew is still executing or in a declared
+    #     wait - the crew stopped its turn with no actively-running pipeline, no
+    #     busy pane, and no standing paused: declaration, so it may be done
     #     (even via an interactive menu that wrote no done: status), waiting on a
     #     decision, or wedged. Absorbing such a turn-end is exactly the
     #     swallowed-finish this change guards against.
-    # Positive evidence is an authoritative provably-working verdict. Absorb stays
-    # evidence-driven: without it the wake surfaces.
+    # Positive evidence is an authoritative provably-working or declared-paused
+    # verdict (signal_crew_absorbable). A declared wait needs no wake here: the
+    # stale path below rechecks it on its bounded cadence and reports confirmed
+    # endpoint death at once. Absorb stays evidence-driven: without it the wake
+    # surfaces, and one unproven or actionable file surfaces the whole batch.
     # Actionable -> enqueue, advance .seen-* markers, exit. Benign (a no-verb wake
-    # whose crew is still executing) -> advance the markers so it
+    # whose crew is still executing or waiting as declared) -> advance the markers so it
     # will not re-fire, log, and keep blocking without enqueuing. The evidence
     # check is costly (a bounded no-mistakes call), so the || ordering evaluates
     # it ONLY for a signal with no captain-relevant status span.
@@ -1669,7 +1718,7 @@ EOF
     # only the per-row payload changes.
     # shellcheck disable=SC2086  # same space-separated status-path list
     if [ "$signal_actionable" -eq 0 ] \
-      || ! signal_crew_provably_working $files; then
+      || ! signal_crew_absorbable $files; then
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         file_reason="$reason"
@@ -1764,7 +1813,9 @@ EOF
       fm_backend_source herdr || continue
       transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
       transition_rc=$?
-      if [ "$transition_rc" -eq 3 ]; then
+      if [ "$transition_rc" -eq 3 ] && stopped_finished_endpoint "$task"; then
+        absorb_stopped_finished "$w" "$task" "$transition"
+      elif [ "$transition_rc" -eq 3 ]; then
         wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
           "$transition"
       elif status_is_paused_or_captain_held "$last"; then

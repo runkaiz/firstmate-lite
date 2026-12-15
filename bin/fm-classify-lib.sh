@@ -92,8 +92,9 @@ FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|
 # they do not identify a separate classification or liveness source.
 # bin/fm-brief.sh owns worker-facing declaration and resolution instructions.
 # Unlike `blocked:` (stuck, firstmate must help), an idle `paused:` pane is EXPECTED, so
-# the stale path bounds repeats instead of escalating a possible wedge; a live
-# idle worker can still surface a first-sight stale alert. It is
+# the stale path bounds repeats instead of escalating a possible wedge, and the
+# watcher absorbs the declaring status signal and later turn-ends while the
+# declared wait stands (signal_crew_absorbable). It is
 # deliberately NOT in the captain-relevant set above: a pause is a "stop
 # wedge-nagging this idle pane" signal, not work to keep surfacing. This constant
 # is the ONE definition of the verb; consumers read it through status_is_paused
@@ -2470,7 +2471,7 @@ status_span_has_actionable() {  # <status-file> <start-offset>
 # authoritatively (not the status log) is what keeps run-step precedence: a crew
 # that appended paused: but then STARTED a run reports working, never paused.
 # NOT a pure read: fm-crew-state.sh may make a bounded no-mistakes call, so callers
-# run it only on no-verb signal and first-sighting stale paths, never every wake.
+# run it only on no-verb signal paths, never every wake.
 # FM_CREW_STATE_BIN lets tests stub the verdict.
 crew_absorb_class() {  # <id>
   local id=$1 line state src
@@ -2488,14 +2489,10 @@ crew_absorb_class() {  # <id>
 
 # 0 if crew <id> shows POSITIVE evidence it is still working (crew_absorb_class
 # reports `working`). This is the "provably working" predicate at the heart of
-# absorb-only-on-positive-evidence. This is the sole proof for stale wakes and the
-# shared authoritative proof for no-verb signals. Where a home opts in, fm-watch.sh
-# may additionally absorb a bare turn-end on bounded pane churn, while every other
-# failed verdict surfaces
-# because the crew may be done, waiting on a decision, or wedged. For stale panes
-# it is checked before trusting the status log so a pre-validation captain-relevant
-# line does not override an active run. See crew_absorb_class for the exact
-# working/paused/none decision.
+# absorb-only-on-positive-evidence; signal_crew_absorbable below additionally
+# accepts a declared `paused:` wait, while every other verdict surfaces because
+# the crew may be done, waiting on a decision, or wedged. See crew_absorb_class
+# for the exact working/paused/none decision.
 crew_is_provably_working() {  # <id>
   [ "$(crew_absorb_class "$1")" = working ]
 }
@@ -2514,12 +2511,19 @@ crew_is_paused() {  # <id>
 # shellcheck disable=SC2034  # consumed by bin/fm-crew-state.sh
 FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 
-# 0 (benign/absorb) if EVERY task referenced by a no-verb "signal:" wake is provably
-# working; 1 (actionable/surface) if any is not, or no task can be resolved. Pass the
-# same space-separated file list the caller classified with the span read above.
+# 0 (benign/absorb) if EVERY task referenced by a no-verb "signal:" wake has positive
+# absorb evidence from crew_absorb_class: it is provably working, or its
+# authoritative current state is a declared `paused:` wait. 1 (actionable/surface)
+# if any task has neither, or no task can be resolved. Pass the same
+# space-separated file list the caller classified with the span read above, and
+# call this only for a batch whose span read found no captain-relevant event.
+# The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
+# when no decision the fold holds is open and the endpoint is not positively dead
+# or missing, and because the watcher's stale path keeps rechecking a declared wait
+# on its bounded cadence and still reports confirmed endpoint death at once.
 # Files are mapped to task ids by stripping the .status / .turn-ended suffix;
-# a no-verb wake with nothing
-# provably working must surface, so an empty/unresolvable list returns 1.
+# a no-verb wake with no such evidence (an undeclared idle stop may be a finish
+# or a wedge) must surface, so an empty/unresolvable list returns 1.
 # A kind=secondmate task's .status stream doubles as its routed-reply channel,
 # so the lines new since the watcher's classified position are read before any
 # busy evidence counts: a decision, blocker, terminal outcome, `note:`, any line
@@ -2527,13 +2531,13 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # and any verb this library does not know is parent-directed content the
 # supervisor must read, so it surfaces regardless of how busy the mate is. Only
 # unmarked routine `working:` and `paused:` progress falls through
-# to the same provably-working absorb an ordinary crewmate gets, so a healthy
+# to the same absorb evidence an ordinary crewmate gets, so a healthy
 # mate's progress no longer wakes the primary on every append while an unproven
 # mate still surfaces. The span starts at the classified position its owner
 # reports (fm_wake_signal_seen_size, bin/fm-wake-lib.sh, loaded by every watcher
 # caller); a caller without that library reads the whole log, which can only
 # surface more. An unreadable span surfaces. Scoped to .status files - a mate's
-# bare turn-ended ping always used the ordinary provably-working absorb.
+# bare turn-ended ping always used the ordinary absorb evidence.
 _fm_secondmate_status_new_lines_routine() {  # <status-file> <state>
   local f=$1 state=$2 start=0 size chunk line verb
   if command -v fm_wake_signal_seen_size >/dev/null 2>&1; then
@@ -2559,7 +2563,7 @@ $chunk
 EOF
   return 0
 }
-signal_crew_provably_working() {  # <file> ...
+signal_crew_absorbable() {  # <file> ...
   local f base dir task seen=""
   for f in "$@"; do
     base=${f##*/}
@@ -2580,7 +2584,7 @@ signal_crew_provably_working() {  # <file> ...
     esac
     case " $seen " in *" $task "*) continue ;; esac
     seen="$seen $task"
-    crew_is_provably_working "$task" || return 1
+    [ "$(crew_absorb_class "$task")" != none ] || return 1
   done
   [ -n "$seen" ] || return 1
   return 0

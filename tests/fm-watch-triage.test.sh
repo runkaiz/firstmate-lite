@@ -582,27 +582,38 @@ test_crew_absorb_class_classifier() {
   pass "crew_absorb_class: working/paused/none from one read; crew_is_paused and crew_is_provably_working agree"
 }
 
-# signal_crew_provably_working: a no-verb "signal:" wake is benign ONLY when EVERY
-# task it references is provably working; if any crew has stopped, or no task can be
-# resolved, it surfaces. Files map to ids by stripping .status / .turn-ended.
-test_signal_crew_provably_working_classifier() {
+# signal_crew_absorbable: a no-verb "signal:" wake is benign ONLY when EVERY
+# task it references is provably working or in a declared paused: wait; if any
+# crew has neither, or no task can be resolved, it surfaces. Files map to ids by
+# stripping .status / .turn-ended.
+test_signal_crew_absorbable_classifier() {
   local dir fakebin state
   dir=$(make_case signal-provably-working); fakebin="$dir/fakebin"; state="$dir/state"
   export FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh"
   export FM_FAKE_CREW_STATE_a='state: working · source: run-step · running'
   export FM_FAKE_CREW_STATE_b='state: done · source: run-step · run passed'
-  signal_crew_provably_working "$state/a.status" "$state/a.turn-ended" \
+  export FM_FAKE_CREW_STATE_p='state: paused · source: status-log · waiting on the test suite'
+  export FM_FAKE_CREW_STATE_i='state: idle · source: pane · Herdr agent is idle'
+  signal_crew_absorbable "$state/a.status" "$state/a.turn-ended" \
     || fail "a single provably-working crew (status+turn-end) was not benign"
-  ! signal_crew_provably_working "$state/a.status" "$state/b.turn-ended" \
+  ! signal_crew_absorbable "$state/a.status" "$state/b.turn-ended" \
     || fail "a coalesced batch including a stopped crew was treated as benign"
-  ! signal_crew_provably_working "$state/b.turn-ended" \
+  ! signal_crew_absorbable "$state/b.turn-ended" \
     || fail "a stopped crew's bare turn-end was treated as benign"
-  ! signal_crew_provably_working "$state/a.meta" \
+  signal_crew_absorbable "$state/p.status" "$state/p.turn-ended" \
+    || fail "a declared paused: crew's status and turn-end were not benign"
+  signal_crew_absorbable "$state/p.turn-ended" "$state/a.turn-ended" \
+    || fail "a batch of a paused crew and a working crew was not benign"
+  ! signal_crew_absorbable "$state/p.turn-ended" "$state/i.turn-ended" \
+    || fail "a batch including an undeclared idle crew was treated as benign"
+  ! signal_crew_absorbable "$state/i.turn-ended" \
+    || fail "an undeclared idle crew's bare turn-end was treated as benign"
+  ! signal_crew_absorbable "$state/a.meta" \
     || fail "a non-signal file resolved to a benign verdict"
-  ! signal_crew_provably_working \
+  ! signal_crew_absorbable \
     || fail "an empty signal file list was treated as benign"
-  unset FM_FAKE_CREW_STATE_a FM_FAKE_CREW_STATE_b
-  pass "signal_crew_provably_working: benign only when every referenced crew is provably working"
+  unset FM_FAKE_CREW_STATE_a FM_FAKE_CREW_STATE_b FM_FAKE_CREW_STATE_p FM_FAKE_CREW_STATE_i
+  pass "signal_crew_absorbable: benign only when every referenced crew is provably working or declared paused"
 }
 
 test_secondmate_status_routine_absorbed_routed_surfaced_classifier() {
@@ -613,14 +624,14 @@ test_secondmate_status_routine_absorbed_routed_surfaced_classifier() {
   printf 'kind=secondmate\n' > "$state/sm.meta"
   # Unmarked routine progress from a PROVABLY working mate absorbs like any crew.
   printf 'working: step 2 of 5\npaused [at=1]: waiting on CI\n' > "$state/sm.status"
-  signal_crew_provably_working "$state/sm.status" \
+  signal_crew_absorbable "$state/sm.status" \
     || fail "a working secondmate's routine working/paused progress was not absorbed"
-  signal_crew_provably_working "$state/sm.turn-ended" \
+  signal_crew_absorbable "$state/sm.turn-ended" \
     || fail "a working secondmate's bare turn-end lost its ordinary absorb"
   # A terminal outcome surfaces even from a healthy mate: an unmarked resolved:
   # line self-closing a decision must still wake the primary.
   printf 'working: routine\nresolved: took A\n' > "$state/sm.status"
-  ! signal_crew_provably_working "$state/sm.status" \
+  ! signal_crew_absorbable "$state/sm.status" \
     || fail "a healthy secondmate's unmarked resolved: line was absorbed as routine progress"
   # Parent-directed content surfaces regardless of busy evidence: decisions,
   # blockers, terminal outcomes, notes, correlation-marked lines (both forms the
@@ -631,20 +642,20 @@ test_secondmate_status_routine_absorbed_routed_surfaced_classifier() {
       'working [corr=0123456789abcdef]: mirrored remote line' \
       'shrug: an unknown verb'; do
     printf 'working: routine\n%s\nworking: routine again\n' "$line" > "$state/sm.status"
-    ! signal_crew_provably_working "$state/sm.status" \
+    ! signal_crew_absorbable "$state/sm.status" \
       || fail "a busy secondmate's '$line' was absorbed as routine progress"
   done
   # Routine progress from a mate that is NOT provably working still surfaces.
   export FM_FAKE_CREW_STATE_sm='state: unknown · source: none · idle worker'
   printf 'working: step 3 of 5\n' > "$state/sm.status"
-  ! signal_crew_provably_working "$state/sm.status" \
+  ! signal_crew_absorbable "$state/sm.status" \
     || fail "an unproven secondmate's routine progress was absorbed"
   # An ordinary crewmate keeps the plain provably-working rule: the marker and
   # verb read is keyed on recorded kind, not on task naming or content guessing.
   export FM_FAKE_CREW_STATE_crew='state: working · source: run-step · running'
   printf 'kind=ship\n' > "$state/crew.meta"
   printf 'working: progress\n' > "$state/crew.status"
-  signal_crew_provably_working "$state/crew.status" \
+  signal_crew_absorbable "$state/crew.status" \
     || fail "the secondmate rule leaked onto an ordinary crewmate status"
   unset FM_FAKE_CREW_STATE_sm FM_FAKE_CREW_STATE_crew
   pass "a secondmate's unmarked routine progress absorbs when provably working; routed, terminal, note, marked, and unknown lines surface"
@@ -690,6 +701,205 @@ test_turn_ended_provably_working_absorbed() {
   [ ! -s "$state/.wake-queue" ] || fail "provably-working turn-end enqueued a durable wake record"
   reap "$pid"
   pass "a bare turn-end whose crew is provably working (busy pane) is absorbed"
+}
+
+# --- a declared paused: wait is absorbed on the signal path ------------------
+# A worker that appends paused: before backgrounding a job and ending its turn
+# is idle by declaration; its status write and later turn-ends need no turn,
+# because the stale path's bounded cadence is the declared wait's recheck.
+
+test_paused_signal_and_turn_end_absorbed() {
+  local dir state fakebin out status_file pid
+  dir=$(make_case paused-signal-absorbed); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  status_file="$state/task.status"
+  printf 'working: tests written\npaused [at=1]: full suite running in the background; resume when it exits\n' > "$status_file"
+  : > "$state/task.turn-ended"
+  export FM_FAKE_CREW_STATE='state: paused · source: status-log · full suite running in the background'
+  watch_bg "$state" "$fakebin" "$out"
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "watcher exited for a declared paused: status and turn-end (should absorb): $(cat "$out")"
+  fi
+  [ ! -s "$out" ] || { reap "$pid"; fail "paused signal printed a wake reason: $(cat "$out")"; }
+  [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "paused signal enqueued a durable wake record"; }
+  [ -s "$state/.seen-task_status" ] || { reap "$pid"; fail "paused signal did not advance its status suppressor"; }
+  [ -s "$state/.seen-task_turn-ended" ] || { reap "$pid"; fail "paused signal did not advance its turn-end suppressor"; }
+  grep -F "absorbed benign signal:" "$state/.watch-triage.log" >/dev/null \
+    || { reap "$pid"; fail "paused signal absorption was not logged to the triage log"; }
+  # A later turn-end while the wait still stands is absorbed the same way.
+  printf 'x' >> "$state/task.turn-ended"
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "watcher exited for a turn-end during a declared paused: wait: $(cat "$out")"
+  fi
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] \
+    || { reap "$pid"; fail "a turn-end during a declared paused: wait woke firstmate: $(cat "$out")"; }
+  reap "$pid"
+  unset FM_FAKE_CREW_STATE
+  pass "a declared paused: status write and later turn-ends are absorbed (no exit, no queue, suppressors advanced, logged)"
+}
+
+test_paused_signal_with_captain_relevant_event_surfaced() {
+  local dir state fakebin out pid span name
+  for span in 'done [at=1]: PR https://github.com/example/test/pull/9 checks green' \
+      'needs-decision [key=shape]: pick an API shape' 'blocked [at=1]: missing credential' \
+      'failed [at=1]: build broke'; do
+    name=$(printf '%s' "${span%%[ :]*}" | tr -c 'A-Za-z0-9' '-')
+    dir=$(make_case "paused-relevant-$name"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+    printf '%s\npaused [at=2]: waiting on the background suite\n' "$span" > "$state/task.status"
+    : > "$state/task.turn-ended"
+    export FM_FAKE_CREW_STATE='state: paused · source: status-log · waiting on the background suite'
+    watch_bg "$state" "$fakebin" "$out"
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "'$span' followed by paused: was absorbed"; }
+    grep -F "signal:" "$out" | grep -F "$state/task.status" >/dev/null \
+      || fail "'$span' followed by paused: did not surface its status signal: $(cat "$out")"
+  done
+  unset FM_FAKE_CREW_STATE
+  pass "a captain-relevant event in the same span as a paused: declaration still surfaces"
+}
+
+test_paused_signal_with_unproven_sibling_surfaced() {
+  local dir state fakebin out pid
+  dir=$(make_case paused-unproven-sibling); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  printf 'paused [at=1]: waiting on the GPU lock\n' > "$state/waiter.status"
+  : > "$state/stopper.turn-ended"
+  export FM_FAKE_CREW_STATE_waiter='state: paused · source: status-log · waiting on the GPU lock'
+  export FM_FAKE_CREW_STATE_stopper='state: idle · source: pane · Herdr agent is idle'
+  watch_bg "$state" "$fakebin" "$out"
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "a paused batch with an undeclared idle sibling was absorbed"; }
+  grep -F "$state/stopper.turn-ended" "$out" >/dev/null \
+    || fail "the undeclared idle sibling's turn-end was not surfaced: $(cat "$out")"
+  unset FM_FAKE_CREW_STATE_waiter FM_FAKE_CREW_STATE_stopper
+  pass "a paused: signal batched with an undeclared idle sibling still surfaces the batch"
+}
+
+# A fake herdr CLI for one recorded pane (session "test"), driven by files under
+# the case's state directory: native-presence (present|missing), native-process
+# (agent|shell), and native-agent (the reported agent_status).
+install_fake_herdr() {  # <fakebin> <state>
+  local fakebin=$1 state=$2
+  cat > "$fakebin/herdr" <<'SH'
+#!/usr/bin/env bash
+set -u
+args=("$@")
+n=${#args[@]}
+[ "$n" -ge 2 ] && [ "${args[$((n-2))]}" = --session ] && [ "${args[$((n-1))]}" = test ] || exit 1
+case "$1 $2" in
+  'pane get')
+    case "$(cat "$FM_STATE_OVERRIDE/native-presence")" in
+      missing) printf '{"error":{"code":"pane_not_found"}}\n' ;;
+      *) printf '{"result":{"pane":{"pane_id":"%s"}}}\n' "$3" ;;
+    esac
+    ;;
+  'pane process-info')
+    case "$(cat "$FM_STATE_OVERRIDE/native-process")" in
+      shell) processes='[]' ;;
+      *) processes='[{"pid":12345,"name":"claude","argv0":"claude"}]' ;;
+    esac
+    printf '{"result":{"type":"pane_process_info","process_info":{"pane_id":"%s","shell_pid":%s,"foreground_processes":%s}}}\n' "$4" "$$" "$processes"
+    ;;
+  'status --json') printf '{"server":{"running":true}}\n' ;;
+  'agent get') printf '{"result":{"agent":{"agent_status":"%s"}}}\n' "$(cat "$FM_STATE_OVERRIDE/native-agent")" ;;
+  *) exit 1 ;;
+esac
+SH
+  chmod +x "$fakebin/herdr"
+  printf 'present\n' > "$state/native-presence"
+  printf 'agent\n' > "$state/native-process"
+  printf 'done\n' > "$state/native-agent"
+}
+
+# The absorbed paused: signal leaves the declared wait's bounded recheck intact:
+# a live idle paused pane still re-surfaces once its cadence elapses, and at once
+# when its declared `until` time has passed.
+test_herdr_paused_wait_still_resurfaces_on_cadence() {
+  command -v jq >/dev/null 2>&1 || { pass "Herdr paused cadence test skipped without jq"; return; }
+  local dir state fakebin out pid
+  dir=$(make_case herdr-paused-cadence); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship"
+  install_fake_herdr "$fakebin" "$state"
+  printf 'paused [at=1]: full suite running in the background\n' > "$state/native.status"
+  export FM_FAKE_CREW_STATE='state: paused · source: status-log · full suite running in the background'
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "a fresh declared paused: wait woke firstmate before its cadence: $(cat "$out")"
+  fi
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "a fresh declared wait surfaced"; }
+  set_mtime "$(( $(date +%s) - 7200 ))" "$state/native.status"
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "an overdue declared paused: wait never re-surfaced"; }
+  grep -F 'stale: test:w1:p1 (paused' "$out" | grep -F 'awaiting external' >/dev/null \
+    || fail "the overdue declared wait did not re-surface as a paused recheck: $(cat "$out")"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the paused recheck"
+
+  printf 'paused [at=2]: waiting on a rate-limit reset until 2020-01-01T00:00Z\n' >> "$state/native.status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "a declared wait whose until time passed never re-surfaced"; }
+  grep -F 'declared clearing time has passed' "$out" >/dev/null \
+    || fail "a passed until time did not re-surface its recheck: $(cat "$out")"
+  ! grep -q '^signal:' "$out" || fail "the paused: status write itself surfaced as a signal wake: $(cat "$out")"
+  unset FM_FAKE_CREW_STATE
+  pass "an absorbed paused: signal keeps the bounded cadence and until-time rechecks"
+}
+
+# A finished task whose worker task control stopped (worker_stopped= for its
+# spawn_gen) and whose idle endpoint cleanup then closed is not a recovery case;
+# every other dead or missing endpoint still is.
+test_herdr_stopped_finished_endpoint_absorbed() {
+  command -v jq >/dev/null 2>&1 || { pass "Herdr stopped-endpoint test skipped without jq"; return; }
+  local dir state fakebin out pid
+  dir=$(make_case herdr-stopped-finished); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" \
+    "spawn_gen=s100.1.2" "worker_stopped=s100.1.2"
+  install_fake_herdr "$fakebin" "$state"
+  printf 'done [at=1]: PR https://github.com/example/test/pull/7 checks green\n' > "$state/native.status"
+  printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
+  printf 'shell\n' > "$state/native-process"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "a deliberately stopped finished worker's dead pane woke firstmate: $(cat "$out")"
+  fi
+  printf 'missing\n' > "$state/native-presence"
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "a deliberately closed finished endpoint woke firstmate: $(cat "$out")"
+  fi
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] \
+    || { reap "$pid"; fail "a deliberately closed finished endpoint was queued: $(cat "$out")"; }
+  [ "$(grep -cF 'after a deliberate stop of finished task native' "$state/.watch-triage.log")" = 1 ] \
+    || { reap "$pid"; fail "the deliberate stop was not logged exactly once: $(cat "$state/.watch-triage.log")"; }
+  # A decision opened after the stop makes the task unfinished again.
+  printf 'needs-decision [key=cleanup]: retain the oversize cache?\n' >> "$state/native.status"
+  printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "an open decision on a stopped finished task hid its missing endpoint"; }
+  grep -q 'herdr: agent missing' "$out" || fail "open-decision endpoint recovery was lost: $(cat "$out")"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the open-decision recovery"
+
+  # A stop receipt for an older incarnation does not cover the current worker.
+  printf 'done [at=3]: PR https://github.com/example/test/pull/7 checks green\n' > "$state/native.status"
+  printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" \
+    "spawn_gen=s200.1.2" "worker_stopped=s100.1.2"
+  printf 'incarnation-two\n' > "$state/native.busy-gen"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "a stale stop receipt hid the current worker's missing endpoint"; }
+  grep -q 'herdr: agent missing' "$out" || fail "stale-receipt endpoint recovery was lost: $(cat "$out")"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the stale-receipt recovery"
+
+  # A stopped worker that had not finished still needs recovery.
+  printf 'paused [at=4]: waiting on the background suite\n' > "$state/native.status"
+  printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" \
+    "spawn_gen=s300.1.2" "worker_stopped=s300.1.2"
+  printf 'incarnation-three\n' > "$state/native.busy-gen"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "a stopped unfinished worker's missing endpoint was absorbed"; }
+  grep -q 'herdr: agent missing' "$out" || fail "stopped unfinished endpoint recovery was lost: $(cat "$out")"
+  pass "a deliberately stopped finished worker's closed endpoint is absorbed; open decisions, stale receipts, and unfinished tasks still surface"
 }
 
 # --- a no-verb signal whose crew is NOT provably working SURFACES -------------
@@ -2283,10 +2493,15 @@ test_unrecognized_status_prefix_is_visible
 test_crew_is_provably_working_classifier
 test_status_is_paused_classifier
 test_crew_absorb_class_classifier
-test_signal_crew_provably_working_classifier
+test_signal_crew_absorbable_classifier
 test_secondmate_status_routine_absorbed_routed_surfaced_classifier
 test_provably_working_signal_absorbed
 test_turn_ended_provably_working_absorbed
+test_paused_signal_and_turn_end_absorbed
+test_paused_signal_with_captain_relevant_event_surfaced
+test_paused_signal_with_unproven_sibling_surfaced
+test_herdr_paused_wait_still_resurfaces_on_cadence
+test_herdr_stopped_finished_endpoint_absorbed
 test_turn_ended_not_working_surfaced
 test_working_note_not_working_surfaced
 test_secondmate_status_note_surfaced_despite_busy_agent
