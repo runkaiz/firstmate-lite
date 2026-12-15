@@ -456,11 +456,7 @@ crew_dispatch_validate() {
 # Same-home record reconciliation. Every ordinary dispatch and completion now
 # moves the backlog row inside the script that moves the task's record
 # (bin/fm-backlog-transition-lib.sh), so remaining recovery cases include a
-# process killed mid-transition and drift this home was already carrying. Heal
-# this home's OWN books on its own
-# restart rather than waiting for a parent's cross-home nudge; the fleet
-# snapshot's classifier and the local snapshot classifier stay as
-# backstops for what this cannot see. Never reads or writes another home.
+# process killed mid-transition and drift this home was already carrying.
 backlog_record_reconcile() {
   local marker meta control_lock meta_lock id row label has_record=0 gate_status backlog_applies=1
   # A fresh home with no state directory has no physical task records to pair.

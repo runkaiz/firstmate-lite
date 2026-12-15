@@ -307,16 +307,6 @@ pr_for_task() { # <meta> [preferred-line]
   clean_field "$value"
 }
 
-
-
-
-
-# Queue the once-per-record notice that a parent report could not be written.
-# A home seeded without its parent binding cannot report upward at all, and
-# every later terminal outcome fails the same way for the same reason, so the
-# binding is named when it is the cause.
-
-
 # The whole terminal event a child's ledger states, or non-zero when the ledger
 # is absent, unusable, or states no done or failed event (1), or when that event
 # is the line still being appended (2, no trailing newline yet). The event is

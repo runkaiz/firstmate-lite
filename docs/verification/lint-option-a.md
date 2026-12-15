@@ -1,7 +1,6 @@
 # Local ShellCheck option A measurement
 
 The 2026-09-05 lint-cost audit measured the seven roots from the missed-reply incident at commit `f09de8a3d3a550b13b4d535346fbc7b9ac0d6c19`: `bin/fm-brief.sh`, `tests/fm-brief.test.sh`, `tests/fm-classify-corr-token.test.sh`, and four status-routing roots since removed from the repository.
-This record's revision at commit `87b4e5ac` names all seven, and the reproduction below reads them from it.
 
 ShellCheck was the repository-pinned 0.11.0 Darwin arm64 build.
 The baseline was one source-aware invocation containing all seven roots.
@@ -15,45 +14,7 @@ Both variants were measured in the same quiet-host window:
 
 ## Reproduction
 
-Check out the recorded commit, install the pinned binary with `bin/fm-install-shellcheck.sh`, put it first on `PATH`, and run the following on macOS.
-No `--extended-analysis=false` flag is present, so dataflow remains on.
-Diagnostics are discarded because only process cost is under measurement.
-
-```bash
-set -eu
-[ "$(bin/fm-lint.sh --required-version)" = "$(shellcheck --version | awk '/^version:/ {print $2; exit}')" ]
-roots=()
-while IFS= read -r root; do roots+=("$root"); done < <(
-  git show 87b4e5ac:docs/verification/lint-option-a.md |
-    awk '/^```text$/ { inside = 1; next } inside && /^```$/ { exit } inside'
-)
-[ "${#roots[@]}" -eq 7 ]
-rm -rf .lint-option-a-measurement
-mkdir .lint-option-a-measurement
-/usr/bin/time -lp -o .lint-option-a-measurement/baseline.time \
-  shellcheck --norc --external-sources -- "${roots[@]}" >/dev/null || true
-index=0
-for root in "${roots[@]}"; do
-  index=$((index + 1))
-  /usr/bin/time -lp -o ".lint-option-a-measurement/option-a.$index.time" \
-    shellcheck --norc --exclude=SC1091,SC2034,SC2153,SC2329 -- "$root" \
-    >/dev/null || true
-done
-awk '
-  /^user / {cpu += $2}
-  /^sys / {cpu += $2}
-  /maximum resident set size/ {if ($1 > rss) rss=$1}
-  /bytes allocated/ {allocated += $1}
-  END {printf "cpu_seconds=%.2f worst_rss_bytes=%.0f bytes_allocated=%.0f\n", cpu, rss, allocated}
-' .lint-option-a-measurement/baseline.time
-awk '
-  /^user / {cpu += $2}
-  /^sys / {cpu += $2}
-  /maximum resident set size/ {if ($1 > rss) rss=$1}
-  /bytes allocated/ {allocated += $1}
-  END {printf "cpu_seconds=%.2f worst_rss_bytes=%.0f bytes_allocated=%.0f\n", cpu, rss, allocated}
-' .lint-option-a-measurement/option-a.*.time
-```
+Use the root list and commands in `docs/verification/lint-option-a.md` at commit `87b4e5aca7d731fce00e3d3f3e14acf1afc27a30` to run the measurement against the measured revision above.
 
 CPU and RSS vary with host load, so percentage claims must compare runs from one measurement window.
 When results must be compared across windows, use the reported `bytes_allocated` totals as the stable work proxy rather than quoting a CPU or RSS ratio.

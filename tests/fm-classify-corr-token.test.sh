@@ -358,10 +358,6 @@ test_daemon_and_crew_state_case_arms_read_through_the_token() {
 }
 
 test_pending_reply_escalation_matching_is_unaffected() {
-  # bin/fm-pending-reply-lib.sh filters a status file by verb when looking for
-  # the escalation IT published, then whole-line matches its own exact payload.
-  # Reading through the token widens the verb filter, so this pins that the exact
-  # match behind it still refuses everything that is not that library's own line.
   local dir state out view
   dir=$(make_case pending-reply-namespace)
   state="$dir/state"

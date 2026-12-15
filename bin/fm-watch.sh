@@ -625,7 +625,6 @@ scan_signals() {
     if [ ! -e "$f" ]; then
       case "$f" in *.status) [ -L "$f" ] || continue ;; *) continue ;; esac
     fi
-    fm_meta_is_worker "${f%.*}.meta" || continue
     sig=$(fm_wake_signal_sig "$f") || continue
     [ -n "$sig" ] || continue
     sf=$(fm_wake_signal_seen_path "$STATE" "$f")
@@ -633,6 +632,7 @@ scan_signals() {
       *.status) fm_wake_signal_seen_current "$STATE" "$f" && continue ;;
       *) [ "$sig" = "$(cat "$sf" 2>/dev/null)" ] && continue ;;
     esac
+    fm_meta_is_worker "${f%.*}.meta" || continue
     printf '%s\t%s\t%s\n' "$sf" "$sig" "$f"
   done
   return 0

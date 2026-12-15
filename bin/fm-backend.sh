@@ -149,19 +149,27 @@ fm_backend_required_tool_available() {  # <backend> <tool>
 # errors) if the file or key is absent. Mirrors the ad hoc `grep '^key=' |
 # tail -1 | cut -d= -f2-` snippet every fm-*.sh script used to repeat inline.
 fm_meta_get() {  # <meta-file> <key>
-  local meta=$1 key=$2 line value=''
-  [ -f "$meta" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in
-      "$key="*) value=${line#*=} ;;
-    esac
-  done < "$meta" 2>/dev/null || true
+  local value
+  _fm_meta_get_to value "$1" "$2"
   printf '%s' "$value"
 }
 
+_fm_meta_get_to() {  # <output-variable> <meta-file> <key>
+  local fm_meta_line fm_meta_value=''
+  if [ -f "$2" ]; then
+    while IFS= read -r fm_meta_line || [ -n "$fm_meta_line" ]; do
+      case "$fm_meta_line" in
+        "$3="*) fm_meta_value=${fm_meta_line#*=} ;;
+      esac
+    done < "$2" 2>/dev/null || true
+  fi
+  printf -v "$1" '%s' "$fm_meta_value"
+}
+
 fm_meta_is_worker() {  # <meta-file>
-  [ -f "$1" ] || return 0
-  case "$(fm_meta_get "$1" kind)" in
+  local kind
+  _fm_meta_get_to kind "$1" kind
+  case "$kind" in
     ''|ship|scout) return 0 ;;
     *) return 1 ;;
   esac
