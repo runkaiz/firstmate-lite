@@ -2005,13 +2005,21 @@ fm_wake_signal_sig() {  # <file> -> reported-state signature
       status_observed_signature "$1"
       ;;
     *)
-      if [ "$_FM_UNAME" = Darwin ]; then /usr/bin/stat -f '%z:%Fm' "$1" 2>/dev/null; else TZ=UTC0 stat -c '%s:%Y:%y' "$1" 2>/dev/null; fi
+      if [ "$_FM_UNAME" = Darwin ]; then
+        perl -MTime::HiRes=stat -e '
+          @s = stat($ARGV[0]);
+          exit 1 unless @s;
+          printf "%d:%d:%.6f\n", $s[7], $s[9], $s[9];
+        ' "$1" 2>/dev/null
+      else
+        TZ=UTC0 stat -c '%s:%Y:%y' "$1" 2>/dev/null
+      fi
       ;;
   esac
 }
 
 fm_wake_turn_end_sig_matches() {  # <recorded> <current>
-  [ "$1" = "$2" ] || { [[ "$1" =~ ^[0-9]+:[0-9]+$ ]] && [[ "$2" = "$1":* ]]; }
+  [ "$1" = "$2" ] || { [[ "$1" =~ ^([0-9]+:[0-9]+)([.]0+)?$ ]] && [[ "$2" = "${BASH_REMATCH[1]}":* ]]; }
 }
 
 fm_wake_signal_seen_path() {  # <state> <file>

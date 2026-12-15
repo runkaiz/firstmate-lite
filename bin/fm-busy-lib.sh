@@ -290,10 +290,7 @@ fm_busy_stopped_turn() {  # <state-dir> <id> <harness> <turn-ended-us>
   case "$ended" in ''|*[!0-9]*) return 1 ;; esac
   out=$(fm_busy_adapter_record "$1" "$2" "$3") || return 1
   read -r state source event seq ts started jobs <<< "$out"
-  case "$state:$source:$event" in
-    idle:claude-hook:stop|idle:pi-ext:agent-settled|idle:omp-ext:agent-end) ;;
-    *) return 1 ;;
-  esac
+  [ "$state:$source:$event" = idle:claude-hook:stop ] || return 1
   [ "$started" -gt 0 ] && [ "$started" -lt "$ended" ] || return 1
   [ "$ts" -ge "$((ended - 2000000))" ] && [ "$ts" -le "$((ended + 2000000))" ] || return 1
   printf '%s %s %s %s' "$started" "$seq" "$ts" "$jobs"

@@ -31,14 +31,17 @@ A concurrent replacement remains armed, every non-merged or invalid observation 
 No-verb wakes, such as `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait, all read through `bin/fm-crew-state.sh`.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
 A bare turn-end has two further forms of positive evidence.
-For Claude Code, Pi, and Oh My Pi, a trusted normal-stop record can place an already-classified `done:` inside the same turn.
+Only Claude Code supplies the verified normal-stop record that can place an already-classified `done:` inside the same turn.
 The watcher absorbs that turn-end within ten minutes of the append when there is no open decision and no steer at or after the append.
-Codex and other harnesses without verified same-turn attribution keep surfacing their turn-ends.
+Pi, Oh My Pi, Codex, and other harnesses keep surfacing turn-ends without verified same-turn attribution.
 It is also absorbed when the idle Claude Code worker is still waiting on background work it started during that turn, under the evidence contract `fm_backend_background_wait` in `bin/fm-backend.sh` owns.
+If an old shell exits and a new shell replaces it without increasing the footer count, a yield within the two-second process margin still wakes firstmate because the remaining evidence cannot distinguish the new shell from older work or Stop-hook helpers.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
 The recheck is aged from the status file and its throttle is keyed to the declaration, so a display that keeps redrawing cannot reset the cadence.
-The watcher rechecks active background waits each poll and clears the wait when the worker resumes or wakes when evidence disappears while the worker stays idle.
+The watcher rechecks active background waits each poll and clears the wait when the worker resumes.
+When background evidence disappears, the watcher gives Claude the existing signal-grace window to receive the completion notification before waking if the worker stays idle.
+Confirmed endpoint death still wakes immediately.
 A continuing wait uses the declared-wait cadence for reminders.
 [`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers paused, background-wait, and trailing-`done:` signals, rechecks, and recovery suppression for deliberately stopped workers.
 No-change heartbeats are also benign.

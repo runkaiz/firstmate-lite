@@ -599,7 +599,8 @@ clear_pause_tracking() {  # <window-key>
 
 # Background-wait bookkeeping for a turn-end absorbed on background-wait
 # evidence (signal_crew_absorbable, bin/fm-classify-lib.sh). state/.bgwait-<task>
-# marks the absorbed turn-end and its mtime starts the wait;
+# marks the absorbed turn-end, with wait start initially in its mtime and then
+# in its contents alongside the first missing observation while settling.
 # .bgwait-resurfaced-<task> throttles the recheck. Every classified signal batch
 # re-records its tasks: an absorb on that evidence restarts the wait, and any
 # other outcome - a surfaced wake, a working, paused, or trailing-done absorb -
@@ -628,22 +629,34 @@ clear_background_wait() {  # <task>
 }
 
 handle_background_wait_stale() {  # <window> <task>
-  local win=$1 task=$2 age verdict=0
+  local win=$1 task=$2 mark="$STATE/.bgwait-$2" age now since='' missing_since='' verdict=0
   crew_background_wait_evidence "$STATE" "$task" >/dev/null || verdict=$?
-  case "$verdict" in
-    2) clear_background_wait "$task" ;;
-    0)
-      age=$(age_of "$STATE/.bgwait-$task")
-      resurface_absorbed "$win" "$STATE/.bgwait-resurfaced-$task" "$age" \
-        "stale: $win (background wait ${age}s - the worker is still idle with background work running; confirm the job is still expected)"
-      ;;
-    *)
-      local reason="stale: $win (background wait ended without the worker resuming)"
-      fm_wake_append stale "$win" "$reason" || exit 1
-      clear_background_wait "$task"
-      wake "$reason"
-      ;;
-  esac
+  if [ "$verdict" -eq 2 ]; then
+    clear_background_wait "$task"
+    return 0
+  fi
+  fm_epoch_seconds_to now
+  read -r since missing_since 2>/dev/null < "$mark" || [ -f "$mark" ] || return 0
+  case "$since" in ''|*[!0-9]*) since=$(stat_mtime "$mark") || since=$now ;; esac
+  case "$missing_since" in *[!0-9]*) missing_since='' ;; esac
+  if [ "$verdict" -eq 0 ]; then
+    if [ -n "$missing_since" ]; then
+      printf '%s\n' "$since" > "$mark"
+    fi
+    age=$((now - since))
+    resurface_absorbed "$win" "$STATE/.bgwait-resurfaced-$task" "$age" \
+      "stale: $win (background wait ${age}s - the worker is still idle with background work running; confirm the job is still expected)"
+    return 0
+  fi
+  if [ -z "$missing_since" ]; then
+    printf '%s %s\n' "$since" "$now" > "$mark" && return 0
+  elif ! awk -v elapsed="$((now - missing_since))" -v grace="$SIGNAL_GRACE" 'BEGIN { exit !(elapsed > grace) }'; then
+    return 0
+  fi
+  local reason="stale: $win (background wait ended without the worker resuming)"
+  fm_wake_append stale "$win" "$reason" || exit 1
+  clear_background_wait "$task"
+  wake "$reason"
 }
 
 # Check and heartbeat cadence must survive actionable exits and restarts: the

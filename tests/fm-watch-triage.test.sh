@@ -1067,10 +1067,10 @@ test_later_turn_with_old_background_work_surfaces() {
   pass "a live job and genuine footer from an earlier turn leave a later stop actionable"
 }
 
-test_later_turn_with_immediate_background_work_is_absorbed() {
+test_later_turn_immediate_background_wait() {
   command -v jq >/dev/null 2>&1 || { pass "Herdr test skipped without jq"; return; }
-  local dir state out agent old new record stopped started baseline pid
-  dir=$(background_wait_case background-wait-immediate); state="$dir/state"; out="$dir/watch.out"
+  local mode=$1 dir state out agent old new record stopped started baseline pid shells
+  dir=$(background_wait_case "background-wait-immediate-$mode"); state="$dir/state"; out="$dir/watch.out"
   claude_turn_arm "$state" native
   "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen --source claude-hook --event stop \
     || fail "could not settle the first turn"
@@ -1078,30 +1078,47 @@ test_later_turn_with_immediate_background_work_is_absorbed() {
   "$dir/claude" -c '
     set -em
     sleep 300 &
-    echo "$!" > "$1/old.pid"
+    old=$!
+    echo "$old" > "$1/old.pid"
     "$2" apply "$1" native busy --current-gen --source claude-hook --event user-prompt-submit
+    if [ "$3" = replacement ]; then
+      kill "$old"
+      wait "$old" 2>/dev/null || true
+    fi
     sleep 300 &
     echo "$!" > "$1/new.pid"
     "$2" apply "$1" native idle --current-gen --source claude-hook --event stop
     touch "$1/native.turn-ended"
+    echo 1 > "$1/stopped.ready"
     wait
-  ' _ "$state" "$ROOT/bin/fm-busy-event.sh" </dev/null >"$dir/agent.out" 2>&1 &
+  ' _ "$state" "$ROOT/bin/fm-busy-event.sh" "$mode" </dev/null >"$dir/agent.out" 2>&1 &
   agent=$!
   printf '%s\n' "$agent" > "$state/native-agent-pid"
   old=$(wait_numeric_file "$state/old.pid") || { kill "$agent"; fail "the older shell was not started"; }
   new=$(wait_numeric_file "$state/new.pid") || { kill "$agent" "$old"; fail "the newer shell was not started"; }
-  claude_background_screen '' '⏵⏵ bypass permissions on · 2 shells · esc to interrupt' > "$state/native-screen"
-  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
-  pid=$!
-  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
-    reap "$pid"; stop_fake_agent_tree "$agent" "$old" "$new"
-    fail "an immediate later-turn background wait woke firstmate: $(cat "$out")"
-  fi
+  shells='2 shells'
+  [ "$mode" != replacement ] || shells='1 shell'
+  claude_background_screen '' "⏵⏵ bypass permissions on · $shells · esc to interrupt" > "$state/native-screen"
+  wait_numeric_file "$state/stopped.ready" >/dev/null \
+    || { stop_fake_agent_tree "$agent" "$old" "$new"; fail "the turn did not stop"; }
   record=$(bash -c '. "$1"; fm_busy_record_read "$2" native' _ "$ROOT/bin/fm-busy-lib.sh" "$state")
   read -r _ _ _ _ stopped started baseline <<< "$record"
-  if [ "$baseline" != 1 ] || [ "$((stopped - started))" -ge 2000000 ] || [ ! -e "$state/.bgwait-native" ]; then
+  if [ "$baseline" != 1 ] || [ "$((stopped - started))" -ge 2000000 ] || [ ! -f "$state/native.turn-ended" ]; then
+    stop_fake_agent_tree "$agent" "$old" "$new"
+    fail "fixture did not yield within the process margin with one older shell at start: $record"
+  fi
+  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  if [ "$mode" = replacement ]; then
+    wait_for_exit "$pid" 100 || { reap "$pid"; stop_fake_agent_tree "$agent" "$old" "$new"; fail "a same-count replacement was absorbed"; }
+    stop_fake_agent_tree "$agent" "$old" "$new"
+    grep -F "signal: $state/native.turn-ended" "$out" >/dev/null || fail "the same-count replacement did not wake: $(cat "$out")"
+    pass "an immediate later turn with a same-count replacement remains actionable"
+    return
+  fi
+  if ! wait_poll_cycle "$state" "$pid" || [ ! -e "$state/.bgwait-native" ]; then
     reap "$pid"; stop_fake_agent_tree "$agent" "$old" "$new"
-    fail "fixture did not absorb a later turn with a new shell inside the old margin: $record"
+    fail "an immediate later-turn background wait woke firstmate: $(cat "$out")"
   fi
   kill "$new" 2>/dev/null || true
   claude_background_screen '' '⏵⏵ bypass permissions on · 1 shell · esc to interrupt' > "$state/native-screen"
@@ -1152,19 +1169,18 @@ test_background_wait_resumed_clears_marker() {
   claude_background_screen '' '⏵⏵ bypass permissions on · 1 shell' > "$state/native-screen"
   claude_turn_arm "$state" native
   claude_turn_stop "$state" native
-  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
+  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600 FM_SIGNAL_GRACE=8
   pid=$!
   wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "the background wait woke before resume"; }
   [ -e "$state/.bgwait-native" ] || { reap "$pid"; fail "resume test never established the wait"; }
-  reap "$pid"
+  : > "$state/native-screen"
+  wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "the first missing sample woke firstmate: $(cat "$out")"; }
+  [ ! -s "$out" ] || { reap "$pid"; fail "job loss surfaced before the grace window"; }
   claude_turn_start "$state" native
-  set_mtime "$(( $(date +%s) - 7200 ))" "$state/.bgwait-native"
-  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
-  pid=$!
   wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "a resumed background wait woke firstmate: $(cat "$out")"; }
   [ ! -e "$state/.bgwait-native" ] || { reap "$pid"; fail "resume did not clear the background marker"; }
   reap "$pid"
-  pass "an active Claude turn clears the overdue wait even with Herdr reporting idle"
+  pass "Claude can resume during the grace window even with Herdr reporting idle"
 }
 
 # --- a turn-end trailing an already-surfaced done: is absorbed --------------
@@ -1231,13 +1247,44 @@ test_codex_turn_end_after_done_surfaces() {
   perl -MTime::HiRes=utime -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' \
     "$ended.100000" "$state/task.turn-ended" || fail "could not set the earlier Codex notification"
   printf '%s' "$(seen_sig "$state/task.turn-ended")" > "$state/.seen-task_turn-ended"
+  mkdir "$dir/darwin-replay"
+  bash -c '
+    . "$1"
+    _FM_UNAME=Darwin
+    marker=$(fm_wake_signal_seen_path "$2" "$3")
+    fm_wake_signal_sig "$3" > "$marker" && fm_wake_signal_reported_current "$2" "$3"
+  ' _ "$ROOT/bin/fm-wake-lib.sh" "$dir/darwin-replay" "$state/task.turn-ended" \
+    || fail "the first Darwin notification was not recognized as reported"
   perl -MTime::HiRes=utime -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' \
     "$ended.800000" "$state/task.turn-ended" || fail "could not set the later Codex notification"
+  bash -c '
+    . "$1"
+    _FM_UNAME=Darwin
+    fm_wake_signal_sig "$3" >/dev/null && ! fm_wake_signal_reported_current "$2" "$3"
+  ' _ "$ROOT/bin/fm-wake-lib.sh" "$dir/darwin-replay" "$state/task.turn-ended" \
+    || fail "the Darwin replay filter collapsed the second notification"
   watch_bg "$state" "$dir/fakebin" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "Codex without same-turn evidence was absorbed"; }
   grep -F "signal: $state/task.turn-ended" "$out" >/dev/null || fail "Codex turn-end did not surface: $(cat "$out")"
   pass "a second Codex notification in the same second stays actionable after done"
+}
+
+test_pi_family_inner_turn_end_after_done_surfaces() {
+  local harness event dir state out pid
+  for harness in pi omp; do
+    case "$harness" in pi) event=agent-settled ;; omp) event=agent-end ;; esac
+    dir=$(trailing_done_case "trailing-done-$harness"); state="$dir/state"; out="$dir/watch.out"
+    printf 'kind=ship\nharness=%s\n' "$harness" > "$state/task.meta"
+    : > "$state/task.turn-ended"
+    "$ROOT/bin/fm-busy-event.sh" apply "$state" task idle --current-gen --source "$harness-ext" --event "$event" \
+      || fail "could not record $harness settlement"
+    watch_bg "$state" "$dir/fakebin" "$out"
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "$harness inner turn-end was suppressed as a trailing completion"; }
+    grep -F "signal: $state/task.turn-ended" "$out" >/dev/null || fail "$harness turn-end did not surface: $(cat "$out")"
+  done
+  pass "Pi and Oh My Pi inner turn-ends stay actionable after done and nearby settlement"
 }
 
 test_turn_end_trailing_done_exceptions_surface() {
@@ -2838,12 +2885,14 @@ test_herdr_stopped_finished_endpoint_absorbed
 test_background_wait_turn_end_absorbed
 test_background_wait_footer_absorbed
 test_later_turn_with_old_background_work_surfaces
-test_later_turn_with_immediate_background_work_is_absorbed
+test_later_turn_immediate_background_wait addition
+test_later_turn_immediate_background_wait replacement
 test_background_wait_rechecks_on_cadence_and_death
 test_background_wait_resumed_clears_marker
 test_turn_end_trailing_done_absorbed
 test_done_and_turn_start_in_same_second_are_ordered
 test_codex_turn_end_after_done_surfaces
+test_pi_family_inner_turn_end_after_done_surfaces
 test_turn_end_trailing_done_exceptions_surface
 test_turn_end_after_explicit_typed_followup_surfaces
 test_turn_ended_not_working_surfaced

@@ -2541,7 +2541,7 @@ signal_turn_end_trails_done() {  # <state-dir> <task>
   kind=$(grep '^kind=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
   case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
   harness=$(grep '^harness=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
-  case "$harness" in claude*|pi|omp) ;; *) return 1 ;; esac
+  case "$harness" in claude*) ;; *) return 1 ;; esac
   [ "$(status_line_verb "$(status_current_line "$statusf" "${kind:-ship}")")" = "done" ] || return 1
   [ "$(status_line_verb "$(last_status_line "$statusf")")" = "done" ] || return 1
   [ -z "$(status_own_open_decisions "$statusf")" ] || return 1
