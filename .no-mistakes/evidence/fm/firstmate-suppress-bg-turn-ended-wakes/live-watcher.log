@@ -1,0 +1,20 @@
+viewer attached to fm-lab-wake-live-1244494-5425 (pid 1244747)
+Real Claude composer is ready in fm-lab-wake-live-1244494-5425 (w2:p1).
+Running shell at Claude Stop. Watcher left its output and wake queue empty.
+[2026-12-15T13:37:14-0800] background wait (idle worker still running background work): worker
+Background wait remains tracked before completion.
+Waiting for the real Bash completion notification.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.DDUqdP/state/worker.turn-ended
+Watcher wake after background completion
+  automatic completion notification, reply exactly BACKGROUND-RESUMED without using tools.
+● BACKGROUND-RESUMED
+1797370661	2	signal	worker.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.DDUqdP/state/worker.turn-ended
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.DDUqdP/state/worker.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.DDUqdP/state/worker.status
+1797370671	4	signal	worker.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.DDUqdP/state/worker.status
+wake annotation: latest wake-EVENT observed at drain, not current state: worker.status: done: lab validation finished successfully
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+worker done: lab validation finished successfully
+Claude reported done; the same turn’s later Stop did not queue a wake.
+[2026-12-15T13:38:12-0800] turn-end trailing an already-surfaced done: worker
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.DDUqdP/state/worker.status

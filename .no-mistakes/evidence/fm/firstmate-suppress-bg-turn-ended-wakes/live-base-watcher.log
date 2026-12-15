@@ -1,0 +1,7 @@
+viewer attached to fm-lab-wake-live-1540353-4803 (pid 1540462)
+Real Claude composer is ready in fm-lab-wake-live-1540353-4803 (w2:p1).
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.DmA3PS/state/worker.turn-ended
+● BASELINE-WAIT
+  ⏵⏵ bypass permissions on · 1 shell · ↓ to manage
+The base watcher delivered a turn-ended wake with the real background shell still running.
+Lab teardown complete (driver exit 0)

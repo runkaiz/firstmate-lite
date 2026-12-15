@@ -1,0 +1,36 @@
+
+ ▐▛███▛█   Claude Code v2.1.348
+
+
+❯ Use the Bash tool exactly twice. First call runs sleep 100 with run_in_background set to
+  true. Second call runs sleep 4 in the foreground. Then reply exactly OLD-WAIT-FIRST and
+  stop without waiting.
+
+  Ran 2 shell commands
+
+● OLD-WAIT-FIRST
+
+✻ Brewed for 9s · done 1:39 PM
+
+❯ The existing background shell belongs to the previous turn. Without using any tools, reply
+  exactly OLD-SHELL-ONLY and stop.
+
+● OLD-SHELL-ONLY
+
+✻ Cogitated for 1s · done 1:39 PM · 1 shell still running
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+❯
+─────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on · 1 shell · ↓ to manage

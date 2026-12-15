@@ -1,0 +1,30 @@
+viewer attached to fm-lab-wake-live-1379274-25234 (pid 1380146)
+Real Claude composer is ready in fm-lab-wake-live-1379274-25234 (w2:p1).
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+1797370731	2	signal	worker.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+wake annotation: latest wake-EVENT observed at drain, not current state: worker.status: done: lab validation finished successfully
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+worker done: lab validation finished successfully
+Claude reported done; the same turn’s later Stop did not queue a wake.
+[2026-12-15T13:39:11-0800] turn-end trailing an already-surfaced done: worker
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+1797370758	4	signal	worker.status	needs-decision: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+wake annotation: latest wake-EVENT observed at drain, not current state: worker.status: needs-decision [key=cache]: keep the cache?
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+worker [key=cache] needs-decision: keep the cache?
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.turn-ended
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.turn-ended
+1797370766	6	signal	worker.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.turn-ended
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+worker [key=cache] needs-decision: keep the cache?
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+1797370772	8	signal	worker.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.Mc9D2i/state/worker.status
+wake annotation: latest wake-EVENT observed at drain, not current state: worker.status: failed: lab failure for recovery verification
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+worker failed: lab failure for recovery verification
+Lab teardown complete (driver exit 0)

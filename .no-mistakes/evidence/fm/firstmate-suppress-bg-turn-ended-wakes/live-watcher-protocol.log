@@ -1,0 +1,28 @@
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/codex/state/worker.status
+1797370806	2	signal	worker.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/codex/state/worker.status
+wake annotation: latest wake-EVENT observed at drain, not current state: worker.status: done: reported completion for codex
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+worker done: reported completion for codex
+Codex legacy cursor 0:1797370807 and later notification in that same second
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/codex/state/worker.turn-ended
+Updated cursor: 0:1797370807:2026-12-15 21:40:07.800000000 +0000
+1797370808	4	signal	worker.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/codex/state/worker.turn-ended
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/codex/state/worker.turn-ended
+Second updated cursor: 0:1797370807:2026-12-15 21:40:07.950000000 +0000
+1797370810	6	signal	worker.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/codex/state/worker.turn-ended
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/pi/state/worker.status
+1797370812	2	signal	worker.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/pi/state/worker.status
+wake annotation: latest wake-EVENT observed at drain, not current state: worker.status: done: reported completion for pi
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+worker done: reported completion for pi
+pi inner turn-ended marker next to settlement after acknowledged completion
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/pi/state/worker.turn-ended
+1797370813	4	signal	worker.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/pi/state/worker.turn-ended
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/omp/state/worker.status
+1797370815	2	signal	worker.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/omp/state/worker.status
+wake annotation: latest wake-EVENT observed at drain, not current state: worker.status: done: reported completion for omp
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+worker done: reported completion for omp
+omp inner turn-ended marker next to settlement after acknowledged completion
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/omp/state/worker.turn-ended
+1797370817	4	signal	worker.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-protocol.W76Tm0/omp/state/worker.turn-ended

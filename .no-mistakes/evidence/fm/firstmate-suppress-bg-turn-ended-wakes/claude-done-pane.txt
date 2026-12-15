@@ -1,0 +1,38 @@
+       4 +●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+       5 +●  WATCHER DOWN - SUPERVISION IS OFF
+       6 +●  1 task(s) in flight, but no live watcher process holds this home lock (la
+         +st beat: 6s ago).
+       7 +●  Trust the emitted supervision protocol for this harness; do not use shell
+         + & for watcher repair.
+       8 +●  This is a supervision warning only; the guarded operation WILL still run.
+       9 +●  After draining queued wakes, repair missing watcher supervision with a fo
+         +reground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+      10 +●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+      11 +WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before
+         +anything else.
+  ⎿  Created .gate-wake-lab/fm-lab.Mc9D2i/drain.out +4
+      1 +1797370731      2       signal  worker.status   signal: /home/runkai/.no-mist
+        +akes/worktrees/6b05071b95c8/01M9XQ9ZPWTB85B64P433A87ZA/.gate-wake-lab/fm-lab.
+        +Mc9D2i/state/worker.status
+      2 +wake annotation: latest wake-EVENT observed at drain, not current state: work
+        +er.status: done: lab validation finished successfully
+      3 +STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+      4 +worker done: lab validation finished successfully
+  ⎿  Deleted .gate-wake-lab/fm-lab.vUDioq/.fm-lab-home -1
+      1 -fm-lab-home v1
+  ⎿  … +4 files changed
+     .gate-wake-lab/fm-lab.vUDioq/drain.err (deleted)
+     .gate-wake-lab/fm-lab.vUDioq/drain.out (deleted)
+     .gate-wake-lab/fm-lab.vUDioq/relay/herdr (deleted)
+     +1 more
+  ⎿  (files that changed while this command ran, by the command or by another process; a
+     convenience view, not a review or audit of the command)
+
+● DONE-TURN-STOP
+
+✻ Brewed for 23s · done 1:39 PM
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+❯
+─────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

@@ -1,0 +1,8 @@
+viewer attached to fm-lab-wake-live-1564593-23434 (pid 1564686)
+Real Claude composer is ready in fm-lab-wake-live-1564593-23434 (w2:p1).
+Suspended only the isolated Claude process after its idle Stop to prevent delivery of the completion notification.
+On the first missing-shell observation the watcher still blocked.
+stale: fm-lab-wake-live-1564593-23434:w2:p1 (background wait ended without the worker resuming)
+stale: fm-lab-wake-live-1564593-23434:w2:p1 (background wait ended without the worker resuming)
+1797370943	1	stale	fm-lab-wake-live-1564593-23434:w2:p1	stale: fm-lab-wake-live-1564593-23434:w2:p1 (background wait ended without the worker resuming)
+Lab teardown complete (driver exit 0)

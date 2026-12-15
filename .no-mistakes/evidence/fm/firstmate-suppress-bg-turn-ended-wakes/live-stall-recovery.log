@@ -1,0 +1,10 @@
+viewer attached to fm-lab-wake-live-1332290-31974 (pid 1332458)
+Real Claude composer is ready in fm-lab-wake-live-1332290-31974 (w2:p1).
+stale: fm-lab-wake-live-1332290-31974:w2:p1 (background wait 8s - the worker is still idle with background work running; confirm the job is still expected)
+stale: fm-lab-wake-live-1332290-31974:w2:p1 (background wait 8s - the worker is still idle with background work running; confirm the job is still expected)
+1797370722	1	stale	fm-lab-wake-live-1332290-31974:w2:p1	stale: fm-lab-wake-live-1332290-31974:w2:p1 (background wait 8s - the worker is still idle with background work running; confirm the job is still expected)
+Rearming the watcher under the same live wait produced no duplicate reminder.
+stale: fm-lab-wake-live-1332290-31974:w2:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)
+stale: fm-lab-wake-live-1332290-31974:w2:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)
+1797370728	2	stale	fm-lab-wake-live-1332290-31974:w2:p1	stale: fm-lab-wake-live-1332290-31974:w2:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)
+Lab teardown complete (driver exit 0)
