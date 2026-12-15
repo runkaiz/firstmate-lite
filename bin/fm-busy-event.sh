@@ -155,6 +155,7 @@ lock_release() { rmdir "$LOCK" 2>/dev/null || true; }
 write_record() {  # <gen> <seq>
   local tmp now
   tmp="$REC.tmp.$$"
+  # shellcheck disable=SC2119 # No path selects the current clock.
   now=$(fm_busy_time_us) || return 1
   if [ "$NEW_STATE" = busy ]; then
     STARTED=$now
