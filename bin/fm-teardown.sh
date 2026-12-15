@@ -346,7 +346,9 @@ teardown_stop_finished_native_worker() {
   fi
   current=$(status_current_line "$STATE/$ID.status" "${kind:-ship}")
   [ "$(status_line_verb "$current")" = "done" ] || return 0
-  if out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-control.sh" "$ID" exit 2>&1); then
+  # Task control inherits any caller-supplied relocation and defaults to the
+  # same stock state directory. An injected override would block marked labs.
+  if out=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-control.sh" "$ID" exit 2>&1); then
     printf 'teardown: finished worker stopped through task control: %s\n' "${out##*$'\n'}" >&2
   else
     TEARDOWN_STOP_NOTE=${out##*$'\n'}

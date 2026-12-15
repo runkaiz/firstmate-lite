@@ -278,6 +278,35 @@ test_metadata_lock_serializes_destructive_cleanup() {
   pass "fm-teardown: destructive cleanup serializes with metadata writers"
 }
 
+test_marked_lab_stops_finished_worker_before_close() (
+  local dir id=1 rc=0
+  # shellcheck source=/dev/null
+  . "$ROOT/bin/fm-backend.sh"
+  "$ROOT/bin/fm-lab-home.sh" create "$TMP_ROOT/marked-lab/home" >/dev/null \
+    || fail "could not create a marked lab"
+  dir=$(make_case marked-lab "$id")
+  write_task_meta "$dir" "$id" harness=claude
+  printf 'done: ready for cleanup\n' > "$dir/home/state/$id.status"
+  : > "$dir/worktree/inspect-me"
+  printf '╭────╮\n│    │\n╰────╯\n' > "$dir/composer"
+  fm_test_herdr_seed "$dir/fakebin" "$id" claude "$(readlink "$dir/worktree")" \
+    || fail "could not seed the running worker"
+  env -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE \
+    NO_MISTAKES_GATE=1 FM_HOME="$dir/home" PATH="$dir/fakebin:$PATH" \
+    FM_FAKE_HERDR_SCREEN="$dir/composer" FM_FAKE_HERDR_LAUNCH_AGENT=1 \
+    "$TEARDOWN" "$id" > "$dir/stdout" 2> "$dir/stderr" || rc=$?
+  expect_code 1 "$rc" "untracked leftovers should retain the lab copy"
+  assert_contains "$(cat "$dir/stderr")" "closed the idle endpoint" \
+    "teardown did not stop the lab worker and close its pane"
+  assert_present "$dir/worktree/inspect-me" "teardown removed the lab leftover"
+  [ "$(fm_meta_get "$dir/home/state/$id.meta" worker_stopped)" = "test-$id" ] \
+    || fail "the lab worker's stop receipt is missing"
+  if "$dir/fakebin/herdr" pane get w1:p1 --session fm-test >/dev/null; then
+    fail "the lab worker's pane is still present"
+  fi
+  pass "teardown stops a finished lab worker and closes its pane while retaining leftovers"
+)
+
 test_retained_finished_endpoint_closes_with_receipt() (
   local dir id=1 state meta lock project_lock teardown_pid i rc
   dir=$(make_case retained-finished "$id")
@@ -549,6 +578,7 @@ test_remote_layout_homes_serialize_on_one_project_lock() {
   pass "project-copy locking still serializes two homes across the remote-seeded boundary"
 }
 
+test_marked_lab_stops_finished_worker_before_close
 test_invalid_endpoint_records_refuse_before_mutation
 test_control_lock_contention_refuses_before_mutation
 test_teardown_ignores_task_set_lock
