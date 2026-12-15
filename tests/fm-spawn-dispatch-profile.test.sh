@@ -75,22 +75,11 @@ enable_dispatch_profile() {
     > "$home/config/crew-dispatch.json"
 }
 
-make_seeded_secondmate_home() {
-  local home=$1 id=$2
-  mkdir -p "$home/bin" "$home/data"
-  printf '# Firstmate\n' > "$home/AGENTS.md"
-  printf '%s\n' "$id" > "$home/.fm-secondmate-home"
-  printf 'charter for %s\n' "$id" > "$home/data/charter.md"
-  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$home/.gitignore"
-  git -C "$home" init -q -b main
-}
-
 task_inbox_export() {  # <home> <id>
   local state
   state=$(CDPATH='' cd -- "$1/state" && pwd -P) || fail "cannot resolve state dir $1/state"
   printf "export FM_TASK_INBOX='%s'; " "$state/$2.inbox"
 }
-
 
 run_spawn() {
   local home=$1 wt=$2 fakebin=$3 launchlog=$4
@@ -277,10 +266,6 @@ test_claude_launch_brief_publishes_record_doorbell() {
     || fail "open did not return the launch brief body"
   pass "a claude launch publishes the brief as an operational-inbox record and passes only the doorbell"
 }
-
-# A secondmate's launch brief belongs to the secondmate home that pane runs in,
-# so its record must publish there rather than into the primary's state.
-
 
 # A claude worker given a typed envelope would see it with the marker stripped,
 # so a launch-brief record that cannot be published stops the spawn before any
@@ -752,9 +737,7 @@ test_codex_omits_max_effort_for_unsupported_model() {
 }
 
 # Codex parks a crewmate launch forever on its unanswerable hook-trust modal
-# unless the launch turns the hook layer off. These two cases pin the split:
-# a crewmate runs hook-free, a secondmate keeps the project hooks that carry its
-# own primary-session turn-end guard and session-start digest.
+# unless the launch turns the hook layer off, so a crewmate runs hook-free.
 test_codex_crewmate_launch_disables_the_hook_layer() {
   local rec id out status launch
   id=profile-codex-hooks-z4c
@@ -959,8 +942,6 @@ test_pi_worker_launch_omits_seeded_home_approve() {
     "ordinary Pi worker launches must not receive --approve"
   pass "ordinary Pi worker launches omit --approve"
 }
-
-
 
 # config/crew-exclude-tools: per-home worker tool exclusions (fm-spawn header).
 write_exclude_file() {  # <home> <line>...
@@ -1227,8 +1208,8 @@ SH
   pass "Pi ship and scout launches refuse when the exclusion file disappears after its checks"
 }
 
-test_pi_exclude_tools_do_not_leak_across_homes_or_to_secondmates() {
-  local rec_a rec_b id_a id_b launch  out status
+test_pi_exclude_tools_do_not_leak_across_homes() {
+  local rec_a rec_b id_a id_b
   id_a=excl-home-a-z9f
   id_b=excl-home-b-z9g
   rec_a=$(make_spawn_case excl-home-a pi "$id_a")
@@ -1499,8 +1480,6 @@ test_claude_task_launch_carries_control_channel_authority() {
   pass "a claude task launch establishes only Firstmate's task control channels through the system prompt"
 }
 
-
-
 test_claude_long_launch_is_delivered_intact() {
   local rec id out status launch expected
   id=profile-claude-long-launch-z24
@@ -1554,12 +1533,6 @@ test_keep_ai_trailers_omits_attribution_settings_and_strip_hooks() {
     || fail "opted-in launch installed AI trailer strip hooks"
   pass "keep-ai-trailers omits Claude attribution settings and the pane strip hooks"
 }
-
-
-
-
-
-
 
 # Execute the actual emitted command in a synthetic pane environment: the
 # fake backend records delivery, while real shells exercise the env boundary.
@@ -1665,12 +1638,6 @@ test_launch_environment_inaccessible_config_refuses() {
     done
   done
 }
-
-
-
-
-
-
 
 test_worker_launch_delivers_role_scope() {
   local rec id out launch kind prompt envelope encoded brief_kind brief content first_line role_line task_line inbox
@@ -2017,7 +1984,7 @@ test_pi_exclude_tools_absent_and_empty_lists
 test_exclude_tools_non_pi_runtime_refuses_non_empty_list
 test_pi_exclude_tools_malformed_entry_refuses_before_endpoint
 test_pi_exclude_tools_read_failure_refuses_before_launch
-test_pi_exclude_tools_do_not_leak_across_homes_or_to_secondmates
+test_pi_exclude_tools_do_not_leak_across_homes
 test_batch_forwards_shared_profile_flags
 test_claude_forwards_firstmate_config_dir_when_set
 test_browser_mcp_attaches_to_supported_launches

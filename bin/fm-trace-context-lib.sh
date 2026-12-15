@@ -22,8 +22,8 @@
 # from the meta on relaunch/recovery, so a task keeps one stable logical
 # identity across restarts. The spawning process's own ambient TRACEPARENT is
 # the agent identity it received at ITS launch, never a parent for new tasks: a
-# persistent supervisor routes many unrelated tasks from one long-lived
-# environment, and adopting its carrier would merge every routed task into one
+# long-lived firstmate session spawns many unrelated tasks from one
+# environment, and adopting its carrier would merge every task into one
 # ever-growing trace instead of one trace per task.
 #
 # Usage: . bin/fm-trace-context-lib.sh
@@ -81,8 +81,8 @@
 #   root     - any other spawn mints a fresh random trace id, fresh span id, and
 #              sampled flags (01), beginning a new trace: one per task. The
 #              spawning process's ambient TRACEPARENT is never adopted, so a
-#              persistent supervisor's environment cannot chain its unrelated
-#              routed tasks into one trace.
+#              long-lived firstmate environment cannot chain its unrelated
+#              tasks into one trace.
 
 # Strict W3C traceparent validator: version 00, 32-hex trace id, 16-hex span id,
 # 2-hex flags, with neither id all-zero. The regex lives in a variable because

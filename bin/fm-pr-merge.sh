@@ -1151,10 +1151,6 @@ case "$outcome_rc" in
     FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-inactive-reconcile.sh" \
       presented-current "$ID" || printf 'actionable: merged %s but its terminal presentation receipt could not be recorded\n' "$URL" >&2
     ;;
-  3)
-    printf 'actionable: merged %s but could not report it upward: this home has no readable secondmate identity or parent binding (.fm-secondmate-home, .fm-secondmate-parent)\n' \
-      "$URL" >&2
-    ;;
   *)
     printf 'actionable: merged %s but could not record the outcome for supervision\n' "$URL" >&2
     ;;

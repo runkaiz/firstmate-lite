@@ -7,9 +7,6 @@
 # command the pane actually received, under a synthetic pane environment, with
 # the harness binary replaced by a probe that prints the environment it was
 # started with. What the probe prints is what a real agent would have received.
-#
-# The remote second-mate route never reaches this path; its coverage lives in
-# tests/fm-spawn-compact-adviser-disable-remote.test.sh.
 set -u
 
 # shellcheck source=tests/fixtures.sh
@@ -164,11 +161,8 @@ test_launch_command_carries_the_switch_without_the_pane_export() {
   pass "the launch command sets the switch on its own, whichever allowlist posture is in force"
 }
 
-
-
 # The steering doorbell names "$FM_TASK_INBOX" rather than a path, so every
-# launch must hand its agent the absolute path of the task's own inbox. For a
-# secondmate that inbox lives in the launching home's state, not its own. The
+# launch must hand its agent the absolute path of the task's own inbox. The
 # cleared allowlist environment is where an ambient forward would be lost.
 test_launch_exports_task_inbox() {
   local kind rec id  out status seen want

@@ -97,11 +97,11 @@ fi
 grep -q 'absorbed push' "$STATE_DIR/.watch-triage.log" 2>/dev/null || fail "the captain-held absorb should be logged to the triage log"
 pass "handle_push_transition: a captain-held crew is absorbed (no fast wake), left to the poll loop's long cadence"
 
-# --- event_wait_or_sleep: secondmate windows are excluded from the pane list --
+# --- event_wait_or_sleep: unsupported-kind windows are excluded from the pane list --
 
 reset_state
 fm_write_meta "$STATE_DIR/tk3.meta" "window=default:wG:pQ" "backend=herdr" "kind=ship"
-fm_write_meta "$STATE_DIR/sm1.meta" "window=default:wA:pS" "backend=herdr" "kind=secondmate"
+fm_write_meta "$STATE_DIR/legacy1.meta" "window=default:wA:pS" "backend=herdr" "kind=legacy"
 # shellcheck disable=SC2329 # Runtime overrides called by the isolated watcher.
 fm_backend_events_capable() { return 0; }
 # shellcheck disable=SC2329 # Runtime overrides called by the isolated watcher.
@@ -109,8 +109,23 @@ fm_backend_wait_transition() { shift 4; printf '%s\n' "$*" > "$TMP/panes"; retur
 event_wait_or_sleep
 PANES=$(cat "$TMP/panes" 2>/dev/null || true)
 case "$PANES" in *"default:wG:pQ"*) : ;; *) fail "the ship window must be in the event pane list, got '$PANES'" ;; esac
-case "$PANES" in *"default:wA:pS"*) fail "a kind=secondmate window must be EXCLUDED from the event pane list, got '$PANES'" ;; *) : ;; esac
-pass "event_wait_or_sleep: herdr windows go on the event pane list, but kind=secondmate endpoints are excluded"
+case "$PANES" in *"default:wA:pS"*) fail "an unsupported-kind window must be EXCLUDED from the event pane list, got '$PANES'" ;; *) : ;; esac
+pass "event_wait_or_sleep: herdr windows go on the event pane list, but unsupported-kind endpoints are excluded"
+
+reset_state
+printf '#!/usr/bin/env bash\nexit 0\n' > "$STATE_DIR/archived.check.sh"
+chmod 700 "$STATE_DIR/archived.check.sh"
+"$ROOT/bin/fm-check-register.sh" archived >/dev/null || fail "could not register the fixture check"
+fm_write_meta "$STATE_DIR/archived.meta" kind=legacy
+fm_supervision_status "$STATE_DIR"
+[ "$FM_SUP_NEEDED" = false ] && [ "$FM_SUP_IN_FLIGHT" -eq 0 ] && [ "$FM_SUP_CHECKS" -eq 0 ] \
+  || fail "an unsupported task or its trusted check kept supervision active"
+fm_write_meta "$STATE_DIR/archived.meta" kind=
+fm_supervision_status "$STATE_DIR"
+[ "$FM_SUP_NEEDED" = true ] && [ "$FM_SUP_IN_FLIGHT" -eq 1 ] && [ "$FM_SUP_CHECKS" -eq 1 ] \
+  || fail "an empty-kind task or its trusted check lost supervision"
+rm "$STATE_DIR/archived.check.sh" "$STATE_DIR/archived.check-trust"
+pass "supervision counts eligible tasks and checks"
 
 reset_state
 fm_write_meta "$STATE_DIR/tk3.meta" "window=default:wG:pQ" "backend=herdr" "kind=ship"

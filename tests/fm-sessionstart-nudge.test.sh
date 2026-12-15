@@ -90,31 +90,18 @@ test_gate_common_dir_is_silent() {
   git --git-dir="$bare" worktree add --quiet -b gate-test "$root" HEAD
   mkdir -p "$root/bin" "$root/state"
   : > "$root/AGENTS.md"
-  printf 'gate-test\n' > "$root/.fm-secondmate-home"
   expect_silent_zero "gate common-dir nudge" env FM_GATE_REFUSE_BYPASS=0 \
     FM_ROOT_OVERRIDE="$root" FM_HOME="$root" "$NUDGE"
   pass "fm-sessionstart-nudge: .no-mistakes gate common-dir is silent"
 }
 
-test_unmarked_linked_worktree_is_silent() {
+test_linked_worktree_is_silent() {
   local base="$TMP_ROOT/worktree-base" root="$TMP_ROOT/worktree-child"
   fm_git_worktree "$base" "$root" fm/sessionstart-linked
   mkdir -p "$root/bin" "$root/state"
   : > "$root/AGENTS.md"
   expect_silent_zero "linked worktree nudge" run_nudge "$root"
-  pass "fm-sessionstart-nudge: an unmarked linked task worktree is silent"
-}
-
-test_linked_secondmate_primary_nudges() {
-  local base="$TMP_ROOT/secondmate-base" root="$TMP_ROOT/secondmate-home" out status=0
-  fm_git_worktree "$base" "$root" fm/sessionstart-secondmate
-  mkdir -p "$root/bin" "$root/state"
-  : > "$root/AGENTS.md"
-  printf 'sessionstart-sm\n' > "$root/.fm-secondmate-home"
-  out=$(run_nudge "$root") || status=$?
-  expect_code 0 "$status" "linked secondmate nudge"
-  [ "$out" = "$NUDGE_LINE" ] || fail "linked secondmate printed unexpected output: $out"
-  pass "fm-sessionstart-nudge: a marked linked secondmate home is a primary"
+  pass "fm-sessionstart-nudge: a linked task worktree is silent"
 }
 
 test_missing_state_is_silent() {
@@ -384,7 +371,7 @@ test_run_gate_and_scope_are_silent() {
   out=$(run_hook "$linked" --source startup --pi-prerequisite 2>&1) || status=$?
   expect_code 3 "$status" "linked worktree Pi prerequisite stand-down"
   [ -z "$out" ] || fail "linked worktree Pi prerequisite stand-down must be silent, got: $out"
-  assert_absent "$linked/state/.lock" "an unmarked task worktree still took the fleet lock"
+  assert_absent "$linked/state/.lock" "a linked task worktree still took the fleet lock"
   pass "run wrapper: ordinary ineligible opens stay silent-zero and Pi preflight gets an explicit silent stand-down"
 }
 
@@ -406,14 +393,14 @@ test_run_creates_missing_state_on_a_fresh_primary() {
     "a fresh primary's first session was misrouted to a context re-emit"
   assert_contains "$out" "NEXT STEP" "a fresh primary did not receive the complete digest"
 
-  # An unmarked linked task worktree stays ineligible: it must not have a state
+  # A linked task worktree stays ineligible: it must not have a state
   # dir manufactured for it, so the existing scope refusal is unchanged.
   fm_git_worktree "$base" "$linked" fm/run-fresh-linked
   mkdir -p "$linked/bin"
   : > "$linked/AGENTS.md"
   assert_absent "$linked/state" "the linked fixture already had a state dir before the assertion began"
   expect_silent_zero "linked worktree fresh state run" run_hook "$linked" --source startup
-  assert_absent "$linked/state" "an unmarked linked task worktree got a state dir created for it"
+  assert_absent "$linked/state" "a linked task worktree got a state dir created for it"
   pass "run wrapper: a fresh primary checkout gets its missing state dir created, a linked worktree still does not"
 }
 
@@ -448,8 +435,7 @@ test_run_reports_a_failed_session_start_as_digest_text() {
 test_genuine_primary_nudges
 test_gate_env_is_silent
 test_gate_common_dir_is_silent
-test_unmarked_linked_worktree_is_silent
-test_linked_secondmate_primary_nudges
+test_linked_worktree_is_silent
 test_missing_state_is_silent
 test_owned_lock_is_silent
 test_namespace_pid1_lock_holder_is_silent

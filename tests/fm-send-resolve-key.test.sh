@@ -19,8 +19,8 @@
 #   4. The close happens at enqueue: a failed doorbell ring still closes the
 #      answered key (the record is durably sent), while a failed ENQUEUE - the
 #      real local failure - closes nothing and leaves the decision open.
-#   5. Retired local/remote supervisor records refuse answers before delivery
-#      and retain their open decisions, blockers and legacy reserved keys.
+#   5. A record that is neither ship nor scout refuses answers before delivery
+#      and retains its open decision.
 #   6. A leading correlation tag does not prevent a supported worker decision
 #      from being recognized and answered under its stated key.
 #   7. Flag misuse (--key, empty message, explicit backend target) refuses.
@@ -55,15 +55,6 @@ make_stubs() {  # <dir> -> echoes fakebin dir
 exit 0
 SH
   chmod +x "$fb/sleep"
-  # Stub ssh transport for the remote-secondmate legs, selected via FM_SSH_BIN.
-  # Records the full remote invocation and exits FM_FAKE_SSH_RC (default 0).
-  cat > "$fb/fake-ssh" <<'SH'
-#!/usr/bin/env bash
-cat > /dev/null
-printf '%s\n' "$*" >> "$FM_SSH_LOG"
-exit "${FM_FAKE_SSH_RC:-0}"
-SH
-  chmod +x "$fb/fake-ssh"
   printf '%s\n' "$fb"
 }
 
@@ -426,63 +417,23 @@ test_multiple_keys_close_after_fold_is_self_announced() {
   pass "fm-send --resolve-key: one answer's closes after a drain fold never wake this home"
 }
 
-test_local_secondmate_answer_refuses_and_preserves() {
+test_unsupported_kind_answer_refuses_and_preserves() {
   local dir fb log home rc before
-  dir="$TMP_ROOT/sm"; mkdir -p "$dir"
+  dir="$TMP_ROOT/unsupported"; mkdir -p "$dir"
   fb=$(make_stubs "$dir"); log="$dir/send.log"
-  home=$(setup_home sm)
-  fm_write_secondmate_meta "$home/state/domain.meta" "$home" "sess:fm-domain"
-  printf 'needs-decision [key=fleet-split]: shard by team or by repo\n' > "$home/state/domain.status"
-  before=$(cat "$home/state/domain.status")
-  run_send "$fb" "$home" "$log" fm-domain --resolve-key fleet-split "shard by team"; rc=$?
-  [ "$rc" -ne 0 ] || fail "retired supervisor target was accepted"
-  [ "$(cat "$home/state/domain.status")" = "$before" ] || fail "refusal changed the retained decision"
-  [ ! -e "$home/state/domain.inbox/001.msg" ] || fail "refusal enqueued a supervisor message"
-  [ ! -s "$log" ] || fail "refusal rang a retired target"
-  pass "fm-send: retired local supervisor refuses while preserving its decision"
+  home=$(setup_home unsupported)
+  fm_test_herdr_task "$home" "$fb" legacy "kind=legacy"
+  printf 'needs-decision [key=fleet-split]: shard by team or by repo\n' > "$home/state/legacy.status"
+  before=$(cat "$home/state/legacy.status")
+  run_send "$fb" "$home" "$log" legacy --resolve-key fleet-split "shard by team"; rc=$?
+  [ "$rc" -ne 0 ] || fail "an unsupported-kind target was accepted"
+  [ "$(cat "$home/state/legacy.status")" = "$before" ] || fail "refusal changed the retained decision"
+  [ ! -e "$home/state/legacy.inbox/001.msg" ] || fail "refusal enqueued a message"
+  [ ! -s "$log" ] || fail "refusal rang an unsupported-kind target"
+  pass "fm-send: an unsupported-kind record refuses while preserving its decision"
 }
 
-# Legacy remote supervisor metadata stays readable evidence, but never authorizes
-# a send or decision close through the retired transport integration.
-setup_remote_home() {  # <name> -> echoes home dir with remote meta + registry
-  local home
-  home=$(setup_home "$1")
-  mkdir -p "$home/data"
-  fm_write_meta "$home/state/rsm.meta" \
-    "window=fm-legacy:w1:p1" \
-    "endpoint_task_id=rsm" \
-    "harness=claude" \
-    "kind=secondmate" \
-    "mode=secondmate" \
-    "yolo=off" \
-    "remote_host=remote-mac" \
-    "remote_root=/remote/root" \
-    "remote_backend=herdr" \
-    "remote_herdr_session=fm-legacy" \
-    "remote_target=fm-legacy:w1:p1"
-  cat > "$home/data/secondmates.md" <<EOF
-- rsm - remote test domain (host: remote-mac; root: /remote/root; home: /remote/home; scope: remote testing; projects: alpha; added 2026-08-02)
-EOF
-  printf '%s\n' "$home"
-}
-
-test_remote_secondmate_answer_refuses_before_transport() {
-  local dir fb log home ssh_log rc before
-  dir="$TMP_ROOT/remote-ok"; mkdir -p "$dir"
-  fb=$(make_stubs "$dir"); log="$dir/send.log"; ssh_log="$dir/ssh.log"; : > "$ssh_log"
-  home=$(setup_remote_home remote-ok)
-  printf 'needs-decision [key=upgrade-window]: tonight or the weekend\n' > "$home/state/rsm.status"
-  before=$(cat "$home/state/rsm.status")
-  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_SEND_LOG="$log" \
-    FM_SSH_BIN="$fb/fake-ssh" FM_SSH_LOG="$ssh_log" \
-    "$SEND" rsm --resolve-key upgrade-window "the weekend" >/dev/null 2>&1; rc=$?
-  [ "$rc" -ne 0 ] || fail "retired remote target was accepted"
-  [ ! -s "$ssh_log" ] || fail "refusal reached remote transport"
-  [ "$(cat "$home/state/rsm.status")" = "$before" ] || fail "refusal resolved a retained remote decision"
-  pass "fm-send: retired remote supervisor refuses before transport and keeps its decision"
-}
-
-# The reported failure: a remote secondmate reply line prepends a
+# The reported failure: a status line prepends a
 # "[corr=<hex>]" correlation tag ahead of "[key=...]"
 # (needs-decision [corr=d448ea86afa4bf67] [key=x]: ...). The verb parser used
 # to strip only a leading "[key=...]" token, so the corr tag stayed glued onto
@@ -490,10 +441,10 @@ test_remote_secondmate_answer_refuses_before_transport() {
 # all - "--resolve-key x" refused with "no open decision with that key" even
 # though the key was right there on the line. This drives the real fm-send
 # over that exact line shape and asserts the answer now succeeds and closes it.
-test_remote_reply_corr_tag_does_not_block_resolve_key() {
-  local dir fb log home ssh_log rc out
-  dir="$TMP_ROOT/remote-corr-tag"; mkdir -p "$dir"
-  fb=$(make_stubs "$dir"); log="$dir/send.log"; ssh_log="$dir/ssh.log"; : > "$ssh_log"
+test_corr_tag_does_not_block_resolve_key() {
+  local dir fb log home rc out
+  dir="$TMP_ROOT/corr-tag"; mkdir -p "$dir"
+  fb=$(make_stubs "$dir"); log="$dir/send.log"
   home=$(setup_home corr-tag)
   fm_test_herdr_task "$home" "$fb" t1 "kind=ship"
   printf 'needs-decision [corr=d448ea86afa4bf67] [key=loan-installment-cadence-amount]: pick the cadence\n' \
@@ -506,7 +457,6 @@ test_remote_reply_corr_tag_does_not_block_resolve_key() {
   : > "$log"
   fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
     FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SSH_BIN="$fb/fake-ssh" FM_SSH_LOG="$ssh_log" FM_FAKE_SSH_RC=0 \
     "$SEND" t1 --resolve-key loan-installment-cadence-amount "monthly" >/dev/null 2>&1; rc=$?
   expect_code 0 "$rc" "answering a corr-tagged worker decision should succeed, not refuse as unknown"
   sed -E 's/ \[at=[0-9]+\]//' "$home/state/t1.status" | grep -qF 'resolved [key=loan-installment-cadence-amount]: answered: monthly' \
@@ -517,29 +467,6 @@ test_remote_reply_corr_tag_does_not_block_resolve_key() {
     fail "the answered corr-tagged worker decision still lists as open: $out"
   fi
   pass "fm-send --resolve-key: a retained status's leading [corr=...] tag no longer blocks closing its stated key"
-}
-
-test_remote_transport_failure_does_not_close() {
-  local dir fb log home ssh_log rc out
-  dir="$TMP_ROOT/remote-fail"; mkdir -p "$dir"
-  fb=$(make_stubs "$dir"); log="$dir/send.log"; ssh_log="$dir/ssh.log"; : > "$ssh_log"
-  home=$(setup_remote_home remote-fail)
-  printf 'blocked [key=quota]: remote host is out of runway\n' > "$home/state/rsm.status"
-
-  : > "$log"
-  fm_test_in_herdr FM_FAKE_HERDR_AGENT_STATUS=idle FM_FAKE_HERDR_SCREEN="$fb/.screen-empty" PATH="$fb:$PATH" \
-    FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_SEND_LOG="$log" FM_SEND_SETTLE=0 \
-    FM_SSH_BIN="$fb/fake-ssh" FM_SSH_LOG="$ssh_log" FM_FAKE_SSH_RC=1 \
-    "$SEND" rsm --resolve-key quota "quota refreshed, resume" >/dev/null 2>&1; rc=$?
-  [ "$rc" -ne 0 ] || fail "a failed remote transport should exit nonzero"
-  if grep -F 'resolved' "$home/state/rsm.status" >/dev/null; then
-    fail "a failed remote send still closed the decision: $(cat "$home/state/rsm.status")"
-  fi
-  out=$(drain_out "$home")
-  printf '%s' "$out" | grep -F '[key=quota]' >/dev/null \
-    || fail "the remote blocker vanished after a failed transport: $out"
-  [ ! -s "$ssh_log" ] || fail "a retired target reached failing transport"
-  pass "fm-send: retired remote records preserve blockers without reaching transport"
 }
 
 test_flag_misuse_refuses() {
@@ -599,21 +526,21 @@ test_reserved_pending_reply_key_closes_through_resolve_key() {
   home=$(setup_home reserved-close)
   corr=abcdef0123456789
   key="pending-reply-$corr"
-  fm_test_herdr_task "$home" "$fb" mate "kind=ship"
-  printf 'blocked [key=%s]: pending-reply-missed: task=mate pending-reply-id=%s request=ship it\n' \
-    "$key" "$corr" > "$home/state/mate.status"
+  fm_test_herdr_task "$home" "$fb" worker "kind=ship"
+  printf 'blocked [key=%s]: pending-reply-missed: task=worker pending-reply-id=%s request=ship it\n' \
+    "$key" "$corr" > "$home/state/worker.status"
 
   out=$(drain_out "$home")
   printf '%s' "$out" | grep -F "[key=$key]" >/dev/null \
     || fail "precondition: the reserved pending-reply decision should list as open: $out"
 
-  run_send "$fb" "$home" "$log" mate --resolve-key "$key" "ack, false escalation"; rc=$?
+  run_send "$fb" "$home" "$log" worker --resolve-key "$key" "ack, false escalation"; rc=$?
   expect_code 0 "$rc" "closing a reserved pending-reply key via --resolve-key should succeed"
-  grep -F "pending-reply-resolved: task=mate pending-reply-id=$corr via=operator-resolve-key" \
-    "$home/state/mate.status" >/dev/null \
-    || fail "the operator close did not write the owning library's close note:"$'\n'"$(cat "$home/state/mate.status")"
-  if grep -E "resolved \[key=$key\]( \[at=[0-9]+\])?: answered:" "$home/state/mate.status" >/dev/null; then
-    fail "the operator close still wrote a bare answered: note that the fold ignores:"$'\n'"$(cat "$home/state/mate.status")"
+  grep -F "pending-reply-resolved: task=worker pending-reply-id=$corr via=operator-resolve-key" \
+    "$home/state/worker.status" >/dev/null \
+    || fail "the operator close did not write the owning library's close note:"$'\n'"$(cat "$home/state/worker.status")"
+  if grep -E "resolved \[key=$key\]( \[at=[0-9]+\])?: answered:" "$home/state/worker.status" >/dev/null; then
+    fail "the operator close still wrote a bare answered: note that the fold ignores:"$'\n'"$(cat "$home/state/worker.status")"
   fi
 
   out=$(drain_out "$home")
@@ -630,14 +557,14 @@ test_unrelated_writer_cannot_close_or_hijack_reserved_key() {
   home=$(setup_home reserved-guard)
   corr=abcdef0123456789
   key="pending-reply-$corr"
-  fm_test_herdr_task "$home" "$fb" mate "kind=ship"
+  fm_test_herdr_task "$home" "$fb" worker "kind=ship"
   {
-    printf 'blocked [key=%s]: pending-reply-missed: task=mate pending-reply-id=%s request=ship it\n' \
+    printf 'blocked [key=%s]: pending-reply-missed: task=worker pending-reply-id=%s request=ship it\n' \
       "$key" "$corr"
     printf 'blocked [key=%s]: shipping is blocked on infra\n' "$key"
     printf 'resolved [key=%s]: answered: operator thought this would close it\n' "$key"
     printf 'resolved [key=%s]: all good now\n' "$key"
-  } > "$home/state/mate.status"
+  } > "$home/state/worker.status"
 
   out=$(drain_out "$home")
   printf '%s' "$out" | grep -F "pending-reply-id=$corr" >/dev/null \
@@ -646,7 +573,7 @@ test_unrelated_writer_cannot_close_or_hijack_reserved_key() {
     fail "an unrelated writer took over a reserved decision key: $out"
   fi
 
-  run_send "$fb" "$home" "$log" mate --resolve-key "$key" "dismiss the missed-reply hold"; rc=$?
+  run_send "$fb" "$home" "$log" worker --resolve-key "$key" "dismiss the missed-reply hold"; rc=$?
   expect_code 0 "$rc" "the operator close should still succeed after foreign no-op lines"
   out=$(drain_out "$home")
   if printf '%s' "$out" | grep -F 'OPEN DECISIONS' >/dev/null; then
@@ -766,21 +693,6 @@ test_failed_close_recovery_command_is_shell_safe() {
   pass "fm-send --resolve-key: failed-close recovery commands safely quote operator text and paths"
 }
 
-test_remote_reserved_pending_reply_key_is_preserved() {
-  local dir fb log home rc key before
-  dir="$TMP_ROOT/remote-reserved"; mkdir -p "$dir"
-  fb=$(make_stubs "$dir"); log="$dir/send.log"
-  home=$(setup_remote_home remote-reserved)
-  key=pending-reply-d448ea86afa4bf67
-  printf 'blocked [key=%s]: retained legacy request\n' "$key" > "$home/state/rsm.status"
-  before=$(cat "$home/state/rsm.status")
-  run_send "$fb" "$home" "$log" rsm --resolve-key "$key" "answer"; rc=$?
-  [ "$rc" -ne 0 ] || fail "a legacy remote reserved key was answered"
-  [ "$(cat "$home/state/rsm.status")" = "$before" ] || fail "retired reserved blocker was closed"
-  [ ! -s "$log" ] || fail "retired reserved blocker triggered delivery"
-  pass "fm-send: retired remote reserved keys remain durable and cannot be answered"
-}
-
 test_house_decision_rules_in_drain_and_send() {
   local dir fb log home rc out
   dir="$TMP_ROOT/house"; mkdir -p "$dir"
@@ -836,10 +748,8 @@ test_failed_ring_still_closes_at_enqueue
 test_failed_enqueue_does_not_close
 test_multiple_keys_close_together
 test_multiple_keys_close_after_fold_is_self_announced
-test_local_secondmate_answer_refuses_and_preserves
-test_remote_secondmate_answer_refuses_before_transport
-test_remote_reply_corr_tag_does_not_block_resolve_key
-test_remote_transport_failure_does_not_close
+test_unsupported_kind_answer_refuses_and_preserves
+test_corr_tag_does_not_block_resolve_key
 test_flag_misuse_refuses
 test_reserved_pending_reply_key_closes_through_resolve_key
 test_unrelated_writer_cannot_close_or_hijack_reserved_key
@@ -847,4 +757,3 @@ test_unclosable_reserved_key_refuses_before_send
 test_long_decision_key_refuses_before_send
 test_stamped_close_line_stays_within_the_status_line_cap
 test_failed_close_recovery_command_is_shell_safe
-test_remote_reserved_pending_reply_key_is_preserved

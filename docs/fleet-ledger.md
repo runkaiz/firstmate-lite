@@ -35,8 +35,11 @@ Readers must ignore members and events they do not recognize, so later versions 
 | `task.merged`      | `via` (`"pr"` or `"local"`), plus `pr` when `via` is `"pr"` | The task's PR merge is recorded, or its local-only branch landed. |
 | `task.cleaned_up`  | none                                           | The task's worker and local copy were removed. |
 
-`task.dispatched` members: `kind` is `ship` or `scout` for current launches; `project` is the project directory name, or `null` when absent; `harness` names the agent tool; `model` is the requested model, or `null` for the tool's default.
-Historical records may carry `kind=secondmate`.
+For new `task.dispatched` events, `kind` is `ship` or `scout`.
+Retained events may carry other `kind` values.
+The `project` member is the project directory name or `null` when absent.
+The `harness` member names the agent tool.
+The `model` member gives the requested model or `null` for the tool's default.
 
 `task.pr_ready` members: `pr` is the PR's full URL.
 It is written each time firstmate records a PR for the task, so registering a replacement PR, or the same PR again, writes another record; recording the PR again as part of merging it writes none.
@@ -61,7 +64,7 @@ Example:
 - A worker using the current status command in its instructions records its line immediately after appending it, while the ledger is enabled.
   The supervision monitor's regular poll is the backstop: it records any line the immediate write missed, and does not record again a line that write already recorded.
   These lines still trail the status log by up to one poll interval, or until the monitor next runs when none is running:
-  - lines firstmate itself writes to a task's status log, such as a recorded answer, a failed launch, or a relayed pending reply;
+  - lines firstmate itself writes to a task's status log, such as a recorded answer or a failed launch;
   - lines from workers whose instructions predate this, or that append without running the instruction's full command;
   - lines written while the immediate record fails, for example when the ledger file cannot be written.
   Recording `task.pr_ready`, `task.merged`, or `task.cleaned_up` first records that task's pending status lines.

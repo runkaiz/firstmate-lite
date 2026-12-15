@@ -378,32 +378,6 @@ EOF
   pass "fm-startup-network: an actionable state=done report still queues a wake"
 }
 
-test_deferred_invalid_secondmate_markers_queue_durable_findings() {
-  local kind rec home root log target report before
-  for kind in malformed symlink; do
-    rec=$(new_world "deferred-invalid-marker-$kind")
-    IFS='|' read -r home root log <<EOF
-$rec
-EOF
-    printf '%s\n' $$ > "$home/state/.lock"
-    target="$home/marker-target"
-    printf 'private historical marker\n' > "$target"
-    if [ "$kind" = malformed ]; then
-      printf '../other-home\n' > "$home/.fm-secondmate-home"
-    else
-      ln -s "$target" "$home/.fm-secondmate-home"
-    fi
-    before=$(cat "$home/.fm-secondmate-home")
-    FM_FAKE_BOOTSTRAP_LOG="$log" run_stage "$home" "$root" run --locked 1
-    report=$(run_stage "$home" "$root" report)
-    assert_contains "$report" '(silent - no problems found)' "retired marker triggered supervisor discovery"
-    assert_equals "$before" "$(cat "$home/.fm-secondmate-home")" "network stage changed the retired $kind marker"
-    assert_equals 'private historical marker' "$(cat "$target")" "network stage traversed and changed the marker target"
-    assert_no_grep 'invalid-secondmate-home' "$home/state/.wake-queue" "network stage revived retired supervisor reconciliation"
-  done
-  pass "fm-startup-network: retired supervisor markers and their targets remain untouched"
-}
-
 # The worker outlives the command that launched it. If another session took the
 # lock meanwhile, running the mutating sweeps would sweep underneath that
 # session, so they are refused - and the refusal is reported, not silent.
@@ -502,7 +476,6 @@ test_locked_start_is_not_satisfied_by_an_inflight_probe() {
 $rec
 EOF
   printf '%s\n' $$ > "$home/state/.lock"
-  printf '../other-home\n' > "$home/.fm-secondmate-home"
 
   FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_BOOTSTRAP_SLEEP=6 \
     run_stage "$home" "$root" start --locked 0 --harvest-pid $$
@@ -520,7 +493,6 @@ EOF
   assert_grep 'network=only detect_only=0' "$log" \
     "the in-flight probe-only worker suppressed the locked sweeps"
   assert_present "$home/state/.inactive-outcome-reconcile" "the in-flight probe-only worker suppressed the locked inactive scan"
-  assert_equals '../other-home' "$(cat "$home/.fm-secondmate-home")" "the locked scan rewrote a historical supervisor marker"
   pass "fm-startup-network: locked requests supersede in-flight probe-only workers"
 }
 
@@ -729,14 +701,14 @@ EOF
 
   FM_STARTUP_NETWORK_TIMEOUT=1 FM_SESSION_START_TIMEOUT=2 \
     FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_BOOTSTRAP_SLEEP=20 \
-    FM_FAKE_TIMING_PHASE=secondmate-liveness FM_FAKE_TIMING_DETAIL='mate-a@host-one' \
+    FM_FAKE_TIMING_PHASE=fleet-sync FM_FAKE_TIMING_DETAIL='project-a' \
     run_stage "$home" "$root" run --locked 1
 
   [ "$(sed -n 's/^state=//p' "$home/state/.startup-network.status")" = timeout ] \
     || fail "the bounded run did not record itself as timed out"
   report_out=$(run_stage "$home" "$root" report)
   assert_contains "$report_out" "hit the 1s bound" "the bound stopped being reported"
-  assert_contains "$report_out" "secondmate-liveness mate-a@host-one" \
+  assert_contains "$report_out" "fleet-sync project-a" \
     "a timed-out run discarded the partial timings its sweeps had already recorded"
   pass "fm-startup-network: a timed-out run still publishes the partial timings it recorded"
 }
@@ -753,7 +725,7 @@ $rec
 EOF
   printf '%s\n' $$ > "$home/state/.lock"
 
-  FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_TIMING_PHASE=secondmate-sync \
+  FM_FAKE_BOOTSTRAP_LOG="$log" FM_FAKE_TIMING_PHASE=fleet-sync \
     FM_FAKE_TIMING_DETAIL="ssh -i /key host	v1	forged	0	9999
 GITHUB_TOKEN=ghp_supersecretvalue" \
     run_stage "$home" "$root" run --locked 1
@@ -772,7 +744,7 @@ GITHUB_TOKEN=ghp_supersecretvalue" \
 
   # The step itself is still measured - only its untrustworthy label is refused,
   # so a sweep that mislabels itself still shows up as time spent.
-  assert_grep 'secondmate-sync' "$home/state/.startup-network.timings" \
+  assert_grep 'fleet-sync' "$home/state/.startup-network.timings" \
     "refusing the label also discarded the measurement"
 
   report_out=$(run_stage "$home" "$root" report)
@@ -854,7 +826,6 @@ test_a_claimant_crash_after_publish_still_queues_the_wake
 test_a_report_publication_failure_is_failed_and_still_wakes
 test_a_successful_result_never_queues_a_wake
 test_an_actionable_successful_result_still_queues_a_wake
-test_deferred_invalid_secondmate_markers_queue_durable_findings
 test_mutating_sweeps_are_refused_when_the_lock_changed_hands
 test_the_stage_bound_is_reported_not_swallowed
 test_an_abandoned_run_reads_as_needing_a_rerun

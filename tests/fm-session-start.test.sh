@@ -40,11 +40,7 @@ SESSION_START="$ROOT/bin/fm-session-start.sh"
 BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 TMP_ROOT=$(fm_test_tmproot fm-session-start-tests)
 SESSION_START_TEST_HARNESS_PID=$$
-SESSION_START_SECOND_MATE_ID="fmtest-sm-${TMP_ROOT##*.}"
-SESSION_START_SECOND_MATE_TMP="/tmp/fm-$SESSION_START_SECOND_MATE_ID"
-SESSION_START_HERDR_SECOND_MATE_ID="fmtest-herdr-${TMP_ROOT##*.}"
-SESSION_START_HERDR_SECOND_MATE_TMP="/tmp/fm-$SESSION_START_HERDR_SECOND_MATE_ID"
-FM_TEST_CLEANUP_DIRS+=("$TMP_ROOT" "$SESSION_START_SECOND_MATE_TMP" "$SESSION_START_HERDR_SECOND_MATE_TMP")
+FM_TEST_CLEANUP_DIRS+=("$TMP_ROOT")
 trap fm_test_cleanup EXIT
 fm_git_identity fmtest fmtest@example.invalid
 
@@ -285,85 +281,6 @@ SH
   chmod +x "$fakebin/ps"
 }
 
-make_fake_herdr_secondmate_recovery() {
-  local fakebin=$1
-  # The recovery kill now requires the shared named-session lock and an exact
-  # focus snapshot. Keep a focused sibling tab so this test's husk close is
-  # provably non-workspace-emptying and never needs to signal a fake shell pid.
-  cat > "$fakebin/herdr" <<'SH'
-#!/usr/bin/env bash
-set -u
-log=${FM_FAKE_HERDR_LOG:?}
-state=${FM_FAKE_HERDR_STATE:?}
-mate_id=${FM_FAKE_SECOND_MATE_ID:?}
-killed="${state}.killed"
-spawned="${state}.spawned"
-printf '%s\n' "$*" >> "$log"
-case "${1:-} ${2:-}" in
-  "status --json")
-    printf '%s\n' '{"client":{"protocol":14,"version":"test"},"server":{"running":true}}'
-    ;;
-  "session list")
-    printf '{"sessions":[{"name":"default","running":true,"socket_path":"%s.sock"}]}\n' "$state"
-    ;;
-  "workspace list")
-    printf '{"result":{"workspaces":[{"workspace_id":"ws1","label":"2ndmate-%s","focused":true,"active_tab_id":"t-focus"}]}}\n' "$mate_id"
-    ;;
-  "tab list")
-    if [ -e "$spawned" ]; then
-      printf '{"result":{"tabs":[{"tab_id":"t-focus","workspace_id":"ws1","label":"captain","focused":true},{"tab_id":"t-new","workspace_id":"ws1","label":"fm-%s","focused":false}]}}\n' "$mate_id"
-    elif [ -e "$killed" ]; then
-      printf '%s\n' '{"result":{"tabs":[{"tab_id":"t-focus","workspace_id":"ws1","label":"captain","focused":true}]}}'
-    else
-      printf '{"result":{"tabs":[{"tab_id":"t-focus","workspace_id":"ws1","label":"captain","focused":true},{"tab_id":"t-old","workspace_id":"ws1","label":"fm-%s","focused":false}]}}\n' "$mate_id"
-    fi
-    ;;
-  "tab create")
-    : > "$spawned"
-    printf '%s\n' '{"result":{"tab":{"tab_id":"t-new"},"root_pane":{"pane_id":"p-new"}}}'
-    ;;
-  "pane list")
-    if [ -e "$spawned" ]; then
-      printf '%s\n' '{"result":{"panes":[{"pane_id":"p-new","tab_id":"t-new"}]}}'
-    elif [ ! -e "$killed" ]; then
-      printf '%s\n' '{"result":{"panes":[{"pane_id":"p-old","tab_id":"t-old"}]}}'
-    else
-      printf '%s\n' '{"result":{"panes":[]}}'
-    fi
-    ;;
-  "pane get")
-    pane=${3:-}
-    if [ "$pane" = p-new ] && [ -e "$spawned" ]; then
-      printf '%s\n' '{"result":{"pane":{"pane_id":"p-new","tab_id":"t-new","workspace_id":"ws1"}}}'
-    elif [ "$pane" = p-old ] && [ ! -e "$killed" ]; then
-      printf '%s\n' '{"result":{"pane":{"pane_id":"p-old","tab_id":"t-old","workspace_id":"ws1"}}}'
-    else
-      printf '%s\n' '{"error":{"code":"pane_not_found"}}' >&2
-      exit 1
-    fi
-    ;;
-  "agent get")
-    if [ "${3:-}" = p-new ] && [ -e "$spawned" ]; then
-      printf '%s\n' '{"result":{"agent":{"agent_status":"idle"}}}'
-    else
-      printf '%s\n' '{"error":{"code":"agent_not_found"}}' >&2
-      exit 1
-    fi
-    ;;
-  "pane close")
-    [ "${3:-}" = p-old ] && : > "$killed"
-    ;;
-  "pane run"|"pane send-text"|"pane send-keys"|"tab close")
-    ;;
-  *)
-    exit 1
-    ;;
-esac
-exit 0
-SH
-  chmod +x "$fakebin/herdr"
-}
-
 # make_fake_herdr <fakebin> <live-pane> [odd-status-pane]: `herdr pane get
 # <pane>` succeeds only for the given pane id - the exact primitive
 # fm_backend_target_exists uses for a herdr endpoint liveness read. An
@@ -462,52 +379,16 @@ run_named_harness_session_start() {  # <harness> <home> <root> <path> [fm-sessio
     "$SESSION_START" "$@"
 }
 
-prepare_session_start_herdr_secondmate() {
-  local name=$1 rec root home fakebin w mate log state id=$SESSION_START_HERDR_SECOND_MATE_ID
+prepare_session_start_network_world() {  # <name>
+  local name=$1 rec root home fakebin
   rec=$(new_world "$name")
   IFS='|' read -r root home fakebin <<EOF
 $rec
 EOF
-  w=${root%/root}
-  mate="$w/secondmate-$id"
-  log="$w/herdr.log"
-  state="$w/herdr.state"
-  mkdir -p "$mate/bin" "$mate/data" "$mate/state" "$mate/config" "$mate/projects"
-  printf '%s\n' "$id" > "$mate/.fm-secondmate-home"
-  printf '# Firstmate\n' > "$mate/AGENTS.md"
-  printf 'Second mate charter.\n' > "$mate/data/charter.md"
-  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$mate/.gitignore"
-  git -C "$mate" init -q -b main
-  printf '%s\n' herdr > "$home/config/backend"
-  printf '%s\n' pi > "$home/config/secondmate-harness"
-  printf '%s\n' manual > "$home/config/backlog-backend"
-  touch "$home/state/.last-watcher-beat"
-  {
-    printf 'window=default:p-old\n'
-    printf 'kind=secondmate\n'
-    printf 'harness=pi\n'
-    printf 'home=%s\n' "$mate"
-    printf 'backend=herdr\n'
-    printf 'herdr_session=default\n'
-    printf 'herdr_workspace_id=ws1\n'
-    printf 'herdr_tab_id=t-old\n'
-    printf 'herdr_pane_id=p-old\n'
-  } > "$home/state/$id.meta"
   ln -s "$ROOT/bin" "$root/bin"
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  fm_fake_exit0 "$fakebin" pi
-  make_fake_herdr_secondmate_recovery "$fakebin"
-  : > "$log"
-  printf '%s|%s|%s|%s|%s|%s\n' "$root" "$home" "$fakebin" "$mate" "$log" "$state"
-}
-
-run_session_start_herdr_secondmate() {
-  local root=$1 home=$2 fakebin=$3 mate=$4 log=$5 state=$6
-  FM_BACKEND=herdr FM_FAKE_HERDR_LOG="$log" FM_FAKE_HERDR_STATE="$state" \
-    FM_FAKE_SECOND_MATE_ID="$SESSION_START_HERDR_SECOND_MATE_ID" \
-    FM_FAKE_HARNESS_PID=$$ \
-    run_session_start "$home" "$root" "$fakebin:$BASE_PATH"
+  printf '%s|%s|%s\n' "$root" "$home" "$fakebin"
 }
 
 # wait_for_network_stage <home> <root> [seconds]
@@ -612,14 +493,7 @@ EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
 
-  # A live secondmate meta with a window pointed at nothing real - if the
-  # bootstrap sweep's secondmate_sync ran (a MUTATING step), it would try to
-  # fast-forward this "home" and/or report a SECONDMATE_SYNC/NUDGE_SECONDMATES
-  # line. Absence of any such line is this test's proof that
-  # FM_BOOTSTRAP_DETECT_ONLY=1 actually suppressed the mutating sweep.
-  mkdir -p "$home/other-secondmate/state"
-  fm_write_secondmate_meta "$home/state/sm-x.meta" "$home/other-secondmate" "firstmate:fm-sm-x" alpha
-  append_wake "$home/state" signal sm-x "done: surfaced before refusal" || fail "seed wake failed"
+  append_wake "$home/state" signal task-x "done: surfaced before refusal" || fail "seed wake failed"
   git -C "$root" checkout -q -B fm/read-only-tangle
 
   sleep 300 &
@@ -648,12 +522,6 @@ EOF
 
   # A missing native backend is injected through the existing fixture seam.
   assert_contains "$out" "MISSING: native queue" "detect-only bootstrap diagnostics did not run on the read-only path"
-
-  # The mutating secondmate sweep must NOT have run: no SECONDMATE_SYNC/
-  # NUDGE_SECONDMATES line, and the sowed secondmate meta's target dir is
-  # untouched (fm-ff-lib would have tried to fast-forward it otherwise).
-  assert_not_contains "$out" "SECONDMATE_SYNC" "mutating secondmate sweep ran during a lock refusal"
-  assert_not_contains "$out" "NUDGE_SECONDMATES" "mutating secondmate sweep ran during a lock refusal"
 
   # The rest of the digest (read-only-safe) still completed.
   assert_contains "$out" "FLEET STATE" "fleet-state digest section missing on the read-only path"
@@ -1015,13 +883,6 @@ EOF
   pass "orphan status logs are printed once with bounded tails"
 }
 
-# --- session-start secondmate recovery boundary -----------------------------
-
-# The relaunch is the sharpest deferral: it mutates the very endpoint record the
-# digest printed moments earlier. Silence would leave that stale record looking
-# authoritative, so the deferred pass reports it whether or not verbose facts are
-# on, and the report says the digest's records are now behind.
-
 # --- endpoint liveness: Herdr, live and dead ---------------------------------
 
 test_endpoint_liveness_herdr() {
@@ -1099,10 +960,7 @@ EOF
   printf 'window=sess:p-slow\nkind=ship\nbackend=herdr\n' > "$home/state/task-a-slow.meta"
   printf 'window=sess:p-live\nkind=ship\nbackend=herdr\n' > "$home/state/task-z-live.meta"
 
-  # The same fake hangs the side-band home summary before the endpoint section.
-  # Bound that unrelated refresh at 5s instead of paying its production 60s;
-  # the endpoint's own 2s bound and descendant-cleanup assertions stay real.
-  out=$(FM_HOME_SUMMARY_TIMEOUT=5 FM_SESSION_START_ENDPOINT_TIMEOUT=2 \
+  out=$(FM_SESSION_START_ENDPOINT_TIMEOUT=2 \
     run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
 
   expect_code 0 "$status" "a hung endpoint read must not fail the digest"
@@ -1135,9 +993,8 @@ EOF
   printf 'window=sess:p-slow\nkind=ship\nbackend=herdr\n' > "$home/state/task-a-slow.meta"
   printf 'window=sess:p-live\nkind=ship\nbackend=herdr\n' > "$home/state/task-z-live.meta"
 
-  # Only the unrelated summary gets a shorter fixture budget. The invalid
-  # endpoint value must still fall back to the real 10s production bound.
-  out=$(FM_HOME_SUMMARY_TIMEOUT=5 FM_SESSION_START_ENDPOINT_TIMEOUT=00 \
+  # The invalid endpoint value must fall back to the real 10s production bound.
+  out=$(FM_SESSION_START_ENDPOINT_TIMEOUT=00 \
     run_session_start "$home" "$root" "$fakebin:$BASE_PATH") || status=$?
 
   expect_code 0 "$status" "a padded-zero per-read bound must not fail the digest"
@@ -1393,16 +1250,16 @@ SH
 # must say so rather than implying the checks passed, and the sweeps must still
 # run and land afterwards.
 test_unreachable_network_never_blocks_the_digest() {
-  local rec root home fakebin mate log hstate network_finished out started elapsed
-  rec=$(prepare_session_start_herdr_secondmate secondmate-slow-network)
-  IFS='|' read -r root home fakebin mate log hstate <<EOF
+  local rec root home fakebin network_finished out started elapsed
+  rec=$(prepare_session_start_network_world slow-network)
+  IFS='|' read -r root home fakebin <<EOF
 $rec
 EOF
   network_finished="${root%/root}/network-finished"
   install_slow_gh "$fakebin" 12 "$network_finished"
 
   started=$(date +%s)
-  out=$(run_session_start_herdr_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$hstate")
+  out=$(FM_FAKE_HARNESS_PID=$$ run_session_start "$home" "$root" "$fakebin:$BASE_PATH")
   elapsed=$(( $(date +%s) - started ))
 
   [ ! -e "$network_finished" ] \
@@ -1420,8 +1277,6 @@ EOF
     || fail "the deferred stage never finished: $(network_stage_report "$home" "$root")"
   assert_contains "$(network_stage_report "$home" "$root")" "NEEDS_GH_AUTH" \
     "the deferred stage lost the GitHub-auth verdict it was deferring"
-  assert_not_contains "$(cat "$log")" "tab create" \
-    "the deferred stage relaunched a retired supervisor"
   pass "session start: an unreachable host delays a reported check, not the digest"
 }
 
@@ -1430,15 +1285,15 @@ EOF
 # is asserted deterministically in tests/fm-startup-network.test.sh, where the
 # claim can be set up directly instead of raced against digest composition.
 test_deferred_result_reaches_the_agent_when_the_digest_cannot_print_it() {
-  local rec root home fakebin mate log hstate queue
-  rec=$(prepare_session_start_herdr_secondmate secondmate-wake-once)
-  IFS='|' read -r root home fakebin mate log hstate <<EOF
+  local rec root home fakebin queue
+  rec=$(prepare_session_start_network_world wake-once)
+  IFS='|' read -r root home fakebin <<EOF
 $rec
 EOF
   install_slow_gh "$fakebin" 8
   queue="$home/state/.wake-queue"
 
-  run_session_start_herdr_secondmate "$root" "$home" "$fakebin" "$mate" "$log" "$hstate" >/dev/null
+  FM_FAKE_HARNESS_PID=$$ run_session_start "$home" "$root" "$fakebin:$BASE_PATH" >/dev/null
   wait_for_network_stage "$home" "$root" 60 || fail "the deferred stage never finished"
   wait_for_network_wake "$home" 60 || fail "the deferred stage never settled wake delivery"
   assert_grep 'check	startup-network' "$queue" \
@@ -1913,24 +1768,19 @@ SH
 # --- context re-emit (--reemit) ----------------------------------------------
 
 test_reemit_skips_startup_sweeps_but_keeps_the_wake_drain() {
-  local rec root home fakebin network_report reemit sequence generation
+  local rec root home fakebin reemit sequence generation
   rec=$(new_world reemit)
   IFS='|' read -r root home fakebin <<EOF
 $rec
 EOF
   make_fake_toolchain "$fakebin"
   make_fake_ps_claude "$fakebin"
-  mkdir -p "$home/other-secondmate/state"
-  fm_write_secondmate_meta "$home/state/sm-r.meta" "$home/other-secondmate" "firstmate:fm-sm-r" alpha
   append_wake "$home/state" signal task-r "done: queued after startup" || fail "seed wake failed"
 
-  # A full startup reconciles the secondmate sweep and reports it.
+  # A full startup runs its deferred network stage first.
   FM_FAKE_HARNESS_PID=$$ run_session_start "$home" "$root" "$fakebin:$BASE_PATH" >/dev/null
   wait_for_network_stage "$home" "$root" \
     || fail "the full startup fixture's deferred network stage never published"
-  network_report=$(network_stage_report "$home" "$root")
-  assert_not_contains "$network_report" "SECONDMATE_LIVENESS" \
-    "startup attempted a retired supervisor sweep"
 
   append_wake "$home/state" signal task-r "done: queued after the re-emit too" || fail "seed second wake failed"
   reemit=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$root" FM_FAKE_HARNESS_PID=$$ PATH="$fakebin:$BASE_PATH" \
@@ -1938,7 +1788,6 @@ EOF
     "$SESSION_START" --reemit)
 
   assert_contains "$reemit" "SESSION START (CONTEXT RE-EMIT) - $home" "--reemit did not label itself"
-  assert_not_contains "$reemit" "SECONDMATE_LIVENESS" "--reemit repeated a mutating sweep startup already ran"
   assert_contains "$reemit" "done: queued after the re-emit too" "--reemit did not drain the wake queue"
   [ -s "$home/state/.wake-queue" ] || fail "--reemit removed the wake before its handling acknowledgement"
   sequence=$(printf '%s\n' "$reemit" | sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' | tail -1)

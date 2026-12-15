@@ -49,28 +49,9 @@ SH
 make_world() { # <name>
   WORLD="$TMP_ROOT/$1"
   MAIN="$WORLD/main"
-  MATE="$WORLD/mate"
-  mkdir -p "$WORLD/root" "$MAIN"/{state,data,config,projects} "$MATE"/{state,data,config,projects,bin}
-  : > "$MATE/AGENTS.md"
+  mkdir -p "$WORLD/root" "$MAIN"/{state,data,config,projects}
   make_tools "$WORLD"
   : > "$WORLD/forge.log"
-}
-
-bind_secondmate() { # <local|remote>
-  local route=$1
-  printf 'mate\n' > "$MATE/.fm-secondmate-home"
-  if [ "$route" = local ]; then
-    cat > "$MATE/.fm-secondmate-parent" <<EOF
-schema=fm-secondmate-parent.v1
-route=local
-parent_home=$MAIN
-EOF
-  else
-    cat > "$MATE/.fm-secondmate-parent" <<'EOF'
-schema=fm-secondmate-parent.v1
-route=remote
-EOF
-  fi
 }
 
 write_child() { # <home> <id> <status> [spawn-gen]
@@ -90,28 +71,12 @@ write_child() { # <home> <id> <status> [spawn-gen]
   age "$home/state/$id.meta" "$home/state/$id.status" "$home/state/$id.turn-ended"
 }
 
-write_mate_meta() {
-  fm_write_secondmate_meta "$MAIN/state/mate.meta" "$MATE"
-  printf 'working: delegated scope\n' > "$MAIN/state/mate.status"
-  age "$MAIN/state/mate.meta" "$MAIN/state/mate.status"
-}
-
 run_reconcile() { # <home> [--startup]
   local home=$1 option=${2:-}
   PATH="$WORLD/fakebin:$PATH" FM_ROOT_OVERRIDE="$WORLD/root" FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" FM_CONFIG_OVERRIDE="$home/config" \
     FM_INACTIVE_RECONCILE_SECS=60 FM_INACTIVE_CREW_STATE_BIN="$WORLD/fakebin/fm-crew-state.sh" \
     FM_FORGE_LOG="$WORLD/forge.log" "$RECON" scan ${option:+"$option"}
-}
-
-# The teardown-side entry point: deliver one child's terminal ledger line for a
-# caller holding its meta lock.
-run_report() { # <home> <child>
-  local home=$1 child=$2
-  PATH="$WORLD/fakebin:$PATH" FM_ROOT_OVERRIDE="$WORLD/root" FM_HOME="$home" \
-    FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" FM_CONFIG_OVERRIDE="$home/config" \
-    FM_INACTIVE_CREW_STATE_BIN="$WORLD/fakebin/fm-crew-state.sh" \
-    FM_FORGE_LOG="$WORLD/forge.log" "$RECON" report "$child"
 }
 
 wake_count() { # <home> <key prefix>
@@ -165,35 +130,8 @@ test_main_direct_terminal_presentation_receipt() {
   pass "main direct terminal presentation has a durable receipt"
 }
 
-# An unpushed CI-ready ship done: is not a parent-facing ready signal. The
-# ledger pass reads the child's line before any PR is recorded for it, so the
-# gate tests the worker copy's HEAD.
-
-
-# The ledger pass runs on every poll, so a ship done: already delivered does
-# not pay for the git reachability check again.
-
-
-# A secondmate delivers a child's terminal ledger line to the parent on the
-# very next poll, from the ledger alone: no current-state read, no inactive
-# cadence, and no line appended by the mate model. The delivery carries the
-# child's note, recorded PR, delivery mode, and merge posture, happens once,
-# and takes the outcome away from the inactive path so it is never reported
-# twice.
-
-
-# A terminal record written as a multi-line block belongs to the ledger path
-# whether the block lands before or during the state read: it is delivered once,
-# under the ledger's own outcome key, and the inactive fallback stays out of it.
-
-
-# A child that dies mid-prose cannot hide an outcome its run already proves: an
-# unterminated continuation line states no terminal event, so the inactive
-# fallback still reports the attributed failure upward.
-
-
-# A persistent child that keeps appending routine prose after one terminal
-# outcome does not mint a fresh parent event per sentence: the inactive receipt
+# A child that keeps appending routine prose after one terminal outcome does
+# not mint a fresh wake per sentence: the inactive receipt
 # identity binds the incarnation, task, terminal state, and PR only, never the
 # child's last status line.
 test_inactive_receipt_ignores_later_status_prose() {
@@ -211,15 +149,6 @@ test_inactive_receipt_ignores_later_status_prose() {
   [ "$(outcome_count "$MAIN" pending)" = 1 ] || fail "changed prose created a second terminal receipt"
   pass "later status prose does not change inactive terminal receipt identity"
 }
-
-# A busy child cannot keep later ledger outcomes from being visited, and is
-# retried on the next poll after its lifecycle lock becomes available.
-
-
-# A scout's done line carries its report pointer, a failed line is delivered
-# under the failed verb, and a later terminal line after recovery is a new
-# delivery rather than a suppressed duplicate.
-
 
 # A PR URL a worker only ever mentioned in prose is never claimed as the
 # task's delivered PR: without a recorded PR, only a terminal line in the
@@ -247,54 +176,6 @@ test_pr_field_requires_recorded_pr_or_ready_signal_line() {
   assert_contains "$row" 'pr=https://example.test/owner/repo/pull/1' "recorded PR was lost"
   pass "terminal announcements carry recorded PRs and never synthesize prose or scout delivery claims"
 }
-
-# If a terminal ledger line lands while the authoritative state read is in
-# flight, the ledger path remains the single owner on the next poll.
-
-
-# A terminal append can land after the inactive path's final ledger read but
-# before its already-selected outcome is observed on the next poll. The receipt
-# store reconciles that ledger event with the fallback delivery, while a later
-# same-state completion remains independently deliverable.
-
-
-# An intervening progress line means the next terminal line is a new completion,
-# not a late ledger rendering of the inactive fallback.
-
-
-# Receipt identity covers the complete terminal ledger line even when the
-# captain-facing rendering truncates two long notes to the same text.
-
-
-# A line still being appended has no trailing newline yet and must wait.
-
-
-# The remote route delivers the same line into this home's parent-replies
-# input, once.
-
-
-# A ship done: the gate accepted stays owed while its parent write is pending.
-# Teardown removes the worktree before `report`, so the retry delivers that
-# line instead of re-testing a copy that no longer exists.
-
-
-# `report <child>` is the teardown-side delivery: it delivers or says nothing
-# is owed with 0, and returns non-zero only when the channel cannot be written.
-
-
-# Teardown calls report while holding the child's metadata lock. A concurrent
-# scan may hold the scan lock while waiting for that metadata lock, so report
-# must not wait for the scan lock in the opposite order.
-
-
-
-
-# A present invalid identity marker cannot turn a secondmate home into a main
-# home. The original child state remains available after the routing alarm.
-
-
-# A remote child route writes the existing mirror input once even across restarts.
-
 
 # Reusing a task id creates a separate receipt for the new spawned worker even
 # when its terminal state and status text match the retired worker exactly.
@@ -332,7 +213,7 @@ test_legacy_metadata_rewrite_keeps_receipt_identity() {
   [ "$(outcome_count "$MAIN" pending)" = 1 ] \
     || fail "legacy metadata rewrite changed the terminal receipt identity"
   [ "$(wake_count "$MAIN" 'inactive-outcome:')" = 1 ] \
-    || fail "legacy metadata rewrite duplicated the parent report"
+    || fail "legacy metadata rewrite duplicated the terminal report"
   pass "legacy metadata rewrites preserve terminal receipt identity"
 }
 
@@ -417,9 +298,8 @@ test_nonterminal_and_captain_held_states_do_not_report() {
   pass "nonterminal and captain-held workers remain outside inactive terminal reporting"
 }
 
-# The actual watcher poll invokes the helper, while an idle secondmate remains
-# exempt from wedge escalation and emits no false wake.
-test_watcher_hook_and_idle_secondmate_exemption() {
+# The actual watcher poll invokes the helper.
+test_watcher_hook_reports_terminal_loss() {
   local out pid i
   make_world watcher; write_child "$MAIN" child 'done: green'; prime_seen "$MAIN/state" "$MAIN/state/child.status"
   out="$WORLD/watch.out"
@@ -437,20 +317,8 @@ test_watcher_hook_and_idle_secondmate_exemption() {
   done
   wait "$pid" 2>/dev/null || true
   grep -Fq 'check: inactive-outcome' "$out" || fail "watcher did not surface its reconciliation result"
-
-  make_world idle-secondmate; bind_secondmate local; write_mate_meta; prime_seen "$MAIN/state" "$MAIN/state/mate.status"
-  PATH="$WORLD/fakebin:$PATH" FM_HOME="$MAIN" FM_STATE_OVERRIDE="$MAIN/state" FM_POLL=1 FM_SIGNAL_GRACE=1 \
-    FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$WORLD/idle.out" 2>&1 &
-  pid=$!; sleep 2; kill -0 "$pid" 2>/dev/null || fail "idle secondmate watcher exited unexpectedly"; reap "$pid"
-  grep -F 'stale:' "$WORLD/idle.out" >/dev/null && fail "idle secondmate was treated as a wedge"
-  [ ! -s "$MAIN/state/.wake-queue" ] || fail "idle secondmate emitted a false wake"
-  pass "watcher hook wakes for terminal loss and preserves idle secondmate exemption"
+  pass "watcher hook wakes for terminal loss"
 }
-
-# The real watcher poll in a secondmate home delivers a child's terminal ledger
-# line to the parent channel on its first cycle, with no line appended by the
-# mate and no wake needed in the mate home for it.
-
 
 # A stalled authoritative state read consumes only the aggregate scan budget.
 # The durable scan position lets the next invocation reach the following child.
@@ -504,13 +372,6 @@ test_full_scan_budget_includes_wake_lock_wait() {
   [ "$elapsed" -le 4 ] || fail "wake lock wait exceeded aggregate scan budget (${elapsed}s)"
   pass "aggregate scan budget includes durable wake operations"
 }
-
-# A secondmate home seeded without its parent binding cannot report ANY terminal
-# outcome upward, and every later one fails for the same reason. The diagnostic
-# has to name the binding, or three weeks of identical failures read as three
-# weeks of unrelated report failures.
-
-
 
 # Forge command shims fail loudly. A successful scan proves this path never uses
 # them while reconciling a local terminal outcome.
@@ -779,7 +640,6 @@ test_empty_recovery_ack_preserves_unpresented_outcomes() {
   pass "empty recovery preserves changed logs, unseen outcomes, and newer recovery generations"
 }
 
-
 test_status_receipts_do_not_deadlock_cleanup
 test_status_ack_retires_only_its_captured_snapshot
 test_handled_status_wake_suppresses_inactive_duplicate
@@ -796,7 +656,7 @@ test_relaunch_cannot_replace_metadata_during_state_snapshot
 test_heartbeat_cap_does_not_delay_reconciliation
 test_scan_marker_replaces_symlink_safely
 test_nonterminal_and_captain_held_states_do_not_report
-test_watcher_hook_and_idle_secondmate_exemption
+test_watcher_hook_reports_terminal_loss
 test_stalled_state_read_is_bounded_and_scan_progresses
 test_full_scan_budget_includes_wake_lock_wait
 test_reconciliation_never_calls_forge

@@ -18,15 +18,21 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 RAW_TARGET=$1
 N=${2:-40}
 
-REMOTE_META=$(fm_backend_meta_for_selector "$RAW_TARGET" "$STATE" 2>/dev/null || true)
-if [ -n "$REMOTE_META" ] && { [ "$(fm_meta_get "$REMOTE_META" kind)" = secondmate ] || [ -n "$(fm_meta_get "$REMOTE_META" remote_host)" ]; }; then
-  echo "error: persistent supervisor endpoint capture is unsupported; private records and endpoints are preserved" >&2
-  exit 1
+TARGET_META=$(fm_backend_meta_for_selector "$RAW_TARGET" "$STATE" 2>/dev/null || true)
+T=$(fm_backend_resolve_selector "$RAW_TARGET" "$STATE")
+if [ -z "$TARGET_META" ]; then
+  TARGET_META=$(fm_backend_meta_for_window "$T" "$STATE" 2>/dev/null || true)
+fi
+if [ -n "$TARGET_META" ]; then
+  if ! fm_meta_is_worker "$TARGET_META"; then
+    echo "error: $RAW_TARGET is not a ship or scout task record; its endpoint is not captured" >&2
+    exit 1
+  fi
+  BACKEND=$(fm_backend_of_meta "$TARGET_META")
+else
+  BACKEND=herdr
 fi
 
-T=$(fm_backend_resolve_selector "$RAW_TARGET" "$STATE")
-
-BACKEND=$(fm_backend_of_selector "$RAW_TARGET" "$T" "$STATE")
 EXPECTED_LABEL=$(fm_backend_expected_label_of_selector "$RAW_TARGET" "$STATE")
 
 fm_backend_capture "$BACKEND" "$T" "$N" "$EXPECTED_LABEL"

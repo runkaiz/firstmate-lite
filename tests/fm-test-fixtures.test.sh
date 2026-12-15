@@ -167,22 +167,6 @@ test_no_mistakes_version_constant() {
   pass "fake no-mistakes --version is the shared constant and overridable"
 }
 
-test_no_mistakes_init_doctor_markers() {
-  local fakebin dir rc
-  dir="$TMP_ROOT/nm-init"
-  mkdir -p "$dir"
-  fakebin=$(fm_fakebin "$dir")
-  fm_test_fake_no_mistakes_init_doctor "$fakebin"
-  ( cd "$dir" && "$fakebin/no-mistakes" init )
-  assert_present "$dir/.no-mistakes-init" "init did not touch the marker"
-  ( cd "$dir" && "$fakebin/no-mistakes" doctor )
-  assert_present "$dir/.no-mistakes-doctor" "doctor did not touch the marker"
-  rc=0
-  ( cd "$dir" && "$fakebin/no-mistakes" axi ) || rc=$?
-  expect_code 2 "$rc" "unknown no-mistakes verb should exit 2"
-  pass "init/doctor no-mistakes stub touches markers and refuses other verbs"
-}
-
 test_fake_gh_and_gh_axi() {
   local fakebin out
   fakebin=$(fm_fakebin "$TMP_ROOT/gh")
@@ -229,16 +213,14 @@ test_spawn_herdr_and_fakebin() {
   pass "spawn fakebin models herdr workspaces, tabs, pane cwd, typed payloads, and extra tools"
 }
 
-test_send_stubs_and_ssh() {
-  local fakebin log ssh_log out screen
+test_send_stubs() {
+  local fakebin log out screen
   fakebin=$(make_stubs "$TMP_ROOT/send")
   fm_test_fake_herdr_pane "$fakebin" wx tx wx:p1
   log="$TMP_ROOT/send/send.log"
-  ssh_log="$TMP_ROOT/send/ssh.log"
   screen="$TMP_ROOT/send/screen"
   printf '╭────╮\n│    │\n╰────╯\n' > "$screen"
   : > "$log"
-  fm_test_fake_ssh "$fakebin"
   FM_SEND_LOG="$log" "$fakebin/herdr" pane send-text wx:p1 'hello steer' --session fm-test
   assert_grep 'hello steer' "$log" "send stubs did not log the typed payload"
   out=$(FM_FAKE_HERDR_SCREEN="$screen" "$fakebin/herdr" pane read wx:p1 --session fm-test)
@@ -248,11 +230,7 @@ test_send_stubs_and_ssh() {
   esac
   out=$(FM_FAKE_HERDR_AGENT_STATUS=idle "$fakebin/herdr" agent get wx:p1 --session fm-test | jq -r '.result.agent.agent_status')
   [ "$out" = idle ] || fail "fake herdr agent get should report the configured status, got '$out'"
-  printf 'ignored\n' | FM_SSH_LOG="$ssh_log" "$fakebin/fake-ssh" host -- cmd
-  assert_grep 'host -- cmd' "$ssh_log" "fake ssh did not record argv"
-  FM_FAKE_SSH_RC=7 "$fakebin/fake-ssh" x < /dev/null
-  expect_code 7 $? "fake ssh should honor FM_FAKE_SSH_RC"
-  pass "send stubs log typed text, render a supplied screen, and fake ssh records argv with a controllable exit"
+  pass "send stubs log typed text and render a supplied screen"
 }
 
 test_spawn_home_layout() {
@@ -447,8 +425,7 @@ test_inherited_git_location_isolation || fail "Git fixture location isolation"
 test_agent_standin_survives_a_multicall_sleep || fail "agent stand-in multicall case"
 test_touch_epoch_preserves_repeated_dst_hour
 test_no_mistakes_version_constant
-test_no_mistakes_init_doctor_markers
 test_fake_gh_and_gh_axi
 test_spawn_herdr_and_fakebin
-test_send_stubs_and_ssh
+test_send_stubs
 test_spawn_home_layout

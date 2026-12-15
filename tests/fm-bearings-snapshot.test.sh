@@ -90,21 +90,11 @@ record_claude_state() {  # <state-dir> <id> <busy|idle>
     --source claude-hook --event "$event"
 }
 
-fixture_mate_home() {  # <parent-home>
-  printf '%s/%s-secondmate-home\n' "$TMP_ROOT" "$(basename "$1")"
-}
-
-# Standard fixture: a ship task with a recorded PR, a scout task with a report, a
-# secondmate with a MASKED open decision (needs-decision then a later unrelated
-# done), and a backlog with a superseded queued item.
+# Standard fixture: a ship task with a recorded PR, a scout task with a report,
+# a declared external wait, and a backlog with a superseded queued item.
 write_fixture() {  # <home>
-  local home=$1 mate
-  mate=$(fixture_mate_home "$home")
-  mkdir -p "$home/projects/ship-wt" "$home/data/scout-x" "$mate/data" "$mate/state" "$mate/config" "$mate/projects" "$mate/bin"
-  printf '# Firstmate fixture\n' > "$mate/AGENTS.md"
-  printf 'mate\n' > "$mate/.fm-secondmate-home"
-  printf -- '- mate - fixture domain (home: %s; scope: fixture work; projects: firstmate; added 2026-07-11)\n' \
-    "$mate" > "$home/data/secondmates.md"
+  local home=$1
+  mkdir -p "$home/projects/ship-wt" "$home/data/scout-x"
   cat > "$home/data/backlog.md" <<EOF
 ## In flight
 - [ ] ship-task - Ship the thing (repo: firstmate) (kind: ship) (since 2026-07-11)
@@ -138,17 +128,6 @@ EOF
     "mode=scout"
   record_claude_state "$home/state" scout-x idle
   printf 'done: report ready\n' > "$home/state/scout-x.status"
-  fm_write_meta "$home/state/mate.meta" \
-    "window=fm-test:wmate:p1" "backend=herdr" "endpoint_task_id=mate" "herdr_session=fm-test" "herdr_workspace_id=wmate" "herdr_tab_id=wmate:t1" "herdr_pane_id=wmate:p1" \
-    "worktree=$mate" \
-    "project=$mate" \
-    "harness=codex" \
-    "kind=secondmate" \
-    "mode=secondmate" \
-    "home=$mate" \
-    "projects=firstmate"
-  printf 'needs-decision [key=race]: pick subscribe order\n' > "$home/state/mate.status"
-  printf 'done: an unrelated subtask finished\n' >> "$home/state/mate.status"
   fm_write_meta "$home/state/external-wait.meta" \
     "window=fm-test:wexternal-wait:p1" "backend=herdr" "endpoint_task_id=external-wait" "herdr_session=fm-test" "herdr_workspace_id=wexternal-wait" "herdr_tab_id=wexternal-wait:t1" "herdr_pane_id=wexternal-wait:p1" \
     "worktree=$home/projects/ship-wt" \
@@ -158,28 +137,7 @@ EOF
     "mode=no-mistakes"
   record_claude_state "$home/state" external-wait idle
   printf 'paused: declared external-wait for upstream release\n' > "$home/state/external-wait.status"
-  # The secondmate's OWN home backlog records a merge it managed. This lands in the
-  # secondmate home, never the main backlog, so landed-work views only see it via the
-  # bounded cross-home Done roll-up.
-  cat > "$mate/data/backlog.md" <<'EOF'
-## In flight
-- [ ] mate - Decide subscription order (repo: firstmate) (kind: ship) (since 2026-07-11)
-
-## Queued
-- [ ] mate-decision-race - Choose subscription order (repo: firstmate) (kind: captain) (hold: captain choice pending) (hold-kind: captain)
-
-## Done
-- [x] mate-landed - Secondmate-managed fix https://github.com/kunchenguid/firstmate/pull/50 (repo: firstmate) (kind: ship) (merged 2026-07-11)
-EOF
-  mkdir -p "$mate/projects/mate"
-  fm_write_meta "$mate/state/mate.meta" \
-    "window=fm-test:wmate:p1" "backend=herdr" "endpoint_task_id=mate" "herdr_session=fm-test" "herdr_workspace_id=wmate" "herdr_tab_id=wmate:t1" "herdr_pane_id=wmate:p1" "worktree=$mate/projects/mate" "project=firstmate" \
-    "harness=claude" "kind=ship" "mode=no-mistakes"
-  record_claude_state "$mate/state" mate idle
-  printf 'needs-decision [key=race]: pick subscribe order\n' > "$mate/state/mate.status"
 }
-
-
 
 run() {  # <home> <fakebin> <args...>
   local home=$1 fakebin=$2; shift 2
@@ -193,119 +151,6 @@ run_captain() {  # <home> <fakebin> <command args...>
     FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_CONFIG_OVERRIDE="$home/config" "$ROOT/bin/fm-captain-hold.sh" "$@"
 }
-
-write_remote_home_summary() {  # <remote-home> <generated-epoch>
-  local home=$1 epoch=$2
-  mkdir -p "$home/state"
-  jq -n --arg home "$home" --argjson epoch "$epoch" '{
-    schema:"fm-secondmate-home-summary.v1",
-    hold_classifier_schema:"fm-captain-hold-buckets.v1",
-    generated:"2026-09-01T22:00:00Z",generated_epoch:$epoch,home:$home,
-    valid:true,reason:null,invalidity:{kind:null,ids:[]},state:"captain_decision",
-    active_children:[],
-    decisions_open:[
-      {id:"remote-parked",key:"remote-parked",verb:"captain-hold",summary:"Remote parked hold",reason:"parked",hold_until:null,hold_bucket:"live",hold_age_days:null,source:"backlog"},
-      {id:"remote-aged",key:"remote-aged",verb:"captain-hold",summary:"Remote aged hold",reason:"choose a route",hold_until:null,hold_bucket:"aged",hold_age_days:40,source:"backlog"}
-    ],holds:[],
-    queued:[
-      {id:"remote-parked",title:"Remote parked hold",blocked_by:null,blocked_by_ids:[],unresolved_blocker_ids:[],blocked_reason:null,hold_reason:"parked",hold_kind:"captain",hold_until:null,hold_bucket:"live",hold_age_days:null,captain_actionable:true,repo:"firstmate",kind:"captain"},
-      {id:"remote-aged",title:"Remote aged hold",blocked_by:null,blocked_by_ids:[],unresolved_blocker_ids:[],blocked_reason:null,hold_reason:"choose a route",hold_kind:"captain",hold_until:null,hold_bucket:"aged",hold_age_days:40,captain_actionable:false,repo:"firstmate",kind:"captain"}
-    ],landed:[],endpoints:[],
-    counts:{active_children:0,decisions_open:2,holds:0,queued:2,landed:0,endpoints:0},omitted:[]
-  }' > "$home/state/home-summary.json"
-}
-
-# End-to-end Domain Alpha regression fixture.
-# The parent event claims Phase 7 started, while the registered home has no child
-# metadata, every sample-rollout item is Done, and only an external legal hold remains.
-write_domain_alpha_fixture() {  # <parent-home> <secondmate-home>
-  local home=$1 mate=$2 i
-  mkdir -p "$mate/state" "$mate/data" "$mate/config" "$mate/projects" "$mate/bin"
-  printf '# Firstmate fixture\n' > "$mate/AGENTS.md"
-  printf 'domain-alpha\n' > "$mate/.fm-secondmate-home"
-  printf -- '- domain-alpha - sample rollout (home: %s; scope: sample rollout and legal release; projects: sample; added 2026-07-13)\n' \
-    "$mate" > "$home/data/secondmates.md"
-  fm_write_secondmate_meta "$home/state/domain-alpha.meta" "$mate" "" sample
-  printf 'working [key=phase7]: Phase 7 started\n' > "$home/state/domain-alpha.status"
-  cat > "$mate/data/backlog.md" <<'EOF'
-## In flight
-
-## Queued
-- [ ] legal-release - Release approval blocked-by: external-legal - external legal dependency (repo: sample) (kind: ship)
-
-## Done
-EOF
-  i=1
-  while [ "$i" -le 7 ]; do
-    printf -- '- [x] phase%s - Sample rollout Phase %s (repo: sample) (kind: ship) (done 2026-07-%02d)\n' \
-      "$i" "$i" "$i" >> "$mate/data/backlog.md"
-    i=$((i + 1))
-  done
-  refresh_local_secondmate_ledgers "$home"
-}
-
-# This is the Domain Alpha failure shape exactly: the structured home says Phase 7 is Done
-# and no child is active, so the stale parent event must never become Underway.
-
-
-
-
-
-
-
-
-
-
-make_valid_secondmate_home() {  # <id> <home>
-  local id=$1 home=$2
-  mkdir -p "$home/state" "$home/data" "$home/config" "$home/projects" "$home/bin"
-  printf '# Firstmate fixture\n' > "$home/AGENTS.md"
-  printf '%s\n' "$id" > "$home/.fm-secondmate-home"
-  cat > "$home/data/backlog.md" <<'EOF'
-## In flight
-
-## Queued
-
-## Done
-EOF
-}
-
-append_secondmate_registry() {  # <parent> <id> <home>
-  printf -- '- %s - fixture domain (home: %s; scope: fixture; projects: sample; added 2026-07-13)\n' \
-    "$2" "$3" >> "$1/data/secondmates.md"
-}
-
-append_landed_row() {  # <secondmate-home> <id> <title> <date>
-  printf -- '- [x] %s - %s (repo: firstmate) (kind: ship) (merged %s)\n' \
-    "$2" "$3" "$4" >> "$1/data/backlog.md"
-}
-
-make_landed_secondmate() {  # <parent> <id>
-  local parent=$1 id=$2 mate
-  mate="$TMP_ROOT/$(basename "$parent")-$id-home"
-  make_valid_secondmate_home "$id" "$mate"
-  append_secondmate_registry "$parent" "$id" "$mate"
-  printf '%s\n' "$mate"
-}
-
-write_parent_secondmate_event() {  # <parent> <id> <home> <note>
-  fm_write_secondmate_meta "$1/state/$2.meta" "$3" "" sample
-  printf 'working [key=%s]: %s\n' "$2" "$4" > "$1/state/$2.status"
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 test_current_landed_baseline_is_repeatable_and_prior_report_independent() {
   local home fakebin one two
@@ -390,8 +235,6 @@ test_toon_json_parity() {
   done
   pass "TOON and JSON are parity representations of the same model"
 }
-
-
 
 test_report_pointers_surface() {
   local home fakebin json
@@ -831,11 +674,6 @@ test_completed_scout_report_not_pending() {
   pass "a completed scout with decision-like report prose is a pointer, not pending"
 }
 
-# Recently Landed must include merges a secondmate managed. Those completion records
-# live in the secondmate home's OWN backlog, not the main one, so the projection must
-# roll them up. Local, deterministic, no GitHub call.
-
-
 # Recently Landed accepts only the artifact owned by a row's task kind and
 # completion path. Answered captain questions are the negative boundary.
 test_landed_accepts_only_kind_owned_delivery_artifacts() {
@@ -1045,24 +883,9 @@ EOF
   pass "kind fallback matches tasks-axi word boundaries and preserves scout deliveries"
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # The roll-up stays bounded: a per-home cap and an overall cap, both disclosed in
 # omitted[], with --all-landed as the counted expansion knob. This also covers the
 # previously-silent main-home landed truncation.
-
 
 # Bearings projects authoritative structured state rather than inventing return
 # policy. A live blocked child remains a live in-flight record with state=blocked
@@ -1087,8 +910,8 @@ test_live_blocker_is_not_charted_queue_work() {
 # Captain's Call is populated only from the durable keyed open-decision set. The
 # anti-leak guard: action-free highlights - a working task, a completed scout,
 # queued/gated items, landed work - must never surface as an open decision, so they
-# cannot leak into Captain's Call. The standard fixture has exactly one genuine open
-# decision (the secondmate's structured captain hold).
+# cannot leak into Captain's Call. The standard fixture has no genuine open
+# decision.
 test_captains_call_anti_leak() {
   local home fakebin json canonical
   home=$(make_home anti-leak); write_fixture "$home"
@@ -1101,7 +924,6 @@ test_captains_call_anti_leak() {
       and ([$bearings.decisions_open[].id] | index("scout-x") | not)
       and ([$bearings.decisions_open[].id] | index("external-wait") | not)
       and ([$bearings.decisions_open[].id] | index("done-a") | not)
-      and ([$bearings.decisions_open[].id] | index("mate-landed") | not)
       and ([$bearings.decisions_open[].id] | index("live-gate") | not)
       and ([$bearings.decisions_open[].id] | index("dead-gate") | not)
   ' >/dev/null || fail "only genuine open decisions may feed Captain's Call: $json"
@@ -1114,7 +936,6 @@ test_captains_call_anti_leak() {
 test_main_orphan_in_flight_is_disclosed_not_invented() {
   local home fakebin json canonical
   home=$(make_home main-orphan)
-  : > "$home/data/secondmates.md"
   cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
 - [ ] only-orphan - Structured in flight without meta (repo: firstmate) (kind: ship) (since 2026-07-11)
@@ -1148,7 +969,6 @@ EOF
 test_main_unstructured_current_is_disclosed_with_structured_sibling() {
   local home fakebin json canonical
   home=$(make_home main-unstructured)
-  : > "$home/data/secondmates.md"
   mkdir -p "$home/projects/structured-ship"
   cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
@@ -1193,7 +1013,6 @@ EOF
 test_main_orphan_counterfactual_meta_clears_inventory_warning() {
   local home fakebin json_before json_after
   home=$(make_home main-orphan-counterfactual)
-  : > "$home/data/secondmates.md"
   mkdir -p "$home/projects/orphan-ship"
   cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
@@ -1240,21 +1059,8 @@ EOF
   pass "counterfactual meta clears main inventory warning and projects the live task"
 }
 
-seed_working_child() {  # <mate-home> <id> <doing> [repo]
-  local mate=$1 id=$2 doing=$3 repo=${4-sample} repo_field=
-  mkdir -p "$mate/projects/$id"
-  [ -z "$repo" ] || repo_field=" (repo: $repo)"
-  printf -- '- [ ] %s - %s%s (kind: ship) (since 2026-07-13)\n' \
-    "$id" "$doing" "$repo_field" >> "$mate/data/backlog.md"
-  fm_write_meta "$mate/state/$id.meta" \
-    "window=fm-test:w$id:p1" "backend=herdr" "endpoint_task_id=$id" "herdr_session=fm-test" "herdr_workspace_id=w$id" "herdr_tab_id=w$id:t1" "herdr_pane_id=w$id:p1" "worktree=$mate/projects/$id" "project=sample" \
-    "harness=claude" "kind=ship" "mode=no-mistakes"
-  record_claude_state "$mate/state" "$id" busy
-  printf 'working: %s\n' "$doing" > "$mate/state/$id.status"
-}
-
 test_working_captain_holds_keep_their_bucket_surfaces() {
-  local home mate fakebin id  json expanded
+  local home fakebin id json expanded
   home=$(make_home working-hold-buckets)
     cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
@@ -1284,7 +1090,7 @@ EOF
   home=$(make_home working-hold-buckets)
   fakebin=$(make_fakebin "$home")
 
-  json=$(FM_SNAPSHOT_SECONDMATE_DECISIONS=1 run "$home" "$fakebin" --json)
+  json=$(run "$home" "$fakebin" --json)
   printf '%s' "$json" | jq -e '
     ([.in_flight[].id] | contains([
       "working-live", "working-live-two", "working-blocked", "working-dated", "working-aged"]))
@@ -1298,7 +1104,7 @@ EOF
       and ([.gates[] | select(.id == "working-aged" and .owner == "(main)" and (.reason | startswith("held 40d")))] | length) == 1
   ' >/dev/null || fail "working captain holds did not surface in Underway and exactly one default decision bucket: $json"
 
-  expanded=$(FM_SNAPSHOT_SECONDMATE_DECISIONS=1 run "$home" "$fakebin" --json --all-decisions --all-queued)
+  expanded=$(run "$home" "$fakebin" --json --all-decisions --all-queued)
   printf '%s' "$expanded" | jq -e '
     ([.in_flight[].id] | contains([
       "working-live", "working-live-two", "working-blocked", "working-dated", "working-aged"]))
@@ -1312,17 +1118,12 @@ EOF
       and ([.gates[] | select(.id == "working-live" or .id == "working-live-two" or .id == "working-blocked"
           or .id == "working-dated" or .id == "working-aged")] | length) == 0
   ' >/dev/null || fail "--all-decisions did not keep working holds Underway and reveal each gate-free: $expanded"
-  pass "working captain holds retain main and secondmate bucket surfaces"
+  pass "working captain holds retain their bucket surfaces"
 }
 
-
-
-
-
 test_newest_filed_gates_are_selected_before_snapshot_bounds() {
-  local home mate fakebin json i
+  local home fakebin json i
   home=$(make_home newest-before-bounds)
-  : > "$home/data/secondmates.md"
   printf '## In flight\n\n## Queued\n' > "$home/data/backlog.md"
   i=1
   while [ "$i" -le 20 ]; do
@@ -1346,10 +1147,8 @@ test_newest_filed_gates_are_selected_before_snapshot_bounds() {
 # board orders Charted Next by the durable filed date, so both facts have to come
 # out of fleet state rather than being invented at render time.
 test_underway_and_gate_rows_carry_the_durable_name_and_filed_date() {
-  local home mate fakebin json
+  local home fakebin json
   home=$(make_home durable-name-filed)
-  : > "$home/data/secondmates.md"
-  mate="$TMP_ROOT/durable-name-home"
   mkdir -p "$home/projects/main-wt"
   cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
@@ -1382,12 +1181,9 @@ EOF
   pass "Underway rows carry the durable task name and gates carry their filed date"
 }
 
-
-
-test_main_captain_readiness_matches_secondmate_projection() {
+test_main_captain_readiness_follows_blocker_state() {
   local home fakebin json
   home=$(make_home main-captain-readiness)
-  : > "$home/data/secondmates.md"
   mkdir -p "$home/projects/prep" "$home/projects/observation"
   cat > "$home/data/backlog.md" <<'EOF'
 ## In flight
@@ -1451,7 +1247,7 @@ EOF
     ([.decisions_open[] | select(.id == "captain-run")] | length) == 1
       and (.gates | any(.id == "captain-run") | not)
   ' >/dev/null || fail "main zero-blocker captain action was not projected exactly once: $json"
-  pass "main and secondmate captain actionability use the same blocker readiness"
+  pass "main captain actionability follows blocker readiness"
 }
 
 test_task_teardown_during_metadata_capture_does_not_abort_snapshot() {
@@ -1724,17 +1520,12 @@ SH
   pass "large local snapshot overlaps local reads with byte-identical serial and concurrent projections"
 }
 
-
-
-
-
 # Landed work whose worker exited is finished, not failed: it keeps a moving row
 # until cleanup and never counts as an unhealthy endpoint, while the same exit
 # without a landing still does.
 test_landed_exited_task_shows_finished_not_gone() {
   local home fakebin json id wt
   home=$(make_home landed-exited)
-  : > "$home/data/secondmates.md"
   fakebin=$(make_fakebin "$home")
   printf '## In flight\n' > "$home/data/backlog.md"
   for id in dead-landed dead-unlanded; do
@@ -1931,7 +1722,7 @@ test_main_orphan_counterfactual_meta_clears_inventory_warning
 test_working_captain_holds_keep_their_bucket_surfaces
 test_newest_filed_gates_are_selected_before_snapshot_bounds
 test_underway_and_gate_rows_carry_the_durable_name_and_filed_date
-test_main_captain_readiness_matches_secondmate_projection
+test_main_captain_readiness_follows_blocker_state
 test_completed_scout_report_not_pending
 test_report_pointers_surface
 test_queued_item_prose_never_hides_it

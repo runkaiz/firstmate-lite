@@ -51,8 +51,7 @@
 # Tear down a finished task: remove its native task copy, close the recorded
 # runtime endpoint,
 # clear volatile state, and transition this home's backlog item for ship and
-# scout tasks before reporting success (a secondmate teardown transitions none,
-# since secondmates are not backlog items), then refresh/prune the project's
+# scout tasks before reporting success, then refresh/prune the project's
 # clone for PR-based ship tasks.
 # A Herdr endpoint whose pane is not confirmed gone after its close REFUSES
 # before any record naming it is removed: those records are the only thing that
@@ -149,8 +148,8 @@
 # before cleanup. Its current working directory is only incidental process
 # state: the same worker remains the owner after changing directory, so cwd can
 # never veto teardown of that exact recorded endpoint.
-# Native removal holds the project-copy lock in the local root Firstmate home's
-# state directory, as resolved by bin/fm-wake-lib.sh's fm_project_copy_lock_path;
+# Native removal holds the project-copy lock in this Firstmate home's state
+# directory, as resolved by bin/fm-wake-lib.sh's fm_project_copy_lock_path;
 # fresh spawns for that project hold the same lock from before allocation
 # through metadata publication.
 # A Herdr presentation journal never authorizes cleanup. Teardown still closes
@@ -161,8 +160,8 @@
 # Projected closes share the presentation-order lock, refuse to close the
 # captain's active tab, and restore the exact response-derived pre-close tab
 # if Herdr's last-pane cleanup focuses an unrelated neighboring workspace.
-# A persistent secondmate record (kind=secondmate) is refused; its private
-# home, records and endpoint are preserved.
+# A task record whose kind is neither ship nor scout is refused; its records
+# and endpoint are preserved.
 # Usage: fm-teardown.sh <task-id> [--force] [--legacy-record]
 #                         [--landed-pr <URL> --landed-head <SHA>]
 #   --landed-pr and --landed-head explicitly supply sibling publication proof
@@ -357,9 +356,14 @@ teardown_stop_finished_native_worker() {
 teardown_stop_finished_native_worker
 
 META="$STATE/$ID.meta"
-if [ -f "$META" ] && [ ! -L "$META" ] && [ "$(fm_meta_get "$META" kind)" = secondmate ]; then
-  echo "REFUSED: persistent secondmate teardown is unsupported; its private home, records and endpoint are preserved" >&2
-  exit 1
+if [ -f "$META" ] && [ ! -L "$META" ]; then
+  case "$(fm_meta_get "$META" kind)" in
+    ''|ship|scout) ;;
+    *)
+      echo "REFUSED: $ID is not a ship or scout task record; teardown preserves its records and endpoint" >&2
+      exit 1
+      ;;
+  esac
 fi
 PROJECT_COPY_LOCK=
 PROJECT_COPY_LOCK_HELD=0
@@ -382,38 +386,16 @@ if [ -f "$META" ] && [ ! -L "$META" ]; then
 fi
 CONTROL_LOCK="$STATE/.control-$ID.lock"
 CONTROL_LOCK_HELD=0
-SM_LIVENESS_LOCK=
 META_LOCK=
 META_LOCK_HELD=0
-DESCENDANT_LOCK_PATHS=()
 teardown_release_locks() {
-  local status=$? i
+  local status=$?
   if declare -F teardown_release_herdr_locks >/dev/null 2>&1; then
     teardown_release_herdr_locks || true
-  fi
-  for ((i=${#DESCENDANT_LOCK_PATHS[@]} - 1; i >= 0; i--)); do
-    fm_lock_release "${DESCENDANT_LOCK_PATHS[$i]}" || true
-  done
-  DESCENDANT_LOCK_PATHS=()
-  if [ -n "${HANDOFF_WAKE_RETIRE_LOCK:-}" ]; then
-    fm_lock_release "$HANDOFF_WAKE_RETIRE_LOCK" || true
-    HANDOFF_WAKE_RETIRE_LOCK=
-  fi
-  if [ -n "${LOCAL_HANDOFF_LOCK:-}" ]; then
-    fm_lock_release "$LOCAL_HANDOFF_LOCK" || true
-    LOCAL_HANDOFF_LOCK=
-  fi
-  if [ -n "${LOCAL_REGISTRY_LOCK:-}" ]; then
-    fm_lock_release "$LOCAL_REGISTRY_LOCK" || true
-    LOCAL_REGISTRY_LOCK=
   fi
   if [ "$META_LOCK_HELD" = 1 ]; then
     fm_lock_release "$META_LOCK" || true
     META_LOCK_HELD=0
-  fi
-  if [ -n "${SM_LIVENESS_LOCK:-}" ]; then
-    fm_lock_release "$SM_LIVENESS_LOCK" || true
-    SM_LIVENESS_LOCK=
   fi
   if [ "$CONTROL_LOCK_HELD" = 1 ]; then
     fm_lock_release "$CONTROL_LOCK" || true
@@ -449,10 +431,6 @@ fm_backlog_record_present "$META" "task record" "$STATE" || {
 }
 TEARDOWN_META_KIND=$(fm_meta_get "$META" kind)
 [ -n "$TEARDOWN_META_KIND" ] || TEARDOWN_META_KIND=ship
-# A secondmate's endpoint-liveness episodes (bin/fm-secondmate-liveness-lib.sh)
-# serialize on this lock; retirement holds it to the end so no probe or relaunch
-# can act on the route mid-teardown, and its relaunch ledger and park marker are
-# removed with the route instead of surviving for a reused id.
 
 TEARDOWN_META_SPAWN_GEN=
 TEARDOWN_LEGACY_PENDING=0
@@ -526,20 +504,6 @@ if [ "$TEARDOWN_BACKLOG_APPLIES" = 1 ]; then
       ;;
   esac
 fi
-
-LOCAL_HANDOFF_LOCK=
-LOCAL_REGISTRY_LOCK=
-HANDOFF_WAKE_RETIRE_LOCK=
-
-# Validate $STATE/pending-replies for local and remote secondmate retirement:
-# refuse a symlinked directory, any non-regular entry, and any entry whose
-# basename is not a 16-hex correlation id or whose corr_id disagrees with that
-# basename; pin the realpath so later cleanup cannot follow a swapped link
-# target or a crafted confirmation path.
-
-# Remove every parent pending-reply record for $ID, plus its delivery
-# confirmation when present. Shared by local and remote secondmate retirement
-# after the home/route is safely gone.
 
 # This is the first cleanup authorization check. It is metadata-only and must
 # complete before fm-guard, a backend command, file removal, branch deletion,
@@ -1149,7 +1113,7 @@ validate_worktree_teardown_safety() {
   local dirty_raw dirty unpushed_raw unpushed DEFAULT unmerged_raw unmerged branch
   [ -d "$WT" ] || return 0
   case "$KIND" in
-    secondmate|scout) return 0 ;;
+    scout) return 0 ;;
   esac
 
   if ! dirty_raw=$(git -C "$WT" status --porcelain 2>/dev/null); then
@@ -2007,8 +1971,7 @@ rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
   "$STATE/$ID.control-relaunch" "$STATE/$ID.control-relaunch.meta-prior" \
   "$STATE/$ID.control-relaunch.brief-prior" "$STATE/$ID.control-relaunch.note" \
   "$STATE/$ID.reconcile-nudged" \
-  "$STATE/$ID.claude-settings.json" \
-  "$STATE/.secondmate-relaunch-$ID" "$STATE/.secondmate-relaunch-bound-$ID"
+  "$STATE/$ID.claude-settings.json"
 # The steering inbox (bin/fm-task-inbox-lib.sh) is runtime state for the
 # retired endpoint; its removal follows the retirement proofs above and does
 # not attest that every unhandled steer was implemented.
@@ -2046,11 +2009,6 @@ if [ "$BACKLOG_CLOSED" = 1 ]; then
     fi
     exit 1
   fi
-elif [ "$KIND" = secondmate ] && [ ! -e "$STATE" ] && [ ! -L "$STATE" ]; then
-  # A nested remote retirement can keep its route record inside the home being
-  # removed. remove_firstmate_home above already performed that physical
-  # deletion; do not turn its confirmed absence into a false cleanup failure.
-  :
 else
   if [ "$WORKTREE_ALLOCATOR" = git ]; then
     if ! fm_backlog_meta_spawn_gen "$META" "$STATE" \
@@ -2071,11 +2029,9 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
 fi
 fm_lock_release "$META_LOCK"
 META_LOCK_HELD=0
-if [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ]; then
+if [ "$KIND" != scout ] && [ "$MODE" != local-only ]; then
   "$FM_ROOT/bin/fm-fleet-sync.sh" "$PROJ" || true
 fi
-# A secondmate retirement may remove the home containing an overridden control
-# state directory. Do not let the side-band refresh recreate that retired home.
 if [ "$TEARDOWN_LEGACY_ACCEPTED" = 1 ]; then
   echo "teardown $ID complete (window ${T:-none}, worktree $WT, legacy record accepted without spawn_gen: endpoint $TEARDOWN_LEGACY_ENDPOINT, incarnation $TEARDOWN_META_SPAWN_GEN)"
 else

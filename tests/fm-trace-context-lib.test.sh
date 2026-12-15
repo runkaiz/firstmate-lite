@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # tests/fm-trace-context-lib.test.sh - unit tests for the native, default-off
 # W3C trace-context library (bin/fm-trace-context-lib.sh) plus structural checks
-# that bin/fm-spawn.sh wires it in at the pre-launch injection seam and that the
-# capability is inherited into secondmate homes. Pure functions, no backend and
-# no live spawn required.
+# that bin/fm-spawn.sh wires it in at the pre-launch injection seam. Pure
+# functions, no backend and no live spawn required.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -149,23 +148,21 @@ out=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_OFF" "$NOMETA")
 fm_trace_context_valid "$out" || fail "enabled resolve must mint a valid traceparent: $out"
 pass "resolve mints a valid traceparent when enabled"
 
-# --- secondmate home-session boundary ---------------------------------------
-# fm-spawn launches every Secondmate with the primary session's non-empty frozen
-# FM_TRACE_CONTEXT decision. The Secondmate resolves it at its own session start.
-# Its own launch-time TRACEPARENT stays in its process environment for its whole
-# life, but that is the Secondmate's agent identity, never a parent: every task
-# it spawns must root a fresh trace, or unrelated routed tasks would accumulate
-# into one ever-growing trace per Secondmate.
+# --- session boundary --------------------------------------------------------
+# A non-empty frozen FM_TRACE_CONTEXT decision wins over later config-file
+# state. An ambient TRACEPARENT in the spawning environment is never a parent:
+# every task must root a fresh trace, or unrelated tasks would accumulate into
+# one ever-growing trace per session.
 PRIMARY_TP='00-abcabcabcabcabcabcabcabcabcabcab-1212121212121212-01'
 saved_tp=${TRACEPARENT-__unset__}
 unset TRACEPARENT
-frozen_off=$(FM_TRACE_CONTEXT=off fm_trace_context_resolve "$CFG_ON" "$WORK/sm-frozen-off.meta")
-[ -z "$frozen_off" ] || fail "a Secondmate launched off must stay disabled even after the config file appears: $frozen_off"
-frozen_on=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_OFF" "$WORK/sm-frozen-on.meta")
-fm_trace_context_valid "$frozen_on" || fail "a Secondmate launched on must stay enabled even while the config file is absent: $frozen_on"
-[ "${frozen_on:3:32}" != "${PRIMARY_TP:3:32}" ] || fail "an enabled Secondmate without an ambient carrier must start a new root"
-routed_a=$(TRACEPARENT="$PRIMARY_TP" FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$WORK/sm-routed-a.meta")
-routed_b=$(TRACEPARENT="$PRIMARY_TP" FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$WORK/sm-routed-b.meta")
+frozen_off=$(FM_TRACE_CONTEXT=off fm_trace_context_resolve "$CFG_ON" "$WORK/frozen-off.meta")
+[ -z "$frozen_off" ] || fail "a session frozen off must stay disabled even after the config file appears: $frozen_off"
+frozen_on=$(FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_OFF" "$WORK/frozen-on.meta")
+fm_trace_context_valid "$frozen_on" || fail "a session frozen on must stay enabled even while the config file is absent: $frozen_on"
+[ "${frozen_on:3:32}" != "${PRIMARY_TP:3:32}" ] || fail "an enabled session without an ambient carrier must start a new root"
+routed_a=$(TRACEPARENT="$PRIMARY_TP" FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$WORK/routed-a.meta")
+routed_b=$(TRACEPARENT="$PRIMARY_TP" FM_TRACE_CONTEXT=on fm_trace_context_resolve "$CFG_ON" "$WORK/routed-b.meta")
 fm_trace_context_valid "$routed_a" || fail "resolving under an ambient TRACEPARENT must still mint a valid carrier (a='$routed_a')"
 fm_trace_context_valid "$routed_b" || fail "resolving under an ambient TRACEPARENT must still mint a valid carrier (b='$routed_b')"
 [ "${routed_a:3:32}" != "${PRIMARY_TP:3:32}" ] && [ "${routed_b:3:32}" != "${PRIMARY_TP:3:32}" ] \
@@ -173,7 +170,7 @@ fm_trace_context_valid "$routed_b" || fail "resolving under an ambient TRACEPARE
 [ "${routed_a:3:32}" != "${routed_b:3:32}" ] \
   || fail "two tasks resolved from one ambient environment must root distinct traces (a='$routed_a' b='$routed_b')"
 [ "$saved_tp" = "__unset__" ] || export TRACEPARENT="$saved_tp"
-pass "Secondmate home-session state stays off or on despite later file state; ambient TRACEPARENT is never adopted, so each routed task roots its own trace"
+pass "frozen session state stays off or on despite later file state; ambient TRACEPARENT is never adopted, so each task roots its own trace"
 
 # --- recovery: a recorded value is reused verbatim, disabled still omits -----
 
@@ -255,18 +252,5 @@ pass "entropy failure omits telemetry safely: mint reports failure, resolve retu
   done
 ) || fail "resolver behavior matrix failed"
 pass "resolver minting, recovery, and disablement are independent of retained harness, backend, kind, and task prose"
-
-# A retired supervisor launch must not mint or publish a new task identity.
-TMP_ROOT=$(fm_test_tmproot fm-trace-context-lib)
-home="$TMP_ROOT/retired-supervisor"
-mkdir -p "$home/state" "$home/data" "$home/config"
-printf 'historical trace identity\n' > "$home/state/retired.meta"
-before=$(cat "$home/state/retired.meta")
-rc=0
-out=$(FM_HOME="$home" "$ROOT/bin/fm-spawn.sh" retired --secondmate 2>&1) || rc=$?
-[ "$rc" -ne 0 ] || fail "retired supervisor launch succeeded"
-assert_contains "$out" 'persistent secondmates are no longer supported' "retired launch lost its refusal"
-[ "$(cat "$home/state/retired.meta")" = "$before" ] || fail "retired launch changed the recorded identity"
-pass "retired supervisor launch preserves its historical identity"
 
 echo "# fm-trace-context-lib.test.sh: all assertions passed"

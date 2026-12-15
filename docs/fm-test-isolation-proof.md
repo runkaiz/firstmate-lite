@@ -207,7 +207,7 @@ The historical proof archive also included the since-retired Pi branch extension
 
 ## Production runner effect of the 2026-09-03 admissions
 
-The table below archives the 2026-09-03 measurements, including the since-removed `secondmate` family.
+The table below archives the 2026-09-03 measurements; the dated total also counts one since-removed family of 21 scripts (1233.1s at `--jobs 1`, 453.4s at `--jobs 4`), whose row is omitted.
 `bin/fm-test-run.sh` owns current family membership and concurrency admission.
 Each family was measured with `bin/fm-test-run.sh --family <name> --jobs <n>` on the same host, back to back, every run reporting 0 failures.
 Together the pairs quantify that dated selection of all three families; the automatic scheduler gives each currently admitted family its own concurrent phase and leaves unproven work in the serial tail.
@@ -215,7 +215,6 @@ Curated `--family`, `--lane`, and `--all` selections remain serial unless the ca
 
 | family | scripts | `--jobs 1` | `--jobs 4` | speedup | recovered |
 |---|---:|---:|---:|---:|---:|
-| `secondmate` | 21 | 1233.1s | 453.4s | 2.72x | 779.7s |
 | `session-bootstrap` | 11 | 756.4s | 286.4s | 2.64x | 470.0s |
 | `standalone` | 28 | 724.6s | 261.1s | 2.78x | 463.5s |
 | total | 60 | 2714.1s | 1000.9s | 2.71x | 1713.2s (28.6 min) |

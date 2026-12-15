@@ -15,8 +15,6 @@
 #                 "STARTUP_MEMORY_BUDGET: invalid config/startup-memory-budget - <reason>",
 #                 "CREW_DISPATCH: invalid config/crew-dispatch.json - <reason>",
 #                 "FLEET_SYNC: <repo>: skipped|recovered|STUCK: <detail>",
-#                 "HOME_SUMMARY: <ledger never published|not republished since
-#                 <stamp>>; <n> failed attempt(s) ... last: <recorded failure>",
 #                 "BACKLOG_RECONCILE: <id>: <what this home could not reconcile>",
 #                 "NATIVE_RESERVATION: native reservation without task record: <path>; <recovery pointer>",
 #                 "BACKLOG_RECONCILE: code-root <file> is not this home's <file>; ...",
@@ -89,11 +87,6 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
-# A preserved retired supervisor home is never operated on.
-if [ -e "$FM_HOME/.fm-secondmate-home" ] || [ -L "$FM_HOME/.fm-secondmate-home" ]; then
-  echo "error: persistent supervisor homes are no longer supported; private home state is preserved" >&2
-  exit 1
-fi
 PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
@@ -152,10 +145,6 @@ network_sweep_authorized() {
   echo "NETWORK_CHECKS: fleet lock ownership changed before $label, so this stale worker skipped that sweep"
   return 1
 }
-
-
-
-
 
 fleet_sync_origin_backed_project_count() {
   local count proj
@@ -240,8 +229,6 @@ fleet_sync() {
   rm -f "$tmp"
 }
 
-
-
 install_cmd() {
   case "$1" in
     node|git|gh|curl|jq|lsof) echo "brew install $1  # or the platform's package manager" ;;
@@ -301,8 +288,8 @@ workflow_delivery_tools() {
       need_github=1; need_validation=1; continue
     fi
     kind=$(fm_meta_get "$meta" kind)
-    # A retired supervisor record (kind=secondmate) is preserved but inert.
-    case "$kind" in scout|secondmate) continue ;; esac
+    # Only a ship record needs delivery tools; any other kind is inert here.
+    case "$kind" in ''|ship) ;; *) continue ;; esac
     mode=$(fm_meta_get "$meta" mode)
     case "$mode" in
       local-only) ;;
@@ -367,10 +354,6 @@ tool_version_at_least() {  # <tool> <min-version>
   parts=$(tool_version_parts "$1") || return 1
   version_parts_at_least "$parts" "$2"
 }
-
-
-
-
 
 crew_dispatch_validate() {
   local file err verified_harnesses
@@ -473,11 +456,7 @@ crew_dispatch_validate() {
 # Same-home record reconciliation. Every ordinary dispatch and completion now
 # moves the backlog row inside the script that moves the task's record
 # (bin/fm-backlog-transition-lib.sh), so remaining recovery cases include a
-# process killed mid-transition and drift this home was already carrying. Heal
-# this home's OWN books on its own
-# restart rather than waiting for a parent's cross-home nudge; the fleet
-# snapshot's classifier and the local snapshot classifier stay as
-# backstops for what this cannot see. Never reads or writes another home.
+# process killed mid-transition and drift this home was already carrying.
 backlog_record_reconcile() {
   local marker meta control_lock meta_lock id row label has_record=0 gate_status backlog_applies=1
   # A fresh home with no state directory has no physical task records to pair.
@@ -578,8 +557,8 @@ backlog_record_reconcile() {
       fm_lock_release "$meta_lock"
       return 2
     fi
-    # Retired supervisor records (kind=secondmate) own no backlog item.
-    if [ "$(fm_meta_get "$meta" kind)" != secondmate ] \
+    # Only ship and scout records own a backlog item.
+    if fm_backlog_kind_owns_item "$(fm_meta_get "$meta" kind)" \
        && [ "$(fm_meta_get "$meta" cleanup_recovery)" != orca ]; then
       row=
       if fm_backlog_row_probe "$DATA" "$id"; then
@@ -650,7 +629,7 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ] && local_phase; then
           echo "error: bootstrap refused unsafe worker record ($FM_BACKLOG_TRANSITION_ERROR)" >&2
           exit 1
         fi
-        if [ "$(fm_meta_get "$BOOTSTRAP_BACKLOG_META" kind)" != secondmate ] \
+        if fm_backlog_kind_owns_item "$(fm_meta_get "$BOOTSTRAP_BACKLOG_META" kind)" \
            && [ "$(fm_meta_get "$BOOTSTRAP_BACKLOG_META" cleanup_recovery)" != orca ]; then
           BOOTSTRAP_BACKLOG_GATE_KIND=ship
           break
@@ -731,7 +710,6 @@ detect_local_config() {
     echo "BOOTSTRAP_INFO: native queue available"
   fi
   detect_code_root_backlog_fork
-  detect_home_summary_publication
 }
 
 # Task-copy allocator check. Native git worktree is the only allocator, so a
@@ -762,56 +740,6 @@ detect_code_root_backlog_fork() {
     [ "$root_copy" -ef "$DATA/$name" ] && continue
     echo "BACKLOG_RECONCILE: code-root $root_copy is not this home's $DATA/$name; tasks-axi wrote the code root instead of this home, so rows in it may be missing here - merge it into this home's copy and move it aside"
   done
-}
-
-# This home's ledger publication is deliberately best-effort: every lifecycle
-# trigger calls it with --best-effort so a failure can never change the result
-# of a session start, a spawn, a teardown, or a watcher poll. That is correct,
-# and it also means a home that never manages to publish says nothing at all -
-# the failures land only in the bounded home-local record nobody reads.
-#
-# So read that same record here, where a session start already looks, and say so
-# once when the evidence is a pattern rather than a blip: the ledger has not
-# been (re)published, and at least FM_HOME_SUMMARY_FAILURE_REPORT attempts have
-# failed since whenever it last was. No new record, no new state, no retry
-# policy - just the existing evidence, surfaced.
-detect_home_summary_publication() {
-  local log="$STATE/.home-summary-refresh.log" ledger="$STATE/home-summary.json"
-  local since='' counted failures last threshold
-  threshold=${FM_HOME_SUMMARY_FAILURE_REPORT:-2}
-  case "$threshold" in ''|*[!0-9]*|0) threshold=2 ;; esac
-  [ -f "$log" ] && [ -r "$log" ] && [ ! -L "$log" ] || return 0
-  if [ -f "$ledger" ] && [ -r "$ledger" ] && [ ! -L "$ledger" ]; then
-    since=$(LC_ALL=C sed -n 's/.*"generated"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-      "$ledger" 2>/dev/null | head -1)
-  fi
-  # Publication and failure stamps have whole-second precision, so failures in
-  # the publication's own second remain quiet until a later failure advances
-  # the record. That bounded delay avoids a precision dependency in bootstrap.
-  counted=$(LC_ALL=C awk -v since="$since" '
-    match($0, /^\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z\]/) {
-      stamp = substr($0, 2, RLENGTH - 2)
-      if (since == "" || stamp > since) {
-        n += 1
-        last = substr($0, RLENGTH + 2)
-      } else if (stamp == since) {
-        same_second += 1
-      }
-    }
-    END {
-      if (since != "" && n > 0) n += same_second
-      printf "%d\t%s", n + 0, last
-    }' "$log" 2>/dev/null) || return 0
-  failures=${counted%%$'\t'*}
-  last=${counted#*$'\t'}
-  case "$failures" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$failures" -ge "$threshold" ] || return 0
-  last=$(printf '%s' "$last" | cut -c1-200)
-  if [ -z "$since" ]; then
-    echo "HOME_SUMMARY: this home has never published state/home-summary.json; $failures failed attempt(s) recorded in state/.home-summary-refresh.log, last: $last"
-  else
-    echo "HOME_SUMMARY: state/home-summary.json has not been republished since $since; $failures failed attempt(s) recorded in state/.home-summary-refresh.log, last: $last"
-  fi
 }
 
 # The order below is the order the diagnostics have always printed in, so a

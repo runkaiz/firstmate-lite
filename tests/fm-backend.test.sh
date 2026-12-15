@@ -216,6 +216,22 @@ test_meta_get_and_backend_of_meta() {
   pass "fm_meta_get / fm_backend_of_meta: read last key=value; a backend-less legacy record reads as tmux"
 }
 
+test_worker_kind_uses_last_value() {
+  local meta=$TMP_ROOT/worker-kind.meta
+  fm_meta_is_worker "$meta" || fail "missing metadata should keep the default worker kind"
+  printf 'backend=herdr\n' > "$meta"
+  fm_meta_is_worker "$meta" || fail "a record without kind should be eligible"
+  printf 'kind=ship\nkind=legacy' > "$meta"
+  if fm_meta_is_worker "$meta"; then
+    fail "a later unsupported kind should override ship"
+  fi
+  printf '\nkind=scout' >> "$meta"
+  fm_meta_is_worker "$meta" || fail "a later scout kind should restore eligibility"
+  printf '\nkind=' >> "$meta"
+  fm_meta_is_worker "$meta" || fail "a later empty kind should use the default worker kind"
+  pass "worker eligibility uses the last kind even without a trailing newline"
+}
+
 test_resolve_selector_three_forms() {
   local state=$TMP_ROOT/resolve-state out
   mkdir -p "$state"
@@ -567,6 +583,7 @@ test_backend_source_shell_portable
 test_backend_source_requires_adapter_file
 test_backend_validate_spawn_accepts_known
 test_meta_get_and_backend_of_meta
+test_worker_kind_uses_last_value
 test_resolve_selector_three_forms
 test_backend_of_selector_matches_explicit_target_meta
 test_spawn_symlinked_project_prefix_avoids_false_refusal

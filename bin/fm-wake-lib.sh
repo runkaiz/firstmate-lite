@@ -100,8 +100,7 @@ fm_pid_identity() {
   # Pin COLUMNS wide so the command column is never cut to the ambient terminal
   # width: the identity is written from a wide shell but re-read inside a
   # narrow-COLUMNS hook, where a truncated command would likewise reject a live
-  # watcher (issue #799). This mirrors fm_pending_reply_pid_identity, which pins the
-  # same width for the same reason.
+  # watcher (issue #799).
   out=$(COLUMNS=10000 LC_ALL=C ps -p "$pid" -o lstart= -o command= 2>/dev/null) || return 1
   [ -n "$out" ] || return 1
   printf '%s\n' "$out" | sed 's/^[[:space:]]*//'
@@ -1356,17 +1355,14 @@ fm_meta_lock_path() {
 # fm_task_set_lock_path: the per-home lock guarding WHICH tasks exist in a home,
 # as opposed to fm_meta_lock_path, which guards one task's record.
 #
-# A per-task lock cannot protect a task that does not exist yet. Forced
-# secondmate teardown enumerates a home's task set, locks what it found, and
-# then re-enumerates while removing; a fresh spawn publishing a record inside
-# that window is invisible to the first enumeration and visible to the second,
-# so it gets destructively processed while never lifecycle-locked (reproduced
-# with real agents: a record published 0.249s after teardown began was removed
-# and its worktree returned to the pool, with both commands reporting success).
-# Holding this lock from enumeration through cleanup makes the two operations
-# serialize: either the spawn publishes first and the teardown's preflight
-# covers it, or the teardown owns the set and the spawn refuses. Both directions
-# fail closed.
+# A per-task lock cannot protect a task that does not exist yet. An operation
+# that enumerates a home's task set, locks what it found, and then re-enumerates
+# while removing would see a fresh spawn publishing a record inside that window
+# only on the second enumeration, so that record would be destructively
+# processed while never lifecycle-locked. Holding this lock from enumeration
+# through cleanup makes the two operations serialize: either the spawn publishes
+# first and the enumerating operation's preflight covers it, or that operation
+# owns the set and the spawn refuses. Both directions fail closed.
 fm_task_set_lock_path() {  # <state-dir>
   local state=$1
   [ -n "$state" ] || return 1
@@ -1374,125 +1370,16 @@ fm_task_set_lock_path() {  # <state-dir>
   printf '%s/.task-set.lock\n' "$state"
 }
 
-# The top-most firstmate home reachable from this one on THIS machine, used as
-# the single anchor every local home agrees on for machine-local shared state.
-#
-# A local parent binding is followed upward. A remote parent binding terminates
-# the walk at the current home, which is the correct answer rather than an
-# error: the parent lives on another machine, so its filesystem can neither hold
-# nor be observed by a lock taken here, and a remote-seeded home is itself the
-# top of the local tree that fm_local_firstmate_state_dirs below enumerates
-# (that walk already skips remote registry entries for the same reason).
-# Refusing a remote binding instead made every operation anchored here fail
-# closed inside a remote secondmate home and its local descendants.
-#
-# Everything else still fails closed: an unreadable or malformed binding, an
-# unreachable local parent, a cycle, and a chain deeper than the bound.
-fm_firstmate_root_home() {
-  local home=${1:-$FM_HOME} marker parent seen="|" depth=0
-  home=$(CDPATH='' cd -- "$home" 2>/dev/null && pwd -P) || return 1
-  while [ -e "$home/.fm-secondmate-parent" ] || [ -L "$home/.fm-secondmate-parent" ]; do
-    marker="$home/.fm-secondmate-parent"
-    if ! command -v fm_parent_channel_record_parse >/dev/null 2>&1; then
-      # shellcheck source=bin/fm-parent-channel-lib.sh
-      . "$FM_WAKE_LIB_DIR/fm-parent-channel-lib.sh"
-    fi
-    fm_parent_channel_record_parse "$marker" || return 1
-    case "$FM_PARENT_CHANNEL_PARENT_ROUTE" in
-      local) ;;
-      remote) break ;;
-      *) return 1 ;;
-    esac
-    parent=$(CDPATH='' cd -- "$FM_PARENT_CHANNEL_PARENT_HOME" 2>/dev/null && pwd -P) || return 1
-    case "$seen" in *"|$parent|"*) return 1 ;; esac
-    seen="$seen$home|"
-    home=$parent
-    depth=$((depth + 1))
-    [ "$depth" -le 64 ] || return 1
-  done
-  printf '%s\n' "$home"
-}
-
-# Every Firstmate state directory on THIS machine whose task records can share a
-# machine-local resource with <first-state>: <first-state> itself, then the local
-# root home and each local secondmate home registered below it, walked through
-# every data/secondmates.md breadth-first. Remote registry entries are skipped,
-# because their workers run on another machine.
-#
-# Sets FM_LOCAL_FIRSTMATE_STATES to that list, <first-state> first and without
-# duplicates however each directory is spelled. Returns 1 with
-# FM_LOCAL_FIRSTMATE_ERROR naming what could not be proved - an unresolvable
-# root, an unsafe or malformed registry, or an unavailable registered local
-# home - so a caller refuses rather than treating an unreadable home as one
-# with no tasks. Historical registry parsing here is read-only.
-# shellcheck disable=SC2034 # FM_LOCAL_FIRSTMATE_ERROR is read by callers.
-fm_local_firstmate_state_dirs() {  # <first-state>
-  local first=$1 root home reg line child known existing i=0
-  local local_re='^- ([A-Za-z0-9._-]+) - (.+) \(home:[[:space:]]*([^;)]*);[[:space:]]*scope:[[:space:]]*(.*);[[:space:]]*projects:[[:space:]]*([^;)]*);[[:space:]]*added[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})\)[[:space:]]*$'
-  local remote_re='^- ([A-Za-z0-9._-]+) - (.+) \(host:[[:space:]]*([^;)]*);[[:space:]]*root:[[:space:]]*([^;)]*);[[:space:]]*home:[[:space:]]*([^;)]*);[[:space:]]*scope:[[:space:]]*(.*);[[:space:]]*projects:[[:space:]]*([^;)]*);[[:space:]]*added[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})\)[[:space:]]*$'
-  local -a homes
-  FM_LOCAL_FIRSTMATE_STATES=("$first")
-  FM_LOCAL_FIRSTMATE_ERROR=
-  root=$(fm_firstmate_root_home "$FM_HOME") || {
-    FM_LOCAL_FIRSTMATE_ERROR="cannot resolve the root Firstmate home"
-    return 1
-  }
-  homes=("$root")
-  while [ "$i" -lt "${#homes[@]}" ]; do
-    home=${homes[$i]}
-    i=$((i + 1))
-    known=0
-    for existing in "${FM_LOCAL_FIRSTMATE_STATES[@]}"; do
-      if [ "$existing" = "$home/state" ] || [ "$existing" -ef "$home/state" ]; then
-        known=1
-      fi
-    done
-    [ "$known" = 1 ] || FM_LOCAL_FIRSTMATE_STATES+=("$home/state")
-    reg="$home/data/secondmates.md"
-    [ ! -e "$reg" ] && [ ! -L "$reg" ] && continue
-    [ -f "$reg" ] && [ ! -L "$reg" ] || {
-      FM_LOCAL_FIRSTMATE_ERROR="local Firstmate registry is unsafe at $reg"
-      return 1
-    }
-    while IFS= read -r line || [ -n "$line" ]; do
-      case "$line" in
-        "- "*)
-          # Historical homes can still own unfinished work in this machine's
-          # shared pool. Read their identity only; never provision or supervise.
-          if [[ "$line" =~ $local_re ]] && [ -n "${BASH_REMATCH[3]}" ] && [ -n "${BASH_REMATCH[4]}" ]; then
-            child=${BASH_REMATCH[3]}
-          elif [[ "$line" =~ $remote_re ]] && [ -n "${BASH_REMATCH[3]}" ] && [ -n "${BASH_REMATCH[4]}" ] && [ -n "${BASH_REMATCH[5]}" ] && [ -n "${BASH_REMATCH[6]}" ]; then
-            continue
-          else
-            FM_LOCAL_FIRSTMATE_ERROR="malformed historical Firstmate registry entry in $reg"
-            return 1
-          fi
-          child=$([ -d "$child" ] && CDPATH='' cd -- "$child" 2>/dev/null && pwd -P) || {
-            FM_LOCAL_FIRSTMATE_ERROR="registered historical Firstmate home is unavailable"
-            return 1
-          }
-          known=0
-          for existing in "${homes[@]}"; do
-            [ "$existing" != "$child" ] || known=1
-          done
-          [ "$known" = 1 ] || homes+=("$child")
-          ;;
-      esac
-    done < "$reg"
-  done
-}
-
 # The one lock serializing native task-copy allocation and removal for a project.
 #
-# It is anchored in the local root home's state directory so that every home on
-# this machine - the root, and each home below it, including a remote-seeded
-# home and its own local descendants - derives the identical path. Its identity is the project's resolved origin, so
-# separate clones of one origin share a single lock; an origin-less local-only
-# project falls back to its own worktree top instead of failing to resolve.
+# It is anchored in this home's resolved state directory. Its identity is the
+# project's resolved origin, so separate clones of one origin share a single
+# lock; an origin-less local-only project falls back to its own worktree top
+# instead of failing to resolve.
 fm_project_copy_lock_path() {  # <project-dir>
   local project=$1 root origin identity hash top
   [ -d "$project" ] || return 1
-  root=$(fm_firstmate_root_home "$FM_HOME") || return 1
+  root=$(CDPATH='' cd -- "$FM_HOME" 2>/dev/null && pwd -P) || return 1
   origin=$(git -C "$project" remote get-url origin 2>/dev/null || true)
   if [ -n "$origin" ]; then
     case "$origin" in
@@ -2037,104 +1924,6 @@ fm_wake_queued_keys_locked() {
     "$FM_WAKE_QUEUE" 2>/dev/null || true
 }
 
-fm_wake_secondmate_progress_marker_write() { # <task> <observed-at> <oldest-row-key>
-  local task=$1 observed_at=$2 oldest_row_key=$3 marker tmp
-  case "$task" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  case "$observed_at" in ''|*[!0-9]*) return 1 ;; esac
-  case "$oldest_row_key" in ''|*[!0-9-]*) return 1 ;; esac
-  marker="$STATE/.secondmate-wake-progress-$task"
-  if [ -e "$marker" ] || [ -L "$marker" ]; then
-    [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
-  fi
-  tmp=$(mktemp "$STATE/.secondmate-wake-progress.XXXXXX") || return 1
-  if ! printf '%s\t%s\n' "$observed_at" "$oldest_row_key" > "$tmp" || ! chmod 0600 "$tmp" \
-    || ! _fm_atomic_replace "$tmp" "$marker"; then
-    rm -f -- "$tmp"
-    return 1
-  fi
-}
-
-fm_wake_secondmate_ring_marker_write() { # <task> <row-key>
-  local task=$1 row_key=$2 marker tmp
-  case "$task" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  case "$row_key" in ''|*[!0-9-]*) return 1 ;; esac
-  marker="$STATE/.secondmate-wake-ring-$task"
-  if [ -e "$marker" ] || [ -L "$marker" ]; then
-    [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
-  fi
-  tmp=$(mktemp "$STATE/.secondmate-wake-ring.XXXXXX") || return 1
-  if ! printf '%s\n' "$row_key" > "$tmp" || ! chmod 0600 "$tmp" \
-    || ! _fm_atomic_replace "$tmp" "$marker"; then
-    rm -f -- "$tmp"
-    return 1
-  fi
-}
-
-fm_wake_secondmate_stall_marker_write() { # <task> <row-key>
-  local task=$1 row_key=$2 marker tmp
-  case "$task" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  case "$row_key" in ''|*[!0-9-]*) return 1 ;; esac
-  marker="$STATE/.secondmate-wake-stall-$task"
-  if [ -e "$marker" ] || [ -L "$marker" ]; then
-    [ -f "$marker" ] && [ ! -L "$marker" ] || return 1
-  fi
-  tmp=$(mktemp "$STATE/.secondmate-wake-stall.XXXXXX") || return 1
-  if ! printf '%s\n' "$row_key" > "$tmp" || ! chmod 0600 "$tmp" \
-    || ! _fm_atomic_replace "$tmp" "$marker"; then
-    rm -f -- "$tmp"
-    return 1
-  fi
-}
-
-fm_wake_secondmate_stall_receipt_write() { # <task> <row-key>
-  local task=$1 row_key=$2 root task_dir receipt tmp
-  case "$task" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-  case "$row_key" in ''|*[!0-9-]*) return 1 ;; esac
-  root="$STATE/.secondmate-wake-stall-receipts"
-  task_dir="$root/$task"
-  if [ -e "$root" ] || [ -L "$root" ]; then
-    [ -d "$root" ] && [ ! -L "$root" ] || return 1
-  else
-    mkdir "$root" || return 1
-    chmod 0700 "$root" || return 1
-  fi
-  if [ -e "$task_dir" ] || [ -L "$task_dir" ]; then
-    [ -d "$task_dir" ] && [ ! -L "$task_dir" ] || return 1
-  else
-    mkdir "$task_dir" || return 1
-    chmod 0700 "$task_dir" || return 1
-  fi
-  receipt="$task_dir/$row_key"
-  [ "$(cat "$receipt" 2>/dev/null || true)" != "$row_key" ] || return 0
-  tmp=$(mktemp "$task_dir/.receipt.XXXXXX") || return 1
-  if ! printf '%s\n' "$row_key" > "$tmp" || ! chmod 0600 "$tmp" \
-    || ! _fm_atomic_replace "$tmp" "$receipt"; then
-    rm -f -- "$tmp"
-    return 1
-  fi
-}
-
-fm_wake_commit_secondmate_stall_receipts_through() { # <cutoff> [<rows-file>]
-  local cutoff=$1 rows=${2:-} key seq rest epoch task row_key
-  while IFS= read -r key; do
-    seq=${key##*-}
-    rest=${key%-*}
-    epoch=${rest##*-}
-    task=${rest#secondmate-wake-loop-}
-    task=${task%-"$epoch"}
-    case "$seq" in ''|*[!0-9]*) return 1 ;; esac
-    case "$epoch" in ''|*[!0-9]*) return 1 ;; esac
-    case "$task" in ''|*[!A-Za-z0-9._-]*) return 1 ;; esac
-    row_key="$epoch-$seq"
-    fm_wake_secondmate_stall_receipt_write "$task" "$row_key" || return 1
-  done < <(awk -F '\t' -v cutoff="$cutoff" -v rows="$rows" '
-    BEGIN { if (rows != "") while ((getline line < rows) > 0) owned[line]=1 }
-    NF >= 5 && $2 ~ /^[0-9]+$/ && $2 <= cutoff \
-      && (rows == "" || ($2 in owned)) && $3 == "check" \
-      && $4 ~ /^secondmate-wake-loop-[A-Za-z0-9._-]+-[0-9]+-[0-9]+$/ { print $4 }
-  ' "$FM_WAKE_QUEUE" 2>/dev/null)
-}
-
 fm_wake_restore_queue() {
   local drained=$1 restore
   restore="$STATE/.wake-queue.restore.$(fm_current_pid)"
@@ -2315,8 +2104,8 @@ fm_wake_status_mark_current() {  # <state> <status-file>
 
 # Guarded self-announced status append - the one dedup primitive for the status
 # lines THIS home's own machinery writes as bookkeeping it has already presented
-# in the very turn or tick that writes them (answerer-closes resolved lines, a
-# pending-reply escalation close, captain-held transfers). Such a close must
+# in the very turn or tick that writes them (answerer-closes resolved lines
+# and captain-held transfers). Such a close must
 # not wake the session that wrote it, so this appends one command's lines
 # together, records the exact appended byte range in the home-owned append
 # ledger (bin/fm-classify-lib.sh), and then advances the watcher's seen marker

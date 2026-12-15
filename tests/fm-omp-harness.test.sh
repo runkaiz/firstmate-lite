@@ -20,8 +20,7 @@
 #      leaks into a worker whose ancestry holds no omp.
 #   3. Every omp launch clears foreign markers, carries the tracked posture
 #      overlay, --auto-approve, --cwd, and (for a crewmate) one -e pointing at
-#      state/<id>.omp-ext.ts; a secondmate launch names that same busy -e and
-#      nothing else, leaving its primary extensions to auto-discovery.
+#      state/<id>.omp-ext.ts.
 #   4. A <provider>/<id> model is validated only when `omp models --json` lists
 #      that provider; an unlisted provider passes through with a notice.
 #   5. Busy state: agent_start is busy, agent_end with willContinue stays busy,
@@ -223,75 +222,6 @@ test_spawn_model_validation_scoped_to_listed_providers() {
   status=$?
   expect_code 0 "$status" "a bare fuzzy pattern is omp's own matcher's job: $out"
   pass "fm-spawn: omp model validation is scoped to providers the listing can prove"
-}
-
-test_secondmate_launch_relies_on_discovery() {
-  # A seeded secondmate home, launched for real through fm-spawn on omp: the
-  # launch must carry the posture overlay and pin --cwd to the home. Its only
-  # -e is the state-resident busy extension: omp auto-discovers the home's
-  # tracked .omp/extensions, and a file named both ways loads twice.
-  local world home fakebin launchlog out status
-  world="$TMP_ROOT/secondmate"
-  home="$world/sm"
-  mkdir -p "$world/home/state" "$world/home/data" "$world/home/config" "$home/bin" "$home/data"
-  printf '# Firstmate\n' > "$home/AGENTS.md"
-  printf 'sm\n' > "$home/.fm-secondmate-home"
-  printf 'charter\n' > "$home/data/charter.md"
-  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$home/.gitignore"
-  git -C "$home" init -q -b main
-  fakebin=$(make_spawn_fakebin "$world/fake" claude)
-  make_fake_omp "$fakebin"
-  launchlog="$world/launch.log"
-  : > "$launchlog"
-  # fm_test_in_herdr pins the fake herdr even where the developer shell carries
-  # a live Herdr environment; without it a spawn could reach a real pane.
-  out=$(fm_test_in_herdr PATH="$fakebin:$PATH" CLAUDECODE=1 \
-    FM_ROOT_OVERRIDE='' FM_HOME="$world/home" \
-    FM_STATE_OVERRIDE="$world/home/state" FM_DATA_OVERRIDE="$world/home/data" \
-    FM_PROJECTS_OVERRIDE="$world/home/projects" FM_CONFIG_OVERRIDE="$world/home/config" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_LAUNCH_LOG="$launchlog" \
-    "$ROOT/bin/fm-spawn.sh" sm "$home" omp --secondmate 2>&1)
-  status=$?
-  expect_code 2 "$status" "retired omp supervisor must be refused: $out"
-  assert_contains "$out" 'persistent secondmates are no longer supported' "retired supervisor refusal lost its reason"
-  assert_absent "$world/home/state/sm.meta" "retired spawn published task metadata"
-  assert_absent "$world/home/state/sm.omp-ext.ts" "retired spawn published busy bindings"
-  [ ! -s "$launchlog" ] || fail "retired supervisor refusal launched an endpoint"
-  assert_equals charter "$(cat "$home/data/charter.md")" "retired spawn changed private charter"
-  pass "fm-spawn: omp supervisor launch is refused without endpoint or metadata changes"
-}
-
-test_secondmate_config_pinned_model_is_validated() {
-  # The same seeded secondmate home, but the harness and model come from the
-  # primary's config/secondmate-harness rather than the command line: the
-  # durable pin lands on MODEL after the harness case arm, so an unlisted id
-  # under a listed provider must still be refused before endpoint creation.
-  local world home fakebin launchlog out status
-  world="$TMP_ROOT/secondmate-config-model"
-  home="$world/sm"
-  mkdir -p "$world/home/state" "$world/home/data" "$world/home/config" "$home/bin" "$home/data"
-  printf '# Firstmate\n' > "$home/AGENTS.md"
-  printf 'sm\n' > "$home/.fm-secondmate-home"
-  printf 'charter\n' > "$home/data/charter.md"
-  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$home/.gitignore"
-  git -C "$home" init -q -b main
-  printf 'omp openai-codex/gpt-nope\n' > "$world/home/config/secondmate-harness"
-  fakebin=$(make_spawn_fakebin "$world/fake" claude)
-  make_fake_omp "$fakebin"
-  launchlog="$world/launch.log"
-  : > "$launchlog"
-  out=$(fm_test_in_herdr PATH="$fakebin:$PATH" CLAUDECODE=1 \
-    FM_ROOT_OVERRIDE='' FM_HOME="$world/home" \
-    FM_STATE_OVERRIDE="$world/home/state" FM_DATA_OVERRIDE="$world/home/data" \
-    FM_PROJECTS_OVERRIDE="$world/home/projects" FM_CONFIG_OVERRIDE="$world/home/config" \
-    FM_SPAWN_NO_GUARD=1 FM_FAKE_LAUNCH_LOG="$launchlog" \
-    "$ROOT/bin/fm-spawn.sh" sm "$home" --secondmate 2>&1)
-  status=$?
-  expect_code 2 "$status" "retired config-pinned omp supervisor must be refused: $out"
-  assert_contains "$out" 'persistent secondmates are no longer supported' "retired model pin bypassed the refusal"
-  assert_absent "$world/home/state/sm.meta" "a refused secondmate spawn must publish no sm.meta"
-  [ ! -s "$launchlog" ] || fail "a refused secondmate spawn must record no launch: $(cat "$launchlog")"
-  pass "fm-spawn: the config/secondmate-harness model pin is validated against the omp catalog before launch"
 }
 
 # --- 3. Busy state -------------------------------------------------------------
@@ -593,8 +523,6 @@ test_lock_identity_and_liveness_classification
 test_spawn_launch_line_and_worker_wiring
 test_worker_overlay_disables_predictions_in_installed_omp
 test_spawn_model_validation_scoped_to_listed_providers
-test_secondmate_launch_relies_on_discovery
-test_secondmate_config_pinned_model_is_validated
 test_busy_extension_lifecycle
 test_control_composer_and_model_tables
 test_ownership_proof_is_omp_keyed

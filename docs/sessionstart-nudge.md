@@ -285,14 +285,14 @@ The [agy record](verification/agy.md#primary-startup-and-supervision) covers the
 It proves the nudge wrapper's silence for these cases:
 
 - Both gate signals.
-- An unmarked linked worktree.
+- A linked worktree.
 - A missing state directory.
 - An already-owned lock.
 
 It also proves the nudge wrapper's exact U+2063 `FIRSTMATE_OP:`-prefixed, `session-start`-typed one-line output.
 
-It separately proves the run wrapper's silence for the gate environment and an unmarked linked worktree, including the internal prerequisite's explicit silent stand-down.
-It proves the run wrapper creates a missing state directory on a fresh primary and delivers the full digest, while an unmarked linked worktree gets none.
+It separately proves the run wrapper's silence for the gate environment and a linked worktree, including the internal prerequisite's explicit silent stand-down.
+It proves the run wrapper creates a missing state directory on a fresh primary and delivers the full digest, while a linked worktree gets none.
 It proves a fresh primary whose state directory cannot be created reports that on one stderr line and stands down without a digest.
 
 It proves the run wrapper's source routing end to end against a real `fm-session-start.sh`, including:

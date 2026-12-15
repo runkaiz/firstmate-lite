@@ -49,7 +49,7 @@ watch_bg() {  # <state> <fakebin> <out> [extra env assignments...]
   shift 3
   PATH="$fakebin:$PATH" FM_STATE_OVERRIDE="$state" FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh" \
     FM_POLL=1 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 \
-    FM_SECONDMATE_LIVENESS_SECS=99999999 "$@" "$WATCH" > "$out" &
+    "$@" "$WATCH" > "$out" &
 }
 
 # Wait up to <limit> 0.1s ticks while <pid> stays alive; 0 if still alive, 1 if it died.
@@ -620,55 +620,6 @@ test_signal_crew_absorbable_classifier() {
   pass "signal_crew_absorbable: benign only when every referenced crew is provably working or declared paused"
 }
 
-test_secondmate_status_routine_absorbed_routed_surfaced_classifier() {
-  local dir fakebin state line
-  dir=$(make_case secondmate-signal-classify); fakebin="$dir/fakebin"; state="$dir/state"
-  export FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh"
-  export FM_FAKE_CREW_STATE_sm='state: working · source: run-step · running'
-  printf 'kind=secondmate\n' > "$state/sm.meta"
-  # Unmarked routine progress from a PROVABLY working mate absorbs like any crew.
-  printf 'working: step 2 of 5\npaused [at=1]: waiting on CI\n' > "$state/sm.status"
-  signal_crew_absorbable "$state/sm.status" \
-    || fail "a working secondmate's routine working/paused progress was not absorbed"
-  signal_crew_absorbable "$state/sm.turn-ended" \
-    || fail "a working secondmate's bare turn-end lost its ordinary absorb"
-  export FM_FAKE_CREW_STATE_sm='state: paused · source: status-log · waiting on CI'
-  ! signal_crew_absorbable "$state/sm.status" || fail "a declared secondmate pause was absorbed"
-  ! signal_crew_absorbable "$state/sm.turn-ended" || fail "a paused secondmate's turn-end was absorbed"
-  export FM_FAKE_CREW_STATE_sm='state: working · source: run-step · running'
-  # A terminal outcome surfaces even from a healthy mate: an unmarked resolved:
-  # line self-closing a decision must still wake the primary.
-  printf 'working: routine\nresolved: took A\n' > "$state/sm.status"
-  ! signal_crew_absorbable "$state/sm.status" \
-    || fail "a healthy secondmate's unmarked resolved: line was absorbed as routine progress"
-  # Parent-directed content surfaces regardless of busy evidence: decisions,
-  # blockers, terminal outcomes, notes, correlation-marked lines (both forms the
-  # fleet writes), and any verb the classifier does not know.
-  for line in 'needs-decision [key=k2]: pick one' 'blocked [key=k3]: need access' \
-      'done [at=1]: shipped' 'failed [at=1]: broke' 'note: routed reply for the parent' \
-      'resolved corr=0123456789abcdef [key=k4]: answered' \
-      'working [corr=0123456789abcdef]: mirrored remote line' \
-      'shrug: an unknown verb'; do
-    printf 'working: routine\n%s\nworking: routine again\n' "$line" > "$state/sm.status"
-    ! signal_crew_absorbable "$state/sm.status" \
-      || fail "a busy secondmate's '$line' was absorbed as routine progress"
-  done
-  # Routine progress from a mate that is NOT provably working still surfaces.
-  export FM_FAKE_CREW_STATE_sm='state: unknown · source: none · idle worker'
-  printf 'working: step 3 of 5\n' > "$state/sm.status"
-  ! signal_crew_absorbable "$state/sm.status" \
-    || fail "an unproven secondmate's routine progress was absorbed"
-  # An ordinary crewmate keeps the plain provably-working rule: the marker and
-  # verb read is keyed on recorded kind, not on task naming or content guessing.
-  export FM_FAKE_CREW_STATE_crew='state: working · source: run-step · running'
-  printf 'kind=ship\n' > "$state/crew.meta"
-  printf 'working: progress\n' > "$state/crew.status"
-  signal_crew_absorbable "$state/crew.status" \
-    || fail "the secondmate rule leaked onto an ordinary crewmate status"
-  unset FM_FAKE_CREW_STATE_sm FM_FAKE_CREW_STATE_crew
-  pass "a secondmate's unmarked routine progress absorbs when provably working; routed, terminal, note, marked, and unknown lines surface"
-}
-
 # --- benign wakes are absorbed ONLY when the crew is provably working ---------
 
 test_provably_working_signal_absorbed() {
@@ -985,74 +936,6 @@ test_working_note_not_working_surfaced() {
   pass "a no-verb working: note whose crew is idle with no running pipeline is surfaced"
 }
 
-test_secondmate_status_note_surfaced_despite_busy_agent() {
-  local dir state fakebin out drain_out pid
-  dir=$(make_case secondmate-note-surfaced); state="$dir/state"; fakebin="$dir/fakebin"
-  out="$dir/watch.out"; drain_out="$dir/drain.out"
-  printf 'kind=secondmate\n' > "$state/mate.meta"
-  printf 'note: routed reply landed in the parent stream\n' > "$state/mate.status"
-  # Busy evidence that absorbs routine progress must not absorb a secondmate's
-  # parent-directed note: its status stream is the routed-reply channel.
-  export FM_FAKE_CREW_STATE='state: working · source: run-step · running'
-  watch_bg "$state" "$fakebin" "$out"
-  pid=$!
-  wait_for_exit "$pid" 100 || fail "watcher absorbed a busy secondmate's routed status note"
-  grep -F "signal: $state/mate.status" "$out" >/dev/null \
-    || fail "watcher did not print the surfaced secondmate note"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2>/dev/null || fail "drain after the surfaced note failed"
-  grep "$(printf '\tsignal\t')" "$drain_out" | grep -F "$state/mate.status" >/dev/null \
-    || fail "surfaced secondmate note was not queued"
-  pass "a secondmate's status note surfaces even while its own agent is busy"
-}
-
-test_secondmate_routine_progress_absorbed_then_note_surfaced() {
-  local dir state fakebin out pid
-  dir=$(make_case secondmate-routine-absorbed); state="$dir/state"; fakebin="$dir/fakebin"
-  out="$dir/watch.out"
-  printf 'kind=secondmate\n' > "$state/mate.meta"
-  printf 'working: step 2 of 5\n' > "$state/mate.status"
-  # A provably working mate's unmarked routine progress is absorbed exactly like
-  # an ordinary crewmate's (no exit, no durable wake, suppressor advanced)...
-  export FM_FAKE_CREW_STATE='state: working · source: run-step · running'
-  watch_bg "$state" "$fakebin" "$out"
-  pid=$!
-  if ! wait_poll_cycle "$state" "$pid"; then
-    reap "$pid"; fail "watcher surfaced a busy secondmate's routine working: progress: $(cat "$out")"
-  fi
-  [ ! -s "$out" ] || { reap "$pid"; fail "routine secondmate progress printed a wake reason: $(cat "$out")"; }
-  [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "routine secondmate progress enqueued a durable wake"; }
-  [ -s "$state/.seen-mate_status" ] || { reap "$pid"; fail "absorbed secondmate progress did not advance its .seen-* suppressor"; }
-  # ...while a note: from the SAME still-busy mate surfaces on the next append.
-  printf 'note: routed reply for the parent\n' >> "$state/mate.status"
-  wait_for_exit "$pid" 100 || fail "watcher absorbed a busy secondmate's note after absorbing its routine progress"
-  grep -F "signal: $state/mate.status" "$out" >/dev/null \
-    || fail "watcher did not print the surfaced secondmate note"
-  grep -F "$state/mate.status" "$state/.wake-queue" >/dev/null \
-    || fail "surfaced secondmate note was not durably queued"
-  pass "a busy secondmate's routine working: is absorbed while its later note: still surfaces"
-}
-
-test_secondmate_buried_block_wakes_despite_busy_agent() {
-  local dir state fakebin out suffix pid
-  for suffix in '' 'note: unrelated progress' 'resolved [key=other]: unrelated answer'; do
-    dir=$(make_case "secondmate-buried-block-${#suffix}"); state="$dir/state"; fakebin="$dir/fakebin"
-    out="$dir/watch.out"
-    printf 'kind=secondmate\n' > "$state/mate.meta"
-    printf 'blocked [key=access]: need release access\n%s\n' "$suffix" > "$state/mate.status"
-    [ "$(status_line_verb "$(status_current_line "$state/mate.status" secondmate)")" = blocked ] \
-      || fail "unrelated '$suffix' hid an open blocker from current-state resolution"
-    export FM_FAKE_CREW_STATE='state: working · source: pane · harness busy'
-    watch_bg "$state" "$fakebin" "$out"
-    pid=$!
-    wait_for_exit "$pid" 100 || fail "busy secondmate's blocker did not wake after '$suffix'"
-    grep -F "signal: $state/mate.status" "$out" >/dev/null \
-      || fail "busy secondmate's blocker was not surfaced"
-    grep -F "$state/mate.status" "$state/.wake-queue" >/dev/null \
-      || fail "busy secondmate's blocker was not durably queued"
-  done
-  pass "a secondmate blocker wakes despite busy evidence and later unrelated appends"
-}
-
 test_self_announced_close_does_not_rewake_but_next_note_does() {
   local dir state fakebin out status_file pid rc
   dir=$(make_case self-close-quiet); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
@@ -1217,41 +1100,6 @@ test_self_announced_close_after_fold_still_surfaces_folded_worker_failure() {
   pass "a close after OPEN DECISIONS fold still surfaces a worker failure inside the folded span"
 }
 
-test_self_announced_close_after_fold_still_surfaces_folded_secondmate_lines() {
-  local dir state fakebin out status_file pid rc lagging n=0
-  # A secondmate's note carries no captain verb, and a decision the mate
-  # raised and closed itself is never listed as open; the fold shows neither,
-  # yet both are parent-directed content and must still wake.
-  for lagging in 'note: vendor quote arrived, holding it for the parent' \
-    $'needs-decision [key=vendor]: vendor A or B?\nresolved [key=vendor]: picked vendor B myself, cheaper'; do
-    n=$((n + 1))
-    dir=$(make_case "self-close-folded-mate-$n"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
-    status_file="$state/mate.status"
-    printf 'kind=secondmate\n' > "$state/mate.meta"
-    printf 'needs-decision [key=budget]: approve spend?\n' > "$status_file"
-    prime_status_seen "$state" "$status_file" || fail "could not prime the announced baseline"
-    printf '%s\n' "$lagging" >> "$status_file"
-    FM_STATE_OVERRIDE="$state" bash -c '
-      . "$1"
-      status_open_decisions_incremental "$2" >/dev/null
-    ' _ "$ROOT/bin/fm-classify-lib.sh" "$status_file" \
-      || fail "could not fold the open decision"
-    rc=0
-    FM_STATE_OVERRIDE="$state" bash -c '
-      . "$1"
-      fm_wake_status_append_self_announced "$2" "$3" "resolved [key=budget]: answered: approved"
-    ' _ "$ROOT/bin/fm-wake-lib.sh" "$state" "$status_file" || rc=$?
-    [ "$rc" -eq 1 ] || fail "a close over folded secondmate lines was self-announced (rc=$rc): $lagging"
-    export FM_FAKE_CREW_STATE='state: working · source: pane · harness busy'
-    watch_bg "$state" "$fakebin" "$out"
-    pid=$!
-    wait_for_exit "$pid" 100 || fail "the supervisor's close swallowed folded secondmate lines: $lagging"
-    grep -F "signal: $status_file" "$out" >/dev/null \
-      || fail "folded secondmate lines did not surface as a signal: $(cat "$out")"
-  done
-  pass "a close after OPEN DECISIONS fold still surfaces unlisted secondmate lines inside the folded span"
-}
-
 # --- actionable wakes are surfaced (queue + exit) ---------------------------
 
 test_actionable_signal_surfaced() {
@@ -1340,7 +1188,7 @@ test_pending_reply_escalation_signal_payload_marked_for_branch_exclusion() {
   wait_for_exit "$pid" 100 || fail "watcher did not exit for a pending-reply escalation"
   grep -F "$(printf 'signal\ttask.status\tneeds-decision:')" "$state/.wake-queue" >/dev/null \
     || fail "a pending-reply escalation was not payload-marked for branch exclusion: $(cat "$state/.wake-queue")"
-  pass "a pending-reply second-mate escalation is marked for main-only routing"
+  pass "a pending-reply escalation is marked for main-only routing"
 }
 
 test_ordinary_blocked_signal_payload_remains_branch_eligible() {
@@ -1410,8 +1258,8 @@ test_actionable_signal_survives_a_later_routine_append() {
   pass "a captain event hidden behind a later routine append is still surfaced (queue + exit)"
 }
 
-# A status log only grows: a remote second mate's mirrored parent channel passes a
-# megabyte and thousands of keyed decisions. Deciding whether a newly appended
+# A status log only grows: a long-lived task's status log can pass a megabyte
+# and thousands of keyed decisions. Deciding whether a newly appended
 # keyed decision is still open must cost the new span, not the log's lifetime.
 # Re-folding the whole log on every such signal made one poll take minutes on a
 # main home, so its liveness beacon aged past the guard's grace. Every read this
@@ -1827,6 +1675,7 @@ test_herdr_native_watch_and_notifications() {
   state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/out"
   fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship"
   fm_write_meta "$state/fallback.meta" "window=test:fm-fallback" "backend=tmux" "kind=ship"
+  fm_write_meta "$state/archived.meta" "window=test:w1:p3" "backend=herdr" "kind=legacy"
   cat > "$fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
 set -u
@@ -1887,13 +1736,14 @@ SH
 
   printf 'done: PR https://github.com/example/test/pull/1 checks green\nworking: routine update\n' > "$state/native.status"
   printf 'needs-decision: choose a release\n' > "$state/fallback.status"
+  printf 'needs-decision: archived release decision\n' > "$state/archived.status"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "reported delivery did not wake"; }
   wait "$pid" || fail "delivery watcher failed"
   grep -q '^signal:' "$out" || fail "delivery did not surface as a status signal"
   [ "$(cat "$state/notices")" = "$(printf '%s\n' 'Firstmate: decision needed|native' 'Firstmate: review ready|native')" ] \
-    || fail "delivery notice was lost, duplicated, or sent for routine or removed-backend events"
+    || fail "delivery notice was lost, duplicated, or sent for an ineligible event"
   ack_stopped_cycle "$state" || fail "could not acknowledge delivery wake"
   rm "$state/fallback.meta" "$state/fallback.status"
 
@@ -1930,6 +1780,8 @@ SH
 
   printf 'done: PR https://github.com/example/test/pull/4\nneeds-decision: approve deployment\n' > "$state/native.status"
   seen_sig "$state/native.status" > "$state/.seen-native_status"
+  printf 'needs-decision: archived deployment decision\n' >> "$state/archived.status"
+  seen_sig "$state/archived.status" > "$state/.seen-archived_status"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_HEARTBEAT=1
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "heartbeat missed eligible notices"; }
@@ -2446,6 +2298,32 @@ test_heartbeat_no_change_absorbed() {
   pass "a heartbeat with no captain-relevant change is absorbed and backs off the cadence"
 }
 
+test_unsupported_record_stays_quiet() {
+  local path dir state out pid
+  for path in status turn-ended heartbeat; do
+    dir=$(make_case "unsupported-$path"); state="$dir/state"; out="$dir/watch.out"
+    fm_write_meta "$state/archived.meta" kind=legacy
+    printf 'needs-decision [key=old]: approve release\n' > "$state/archived.status"
+    touch -t 202001010000 "$state/.last-heartbeat"
+    if [ "$path" != status ]; then
+      seen_sig "$state/archived.status" > "$state/.seen-archived_status"
+    fi
+    if [ "$path" = turn-ended ]; then
+      touch "$state/archived.turn-ended"
+    fi
+    watch_bg "$state" "$dir/fakebin" "$out" env FM_WATCH_EXIT_WHEN_IDLE=1 FM_HEARTBEAT=1
+    pid=$!
+    wait_for_exit "$pid" 100 || fail "watcher did not exit cleanly on unsupported $path"
+    grep -qx 'watcher: idle - no work needs supervision' "$out" \
+      || fail "unsupported $path woke the watcher: $(cat "$out")"
+    [ ! -s "$state/.wake-queue" ] || fail "unsupported $path queued a wake"
+    FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/drain.out" 2>/dev/null \
+      || fail "could not fold the historical decision"
+    grep -qF '[key=old]' "$dir/drain.out" || fail "the historical decision became invisible"
+  done
+  pass "unsupported status and turn-end signals stay quiet, and historical decisions remain visible"
+}
+
 test_heartbeat_backstop_surfaces_a_masked_status() {
   local dir state fakebin out sig pid
   dir=$(make_case heartbeat-masked); state="$dir/state"; fakebin="$dir/fakebin"
@@ -2535,7 +2413,6 @@ test_crew_is_provably_working_classifier
 test_status_is_paused_classifier
 test_crew_absorb_class_classifier
 test_signal_crew_absorbable_classifier
-test_secondmate_status_routine_absorbed_routed_surfaced_classifier
 test_provably_working_signal_absorbed
 test_turn_ended_provably_working_absorbed
 test_paused_signal_and_turn_end_absorbed
@@ -2546,15 +2423,11 @@ test_herdr_paused_wait_still_resurfaces_on_cadence
 test_herdr_stopped_finished_endpoint_absorbed
 test_turn_ended_not_working_surfaced
 test_working_note_not_working_surfaced
-test_secondmate_status_note_surfaced_despite_busy_agent
-test_secondmate_routine_progress_absorbed_then_note_surfaced
-test_secondmate_buried_block_wakes_despite_busy_agent
 test_self_announced_close_does_not_rewake_but_next_note_does
 test_self_announced_close_after_open_decisions_fold_does_not_rewake
 test_folded_worker_decision_without_home_append_still_wakes
 test_separate_self_announced_answers_after_fold_wake_once
 test_self_announced_close_after_fold_still_surfaces_folded_worker_failure
-test_self_announced_close_after_fold_still_surfaces_folded_secondmate_lines
 test_actionable_signal_surfaced
 test_needs_decision_signal_payload_marked_for_branch_exclusion
 test_needs_decision_reconciliation_required_still_marked
@@ -2582,6 +2455,7 @@ test_procevent_surface_serializes_with_drain
 test_procevent_surface_crash_boundaries
 test_procevent_marker_failure_exits_and_replays
 test_heartbeat_no_change_absorbed
+test_unsupported_record_stays_quiet
 test_heartbeat_backstop_surfaces_unsurfaced_status
 test_heartbeat_backstop_surfaces_a_masked_status
 test_beacon_stays_fresh_while_absorbing

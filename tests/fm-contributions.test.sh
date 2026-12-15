@@ -99,7 +99,6 @@ test_newest_check_has_no_verdict() {
   pass 'newest check with no verdict is distinct from passing and pending'
 }
 
-
 # Budget seconds left depend on the wall clock unless a test freezes it.
 mask_budget() { sed -E 's/ with -?[0-9]+s of budget left: / with Ns of budget left: /'; }
 
@@ -360,24 +359,6 @@ test_unobserved_head_leaves_verdict_unknown() {
   pass 'an unavailable current head leaves verdict freshness unknown'
 }
 
-test_away_yolo_cross_home_is_fleet_work() {
-  local home child before out rc=0
-  home=$(new_home test_away_yolo_cross_home_is_fleet_work)
-  child=$(new_home test_away_yolo_cross_home_is_fleet_work-legacy)
-  record "$child" child-work 15 open mergeable
-  before=$(cat "$child/data/child-work/contributions.json")
-  printf -- '- child - historical (home: %s; scope: retained records; projects: sample)\n' "$child" > "$home/data/secondmates.md"
-  printf '{"schema":"fm-secondmate-home-summary.v1","contributions":{"known":1,"checked":1,"proven_clear":true}}\n' > "$child/state/home-summary.json"
-  bearings "$home" | jq -e '.contributions.known == 0 and .contributions.checked == 0' >/dev/null \
-    || fail 'parent imported retired child contribution authority'
-  out=$(with_home "$child" "$ROOT/bin/fm-fleet-snapshot.sh" --secondmate-home-summary 2>&1) || rc=$?
-  [ "$rc" -ne 0 ] || fail 'retired supervisor summary publication succeeded'
-  assert_contains "$out" 'persistent supervisor home summaries are no longer supported' 'retired summary refusal lost its reason'
-  assert_equals "$before" "$(cat "$child/data/child-work/contributions.json")" 'parent inspection rewrote retained child contribution evidence'
-  assert_present "$child/state/home-summary.json" 'parent inspection erased historical summary'
-  pass 'retired child contribution evidence is preserved without importing its authority'
-}
-
 test_retired_and_unsupported_coverage() {
   local home
   home=$(new_home retained)
@@ -568,23 +549,6 @@ test_watcher_keeps_diagnostics_separate_from_contribution_wakes() {
   pass 'watcher keeps observer diagnostics separate from contribution wakes'
 }
 
-test_expired_child_unsupported_forge_stays_unmeasured() {
-  local home child
-  home=$(new_home expired-unsupported-parent)
-  child=$(new_home expired-unsupported-child)
-  mkdir -p "$child/bin"
-  printf '# Fixture\n' > "$child/AGENTS.md"
-  printf 'child\n' > "$child/.fm-secondmate-home"
-  printf -- '- [ ] unsupported - Filed https://gitlab.com/o/r/-/merge_requests/2 (repo: sample) (kind: ship)\n' >> "$child/data/backlog.md"
-  printf '{"schema":"fm-secondmate-home-summary.v1","contributions":{"known":1,"checked":0,"unmeasured":1,"valid_until":0}}\n' > "$child/state/home-summary.json"
-  printf -- '- child - fixture (home: %s; scope: fixture; projects: sample; added 2026-09-16)\n' "$child" > "$home/data/secondmates.md"
-  bearings "$home" | jq -e '.contributions.known == 0 and .contributions.checked == 0' >/dev/null \
-    || fail 'expired retired child evidence entered parent contribution authority'
-  assert_grep 'unsupported' "$child/data/backlog.md" 'parent read erased unsupported child ownership'
-  assert_grep '"valid_until":0' "$child/state/home-summary.json" 'parent read rewrote expired historical evidence'
-  pass 'expired retired child evidence remains preserved and outside parent contribution authority'
-}
-
 test_watcher_surfaces_new_contribution_once() {
   local home out rc rows
   home=$(new_home watcher-contribution)
@@ -611,24 +575,6 @@ test_watcher_surfaces_new_contribution_once() {
   rows=$(awk -F '\t' 'NF >= 5 && $3 == "check" { count++ } END { print count + 0 }' "$home/state/.wake-queue")
   [ "$rows" = 1 ] || fail "repeat contribution observation created $rows durable check wakes"
   pass 'watcher surfaces one newly durable contribution signal without re-ringing it'
-}
-
-test_home_summary_coverage() {
-  local home child before out rc=0
-  home=$(new_home test_home_summary_coverage)
-  child=$(new_home test_home_summary_coverage-legacy)
-  record "$child" child-work 15 open mergeable
-  before=$(cat "$child/data/child-work/contributions.json")
-  printf -- '- child - historical (home: %s; scope: retained records; projects: sample)\n' "$child" > "$home/data/secondmates.md"
-  printf '{"schema":"fm-secondmate-home-summary.v1","contributions":{"known":1,"checked":1,"proven_clear":true}}\n' > "$child/state/home-summary.json"
-  bearings "$home" | jq -e '.contributions.known == 0 and .contributions.checked == 0' >/dev/null \
-    || fail 'parent imported retired child contribution authority'
-  out=$(with_home "$child" "$ROOT/bin/fm-fleet-snapshot.sh" --secondmate-home-summary 2>&1) || rc=$?
-  [ "$rc" -ne 0 ] || fail 'retired supervisor summary publication succeeded'
-  assert_contains "$out" 'persistent supervisor home summaries are no longer supported' 'retired summary refusal lost its reason'
-  assert_equals "$before" "$(cat "$child/data/child-work/contributions.json")" 'parent inspection rewrote retained child contribution evidence'
-  assert_present "$child/state/home-summary.json" 'parent inspection erased historical summary'
-  pass 'retired child contribution evidence is preserved without importing its authority'
 }
 
 test_unreadable_pending_is_not_empty() {
@@ -1272,7 +1218,7 @@ test_retire_is_idempotent_and_refuses_unknown_pairs() {
 }
 
 failures=0
-for test_name in test_actor_coverage test_stale_verdict test_unchecked_is_not_silence test_newest_check_has_no_verdict test_comment_wake test_review_wake test_inline_wake test_ready_issue_wake test_fresh_issue_requires_maintainer test_missing_lane_remains_missing test_partial_freshness_keeps_measured_rows test_malformed_record_cannot_prove_silence test_issue_timeline_and_exact_ack test_verdict_retains_judged_head test_verdict_actor_values_are_discoverable test_observed_replacement_refreshes_verdict test_unobserved_head_leaves_verdict_unknown test_away_yolo_cross_home_is_fleet_work test_retired_and_unsupported_coverage test_unsupported_forge_is_not_fleet_work test_held_unsupported_forge_is_not_captain_work test_unsupported_poll_is_silent_and_clears_legacy_errors test_legacy_cleanup_preserves_supported_failure test_shared_contribution_signal_wakes_once test_watcher_keeps_diagnostics_separate_from_contribution_wakes test_expired_child_unsupported_forge_stays_unmeasured test_watcher_surfaces_new_contribution_once test_home_summary_coverage test_unreadable_pending_is_not_empty test_record_task_identity_matches_dirname_basename test_read_only_views_create_no_state test_budget_refusal_between_calls test_budget_bounded_call_timeout test_genuine_failure_near_deadline_is_unavailable test_shared_url_observed_once test_terminal_contribution_settles test_late_owner_inherits_terminal_observation test_interrupted_multi_owner_poll_settles_every_owner test_done_task_open_pr_still_observed test_reservation_defers_later_url_when_fifteen_seconds_do_not_remain test_three_second_pr_reads_complete_fresh_in_one_cycle test_slow_read_deadline_kill_is_budget_refusal test_unmeasured_url_does_not_starve_the_tail test_budget_is_cut_down_to_the_watcher_check_bound test_arm_plumbs_a_configured_budget_into_the_check_shim test_unavailable_forge_records_error_and_wakes_once_per_episode test_late_owner_keeps_failure_episode_suppressed test_retire_ends_observation_of_a_gone_contribution test_late_owner_of_a_retired_final_contribution_is_not_retired test_retire_is_idempotent_and_refuses_unknown_pairs; do
+for test_name in test_actor_coverage test_stale_verdict test_unchecked_is_not_silence test_newest_check_has_no_verdict test_comment_wake test_review_wake test_inline_wake test_ready_issue_wake test_fresh_issue_requires_maintainer test_missing_lane_remains_missing test_partial_freshness_keeps_measured_rows test_malformed_record_cannot_prove_silence test_issue_timeline_and_exact_ack test_verdict_retains_judged_head test_verdict_actor_values_are_discoverable test_observed_replacement_refreshes_verdict test_unobserved_head_leaves_verdict_unknown test_retired_and_unsupported_coverage test_unsupported_forge_is_not_fleet_work test_held_unsupported_forge_is_not_captain_work test_unsupported_poll_is_silent_and_clears_legacy_errors test_legacy_cleanup_preserves_supported_failure test_shared_contribution_signal_wakes_once test_watcher_keeps_diagnostics_separate_from_contribution_wakes test_watcher_surfaces_new_contribution_once test_unreadable_pending_is_not_empty test_record_task_identity_matches_dirname_basename test_read_only_views_create_no_state test_budget_refusal_between_calls test_budget_bounded_call_timeout test_genuine_failure_near_deadline_is_unavailable test_shared_url_observed_once test_terminal_contribution_settles test_late_owner_inherits_terminal_observation test_interrupted_multi_owner_poll_settles_every_owner test_done_task_open_pr_still_observed test_reservation_defers_later_url_when_fifteen_seconds_do_not_remain test_three_second_pr_reads_complete_fresh_in_one_cycle test_slow_read_deadline_kill_is_budget_refusal test_unmeasured_url_does_not_starve_the_tail test_budget_is_cut_down_to_the_watcher_check_bound test_arm_plumbs_a_configured_budget_into_the_check_shim test_unavailable_forge_records_error_and_wakes_once_per_episode test_late_owner_keeps_failure_episode_suppressed test_retire_ends_observation_of_a_gone_contribution test_late_owner_of_a_retired_final_contribution_is_not_retired test_retire_is_idempotent_and_refuses_unknown_pairs; do
   ( "$test_name" ) || failures=$((failures + 1))
 done
 [ "$failures" -eq 0 ] || fail "$failures contribution regressions"

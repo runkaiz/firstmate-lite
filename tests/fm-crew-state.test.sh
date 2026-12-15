@@ -1545,20 +1545,6 @@ test_terminal_passed_without_readable_pr_identity_reports_unknown() {
   pass "terminal passed run without readable PR identity reports unknown"
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 test_terminal_failed() {
   reset_fakes
   local d; d=$(new_case failed)
@@ -2659,36 +2645,22 @@ test_no_run_idle_pane_paused() {
   pass "no run + idle pane on a paused: status reports state: paused with its reason"
 }
 
-test_secondmate_open_block_survives_unrelated_append() {
+test_unsupported_kind_record_stays_unknown_and_preserved() {
   reset_fakes
   local d out suffix before
-  d=$(new_case retired-buried-block)
+  d=$(new_case unsupported-kind)
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/mate.meta" "window=default:w1:p2" "backend=herdr" "kind=secondmate" "harness=claude"
+  fm_write_meta "$d/state/legacy.meta" "window=default:w1:p2" "backend=herdr" "kind=legacy" "harness=claude"
   for suffix in '' 'working: unrelated progress' 'done: unrelated task' 'resolved [key=other]: another answer'; do
-    printf 'blocked [key=access]: need release access\n%s\n' "$suffix" > "$d/state/mate.status"
-    before=$(cat "$d/state/mate.status")
-    out=$(run_crew_state "$d" mate)
-    assert_contains "$out" 'state: unknown' "retired record claimed a current verdict"
-    assert_contains "$out" 'source: retired-supervisor' "retired record lost its preservation reason"
-    assert_equals "$before" "$(cat "$d/state/mate.status")" "retired state read rewrote the unresolved blocker"
+    printf 'blocked [key=access]: need release access\n%s\n' "$suffix" > "$d/state/legacy.status"
+    before=$(cat "$d/state/legacy.status")
+    out=$(run_crew_state "$d" legacy)
+    assert_contains "$out" 'state: unknown' "an unsupported kind claimed a current verdict"
+    assert_contains "$out" 'neither ship nor scout' "an unsupported kind lost its preservation reason"
+    assert_not_contains "$out" 'unrelated' "an unsupported kind presented a status line as its current state"
+    assert_equals "$before" "$(cat "$d/state/legacy.status")" "an unsupported-kind state read rewrote its status log"
   done
-  pass "retired supervisor state stays unknown while preserving unresolved blocker bytes"
-}
-
-test_newest_open_decision_supplies_the_reported_detail() {
-  reset_fakes
-  local d out before
-  d=$(new_case retired-multiple-decisions)
-  make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/mate.meta" "window=default:w1:p2" "backend=herdr" "kind=secondmate" "harness=claude"
-  printf 'blocked [key=a]: staging down\nneeds-decision [key=b]: choose release\nresolved [key=a]: staging restored\n' > "$d/state/mate.status"
-  before=$(cat "$d/state/mate.status")
-  out=$(run_crew_state "$d" mate)
-  assert_contains "$out" 'state: unknown' "historical decisions revived live supervisor state"
-  assert_contains "$out" 'records are preserved' "historical decisions lost their preservation diagnostic"
-  assert_equals "$before" "$(cat "$d/state/mate.status")" "historical decision read rewrote keyed custody"
-  pass "retired supervisor decisions retain exact keyed history without a live verdict"
+  pass "a record that is neither ship nor scout stays unknown and keeps its status bytes"
 }
 
 test_single_owner_terminal_declaration_supersedes_stale_decision() {
@@ -2808,41 +2780,6 @@ test_no_run_idle_pane_custom_paused_verb() {
   out=$(FM_CLASSIFY_PAUSED_VERB=awaiting run_crew_state "$d" feat-custom-pause)
   assert_contains "$out" "state: idle" "custom paused verb replaces the default"
   pass "no run + idle pane honors the configured paused verb"
-}
-
-# A trailing keyed resolved: event is a decision-CLOSING event, not a run-state
-# verb. It must never become the current state or leak its resolution prose as the
-# detail: a healthy idle secondmate that just closed a keyed decision falls through
-# to the idle default (unknown/none), not `unknown` with the resolution note as its
-# `doing`. Regression for the bearings render bug where such a secondmate showed
-# state=unknown with resolution prose. The one-owner keyed fold in fm-classify-lib.sh
-# is untouched; this only stops the deriver from reading a non-state event as state.
-test_retired_supervisor_events_do_not_revive_current_state() {
-  reset_fakes
-  local d; d=$(new_case resolved-idle)
-  mkdir -p "$d/wt"
-  make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/mate.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=secondmate" "home=$d/wt"
-  printf 'needs-decision [key=race]: pick subscribe order\n' > "$d/state/mate.status"
-  printf 'resolved [key=race]: went with subscribe-before-write\n' >> "$d/state/mate.status"
-  FM_FAKE_AXI_STATUS=""
-  FM_FAKE_BUSY=0
-  local out; out=$(run_crew_state "$d" mate)
-  assert_contains "$out" "state: unknown" "resolved-then-idle secondmate is not a spurious run-state"
-  assert_contains "$out" "source: retired-supervisor" "a resolved event is not treated as a status-log state source"
-  assert_not_contains "$out" "subscribe-before-write" "resolution prose must not leak into the detail"
-  # A bare (non-keyed) resolved: closes the default key and behaves the same.
-  printf 'blocked: waiting on infra\nresolved: infra access granted\n' > "$d/state/mate.status"
-  out=$(run_crew_state "$d" mate)
-  assert_contains "$out" "source: retired-supervisor" "a bare resolved: is not a state source either"
-  assert_not_contains "$out" "infra access granted" "bare resolution prose must not leak into the detail"
-  # A historical working event cannot revive the retired supervisor either.
-  printf 'working: reconciling routed items\n' > "$d/state/mate.status"
-  out=$(run_crew_state "$d" mate)
-  assert_contains "$out" "state: unknown" "historical activity revived a supervisor verdict"
-  assert_not_contains "$out" "reconciling routed items" "historical activity was presented as a current verdict"
-  assert_equals 'working: reconciling routed items' "$(cat "$d/state/mate.status")" "retired state read changed its historical working event"
-  pass "a trailing resolved: event does not corrupt state render (idle stays idle)"
 }
 
 test_dead_window_ignores_stale_status_log() {
@@ -3096,63 +3033,6 @@ test_torn_down_worktree() {
   assert_contains "$out" "state: unknown" "torn-down -> unknown"
   assert_contains "$out" "source: none" "torn-down -> none source"
   pass "torn-down worktree is handled gracefully"
-}
-
-# --- retired remote supervisor arm -------------------------------------------
-# A legacy meta recording remote_host= stays readable historical evidence and
-# must never trigger local worktree/backend probes or SSH transport.
-
-setup_remote_case() {  # <name> -> echoes case dir with remote meta + registry
-  local d
-  d=$(new_case "$1")
-  mkdir -p "$d/data" "$d/fakebin"
-  fm_write_meta "$d/state/rsm.meta" \
-    "window=remote:rsm" \
-    "endpoint_task_id=rsm" \
-    "worktree=/remote/home/never-locally-present" \
-    "harness=claude" \
-    "kind=secondmate" \
-    "mode=secondmate" \
-    "remote_host=remote-mac" \
-    "remote_root=/remote/root" \
-    "remote_backend=herdr" \
-    "remote_herdr_session=fm-legacy" \
-    "remote_target=fm-legacy:w1:p1"
-  cat > "$d/data/secondmates.md" <<EOF
-- rsm - remote test domain (host: remote-mac; root: /remote/root; home: /remote/home; scope: remote testing; projects: alpha; added 2026-08-02)
-EOF
-  cat > "$d/fakebin/fake-ssh" <<'SH'
-#!/usr/bin/env bash
-cat > /dev/null
-[ -z "${FM_FAKE_REMOTE_STATE_OUT:-}" ] || printf '%s\n' "$FM_FAKE_REMOTE_STATE_OUT"
-exit "${FM_FAKE_SSH_RC:-0}"
-SH
-  chmod +x "$d/fakebin/fake-ssh"
-  printf '%s\n' "$d"
-}
-
-run_remote_crew_state() {  # <case-dir> <id>
-  PATH="$1/fakebin:$PATH" FM_HOME="$1" FM_STATE_OVERRIDE="$1/state" \
-    FM_SSH_BIN="$1/fakebin/fake-ssh" "$CREW_STATE" "$2"
-}
-
-test_retired_remote_records_are_preserved_without_probes() {
-  local scenario d out before
-  for scenario in alive idle unreachable dead; do
-    reset_fakes
-    d=$(setup_remote_case "retired-remote-$scenario")
-    make_fakebin "$d" >/dev/null
-    printf 'blocked [key=access]: historical remote blocker\n' > "$d/state/rsm.status"
-    before=$(cat "$d/state/rsm.meta" "$d/state/rsm.status" "$d/data/secondmates.md")
-    printf '#!/usr/bin/env bash\nprintf called > %q\nexit 99\n' "$d/ssh-called" > "$d/fakebin/fake-ssh"
-    chmod +x "$d/fakebin/fake-ssh"
-    out=$(FM_FAKE_REMOTE_STATE_OUT="$scenario" run_remote_crew_state "$d" rsm) || fail "retired remote state read failed"
-    assert_contains "$out" 'state: unknown' "retired remote endpoint claimed a current verdict"
-    assert_contains "$out" 'source: retired-supervisor' "retired remote endpoint lost its preservation reason"
-    assert_absent "$d/ssh-called" "retired remote read performed transport"
-    assert_equals "$before" "$(cat "$d/state/rsm.meta" "$d/state/rsm.status" "$d/data/secondmates.md")" "retired remote read changed private custody records"
-  done
-  pass "retired remote records remain unknown without SSH probes or private-state changes"
 }
 
 test_missing_meta() {
@@ -4601,7 +4481,6 @@ EOF
   pass "an ordinary blocked tip survives the dead-daemon verdict"
 }
 
-
 # A visibly working crew must never be overridden by a stale record that merely
 # names its branch. Identity is proven by neither head nor ledger anchor here,
 # so the busy pane answers - the base behaviour before the daemon guard existed.
@@ -4678,7 +4557,6 @@ branch_sync:
   assert_contains "$out" "state: working" "the live rebased run still reads working"
   pass "a live record at a diverged head binds while the daemon answers"
 }
-
 
 # Same anchored shape with the daemon answering: the guard narrows the dead
 # instrument only, the unfetched-head fix round still binds.
@@ -4865,8 +4743,6 @@ EOF
   assert_not_contains "$out" "state: parked" "probe latency must not assert an open gate over a failed run"
   pass "an unanswered probe never turns a failed coarse record into a gate"
 }
-
-
 
 # The selected route already appends `run: <id>` to every ordinary verdict, so
 # the dead-daemon detail must not carry its own copy.
@@ -5418,8 +5294,7 @@ test_socket_refusal_over_terminal_run_reports_blocked
 test_socket_refusal_override_expires_when_the_crew_moves_on
 test_ordinary_blocked_over_live_run_keeps_plain_superseded
 test_genuine_daemon_down_reports_blocked
-test_secondmate_open_block_survives_unrelated_append
-test_newest_open_decision_supplies_the_reported_detail
+test_unsupported_kind_record_stays_unknown_and_preserved
 test_single_owner_terminal_declaration_supersedes_stale_decision
 test_latest_status_preserves_legacy_completions
 test_latest_status_subshell_work_does_not_grow_with_history
@@ -5482,7 +5357,6 @@ test_no_run_idle_pane_uses_log
 test_no_run_idle_pane_uses_keyed_log
 test_no_run_idle_pane_paused
 test_no_run_idle_pane_custom_paused_verb
-test_retired_supervisor_events_do_not_revive_current_state
 test_dead_window_ignores_stale_status_log
 test_exited_worker_with_landed_branch_reads_landed
 test_landed_run_preserves_endpoint_and_run_precedence
@@ -5491,7 +5365,6 @@ test_dead_window_still_reports_active_run_step
 test_no_timeout_uses_perl_bound
 test_scout_skips_run_lookup
 test_torn_down_worktree
-test_retired_remote_records_are_preserved_without_probes
 test_missing_meta
 test_provably_working_via_runs_list_fallback
 test_not_provably_working_when_stopped

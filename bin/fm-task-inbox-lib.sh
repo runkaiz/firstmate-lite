@@ -37,8 +37,7 @@
 #   delivery=fire-and-forget   present only when the re-ring ladder must ignore it
 #                              (it still gets one retry ring; see below)
 #   --
-#   <exact message text; newlines are legal; a marked secondmate request keeps
-#    its from-firstmate marker and corr token verbatim in this body>
+#   <exact message text; newlines are legal>
 #
 # Sequence numbers are never reused within a task: allocation scans both the
 # inbox root and handled/, so a message is processed at most once per worker
@@ -64,17 +63,13 @@
 # crash or marker failure may produce a rare duplicate rather than silently lose
 # a wake.
 #
-# Retry ring (fm_task_inbox_mark_retry): only while config/wait-no-turns is
-# present. A fire-and-forget record never enters the ladder, but when
-# fm-send's ring at enqueue did not land
-# (fm_task_inbox_ring returned 1 or 2) it marks the record, and one grace later
-# the due action is `retry`: once the worker has no open decision of its own,
-# the watcher rings once more and spends the mark
-# whatever the result, so the record never rings a third time and never
-# escalates. A waiting worker does not poll its inbox (bin/fm-brief.sh), so
-# without this retry the record could sit unread until a checkpoint. A pending ordinary record's
-# ladder rings the same inbox, so the retry waits behind it, and an
-# acknowledged record drops its mark.
+# Retry ring for an existing fire-and-forget record bearing a retry mark:
+# while config/wait-no-turns is present, the due action after one grace period
+# is `retry`. Once the worker has no open decision of its own, the watcher
+# rings once and spends the mark regardless of the result. A waiting worker
+# relies on the doorbell, so the record could otherwise sit unread until a
+# checkpoint. The retry waits behind any ordinary record's ladder, which rings
+# the same inbox. An acknowledged record drops its mark.
 #
 # Inbox names containing bytes outside printable ASCII are unsupported. The
 # doorbell refuses them rather than sending terminal control bytes to a pane.

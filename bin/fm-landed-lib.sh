@@ -3,12 +3,10 @@
 # Usage: . bin/fm-landed-lib.sh; splice "$FM_LANDED_JQ_DEFS" ahead of a jq
 # program, then select backlog rows with `landed_record`.
 #
-# ONE OWNER for the landed selector. Recently Landed is assembled from two
-# separate jq programs - bin/fm-bearings-snapshot.sh projects this home's own
-# Done rows, and bin/fm-fleet-snapshot.sh projects each secondmate home's Done
-# rows into the roll-up that the same section merges in. Both answer the one
-# question "is this closed row a delivery the captain should see", so the rule
-# lives here and neither program restates it.
+# ONE OWNER for the landed selector. bin/fm-bearings-snapshot.sh projects this
+# home's Done rows through it to answer the one question "is this closed row a
+# delivery the captain should see", so the rule lives here and the projection
+# does not restate it.
 #
 # A closed row is never actively held: tasks-axi clears the held flag when a
 # task closes, but a non-release answer keeps hold-kind and the hold reason.
@@ -29,8 +27,8 @@
 # Merged PRs and reported scouts remain distinct.
 #
 # Closed rows without a delivery artifact are omitted, including folded ideas.
-# Cached v1 scout rows may omit kind; their reported completion preserves the
-# report artifact after selection by their owning home.
+# A scout row may omit kind; its reported completion preserves the report
+# artifact.
 
 # shellcheck disable=SC2034 # Output global, read by the sourcing caller.
 FM_LANDED_JQ_DEFS='

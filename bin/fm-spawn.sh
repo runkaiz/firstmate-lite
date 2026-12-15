@@ -138,7 +138,7 @@
 #   there. Unbounded
 #   blocking on a third-party session lock is never the default. The exact
 #   response-derived new workspace is inserted immediately after its owning
-#   parent (firstmate or 2ndmate-<id>) contiguous child block. Ordering never
+#   parent (firstmate) contiguous child block. Ordering never
 #   authorizes lifecycle cleanup, and any unavailable, ambiguous, or failed
 #   move warns while the spawn continues.
 #   Every projected create, prune, and move captures and verifies the named
@@ -637,10 +637,6 @@ for a in "$@"; do
     KIND=scout
     KIND_SET=1
     ;;
-  --secondmate)
-    echo "error: persistent secondmates are no longer supported; private homes and records are preserved" >&2
-    exit 2
-    ;;
   --relaunch) RELAUNCH=1 ;;
   --machine|--machine=*)
     echo "error: remote workers are no longer supported; use a local worker" >&2
@@ -760,7 +756,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     exit 1
   }
   [ "$KIND_SET" -eq 0 ] || {
-    echo "error: --relaunch reuses the task's recorded kind; --scout/--secondmate cannot override it" >&2
+    echo "error: --relaunch reuses the task's recorded kind; --scout cannot override it" >&2
     exit 1
   }
   [ "$MODE_SET" -eq 0 ] || {
@@ -1233,10 +1229,13 @@ if [ "$RELAUNCH" -eq 1 ]; then
     echo "error: --relaunch refused after locking: $FM_BACKLOG_TRANSITION_ERROR" >&2
     exit 1
   }
-  if [ "$(fm_meta_get "$RELAUNCH_META" kind)" = secondmate ]; then
-    echo "error: persistent secondmate relaunch is unsupported; its private record and endpoint are preserved" >&2
-    exit 1
-  fi
+  case "$(fm_meta_get "$RELAUNCH_META" kind)" in
+    ''|ship|scout) ;;
+    *)
+      echo "error: --relaunch supports only ship and scout task records; $ID's record and endpoint are preserved" >&2
+      exit 1
+      ;;
+  esac
   fm_backend_validate_task_endpoint "$RELAUNCH_META" "$ID" || exit 1
   BACKEND=$FM_BACKEND_VALIDATED_BACKEND
   RELAUNCH_TARGET=$FM_BACKEND_VALIDATED_TARGET
@@ -2121,7 +2120,7 @@ real_path_or_raw() { # <path>
 
 # Session-provider container-ensure + task creation. A herdr spawn goes through
 # the version-gated, workspace-per-HOME, tab-per-task sequence in
-# bin/backends/herdr.sh (docs/herdr-backend.md's "workspace-per-home" pass). It
+# bin/backends/herdr.sh (docs/herdr-backend.md). It
 # yields the $T ("target") string that every downstream operation
 # (send/capture/kill) treats as opaque routing (fm_backend_resolve_selector).
 
@@ -2466,7 +2465,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     # self-consistent but wrong record.
     HERDR_REBIND_SES=${RELAUNCH_TARGET%%:*}
     HERDR_CONTAINER_RAW=$(HERDR_PANE_ID="$RELAUNCH_LAUNCHER_PANE_ID" \
-      fm_backend_herdr_container_ensure "$PROJ_ABS" launcher-home "$HERDR_REBIND_SES") || {
+      fm_backend_herdr_container_ensure "$PROJ_ABS" "$HERDR_REBIND_SES") || {
       # container_ensure returns 1 for several unrelated reasons - a failed
       # version check, a server that will not start, an ambiguous workspace
       # label, a cross-session launcher identity, a failed workspace create -
@@ -2515,7 +2514,6 @@ else
     # only its own herdr pane identity can name (a same-labeled sibling
     # workspace must never be adopted).
     HERDR_LABEL_HOME=$FM_HOME
-    HERDR_LAUNCHER_RELATIONSHIP=launcher-home
 
     HERDR_PRESENTATION_JOURNAL=$(fm_backend_herdr_projection_journal_path "$STATE" "$ID")
     HERDR_PROJECTED=0
@@ -2649,7 +2647,7 @@ else
       fi
     fi
     if [ "$HERDR_PROJECTED" -ne 1 ]; then
-      HERDR_CONTAINER_RAW=$(FM_HOME="$HERDR_LABEL_HOME" fm_backend_herdr_container_ensure "$PROJ_ABS" "$HERDR_LAUNCHER_RELATIONSHIP") || exit 1
+      HERDR_CONTAINER_RAW=$(FM_HOME="$HERDR_LABEL_HOME" fm_backend_herdr_container_ensure "$PROJ_ABS") || exit 1
       # fm_backend_herdr_container_ensure echoes "<session>:<workspace_id>\t<seeded_default_tab_id>"
       # (the second field empty when this call ADOPTED a pre-existing workspace
       # rather than creating a fresh one). Split on the guaranteed single tab
@@ -3187,9 +3185,9 @@ fi
 # the pane, so an observer reads exactly what the child receives. Empty only when
 # disabled or on entropy/validation failure. Reuses this task's already-recorded
 # value on relaunch; any other spawn roots a fresh trace, never adopting this
-# process's own ambient TRACEPARENT, so each routed task is its own trace
-# boundary even under a persistent supervisor. Never aborts the spawn and adds
-# only the cost of reading a few bytes of entropy.
+# process's own ambient TRACEPARENT, so each task is its own trace boundary
+# even when one long-lived firstmate session spawns many tasks. Never aborts
+# the spawn and adds only the cost of reading a few bytes of entropy.
 #
 # The session-start path owns input resolution. Spawn consumes only the frozen
 # home-session state and reuses it for the carrier.

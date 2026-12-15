@@ -22,11 +22,11 @@ The report decides nothing about the record's fate, because such a lane routinel
 The once-marker groups `dead` and `missing` as one disappearance and records the agent incarnation it was reported for - the task's per-incarnation busy gen (`state/<id>.busy-gen`, minted by `bin/fm-busy-event.sh arm`, which changes exactly when the agent is replaced) - so it re-arms when the agent is replaced.
 When no busy incarnation token is readable for the task (it was never armed, or its sidecar is unreadable), the marker falls back to the endpoint target, so a record-less task is still reported once rather than on every poll.
 Those actionable wakes are written to a durable local queue (`state/.wake-queue`) only after generation-bound recovery evidence is published, so an interrupted watcher or handling turn can be recovered without losing the queue record.
-A legacy poll armed on a persistent `kind=secondmate` record is residue from a child's relayed PR: the watcher retires it without a merge outcome, notification marker, or wake, leaving the mate's lifecycle intact; `bin/fm-pr-check.sh` refuses new polls on such records.
+`bin/fm-pr-check.sh` applies the [worker record rule](configuration.md#task-metadata) before arming a merge poll.
 [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh)'s header owns synchronous acknowledgement, PR-specific poll notifications, marker-locked deduplication, and recovery ordering.
 After successful outcome publication, the watcher immediately delivers the emitter's local actionable poll row and publishes a private retirement receipt bound to the poll's registration, bytes, file identities, metadata, provider, URL, and task ID.
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
-A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task or persistent-secondmate cleanup.
+A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task cleanup.
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns synchronous acknowledgement, poll publication, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
 No-verb wakes, such as `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait, all read through `bin/fm-crew-state.sh`.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
@@ -51,7 +51,7 @@ The bounded STATUS OUTCOME BACKSTOP section recovers a task's latest event when 
 RECORD DIVERGENCE prints on the same drains for the opposite failure: the status fold went quiet on a key that the durable captain-held task still shows as open, so the status side reads as complete while the two records contradict each other; `bin/fm-captain-hold.sh diverged` decides what counts and closes nothing, and `docs/captain-hold-lifecycle.md` owns the mechanism.
 A failed read, output, or concurrent-replacement check prevents the snapshot cursor from advancing across uncertain bytes, and teardown retires a task's manifest row before that task ID can be reused.
 The explicit resolution is written by the actor that answers, not the busy worker: `fm-send`'s `--resolve-key` appends the closing `resolved` line to this home's status log at answer time.
-This home's answerer close, pending-reply escalation close, and captain-held transfer use the provenance-guarded append owned by `bin/fm-wake-lib.sh`, which records the exact byte range it appended so a later wake scan can tell this home's own growth from a foreign write instead of waking on it.
+This home's answerer closes and captain-held transfers use the provenance-guarded append owned by `bin/fm-wake-lib.sh`, which records the exact byte range it appended so a later wake scan can distinguish those writes from outside appends.
 The watcher marker advances past those bytes only when every earlier byte was already classified by the watcher or listed as an open decision by the OPEN DECISIONS fold; any other earlier line, including a worker line the fold read but never listed, and any interleaved foreign write, fails toward an ordinary wake.
 A turn-ended-only queue row omits its historical status annotation when that status file exactly matches the same seen marker.
 Any direct or remaining historical annotation prints every status line unread at the presentation cursor instead of replaying only the latest line.
@@ -117,7 +117,8 @@ Composer classification has one shared owner, `bin/fm-composer-lib.sh`: herdr co
 The current operator boundary is in [Composer and injection safety](herdr-backend.md#composer-and-injection-safety).
 `fm-send.sh` delivers ordinary text steers as durable steering-inbox records plus best-effort constant doorbell lines (`bin/fm-task-inbox-lib.sh`).
 The doorbell line is a shell no-op and is never typed into an endpoint classified as dead or missing; that record surfaces once for recovery instead of walking the re-ring ladder (`bin/fm-task-inbox-lib.sh` header).
-Its local-only typed plane - harness-native invocations and explicit backend targets - selects a pre-Enter popup-settle for slash commands and for codex `$...` skill invocations using metadata-routed target `harness=` values, then adds its own `FM_SEND_SETTLE` pause after successful typed sends so immediate peeks catch the receiving turn starting.
+Its local typed plane uses a pre-Enter pause for slash commands and uses the recorded harness to recognize Codex `$...` skill invocations that need the same pause.
+After a successful typed send, `FM_SEND_SETTLE` gives the receiving turn time to start before an immediate peek.
 
 Text for a worker to read and commands that drive a worker's process are separate planes.
 `fm-send.sh` is the text data plane; lifecycle actions use the verified control entry point instead of sending chat that an agent would have to interpret.
@@ -199,11 +200,6 @@ When the file exists, `fm-spawn.sh` refuses crewmate and scout launches without 
 Unsupported effort values are still recorded in task meta when passed to `fm-spawn.sh`, but the launch template omits any effort flag that the selected harness does not accept.
 That keeps spawn launch compatible across claude, codex, pi, omp, and agy while preserving the requested profile for later audit.
 
-## Retired multi-home supervision
-
-Persistent supervisor creation and lifecycle commands are retired; startup on a marked supervisor home refuses while its private history and directories remain untouched.
-Read-only historical identity helpers remain where shared worktree ownership and status classification need them.
-
 ## Delivery modes are explicit per task
 
 `no-mistakes` tasks run the full validation pipeline, `direct-PR` tasks open PRs without that pipeline, and `local-only` tasks stay local until firstmate performs an approved fast-forward merge.
@@ -216,7 +212,7 @@ It also owns the named-head reachability gate that refuses a ship `done:` while 
 It is also the one owner of the no-mistakes `--intent` contract those workers follow.
 `data/projects.md` records each project's standing posture and optional `+yolo` merge flag as the captain's default and as context for that decision, including the conditional `no-mistakes-prod-only` policy; a ship spawn that drops below the registered rigor prints a deviation notice and continues.
 Only GitHub and local delivery are supported; unsupported legacy forge bindings refuse dispatch.
-`bin/fm-project-mode.sh` remains the one registry parser for the mechanical consumers that have no task in hand: fleet sync's refresh exclusions and home seeding's refusal and no-mistakes initialization.
+Fleet sync uses `bin/fm-project-mode.sh` to resolve registered delivery posture and retained-history exclusions.
 The registry's optional `branch=<prefix>` annotation overrides a project's ship-branch prefix (default `fm/`) the same way: firstmate resolves it via `bin/fm-project-mode.sh --branch-prefix` at intake and passes it explicitly to `bin/fm-brief.sh --branch-prefix`, which never reads the registry itself; each script's own header owns its side of that contract.
 A task's base branch is a per-task choice with no registry entry: `bin/fm-brief.sh --base-branch` records it in the brief, spawn records `base_branch=` in task meta, and the worker's pull request targets that branch; review, cleanup, and promotion read the recorded value instead of the default branch.
 The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns allocator-specific source selection and relaunch behavior.
@@ -241,7 +237,7 @@ A later merged poll consumes only that matching persisted value; with no match i
 [`bin/fm-merge-authority-lib.sh`](../bin/fm-merge-authority-lib.sh)'s header owns resolution, private atomic persistence, identity-checked consumption, and retirement, while only the merge path gates on the answer.
 Teardown is fail-closed for ship worktrees: [`bin/fm-teardown.sh`](../bin/fm-teardown.sh) owns the delivery or explicit branch-retention proofs and clean-copy gates.
 A native task copy is only removed after teardown passes [`bin/fm-git-worktree-lib.sh`](../bin/fm-git-worktree-lib.sh)'s exact ownership proof: a contradictory reservation or a supported live endpoint refuses without touching either task, and no discard authority relaxes that.
-Allocation and return serialize on one project lock per machine-local Firstmate tree: every home reachable through local parent links shares that lock, and a home seeded from another machine anchors its own, because a lock taken on this filesystem is neither held nor observable across that boundary.
+Worktree allocation and removal serialize on a per-project lock in the current Firstmate home's state directory.
 Native teardown removes the task copy and retires its local task records after the landing, ownership, endpoint and process checks pass; no-mistakes run cancellation remains a separate pipeline action.
 [`bin/fm-teardown.sh`](../bin/fm-teardown.sh)'s header owns the landed-work proofs, ownership proof, endpoint-close refusal, PR-discovery fallback, and stale-lock recovery procedure; [`tests/fm-teardown-endpoint-safety.test.sh`](../tests/fm-teardown-endpoint-safety.test.sh) pins the endpoint-close boundary.
 

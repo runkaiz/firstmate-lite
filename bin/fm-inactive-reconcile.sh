@@ -29,8 +29,9 @@
 # captain-held. It uses fm-crew-state.sh as the sole current-state source.
 # Only a done or failed state is suspicious enough to create a durable terminal
 # outcome record or wake the supervisor.
-# Working, paused, parked, blocked, unknown, persistent secondmates, and
-# captain-held work retain their existing supervision semantics.
+# Working, paused, parked, blocked, unknown, records of any kind other than
+# ship or scout, and captain-held work retain their existing supervision
+# semantics.
 #
 # A terminal-outcomes/<fingerprint>.pending record remains until its outcome
 # is acknowledged through the inactive-outcome wake or a matching presentation.
@@ -306,16 +307,6 @@ pr_for_task() { # <meta> [preferred-line]
   clean_field "$value"
 }
 
-
-
-
-
-# Queue the once-per-record notice that a parent report could not be written.
-# A home seeded without its parent binding cannot report upward at all, and
-# every later terminal outcome fails the same way for the same reason, so the
-# binding is named when it is the cause.
-
-
 # The whole terminal event a child's ledger states, or non-zero when the ledger
 # is absent, unusable, or states no done or failed event (1), or when that event
 # is the line still being appended (2, no trailing newline yet). The event is
@@ -325,11 +316,11 @@ pr_for_task() { # <meta> [preferred-line]
 
 
 # Claim one already-delivered inactive fallback as the delivery of this ledger
-reconcile_direct_child_locked() { # <id> <meta> <secondmate-id-or-empty> <timeout>
-  local id=$1 meta=$2 self=${3:-} timeout=$4 status turn last age state_line state pr incarnation fingerprint outcome_key payload kind state_rc=0
+reconcile_direct_child_locked() { # <id> <meta> <timeout>
+  local id=$1 meta=$2 timeout=$3 status turn last age state_line state pr incarnation fingerprint outcome_key payload kind state_rc=0
   [ -f "$meta" ] && [ ! -L "$meta" ] || return 0
   kind=$(meta_field "$meta" kind)
-  [ "$kind" = secondmate ] && return 0
+  case "${kind:-ship}" in ship|scout) ;; *) return 0 ;; esac
   status="$STATE/$id.status"
   turn="$STATE/$id.turn-ended"
   last=$(last_status_line "$status")
@@ -349,9 +340,9 @@ reconcile_direct_child_locked() { # <id> <meta> <secondmate-id-or-empty> <timeou
   esac
   pr=$(pr_for_task "$meta")
   incarnation=$(meta_incarnation "$meta")
-  # The receipt identity binds structured fields only: a persistent child that
-  # keeps appending routine prose after one terminal outcome must not mint a
-  # fresh parent event per sentence. The last line stays in the record as
+  # The receipt identity binds structured fields only: a child that keeps
+  # appending routine prose after one terminal outcome must not mint a fresh
+  # event per sentence. The last line stays in the record as
   # status_head evidence.
   fingerprint=$(sha256_text "$incarnation|$id|$state|$pr")
 
@@ -366,11 +357,11 @@ reconcile_direct_child_locked() { # <id> <meta> <secondmate-id-or-empty> <timeou
   queue_presentation "$RECORD_PENDING" "$fingerprint" "$payload" || true
 }
 
-reconcile_direct_child() { # <id> <meta> <secondmate-id-or-empty> <timeout>
-  local id=$1 meta=$2 self=${3:-} timeout=$4 lock rc=0
+reconcile_direct_child() { # <id> <meta> <timeout>
+  local id=$1 meta=$2 timeout=$3 lock rc=0
   lock=$(fm_meta_lock_path "$meta") || return 1
   fm_lock_acquire_wait "$lock" || return 1
-  reconcile_direct_child_locked "$id" "$meta" "$self" "$timeout" || rc=$?
+  reconcile_direct_child_locked "$id" "$meta" "$timeout" || rc=$?
   fm_lock_release "$lock"
   return "$rc"
 }
@@ -380,8 +371,8 @@ reconcile_direct_child() { # <id> <meta> <secondmate-id-or-empty> <timeout>
 # between the deadline computation and these checks; without the guaranteed
 # first visit, such a scan would return 3 having examined no child at all while
 # write_scan_marker had already advanced the cursor past the skipped child.
-scan_pass() { # <cursor> <after|through> <deadline> <secondmate-id-or-empty>
-  local cursor=$1 range=$2 deadline=$3 self=${4:-} meta id remaining rc first
+scan_pass() { # <cursor> <after|through> <deadline>
+  local cursor=$1 range=$2 deadline=$3 meta id remaining rc first
   for meta in "$STATE"/*.meta; do
     [ -f "$meta" ] || continue
     id=$(basename "$meta" .meta)
@@ -404,7 +395,7 @@ scan_pass() { # <cursor> <after|through> <deadline> <secondmate-id-or-empty>
       remaining=1
     fi
     [ "$remaining" -gt 0 ] || return 3
-    reconcile_direct_child "$id" "$meta" "$self" "$remaining" || {
+    reconcile_direct_child "$id" "$meta" "$remaining" || {
       rc=$?
       [ "$rc" -eq 3 ] && return 3
       return "$rc"
@@ -413,7 +404,7 @@ scan_pass() { # <cursor> <after|through> <deadline> <secondmate-id-or-empty>
 }
 
 scan() {
-  local startup=${1:-0} self='' cursor deadline rc=0
+  local startup=${1:-0} cursor deadline rc=0
   mkdir -p "$STATE" "$OUTCOME_DIR" || return 1
   [ ! -L "$OUTCOME_DIR" ] || return 1
 
@@ -426,9 +417,9 @@ scan() {
 
   deadline=$(( $(date +%s) + FM_INACTIVE_RECONCILE_BUDGET_SECS ))
   SCAN_FIRST_VISIT_PENDING=1
-  scan_pass "$cursor" after "$deadline" "$self" || rc=$?
+  scan_pass "$cursor" after "$deadline" || rc=$?
   if [ "$rc" -eq 0 ] && [ -n "$cursor" ]; then
-    scan_pass "$cursor" through "$deadline" "$self" || rc=$?
+    scan_pass "$cursor" through "$deadline" || rc=$?
   fi
   if [ "$rc" -eq 0 ]; then
     write_scan_marker '' || return 1

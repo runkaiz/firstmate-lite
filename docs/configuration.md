@@ -74,12 +74,6 @@ Lifecycle access to a backlog, task record, or pending-close record must resolve
 
 Other transient consumers retain their existing shell-relative behavior.
 
-### Backend labels and containers
-
-| Backend | Effect of the operational home |
-| --- | --- |
-| herdr | `FM_HOME` determines the adapter's workspace label. |
-
 ## Operational home layout and state
 
 This section is the single owner of the top-level operational-home layout.
@@ -268,15 +262,19 @@ An absent `backend=` names a legacy tmux task, which every consumer refuses as a
 
 - A herdr task additionally records `herdr_session=`, `herdr_workspace_id=`, `herdr_tab_id=`, and `herdr_pane_id=`.
 
+Firstmate treats `kind=ship`, `kind=scout`, and records with an empty or missing `kind=` (defaulting to `ship`) as worker records.
+Other kinds retain their records and endpoints but are excluded from worker supervision, lifecycle control, steering, capture, task merge handling, and backlog ownership.
+
 ### Task selectors
 
 Task selectors for `fm-peek.sh`, `fm-send.sh`, and `fm-crew-state.sh` resolve centrally through `fm_backend_resolve_selector`.
 A selector containing `:` is passed through as an explicit backend endpoint escape hatch.
 
 Otherwise an exact task id matching `state/<id>.meta` wins before the legacy `fm-<id>` label fallback, so task ids that themselves start with `fm-` route to their own metadata instead of being stripped.
-A metadata-routed selector returns the recorded `window=` target, and matching explicit targets can still recover the recorded backend when metadata contains the same endpoint.
+A metadata-routed selector returns the recorded `window=` target, and a matching explicit target can still recover the recorded backend when metadata contains the same endpoint.
 
-Only metadata-routed task selectors carry recorded harness context; explicit endpoint escape hatches do not.
+`fm-send.sh` and `fm-peek.sh` enforce the [worker record rule](#task-metadata) for both task selectors and explicit endpoints that match a local record.
+Explicit Herdr endpoints outside the local inventory remain available without local task metadata.
 These rules are the single owner of the task-selector vocabulary.
 Backend guides and other documents refer here instead of restating the resolution order.
 
@@ -289,10 +287,9 @@ Opaque endpoints require their recorded `endpoint_task_id=` binding.
 
 ### Herdr homes and presentation
 
-`FM_HOME` determines Herdr's home label: the primary home uses `firstmate`, and a secondmate home marked by `.fm-secondmate-home` uses `2ndmate-<route-id>`.
 [`herdr-backend.md`](herdr-backend.md#watching-and-task-containers) owns launcher-bound workspace placement, the label-only fallback, collision handling, and recovery behavior.
 
-The local `config/herdr-presentation-spaces` file instead opts a home out of, or explicitly in to, Herdr's default-on disposable single-task visual projection; [Presentation spaces](herdr-backend.md#presentation-spaces) owns its accepted values, default, Herdr version floor, migration, behavior, safety limits, recovery contract, and narrow locked session-start cleanup of exact restored idle-shell children.
+The [presentation spaces guide](herdr-backend.md#presentation-spaces) owns the local `config/herdr-presentation-spaces` setting, placement defaults, safety limits, and recovery.
 
 For normal herdr operations, `HERDR_SESSION` selects the named session, but destructive test cleanup must not rely on `HERDR_SESSION` alone.
 Use the explicit guarded cleanup path described in [`docs/herdr-backend.md`](herdr-backend.md) instead of `herdr server stop`.
@@ -336,14 +333,13 @@ Role is never inferred from GitHub identity, forge permissions, remotes, reposit
 The publication target is gh's recorded default repository when one is set with `gh repo set-default`, and otherwise the first configured remote in the order `upstream`, `github`, `origin`; see `bin/fm-role-lib.sh` for URL and local-path normalization.
 When the project carries a no-mistakes gate whose pull request base names a different repository, the target is ambiguous and refused, so a downstream fork home that publishes to its own fork records that fork both as the gh default and as the no-mistakes gate's `origin`.
 A task's project counts as the firstmate repository when it shares the code root's lineage - the same git common dir, or a root commit of the code root's history, which every fork, the parent, and any clone of either share - computed offline; undeterminable lineage (for example a shallow clone sharing no root commit) and an undeterminable publication target are refused, even under task consent.
-In a retained legacy supervisor home the file is honored only while the inheritance receipt `config/.fm-inherit-firstmate-role.generation` proves the exact bytes the primary last published (`bin/fm-role-lib.sh`); a role file with no matching receipt or a stale grant authorizes nothing.
-The receipt prevents accidental publication through supported paths; it proves consistency, not provenance, and is not a security boundary against a process that deliberately forges local records.
 
 ## Waiting worker spends no turns (config/wait-no-turns)
 
 The optional local, gitignored `config/wait-no-turns` presence flag opts this home into keeping a waiting worker from spending turns until it is answered.
-With it present, ship and scout briefs gain the `# Waiting` section and the foreground no-mistakes drive text for harnesses other than Claude Code, every brief's inbox section keeps the natural-checkpoint check and adds that a waiting worker does not poll or list its inbox because a waiting instruction rings, a pending-reply recovery waits while that mate has its own open decision or blocker, and a fire-and-forget steer whose doorbell did not land gets one later ring.
-With the file absent, generated briefs omit the waiting section and the no-poll inbox line, other harnesses' drive text backgrounds the call, recovery sends during an open decision, and a fire-and-forget steer is not owed a retry ring.
+With it present, ship and scout briefs add the `# Waiting` section and tell workers to rely on the terminal notification for new instructions while waiting.
+The flag also selects foreground no-mistakes drive instructions for harnesses other than Claude Code.
+With the file absent, generated briefs omit the waiting section and the no-poll inbox line, and the drive instructions use background calls.
 The flag is a home-local preference; the shared [pause rules](../bin/fm-brief.sh) for silent long-command waits and timeout retries apply with or without it.
 Those rules also tell a Claude Code worker to use native background waits with or without the flag, including pipeline waits governed by the shared [no-mistakes driving block](../bin/fm-dod-lib.sh).
 They limit waiting on exit to jobs that finish on their own, so a worker waits on a long-lived service it must use (a server, runtime, or emulator) only until that service is ready, then stops it after use.
@@ -421,7 +417,6 @@ Malformed, multi-line, symlinked, hardlinked, special, or otherwise unsafe value
 Use `bin/fm-startup-memory-budget.sh read` to validate and print the effective value, or `bin/fm-startup-memory-budget.sh report` to account for the three files.
 The stable local estimate is `ceil(UTF-8 bytes / 3)` per file, a conservative portable approximation rather than a provider-exact tokenizer.
 
-An inherited `data/captain-shared.md` counts in a secondmate's total but remains primary-owned and read-only there.
 The internal [`/stow` skill](../.agents/skills/stow/SKILL.md) owns curation for this home.
 
 The helper's header owns exact parsing, publication, and report output mechanics.
@@ -435,8 +430,7 @@ Use `bin/fm-startup-growth-check.sh disarm` to remove the check and its local re
 
 The check evaluates at most once per day and stays silent when nothing meaningful changed.
 A due evaluation uses file metadata and byte sizes before any content inspection: it asks `bin/fm-startup-memory-budget.sh report` for the budget verdict over `data/captain.md`, `data/captain-shared.md`, and `data/learnings.md`, watches the `data/projects.md` that session start also prints in full for growth without entering that budget total, and separately watches the tracked startup/instruction owner files described by the script header.
-`bin/fm-startup-memory-budget.sh` remains the sole owner of the budget total and its verdict, so the check never re-derives either: when that owner annotates an overrun caused by the primary-owned `data/captain-shared.md` alone, a secondmate home is not woken about an overrun it cannot act on.
-A secondmate home is likewise not notified about per-file growth of that same primary-owned `data/captain-shared.md`, which it receives read-only; the growth is still observed and recorded, and a primary home reports it normally.
+`bin/fm-startup-memory-budget.sh` remains the sole owner of the budget total and its verdict, so the check never re-derives either.
 Those tracked bytes are code and instruction-surface size, not prompt-memory cost.
 The check does not run session-start, bootstrap, network checks, model calls, repository refreshes, `/stow`, or full preference/learnings rereads.
 
@@ -602,7 +596,7 @@ Pi ranks a root's stored logins above environment variables, so a pinned Pi laun
 
 A home that authenticates Claude through environment credentials on purpose should leave the pin absent.
 
-### Failures, reporting, and inheritance
+### Failures and reporting
 
 A malformed file, a root that is not a readable directory, or a signed-out account refuses the launch and names the file to fix; Firstmate never falls back to the ambient account and never changes a global login or copies a credential.
 The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and records the same fields in the task record, so the session-start digest shows which account each worker launched on.
@@ -771,7 +765,7 @@ When stripping is enabled, the hooks directory is read-only, so a hook manager r
 
 The optional local, gitignored `config/resource-locks` names the machine resources that only a few heavy jobs can use at once - memory for a full test suite, a GPU, a device - and how many jobs each one serves.
 Firstmate no longer caps workers per project, because an idle or waiting worker costs almost nothing; a worker instead takes a slot itself for the heavy command and waits its turn without asking Firstmate.
-The file lives in this machine's root Firstmate home, so every home on the machine reads the same slots, and holds one line per resource:
+The file lives in this Firstmate home and holds one line per resource:
 
 ```text
 # <name> <slots> [<HH:MM>-<HH:MM>=<slots>]... <what it covers>
@@ -874,9 +868,6 @@ The failover header owns the guard lifecycle and pre-stop account checks.
 - Missing `jq` is reported through the normal `MISSING: jq` install-consent flow.
 - While the file remains present, no crewmate or scout spawn may proceed without an explicit resolved harness; malformed configuration must be reported and corrected rather than selected around.
 
-**Inheritance**
-
-
 ## Toolchain
 
 On session start the first mate detects what its required toolchain is missing or too old and lists each problem with either an exact install command or manual instructions.
@@ -938,7 +929,7 @@ In a read-only session that did not get the fleet lock, the same line is advisor
 
 **Project refresh at startup**
 
-The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`; [`fm-bootstrap.sh`'s header](../bin/fm-bootstrap.sh) owns the exact clone-refresh overlap, liveness-before-convergence, per-mate concurrency, ordered diagnostic replay, and sequential-fallback contract.
+The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`; [`fm-bootstrap.sh`'s header](../bin/fm-bootstrap.sh) owns the exact clone-refresh overlap and ordered diagnostic replay contract.
 For deliberately retained historical clones, use the registry annotation owned by [`fm-project-mode.sh`](../bin/fm-project-mode.sh); [`fm-fleet-sync.sh`](../bin/fm-fleet-sync.sh) owns its refresh exclusion.
 
 - It emits `FLEET_SYNC:` for skipped refreshes that may matter, recovered self-heals, and `STUCK:` alarms.
@@ -1016,12 +1007,12 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - Registering the check is itself a reason to watch, so the home keeps a watcher for it after the last task is torn down, and `disarm` is what ends that need.
 - `bin/fm-tool-update-check.sh disarm` removes the shim, its trust binding, and the report record.
 
-**Repeat reporting and inheritance**
+**Repeat reporting**
 
 - The check prints nothing when everything is current, and `state/.tool-updates` records the findings the last report was made from so the same pending update is reported once instead of on every poll.
 - A changed or returning condition is reported again.
 - Adding, removing, or changing a watched tool is an edit to this file and needs no code change or re-arming.
-- This file is not inherited by secondmate homes, so each home watches the tools it actually depends on.
+- Each home keeps its own file, so it watches the tools it actually depends on.
 
 **Probe timing and limits**
 
@@ -1387,7 +1378,7 @@ FM_TASKS_AXI_COMPATIBLE=   # legacy compatibility variable, consumed and cleared
 FM_GUARD_READ_ONLY=0    # internal/read-only guard mode: keep alarms but suppress drain, supervision repair, and checkout repair commands
 FM_GUARD_CONTINUE_LINE='This is a supervision warning only; the guarded operation WILL still run.'   # banner continuation line; fm-send.sh overrides it to name the requested message specifically
 FM_POLL=15              # seconds between watcher poll cycles
-FM_SNAPSHOT_CREW_STATE_TIMEOUT=10   # seconds bounding each local per-task current-state read inside bin/fm-fleet-snapshot.sh; remote endpoint liveness is not probed on the snapshot path
+FM_SNAPSHOT_CREW_STATE_TIMEOUT=10   # seconds bounding each local per-task current-state read inside bin/fm-fleet-snapshot.sh
 FM_SNAPSHOT_LOCAL_READ_CONCURRENCY=8   # maximum local tasks whose current-state and endpoint observations are collected concurrently during snapshot composition
 FM_SNAPSHOT_UNDATED_HOLD_AGE_DAYS=14  # floored elapsed-day threshold for aging an otherwise-live undated captain hold (0 applies once the computed age is non-negative), with bucket precedence and timestamp fallback owned by bin/fm-fleet-snapshot.sh
 FM_HEARTBEAT=600        # base seconds between heartbeat scans; no-change heartbeats are absorbed while idle
@@ -1453,7 +1444,6 @@ FM_COMPOSER_GHOST_LUMA_MAX=128   # fleet-wide dark-truecolor luminance ceiling; 
 FM_SEND_RETRIES=3       # fm-send typed-plane Enter-retry attempts after typing the line once; agy typed targets use a longer per-harness default owned by bin/fm-send.sh
 FM_SEND_SLEEP=0.4       # seconds between fm-send typed-plane submit checks
 FM_SEND_SETTLE=1        # seconds fm-send waits after a successful typed-plane submit; 0 disables
-FM_PENDING_REPLY_GRACE_SECS=120   # seconds after the request turn completes without a correlated parent report before its one recovery repost is eligible, and after the recovery turn completes before the missed-report escalation is eligible; never counted from delivery
 # spoken interface and captain inbox; see "Spoken interface and captain inbox" above
 FM_INBOX_REGION=        # overrides config/inbox-region for fm-inbox.sh say and ask
 FM_INBOX_ASK_MODEL=     # overrides config/inbox-ask-model for fm-inbox.sh ask

@@ -11,8 +11,7 @@
 # The landed U+2063 + "FIRSTMATE_OP: " prefix is permanent compatibility.
 # The version and kind header make current inputs structurally typed without
 # deriving provenance from body prose. The established from-firstmate routing
-# marker remains a current compatibility carrier because already-running
-# secondmates have its leading label in their charter context.
+# marker remains a current compatibility carrier.
 #
 # Record-backed carrier. Some harnesses remove invisible characters, U+2063
 # included, from every submitted prompt (Claude Code 2.1.280 does so for typed,
@@ -57,8 +56,8 @@ FM_OPERATIONAL_VERSION=v1
 FM_OPERATIONAL_HEADER_PREFIX="${FM_OPERATIONAL_PREFIX}${FM_OPERATIONAL_VERSION} "
 FM_OPERATIONAL_KINDS='session-start watcher turn-end-guard launch-brief stow'
 
-# The from-firstmate carrier stays byte-compatible with live secondmate charter
-# context while this owner supplies its construction and structural kind.
+# The from-firstmate carrier stays byte-compatible with its established form
+# while this owner supplies its construction and structural kind.
 FM_FROMFIRST_LABEL='[fm-from-firstmate]'
 FM_FROMFIRST_SEPARATOR=$FM_OPERATIONAL_MARK
 FM_FROMFIRST_MARK="${FM_FROMFIRST_LABEL}${FM_FROMFIRST_SEPARATOR}"

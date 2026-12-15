@@ -14,9 +14,8 @@
 #   4. Verb allowlist: no arbitrary text, no raw keys, no resume.
 #   5. Lifecycle states: busy interrupts first, idle does not, already-stopped
 #      is idempotent success, and an agent that does not stop fails closed.
-#   6. Marker non-regression: a control command to a kind=secondmate task
-#      carries NO from-firstmate marker and opens no pending-reply expectation,
-#      while fm-send's marking of the same task is untouched.
+#   6. Unsupported kinds: a control command or a steer to a record that is
+#      neither ship nor scout is refused before delivery and keeps its record.
 set -u
 
 # shellcheck source=tests/fixtures.sh
@@ -344,11 +343,9 @@ test_backend_key_capability_matrix() {
   pass "fm-control-lib: the backend key matrix matches each adapter's real send-key surface"
 }
 
-# A verified adapter is not automatically verified for every task kind, and the
-# check has to sit on the pre-stop side of a relaunch: agy's separate primary
-# integration does not enable secondmate launches, so bin/fm-spawn.sh refuses
-# it for a secondmate, and discovering that only after the running agent was
-# stopped would strand the secondmate with no agent at all.
+# A verified adapter is verified for ship and scout tasks only, and the check
+# has to sit on the pre-stop side of a relaunch, so an unsupported kind is
+# refused while the current agent is still running.
 test_harness_kind_capability() {
   local harness
   for harness in $VERIFIED_HARNESSES; do
@@ -357,11 +354,9 @@ test_harness_kind_capability() {
     fm_control_harness_supports_kind "$harness" scout \
       || fail "$harness should be able to run a scout task"
   done
-  fm_control_harness_supports_kind agy secondmate \
-    && fail "agy must not claim a secondmate"
-  for harness in claude codex pi omp; do
-    fm_control_harness_supports_kind "$harness" secondmate \
-      || fail "$harness should be able to run a secondmate"
+  for harness in $VERIFIED_HARNESSES; do
+    fm_control_harness_supports_kind "$harness" legacy \
+      && fail "$harness must not claim an unsupported kind"
   done
   fm_control_harness_supports_kind someagent ship \
     && fail "an unverified harness must not claim any kind"
@@ -457,44 +452,6 @@ test_record_bound_to_another_task_is_refused() {
   assert_contains "$out" "belongs to task other" "the refusal should name the conflicting binding"
   [ -z "$(literals "$dir")" ] || fail "a foreign record must receive no bytes"
   pass "fm-control: a record whose endpoint identity names another task is refused"
-}
-
-# A remotely placed secondmate's agent runs on another host, so none of the
-# postconditions this plane verifies could be read for it here. Endpoint
-# validation would refuse the record anyway - `window=remote:<id>` can never
-# match a local backend's shape - but it would blame malformed metadata for a
-# correctly configured route, so the placement is named instead. Every verb
-# refuses, and none of them reaches a local endpoint.
-test_remote_secondmate_is_refused_by_placement() {
-  local dir out rc verb
-  for verb in interrupt exit relaunch; do
-    dir=$(new_case "remote-$verb")
-    add_task "$dir" t1 claude secondmate
-    alive_as "$dir" claude
-    {
-      grep -v '^window=' "$dir/home/state/t1.meta"
-      echo "window=remote:t1"
-      echo "home=$dir/wt-t1"
-      echo "remote_host=example.invalid"
-      echo "remote_root=/srv/fm"
-      echo "remote_backend=herdr"
-      echo "remote_target=fm:pane-1"
-    } > "$dir/home/state/t1.meta.tmp"
-    mv "$dir/home/state/t1.meta.tmp" "$dir/home/state/t1.meta"
-    if [ "$verb" = relaunch ]; then
-      out=$(run_control "$dir" t1 "$verb" --note "x"); rc=$?
-    else
-      out=$(run_control "$dir" t1 "$verb"); rc=$?
-    fi
-    expect_code 1 "$rc" "$verb on a remotely placed secondmate should refuse"
-    assert_contains "$out" "persistent supervisor lifecycle control is unsupported" \
-      "the $verb refusal should name the remote placement, not blame the record"
-    assert_not_contains "$out" "malformed" \
-      "a correctly configured remote route must not be reported as malformed"
-    [ -z "$(literals "$dir")" ] && [ -z "$(keys_sent "$dir")" ] \
-      || fail "$verb on a remote secondmate must reach no local endpoint"
-  done
-  pass "fm-control: a remotely placed secondmate is refused by placement, not by a metadata complaint"
 }
 
 hold_lifecycle_lock() {  # <lock-path>
@@ -820,33 +777,32 @@ test_agent_that_does_not_stop_fails_closed() {
   pass "fm-control exit: a stubborn agent reports delivered input and an unconfirmed exit"
 }
 
-# --- 6. marker non-regression -----------------------------------------------
+# --- 6. unsupported kinds ---------------------------------------------------
 
-test_secondmate_control_command_carries_no_marker() {
+test_unsupported_kind_control_is_refused() {
   local dir out rc
-  dir=$(new_case sm-marker)
-  add_task "$dir" domain claude secondmate
-  printf '%s\n' domain > "$dir/wt-domain/.fm-secondmate-home"
+  dir=$(new_case unsupported-control)
+  add_task "$dir" domain claude legacy
   alive_as "$dir" claude
   out=$(run_control "$dir" domain exit); rc=$?
-  [ "$rc" -ne 0 ] || fail "retired supervisor lifecycle was accepted"
-  assert_contains "$out" "persistent supervisor lifecycle control is unsupported" "retirement refusal missing"
-  [ -z "$(literals "$dir")" ] || fail "retired supervisor received lifecycle bytes"
-  [ -f "$dir/home/state/domain.meta" ] || fail "retirement refusal removed metadata"
-  pass "fm-control refuses retired supervisor lifecycle and preserves its record"
+  [ "$rc" -ne 0 ] || fail "lifecycle control on an unsupported kind was accepted"
+  assert_contains "$out" "is not a ship or scout record" "unsupported-kind refusal missing"
+  [ -z "$(literals "$dir")" ] || fail "an unsupported kind received lifecycle bytes"
+  [ -f "$dir/home/state/domain.meta" ] || fail "the refusal removed metadata"
+  pass "fm-control refuses lifecycle control on a record that is neither ship nor scout and preserves it"
 }
 
-test_fm_send_still_marks_the_same_secondmate_task() {
+test_fm_send_refuses_unsupported_kind() {
   local dir out rc
-  dir=$(new_case sm-send)
-  add_task "$dir" domain claude secondmate
+  dir=$(new_case unsupported-send)
+  add_task "$dir" domain claude legacy
   out=$(env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
     FM_SEND_SETTLE=0 FM_ROOT_OVERRIDE="$dir/home" "$SEND" domain "audit the build" 2>&1); rc=$?
-  [ "$rc" -ne 0 ] || fail "retired supervisor steer was accepted"
-  assert_contains "$out" "persistent supervisor targets are unsupported" "retirement refusal missing"
-  [ ! -d "$dir/home/state/domain.inbox" ] || fail "retired supervisor steer was enqueued"
-  [ -z "$(literals "$dir")" ] || fail "retired supervisor received typed bytes"
-  pass "fm-send refuses retired supervisor steering before delivery"
+  [ "$rc" -ne 0 ] || fail "a steer to an unsupported kind was accepted"
+  assert_contains "$out" "is not a ship or scout task record" "unsupported-kind refusal missing"
+  [ ! -d "$dir/home/state/domain.inbox" ] || fail "a steer to an unsupported kind was enqueued"
+  [ -z "$(literals "$dir")" ] || fail "an unsupported kind received typed bytes"
+  pass "fm-send refuses a steer to a record that is neither ship nor scout before delivery"
 }
 
 # Only an adapter whose runtime records an exact per-pane agent session has a
@@ -958,7 +914,6 @@ test_unset_fm_home_names_the_remedy_without_resolving
 test_explicit_endpoint_is_refused
 test_unknown_task_is_refused
 test_record_bound_to_another_task_is_refused
-test_remote_secondmate_is_refused_by_placement
 test_interrupt_and_exit_lock_before_task_state_resolution
 test_verb_allowlist_is_closed
 test_resume_is_refused_with_its_reason
@@ -976,5 +931,5 @@ test_exit_names_a_picker_that_renders_after_the_submit
 test_interrupt_without_acknowledgement_preserves_busy_state
 test_exit_accepts_agent_stopped_by_busy_interrupt
 test_agent_that_does_not_stop_fails_closed
-test_secondmate_control_command_carries_no_marker
-test_fm_send_still_marks_the_same_secondmate_task
+test_unsupported_kind_control_is_refused
+test_fm_send_refuses_unsupported_kind

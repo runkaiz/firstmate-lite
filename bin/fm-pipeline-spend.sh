@@ -17,7 +17,8 @@
 # private and gitignored with the rest of data/.
 # Exit status: 0 when a record was recorded or already present, its source is
 # unavailable, or recording is disabled; 1 when the task record is missing,
-# names a secondmate, or the record could not be built or written; 2 for bad usage.
+# is not a ship or scout record, or the record could not be built or written;
+# 2 for bad usage.
 #
 # Source. no-mistakes keeps each agent invocation's token usage only in its
 # local state database, one agent_invocations row per invocation; its
@@ -116,7 +117,7 @@ META="$STATE/$ID.meta"
 meta_value() {  # <key>
   grep "^$1=" "$META" 2>/dev/null | tail -1 | cut -d= -f2- || true
 }
-[ "$(meta_value kind)" != secondmate ] || fail "$ID is a secondmate, not a task"
+case "$(meta_value kind)" in ''|ship|scout) ;; *) fail "$ID is not a ship or scout task" ;; esac
 command -v python3 >/dev/null 2>&1 || fail "python3 is required to read no-mistakes' state database"
 
 WT=$(meta_value worktree)

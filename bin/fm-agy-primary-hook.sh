@@ -20,8 +20,7 @@ payload=$(cat)
 event=$(jq -er '.hookEventName | strings' <<< "$payload" 2>/dev/null) || exit 0
 workspace=$(jq -er '.cwd | strings | select(startswith("/"))' <<< "$payload" 2>/dev/null) || workspace=
 if [ -z "$workspace" ] || ! [ "$workspace" -ef "$HOME_DIR" ] ||
-   fm_is_gate_agent "$ROOT" || ! fm_primary_root_matches "$ROOT" ||
-   fm_root_is_secondmate_home "$ROOT"; then
+   fm_is_gate_agent "$ROOT" || ! fm_primary_root_matches "$ROOT"; then
   [ "$event" != PreToolUse ] || printf '%s\n' '{"decision":"allow"}'
   exit 0
 fi

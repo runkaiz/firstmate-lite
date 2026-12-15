@@ -17,10 +17,7 @@
 #               start, covering the millisecond crash window inside those two
 #               scripts and any drift a home was already carrying.
 #
-# The invariant is single-host: a home's backlog and its records live together,
-# so a persistent secondmate keeps its own books through its own copies of these
-# scripts. A parent's view of a mate lagging is a freshness question and is
-# deliberately not asserted here.
+# The invariant is single-host: a home's backlog and its records live together.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -789,9 +786,6 @@ test_dispatch_moves_the_item_in_flight_in_the_same_run() {
     || fail "spawn reported success with its backlog item still $(row_state "$case_dir" "$id")"
   pass "dispatch publishes the record and moves the backlog item In flight in one run"
 }
-
-
-
 
 test_dispatch_refuses_a_pending_authoritative_close() {
   local case_dir id marker out rc=0
@@ -1881,8 +1875,6 @@ test_recovery_replays_a_close_an_interrupted_cleanup_left_open() {
   pass "session start finishes a close an interrupted cleanup recorded but never landed"
 }
 
-
-
 test_recovery_backfills_a_recorded_link_on_an_already_done_item() {
   local case_dir id marker out
   id=atomic-heal-done-backfill-b9
@@ -2453,7 +2445,7 @@ test_bootstrap_stops_when_data_disappears_before_reconciliation() {
 }
 
 test_bootstrap_addressing_exemptions_remain_nonfatal() {
-  local manual_case no_backlog_case secondmate_case secondmate_id out
+  local manual_case no_backlog_case unsupported_case unsupported_id out
   manual_case=$(make_home bootstrap-manual-exempt)
   printf '%s\n' manual > "$(home_of "$manual_case")/config/backlog-backend"
   mv "$(home_of "$manual_case")/data" "$manual_case/manual-data"
@@ -2465,16 +2457,17 @@ test_bootstrap_addressing_exemptions_remain_nonfatal() {
   out=$(run_bootstrap "$no_backlog_case") \
     || fail "no-backlog bootstrap exemption became fatal: $out"
 
-  secondmate_id=atomic-bootstrap-secondmate-exempt-b11
-  secondmate_case=$(make_home bootstrap-secondmate-exempt)
-  write_legacy_task_meta "$secondmate_case" "$secondmate_id" secondmate '' \
-    "spawn_gen=spawn-secondmate-exempt"
-  mv "$(home_of "$secondmate_case")/data" "$secondmate_case/secondmate-data"
-  out=$(run_bootstrap "$secondmate_case") \
-    || fail "secondmate bootstrap exemption became fatal: $out"
-  assert_present "$(home_of "$secondmate_case")/state/$secondmate_id.meta" \
-    "secondmate bootstrap exemption removed the persistent agent record"
-  pass "bootstrap preserves secondmate, manual, and absent-backlog exemptions"
+  # A record whose kind is neither ship nor scout owns no backlog item.
+  unsupported_id=atomic-bootstrap-unsupported-kind-exempt-b11
+  unsupported_case=$(make_home bootstrap-unsupported-kind-exempt)
+  write_legacy_task_meta "$unsupported_case" "$unsupported_id" legacy '' \
+    "spawn_gen=spawn-unsupported-kind-exempt"
+  mv "$(home_of "$unsupported_case")/data" "$unsupported_case/unsupported-data"
+  out=$(run_bootstrap "$unsupported_case") \
+    || fail "unsupported-kind bootstrap exemption became fatal: $out"
+  assert_present "$(home_of "$unsupported_case")/state/$unsupported_id.meta" \
+    "unsupported-kind bootstrap exemption removed the record"
+  pass "bootstrap preserves unsupported-kind, manual, and absent-backlog exemptions"
 }
 
 test_recovery_leaves_a_captain_held_item_alone() {
@@ -2492,7 +2485,7 @@ test_recovery_leaves_a_captain_held_item_alone() {
   pass "session start leaves a captain-held item where the captain put it"
 }
 
-# --- backend selection and secondmate scope ---------------------------------
+# --- backend selection -----------------------------------------------------
 
 test_no_backlog_teardown_refuses_a_symlinked_task_record_at_entry() {
   local case_dir home id target target_dir foreign_worktree out rc=0
@@ -2668,7 +2661,6 @@ EOF
   pass "spawn refuses an unsafe tasks-axi config before any exemption is derived from it"
 }
 
-
 test_spawn_refuses_a_data_directory_symlinked_outside_the_home() {
   local case_dir home id out rc=0
   id=atomic-external-data-b15
@@ -2686,9 +2678,6 @@ test_spawn_refuses_a_data_directory_symlinked_outside_the_home() {
     "spawn published a task record through a data directory outside the home"
   pass "spawn refuses a data directory symlinked outside the home"
 }
-
-
-
 
 test_dispatch_and_completion_are_structural() {
   local case_dir home id meta out pr
@@ -2754,7 +2743,6 @@ test_refused_teardown_leaves_the_item_live() {
   pass "refused teardown leaves the backlog item in flight"
 }
 
-
 test_manual_backend_home_dispatches_and_completes_without_touching_the_backlog() {
   local case_dir id data data_resolved out
   id=atomic-manual-b12
@@ -2778,52 +2766,6 @@ test_manual_backend_home_dispatches_and_completes_without_touching_the_backlog()
   assert_absent "$(home_of "$case_dir")/state/$id.backlog-close" \
     "manual-backend teardown recorded a close it never owed"
   pass "a manual-backlog home dispatches and completes without a hard failure"
-}
-
-test_a_secondmate_home_keeps_its_own_books() {
-  local case_dir id out
-  id=atomic-mate-b13
-  case_dir=$(make_home mate-own-books "$id")
-  # The mate's home is a firstmate home in its own right; the invariant is
-  # single-host, so its own dispatch and completion keep its own two records
-  # paired with no parent involved.
-  printf '%s\n' mate-h1 > "$(home_of "$case_dir")/.fm-secondmate-home"
-  add_item "$case_dir" "$id"
-
-  out=$(run_ship_spawn "$case_dir" "$id") || fail "mate-home spawn failed: $out"
-  [ "$(row_state "$case_dir" "$id")" = in_flight ] \
-    || fail "a mate's own dispatch left its item at $(row_state "$case_dir" "$id")"
-
-  rm -f "$(home_of "$case_dir")/state/$id.meta"
-  write_task_meta "$case_dir" "$id" ship local-only "spawn_gen=spawn-mate-close"
-  out=$(run_teardown "$case_dir" "$id") || fail "mate-home teardown failed: $out"
-  [ "$(row_state "$case_dir" "$id")" = "done" ] \
-    || fail "a mate's own completion left its item at $(row_state "$case_dir" "$id")"
-  pass "a secondmate home keeps its own books paired through dispatch and completion"
-}
-
-test_a_persistent_secondmate_is_never_a_backlog_item() {
-  local case_dir id out mate rc before
-  id=atomic-mate-b14
-  case_dir=$(make_home mate-not-an-item)
-  mate="$case_dir/mate-home"
-  mkdir -p "$mate/bin" "$mate/data"
-  printf '# Firstmate\n' > "$mate/AGENTS.md"
-  printf '%s\n' "$id" > "$mate/.fm-secondmate-home"
-  printf 'charter for %s\n' "$id" > "$mate/data/charter.md"
-  printf '%s\n' 'projects/' 'state/' 'data/' 'config/' '.no-mistakes/' > "$mate/.gitignore"
-  git -C "$mate" init -q -b main
-
-  before=$(cat "$(backlog_of "$case_dir")")
-  rc=0
-  out=$(run_spawn "$case_dir" "$id" "$mate" --secondmate 2>&1) || rc=$?
-  [ "$rc" -ne 0 ] || fail "retired supervisor dispatch was accepted"
-  assert_contains "$out" 'persistent secondmates are no longer supported' "retired dispatch lost its refusal reason"
-  assert_absent "$(home_of "$case_dir")/state/$id.meta" "retired dispatch published a task record"
-  assert_equals "$before" "$(cat "$(backlog_of "$case_dir")")" "retired dispatch changed the backlog"
-  assert_equals "$id" "$(cat "$mate/.fm-secondmate-home")" "retired dispatch changed its private home marker"
-  assert_equals "charter for $id" "$(cat "$mate/data/charter.md")" "retired dispatch changed its private charter"
-  pass "retired supervisor dispatch refuses without requiring or creating a backlog item"
 }
 
 test_native_refuses_unsupported_adapter_before_dispatch() {
@@ -2931,5 +2873,3 @@ test_spawn_refuses_a_data_directory_symlinked_outside_the_home
 test_dispatch_and_completion_are_structural
 test_refused_teardown_leaves_the_item_live
 test_manual_backend_home_dispatches_and_completes_without_touching_the_backlog
-test_a_secondmate_home_keeps_its_own_books
-test_a_persistent_secondmate_is_never_a_backlog_item

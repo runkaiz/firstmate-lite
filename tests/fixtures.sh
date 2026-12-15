@@ -48,23 +48,6 @@ SH
   chmod +x "$fakebin/no-mistakes"
 }
 
-# fm_test_fake_no_mistakes_init_doctor <fakebin>
-# Secondmate-lifecycle stub: init/doctor touch marker files; other verbs exit 2.
-# Does not answer --version (those suites never probe the floor).
-fm_test_fake_no_mistakes_init_doctor() {
-  local fakebin=$1
-  cat > "$fakebin/no-mistakes" <<'SH'
-#!/usr/bin/env bash
-set -eu
-case "${1:-}" in
-  init) touch .no-mistakes-init ;;
-  doctor) touch .no-mistakes-doctor ;;
-  *) exit 2 ;;
-esac
-SH
-  chmod +x "$fakebin/no-mistakes"
-}
-
 # --- fake gh / gh-axi -------------------------------------------------------
 
 # fm_test_fake_gh <fakebin>
@@ -320,21 +303,6 @@ esac
 exit 0
 SH
   chmod +x "$fakebin/herdr"
-}
-
-# fm_test_fake_ssh <fakebin> [name]
-# Records argv to FM_SSH_LOG, consumes stdin, exits FM_FAKE_SSH_RC (default 0).
-# Default name is fake-ssh so tests can point FM_SSH_BIN at it without
-# shadowing a real ssh on PATH.
-fm_test_fake_ssh() {
-  local fakebin=$1 name=${2:-fake-ssh}
-  cat > "$fakebin/$name" <<'SH'
-#!/usr/bin/env bash
-cat > /dev/null
-printf '%s\n' "$*" >> "${FM_SSH_LOG:-/dev/null}"
-exit "${FM_FAKE_SSH_RC:-0}"
-SH
-  chmod +x "$fakebin/$name"
 }
 
 # fm_test_fake_sleep_noop <fakebin>

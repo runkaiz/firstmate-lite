@@ -22,7 +22,6 @@ make_world() {
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/bin/fm-supervision-instructions.sh"
   printf '7500\n' > "$home/config/startup-memory-budget"
   printf 'projects\n' > "$home/data/projects.md"
-  printf 'secondmates\n' > "$home/data/secondmates.md"
   printf 'captain\n' > "$home/data/captain.md"
   printf 'shared\n' > "$home/data/captain-shared.md"
   printf 'learnings\n' > "$home/data/learnings.md"
@@ -60,7 +59,6 @@ test_initial_baseline_is_silent_and_records_metadata() {
   assert_grep $'AGENTS.md\ttracked\tpresent' "$home/state/.startup-growth-check" "baseline did not record tracked startup metadata"
   assert_grep $'data/learnings.md\tmemory\tpresent' "$home/state/.startup-growth-check" "baseline did not record memory metadata"
   assert_grep $'data/projects.md\tprinted-memory\tpresent' "$home/state/.startup-growth-check" "baseline did not record printed projects metadata"
-  assert_grep $'data/secondmates.md\tprinted-memory\tpresent' "$home/state/.startup-growth-check" "baseline did not record printed secondmates metadata"
 }
 
 test_same_day_poll_does_not_touch_surfaces() {
@@ -147,23 +145,23 @@ test_first_content_of_an_optional_file_is_baselined_silently() {
   rec=$(make_world first-content)
   root=${rec%%|*}
   home=${rec#*|}
-  rm -f "$home/data/secondmates.md"
+  rm -f "$home/data/projects.md"
   result=$(run_check "$root" "$home" 1000)
   [ "$(status_part "$result")" = 0 ] || fail "absent-surface baseline failed: $(output_part "$result")"
   out=$(output_part "$result")
   [ -z "$out" ] || fail "an absent optional surface should stay silent: $out"
 
-  add_bytes "$home/data/secondmates.md" 1000
+  add_bytes "$home/data/projects.md" 1000
   result=$(run_check "$root" "$home" 87401)
   [ "$(status_part "$result")" = 0 ] || fail "first-content check failed: $(output_part "$result")"
   out=$(output_part "$result")
   [ -z "$out" ] || fail "first content of an optional file was reported as growth: $out"
 
-  add_bytes "$home/data/secondmates.md" 900
+  add_bytes "$home/data/projects.md" 900
   result=$(run_check "$root" "$home" 173802)
   [ "$(status_part "$result")" = 0 ] || fail "post-baseline growth check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'printed-memory growth data/secondmates.md +300 estimated_tokens (+900 bytes' "growth above the silently established baseline was not reported"
+  assert_contains "$out" 'printed-memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the silently established baseline was not reported"
 }
 
 test_established_baseline_survives_disappearance_and_restoration() {
@@ -194,19 +192,8 @@ test_established_baseline_survives_disappearance_and_restoration() {
   assert_contains "$out" 'printed-memory growth data/projects.md +300 estimated_tokens (+900 bytes' "growth above the preserved baseline was not reported after restoration"
 }
 
-test_secondmate_is_not_notified_about_primary_owned_shared_growth() {
+test_shared_preferences_growth_is_reported() {
   local rec root home result out
-  rec=$(make_world shared-growth)
-  root=${rec%%|*}
-  home=${rec#*|}
-  : > "$home/.fm-secondmate-home"
-  run_check "$root" "$home" 1000 >/dev/null
-  add_bytes "$home/data/captain-shared.md" 900
-  result=$(run_check "$root" "$home" 87401)
-  [ "$(status_part "$result")" = 0 ] || fail "secondmate shared-growth check failed: $(output_part "$result")"
-  out=$(output_part "$result")
-  [ -z "$out" ] || fail "a secondmate was notified about growth of the read-only primary-owned shared file: $out"
-
   rec=$(make_world shared-growth-primary)
   root=${rec%%|*}
   home=${rec#*|}
@@ -238,24 +225,17 @@ test_budget_overrun_reports_and_separates_prompt_cost() {
   [ -z "$out" ] || fail "standing budget overrun was reported again instead of deduplicated: $out"
 }
 
-test_secondmate_is_not_woken_about_the_primary_owned_shared_overrun() {
+test_shared_preferences_overrun_is_reported() {
   local rec root home result out
-  rec=$(make_world secondmate)
+  rec=$(make_world shared-overrun)
   root=${rec%%|*}
   home=${rec#*|}
   printf '10\n' > "$home/config/startup-memory-budget"
   add_bytes "$home/data/captain-shared.md" 900
-  : > "$home/.fm-secondmate-home"
   result=$(run_check "$root" "$home" 1000)
-  [ "$(status_part "$result")" = 0 ] || fail "secondmate overrun check failed: $(output_part "$result")"
-  out=$(output_part "$result")
-  assert_not_contains "$out" 'startup memory budget overrun' "a secondmate was woken about the primary-owned shared overrun it cannot act on"
-
-  rm -f "$home/.fm-secondmate-home"
-  result=$(run_check "$root" "$home" 87401)
   [ "$(status_part "$result")" = 0 ] || fail "primary overrun check failed: $(output_part "$result")"
   out=$(output_part "$result")
-  assert_contains "$out" 'startup memory budget overrun total_estimated_tokens=' "the same overrun was not reported in a primary home"
+  assert_contains "$out" 'startup memory budget overrun total_estimated_tokens=' "an overrun caused by the shared preferences file was not reported"
 }
 
 test_metadata_read_failure_keeps_the_retained_baseline() {
@@ -343,8 +323,6 @@ test_unknown_budget_verdict_fields_are_reported_as_unparseable() {
 
   cat > "$fixbin/fm-startup-memory-budget.sh" <<'STUB'
 #!/usr/bin/env bash
-printf 'role=primary
-'
 printf 'effective_budget_tokens=7500
 '
 printf 'total_estimated_tokens=10
@@ -362,8 +340,6 @@ STUB
 
   cat > "$fixbin/fm-startup-memory-budget.sh" <<'STUB'
 #!/usr/bin/env bash
-printf 'role=primary
-'
 printf 'effective_budget_tokens=10
 '
 printf 'total_estimated_tokens=7500
@@ -374,12 +350,12 @@ printf 'exception=some-unrelated-annotation
 '
 STUB
   chmod 0755 "$fixbin/fm-startup-memory-budget.sh"
-  rec=$(make_world verdict-exception)
+  rec=$(make_world verdict-annotation)
   root=${rec%%|*}
   home=${rec#*|}
   out=$(FM_ROOT_OVERRIDE="$root" FM_HOME="$home" FM_STARTUP_GROWTH_NOW=1000 \
-    "$fixbin/fm-startup-growth-check.sh" check 2>&1) || fail "unknown-exception check failed: $out"
-  assert_contains "$out" 'reason=unparseable report' "an unrecognized exception annotation silently suppressed the overrun"
+    "$fixbin/fm-startup-growth-check.sh" check 2>&1) || fail "unknown-annotation check failed: $out"
+  assert_contains "$out" 'startup memory budget overrun' "an unrecognized annotation line suppressed the overrun"
 }
 
 test_record_with_a_foreign_schema_marker_is_not_trusted() {
@@ -505,7 +481,6 @@ test_interrupted_evaluation_abandons_its_partial_record() {
 while [ -f "$ready" ]; do
   sleep 0.05
 done
-printf 'role=primary\n'
 printf 'effective_budget_tokens=7500\n'
 printf 'total_estimated_tokens=10\n'
 printf 'budget_status=within-budget\n'
@@ -610,9 +585,9 @@ test_gradual_growth_below_daily_threshold_is_reported_cumulatively
 test_printed_memory_growth_is_reported_without_entering_the_budget_total
 test_first_content_of_an_optional_file_is_baselined_silently
 test_established_baseline_survives_disappearance_and_restoration
-test_secondmate_is_not_notified_about_primary_owned_shared_growth
+test_shared_preferences_growth_is_reported
 test_budget_overrun_reports_and_separates_prompt_cost
-test_secondmate_is_not_woken_about_the_primary_owned_shared_overrun
+test_shared_preferences_overrun_is_reported
 test_metadata_read_failure_keeps_the_retained_baseline
 test_due_unsafe_inputs_are_reported_but_absent_optional_memory_is_not
 test_findings_are_delivered_even_when_the_record_cannot_be_published

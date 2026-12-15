@@ -526,11 +526,11 @@ test_relaunch_from_linked_home_preserves_recorded_worktree() {
   local dir out rc head fetch_head
   dir=$(new_case linked-home rl42)
   add_ship_task "$dir" rl42 claude
-  git -C "$dir/proj" worktree add --quiet --detach "$dir/secondmate" HEAD
-  sed "s|^project=.*|project=$(cd "$dir/secondmate" && pwd -P)|" "$dir/home/state/rl42.meta" > "$dir/linked.meta"
+  git -C "$dir/proj" worktree add --quiet --detach "$dir/linked-home" HEAD
+  sed "s|^project=.*|project=$(cd "$dir/linked-home" && pwd -P)|" "$dir/home/state/rl42.meta" > "$dir/linked.meta"
   mv "$dir/linked.meta" "$dir/home/state/rl42.meta"
   # The task was allocated from the linked spawning home, so its reservation names it.
-  sed "s|^project=.*|project=$(cd "$dir/secondmate" && pwd -P)|" "$dir/home/state/rl42.git-worktree" > "$dir/linked.reservation"
+  sed "s|^project=.*|project=$(cd "$dir/linked-home" && pwd -P)|" "$dir/home/state/rl42.git-worktree" > "$dir/linked.reservation"
   mv "$dir/linked.reservation" "$dir/home/state/rl42.git-worktree"
   printf 'committed task work\n' > "$dir/wt/task.txt"
   git -C "$dir/wt" add task.txt
@@ -556,7 +556,7 @@ test_relaunch_from_linked_home_preserves_recorded_worktree() {
   fi
   expect_code 0 "$rc" "a linked spawning home should relaunch its recorded copy"$'\n'"$out"
   [ "$(meta_field "$dir" rl42 worktree)" = "$(cd "$dir/wt" && pwd -P)" ] || fail "relaunch replaced the recorded copy"
-  [ "$(meta_field "$dir" rl42 project)" = "$(cd "$dir/secondmate" && pwd -P)" ] || fail "relaunch replaced the linked spawning home"
+  [ "$(meta_field "$dir" rl42 project)" = "$(cd "$dir/linked-home" && pwd -P)" ] || fail "relaunch replaced the linked spawning home"
   [ "$(git -C "$dir/wt" rev-parse HEAD)" = "$head" ] || fail "relaunch reset committed task work"
   assert_grep 'unfinished task work' "$dir/wt/task.txt" "relaunch discarded unfinished task work"
   [ ! -e "$fetch_head" ] || fail "relaunch fetched instead of preserving the recorded copy"
@@ -1358,7 +1358,7 @@ test_journal_records_the_checkpoint_it_proved() {
   pass "fm-control relaunch: the checkpoint records the exact unlanded work it preserved"
 }
 
-# --- secondmate child-work safety -------------------------------------------
+# --- concurrency safety ----------------------------------------------------
 
 test_concurrent_relaunch_is_refused() {
   local dir out rc lock holder i

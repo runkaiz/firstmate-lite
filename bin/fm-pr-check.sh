@@ -64,16 +64,16 @@ if [ ! -f "$META" ] || [ -L "$META" ] || [ "$(fm_pr_file_link_count "$META")" !=
   exit 1
 fi
 
-# A secondmate is a persistent worker, not a delivery lane: it never owns a
-# pull request of its own. A URL reported on its routed status channel belongs
-# to a task inside the mate's own home, which records and watches it there;
-# arming a merge watch here would queue the mate itself for teardown as landed
-# work once that pull request merges.
+# Only a ship or scout task is a delivery lane; a merge watch on a record of
+# any other kind would queue it for teardown as landed work.
 KIND=$(grep '^kind=' "$META" | tail -1 | cut -d= -f2- || true)
-if [ "$KIND" = secondmate ]; then
-  echo "error: $ID is a secondmate, not a delivery lane - $URL was reported on its status channel but belongs to a task in the mate's own home, which arms its own merge watch" >&2
-  exit 1
-fi
+case "$KIND" in
+  ''|ship|scout) ;;
+  *)
+    echo "error: $ID is not a ship or scout task, so it is not a delivery lane for $URL" >&2
+    exit 1
+    ;;
+esac
 
 # A prior exact merged result may have queued its durable wake immediately
 # before interruption.

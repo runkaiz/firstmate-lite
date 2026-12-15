@@ -73,12 +73,10 @@ fm_backend_source herdr || fail "fm_backend_source herdr failed"
 
 fm_backend_herdr_version_check || fail "version_check failed against the real installed herdr"
 
-# --- 1. spawn two real task tabs (crewmate-shaped and secondmate-shaped) ----
-# fm_backend_herdr_create_task is the ONE function both bin/fm-spawn.sh's
-# ordinary crewmate/scout path and its --secondmate path call, so exercising
-# it directly here covers both paths identically - already proven distinct
-# only in FM_HOME-shadowing (tests/fm-backend-herdr-workspace-per-home-e2e.test.sh),
-# never in this duplicate-guard logic, which has no home-specific branching.
+# --- 1. spawn two real task tabs ---------------------------------------------
+# fm_backend_herdr_create_task is the ONE function bin/fm-spawn.sh's ship and
+# scout path calls, so exercising it directly here covers that path; this
+# duplicate-guard logic has no home-specific branching.
 
 PROJ_CWD="$SCRATCH/proj"
 mkdir -p "$PROJ_CWD"
@@ -102,17 +100,17 @@ if [ -z "$CREW_TAB_ID" ] || [ -z "$CREW_PANE_ID" ]; then
   fail "initial crewmate-shaped task did not return tab/pane ids"
 fi
 
-SM_LABEL="fm-respawn-sm1"
-SM_IDS=$(fm_backend_herdr_create_task "$CONTAINER" "$SM_LABEL" "$PROJ_CWD") \
-  || fail "initial secondmate-shaped task creation failed"
-read -r SM_TAB_ID SM_PANE_ID <<EOF
-$SM_IDS
+PEER_LABEL="fm-respawn-crew2"
+PEER_IDS=$(fm_backend_herdr_create_task "$CONTAINER" "$PEER_LABEL" "$PROJ_CWD") \
+  || fail "initial second crewmate-shaped task creation failed"
+read -r PEER_TAB_ID PEER_PANE_ID <<EOF
+$PEER_IDS
 EOF
-if [ -z "$SM_TAB_ID" ] || [ -z "$SM_PANE_ID" ]; then
-  fail "initial secondmate-shaped task did not return tab/pane ids"
+if [ -z "$PEER_TAB_ID" ] || [ -z "$PEER_PANE_ID" ]; then
+  fail "initial second crewmate-shaped task did not return tab/pane ids"
 fi
 
-pass "repro setup: two real fm-<id> task tabs exist (crewmate-shaped and secondmate-shaped), neither with a registered agent"
+pass "repro setup: two real fm-<id> task tabs exist (two crewmate-shaped tasks), neither with a registered agent"
 
 # --- 2. a REAL herdr session restart - the actual root cause -----------------
 # `session stop` + fresh `herdr server` for the SAME named session: verified
@@ -153,19 +151,19 @@ if herdr pane get "$CREW_PANE_ID" --session "$SESSION" >/dev/null 2>&1; then
 fi
 pass "fixed: create_task closes and replaces the crewmate-shaped restored husk instead of refusing - no manual pane close needed"
 
-RESPAWN_SM_IDS=$(fm_backend_herdr_create_task "$CONTAINER" "$SM_LABEL" "$PROJ_CWD") \
-  || fail "REGRESSION: create_task refused to respawn into the secondmate-shaped husk instead of closing-and-replacing it"
-read -r NEW_SM_TAB_ID NEW_SM_PANE_ID <<EOF
-$RESPAWN_SM_IDS
+RESPAWN_PEER_IDS=$(fm_backend_herdr_create_task "$CONTAINER" "$PEER_LABEL" "$PROJ_CWD") \
+  || fail "REGRESSION: create_task refused to respawn into the second crewmate-shaped husk instead of closing-and-replacing it"
+read -r NEW_PEER_TAB_ID NEW_PEER_PANE_ID <<EOF
+$RESPAWN_PEER_IDS
 EOF
-if [ -z "$NEW_SM_TAB_ID" ] || [ -z "$NEW_SM_PANE_ID" ]; then
-  fail "husk respawn (secondmate-shaped) did not return new tab/pane ids"
+if [ -z "$NEW_PEER_TAB_ID" ] || [ -z "$NEW_PEER_PANE_ID" ]; then
+  fail "husk respawn (second crewmate-shaped) did not return new tab/pane ids"
 fi
-[ "$NEW_SM_PANE_ID" != "$SM_PANE_ID" ] || fail "husk respawn (secondmate-shaped) returned the SAME pane id - nothing was actually replaced"
-if herdr pane get "$SM_PANE_ID" --session "$SESSION" >/dev/null 2>&1; then
-  fail "REGRESSION: the old secondmate-shaped husk pane should have been closed by close-and-replace, but it still exists"
+[ "$NEW_PEER_PANE_ID" != "$PEER_PANE_ID" ] || fail "husk respawn (second crewmate-shaped) returned the SAME pane id - nothing was actually replaced"
+if herdr pane get "$PEER_PANE_ID" --session "$SESSION" >/dev/null 2>&1; then
+  fail "REGRESSION: the old second crewmate-shaped husk pane should have been closed by close-and-replace, but it still exists"
 fi
-pass "fixed: create_task closes and replaces the secondmate-shaped restored husk instead of refusing - same fix, same function, both spawn shapes"
+pass "fixed: create_task closes and replaces the second restored husk instead of refusing - same fix, same function, every husk"
 
 WS_TABS=$(herdr tab list --workspace "$WSID" --session "$SESSION" 2>&1)
 WS_COUNT=$(printf '%s' "$WS_TABS" | jq -r '.result.tabs? // [] | length')
@@ -190,7 +188,7 @@ fi
 pass "fixed: a genuinely live duplicate (a real registered agent) still refuses exactly as before - the husk fix never closes a live pane"
 
 fm_backend_herdr_kill "$SESSION:$NEW_CREW_PANE_ID"
-fm_backend_herdr_kill "$SESSION:$NEW_SM_PANE_ID"
+fm_backend_herdr_kill "$SESSION:$NEW_PEER_PANE_ID"
 
 if ! cleanup_all; then
   trap - EXIT
