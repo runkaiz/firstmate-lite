@@ -11,7 +11,7 @@ firstmate's supervisor contract and routing index for conditional procedures is 
 The declared-wait vocabulary, including the legacy "external wait" label, is owned by [`bin/fm-classify-lib.sh`](../bin/fm-classify-lib.sh); worker declaration instructions and the ship worker's scratch-location and clean-worktree contract are owned by [`bin/fm-brief.sh`](../bin/fm-brief.sh).
 
 A zero-token bash watcher (`bin/fm-watch.sh`) sleeps on the fleet, classifies detected wakes in bash, and wakes the first mate only when something is actionable.
-Actionable wakes include status and turn-end signals that fail the absorption checks below, authenticated check output such as PR merge polling, Herdr endpoint recovery and native transitions that need the supervisor, due declared-wait rechecks, and heartbeat backstop hits.
+Actionable wakes include status and turn-end signals that fail the absorption checks below, authenticated check output such as PR merge polling, Herdr endpoint recovery and native transitions that need the supervisor, due wait rechecks, and heartbeat backstop hits.
 Herdr's native agent status and transition events are the staleness source; the watcher reads no pane-content hash.
 An endpoint whose recorded agent is gone is not a wedge suspect: an agent that is gone never moves again, so repeating the alarm would only drown the alarms that matter.
 Herdr uses `bin/fm-backend.sh`'s recovery-grade `fm_backend_agent_state` classifier at each native level check, and only its `dead` and `missing` verdicts can trigger that recovery report.
@@ -28,16 +28,18 @@ After successful outcome publication, the watcher immediately delivers the emitt
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
 A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task cleanup.
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns synchronous acknowledgement, poll publication, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
-No-verb wakes, such as `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait, all read through `bin/fm-crew-state.sh`.
+No-verb wakes, such as `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence.
+`bin/fm-crew-state.sh` supplies three forms of evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
-A bare turn-end has two further forms of positive evidence.
-Only Claude Code supplies the verified normal-stop record that can place an already-classified `done:` inside the same turn.
-The watcher absorbs that turn-end within ten minutes of the append when there is no open decision and no steer at or after the append.
-Pi, Oh My Pi, Codex, and other harnesses keep surfacing turn-ends without verified same-turn attribution.
-It is also absorbed when the idle Claude Code worker is still waiting on background work it started during that turn, under the evidence contract `fm_backend_background_wait` in `bin/fm-backend.sh` owns.
+A Claude Code ship or scout can also supply evidence from its normal Stop hook, which writes the idle record before touching the turn-end marker.
+For a turn-end with no new status signal for that task, the watcher can absorb the wake when the latest `done:` was already classified, falls within that recorded turn, and precedes the marker by at most ten minutes.
+The task must have no open decision and no steer at or after the `done:` append.
+This trailing-`done:` rule applies only to Claude Code.
+A Claude Code turn-end can also be absorbed, including alongside a benign status update, when Herdr shows the worker is idle, no decision is open, and `fm_backend_background_wait` in [`bin/fm-backend.sh`](../bin/fm-backend.sh) finds background work from that turn.
 If an old shell exits and a new shell replaces it without increasing the footer count, a yield within the two-second process margin still wakes firstmate because the remaining evidence cannot distinguish the new shell from older work or Stop-hook helpers.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
+These reminders name the dependency or decision owner.
 The recheck is aged from the status file and its throttle is keyed to the declaration, so a display that keeps redrawing cannot reset the cadence.
 The watcher rechecks active background waits each poll and clears the wait when the worker resumes.
 When background evidence disappears, the watcher gives Claude the existing signal-grace window to receive the completion notification before waking if the worker stays idle.
@@ -50,8 +52,7 @@ In each home the scan considers only that home's long-inactive direct ordinary c
 `bin/fm-inactive-reconcile.sh` owns terminal presentation receipts, including acknowledgements from handled wake snapshots and synchronous landings, so its safety net remains armed only for outcomes without matching presentation evidence.
 Absorbed wakes advance their suppression markers, log to `state/.watch-triage.log`, and keep the watcher blocking without a queue record or LLM turn.
 Each `fm-wake-drain.sh` presentation runs the same liveness guard as the supervision scripts, so a lapsed watcher chain surfaces even on a turn that only handles queued wakes.
-Routine watcher polling, supervision no-ops, elapsed waiting time, and absorbed benign wakes stay silent.
-A declared external wait or a verified captain-held transfer trades that silence for one bounded recheck per pause window, naming the dependency or decision owner.
+Routine watcher polling, supervision no-ops, and absorbed benign wakes stay silent between the bounded reminders described above.
 Crew status files are append-only wake-event logs, not current-state fields.
 Because of that, a per-wake read of only the latest line can bury an earlier still-open `needs-decision`/`blocked` under later unrelated appends; `fm-wake-drain.sh` prints a separate, fleet-wide OPEN DECISIONS section on every presentation (including the empty-queue path session-start relies on), built through `fm-classify-lib.sh`'s cursor-backed incremental scan using the authoritative `status_open_decisions` fold semantics so the buried decision keeps surfacing until that fold closes it while each presentation folds only new status-log appends.
 The drain coordinates that fold and its annotations through a locked fleet-wide snapshot whose `.status-presentation-cursor` manifest records each status file's identity plus independent annotation and outcome-backstop byte offsets.

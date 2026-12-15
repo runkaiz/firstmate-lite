@@ -749,8 +749,7 @@ Pi 0.87.1 was installed but not verified: its configured model returned an accou
 
 ## Background-wait process group
 
-The process-group half of background-wait evidence (`fm_backend_background_wait` in `bin/fm-backend.sh`) assumes that a Claude Code `run_in_background` Bash shell still running when the turn ends is a direct child of the `claude` process in another process group, while the agent's MCP servers share its group.
-That was verified on 2026-12-15 against Claude Code 2.1.348 on Linux, through a real Stop hook in an isolated lab project:
+On 2026-12-15, a real Stop hook in an isolated Linux lab project verified that a Claude Code 2.1.348 `run_in_background` Bash shell still running at turn end was a direct child of `claude` in another process group.
 
 ```text
 FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-background-wait-live-e2e.test.sh
@@ -758,7 +757,7 @@ ok - Claude 2.1.348 (Claude Code): a still-running background shell is a detache
 ```
 
 The same day, a Herdr-hosted Claude Code worker pane showed the rendered half, the footer cell `⏵⏵ bypass permissions on · 1 shell · esc to interrupt`, which `fm_harness_background_footer_count` in `bin/fm-composer-lib.sh` matches.
-Refresh this record with the command above after a Claude Code upgrade.
+After a Claude Code upgrade, rerun the command above for the process-group evidence and inspect the footer in a Herdr worker pane for the rendered evidence.
 The portable regressions in `tests/fm-watch-triage.test.sh` pin each signal alone with real processes.
 
 ## Waiting-worker command ceilings

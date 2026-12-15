@@ -1593,26 +1593,10 @@ EOF
 $pending
 EOF
     reason="signal:$files"
-    # Triage: a signal is ACTIONABLE when any of these holds (cheapest first):
-    #   - any status file gained a captain-relevant event since it was last
-    #     classified (its whole new span, not merely its last line);
-    #   - or it is a no-verb wake (a bare turn-end, a working: or paused: note)
-    #     with no positive evidence the crew is still executing or in a declared
-    #     wait - the crew stopped its turn with no actively-running pipeline, no
-    #     busy pane, and no standing paused: declaration, so it may be done
-    #     (even via an interactive menu that wrote no done: status), waiting on a
-    #     decision, or wedged. Absorbing such a turn-end is exactly the
-    #     swallowed-finish this change guards against.
-    # Positive evidence is an authoritative provably-working or declared-paused
-    # verdict (signal_crew_absorbable). A declared wait needs no wake here: the
-    # stale path below rechecks it on its bounded cadence and reports confirmed
-    # endpoint death at once. Absorb stays evidence-driven: without it the wake
-    # surfaces, and one unproven or actionable file surfaces the whole batch.
-    # Actionable -> enqueue, advance .seen-* markers, exit. Benign (a no-verb wake
-    # whose crew is still executing or waiting as declared) -> advance the markers so it
-    # will not re-fire, log, and keep blocking without enqueuing. The evidence
-    # check is costly (a bounded no-mistakes call), so the || ordering evaluates
-    # it ONLY for a signal with no captain-relevant status span.
+    # See docs/architecture.md for signal absorption. Check the whole new status
+    # span first so an actionable event wins even if later lines look routine.
+    # The || ordering also avoids gathering per-task evidence, including a
+    # bounded no-mistakes call, for batches that already need to surface.
     FM_SIGNAL_SURFACE_ENDPOINTS=''
     FM_SIGNAL_NEEDS_DECISION_FILES=''
     # shellcheck disable=SC2086  # $files is a space-separated status-path list (ids carry no spaces)

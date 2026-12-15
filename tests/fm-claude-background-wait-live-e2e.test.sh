@@ -70,12 +70,14 @@ cat > "$PROJECT/.claude/settings.local.json" <<'JSON'
 JSON
 
 run_turn() {  # <out-file> <prompt>
+  # Load only the lab hooks so user-level integrations cannot add their own
+  # detached processes to the sample. Claude still uses its managed login.
   (
     cd "$PROJECT" || exit 1
     FM_BG_LIVE_ROOT="$ROOT" FM_BG_LIVE_OUT="$1" CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false \
       CLAUDE_CODE_SEND_FEEDBACK=0 \
       fm_test_credentialed_run "$CONFIG" claude -p "$2" --dangerously-skip-permissions \
-      --settings '{"feedbackDrafts":"off"}' --strict-mcp-config --effort low
+      --setting-sources local --settings '{"feedbackDrafts":"off"}' --strict-mcp-config --effort low
   ) > "$1.transcript" 2>&1
 }
 

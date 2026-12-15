@@ -436,9 +436,8 @@ fm_busy_lines_match() {  # [harness]
   [ -n "$regex" ] && printf '%s' "$lines" | grep -qiE "$regex"
 }
 
-# Claude Code counts its still-running `run_in_background` shells in the
-# footer cell row below the composer (` ⏵⏵ bypass permissions on · 1 shell ·
-# esc to interrupt`, verified live through Herdr on claude 2.1.348, 2026-12-15).
+# Match the footer cell below the composer so transcript text cannot supply a
+# shell count. See docs/verification/runtime-backends.md for live evidence.
 FM_CLAUDE_BACKGROUND_FOOTER_RE='^[[:space:]]*⏵⏵[[:space:]]+bypass permissions on[[:space:]]+·[[:space:]]+([1-9][0-9]{0,8})[[:space:]]+shells?([[:space:]]+still[[:space:]]+running)?[[:space:]]*(·|$)'
 
 fm_harness_background_footer_count() {  # <harness>
