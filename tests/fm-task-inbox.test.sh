@@ -125,7 +125,8 @@ test_write_is_durable_and_exact() {
   assert_contains "$doorbell" "list \"\$FM_TASK_INBOX\"/*.msg" "doorbell should list all unhandled records through FM_TASK_INBOX"
   assert_contains "$doorbell" "'t1.inbox' steering inbox" "doorbell should quote and name the inbox"
   assert_contains "$doorbell" "numeric order" "doorbell should require ordered processing"
-  assert_contains "$doorbell" "mv it into handled/, then act on it" "doorbell should require acknowledgement before action"
+  assert_contains "$doorbell" "read and act on each in numeric order, then mv each into its handled/" \
+    "doorbell should acknowledge a steer after acting on it"
   assert_contains "$doorbell" "Firstmate instruction waiting" "doorbell should be self-describing"
   case "$doorbell" in
     *$'\n'*) fail "the doorbell must be a single line" ;;

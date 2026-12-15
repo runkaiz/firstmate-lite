@@ -243,7 +243,7 @@ if previous=$(fm_busy_record_read "$STATE" "$ID"); then
   read -r old_state old_source _ OLD_SEQ _ old_started old_jobs <<< "$previous"
   if [ "$NEW_STATE:$old_state" = idle:busy ]; then
     case "$old_source:$SOURCE" in
-      claude-hook:claude-hook|pi-ext:pi-ext|omp-ext:omp-ext|fm-spawn:claude-hook|fm-spawn:pi-ext|fm-spawn:omp-ext)
+      claude-hook:claude-hook|fm-spawn:claude-hook)
         STARTED=$old_started
         JOBS=$old_jobs ;;
     esac

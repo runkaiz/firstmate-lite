@@ -1246,7 +1246,7 @@ test_codex_turn_end_after_done_surfaces() {
   ended=$(( $(date +%s) - 3 ))
   perl -MTime::HiRes=utime -e 'utime($ARGV[0], $ARGV[0], $ARGV[1]) or exit 1' \
     "$ended.100000" "$state/task.turn-ended" || fail "could not set the earlier Codex notification"
-  printf '%s' "$(seen_sig "$state/task.turn-ended")" > "$state/.seen-task_turn-ended"
+  printf '0:%s' "$ended" > "$state/.seen-task_turn-ended"
   mkdir "$dir/darwin-replay"
   bash -c '
     . "$1"
@@ -1260,18 +1260,23 @@ test_codex_turn_end_after_done_surfaces() {
   bash -c '
     . "$1"
     _FM_UNAME=Darwin
-    fm_wake_signal_sig "$3" >/dev/null && ! fm_wake_signal_reported_current "$2" "$3"
-  ' _ "$ROOT/bin/fm-wake-lib.sh" "$dir/darwin-replay" "$state/task.turn-ended" \
+    fm_wake_signal_sig "$3" >/dev/null && ! fm_wake_signal_reported_current "$2" "$3" || exit 1
+    marker=$(fm_wake_signal_seen_path "$2" "$3")
+    printf "0:%s.000000\n" "$4" > "$marker"
+    ! fm_wake_signal_reported_current "$2" "$3"
+  ' _ "$ROOT/bin/fm-wake-lib.sh" "$dir/darwin-replay" "$state/task.turn-ended" "$ended" \
     || fail "the Darwin replay filter collapsed the second notification"
   watch_bg "$state" "$dir/fakebin" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "Codex without same-turn evidence was absorbed"; }
   grep -F "signal: $state/task.turn-ended" "$out" >/dev/null || fail "Codex turn-end did not surface: $(cat "$out")"
-  pass "a second Codex notification in the same second stays actionable after done"
+  [ "$(cat "$state/.seen-task_turn-ended")" = "$(seen_sig "$state/task.turn-ended")" ] \
+    || fail "the watcher did not replace the ambiguous signature with the precise report"
+  pass "a second Codex notification stays actionable with a legacy same-second signature"
 }
 
 test_pi_family_inner_turn_end_after_done_surfaces() {
-  local harness event dir state out pid
+  local harness event dir state out pid record started
   for harness in pi omp; do
     case "$harness" in pi) event=agent-settled ;; omp) event=agent-end ;; esac
     dir=$(trailing_done_case "trailing-done-$harness"); state="$dir/state"; out="$dir/watch.out"
@@ -1279,6 +1284,10 @@ test_pi_family_inner_turn_end_after_done_surfaces() {
     : > "$state/task.turn-ended"
     "$ROOT/bin/fm-busy-event.sh" apply "$state" task idle --current-gen --source "$harness-ext" --event "$event" \
       || fail "could not record $harness settlement"
+    record=$(bash -c '. "$1"; fm_busy_record_read "$2" task' _ "$ROOT/bin/fm-busy-lib.sh" "$state") \
+      || fail "could not read the $harness lifecycle record"
+    read -r _ _ _ _ _ started _ <<< "$record"
+    [ "$started" = 0 ] || fail "$harness settlement carried unused start provenance"
     watch_bg "$state" "$dir/fakebin" "$out"
     pid=$!
     wait_for_exit "$pid" 100 || { reap "$pid"; fail "$harness inner turn-end was suppressed as a trailing completion"; }

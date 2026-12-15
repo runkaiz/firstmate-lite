@@ -937,9 +937,9 @@ record_note() {
         echo "This task was relaunched. Continue from here; the local copy and every"
         echo "uncommitted change are exactly as the previous worker left them."
         echo
-        echo "First, list $STATE/$ID.inbox/*.msg and read each message in numeric order."
-        echo "Move each file into $STATE/$ID.inbox/handled/ before acting on that message."
-        echo "A steer sent before the relaunch survives in the inbox."
+        echo "First, check your instruction inbox: list $STATE/$ID.inbox/*.msg, act on"
+        echo "each message in numeric order, then mv each handled file into"
+        echo "$STATE/$ID.inbox/handled/. A steer sent before the relaunch survives there."
         echo
         printf '%s\n' "$NOTE"
       } >> "$RELAUNCH_BRIEF" \

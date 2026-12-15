@@ -1995,7 +1995,7 @@ fm_wake_print_deduped() {
 # state/.seen-* marker.
 # fm-classify-lib.sh's header owns the status marker contract, including its
 # independent reported signature and classified position.
-# These helpers own wake-facing marker routing, the legacy turn-ended signature,
+# These helpers own wake-facing marker routing, the turn-ended signature,
 # drain-time staleness checks, and guarded bookkeeping writes.
 
 fm_wake_signal_sig() {  # <file> -> reported-state signature
@@ -2016,10 +2016,6 @@ fm_wake_signal_sig() {  # <file> -> reported-state signature
       fi
       ;;
   esac
-}
-
-fm_wake_turn_end_sig_matches() {  # <recorded> <current>
-  [ "$1" = "$2" ] || { [[ "$1" =~ ^([0-9]+:[0-9]+)([.]0+)?$ ]] && [[ "$2" = "${BASH_REMATCH[1]}":* ]]; }
 }
 
 fm_wake_signal_seen_path() {  # <state> <file>
@@ -2068,7 +2064,7 @@ fm_wake_signal_reported_current() {  # <state> <file>
       _fm_wake_require_classify || return 1
       status_presentation_marker_reported_matches "$marker" "$sig"
       ;;
-    *) fm_wake_turn_end_sig_matches "$(cat "$marker" 2>/dev/null)" "$sig" ;;
+    *) [ "$(cat "$marker" 2>/dev/null)" = "$sig" ] ;;
   esac
 }
 

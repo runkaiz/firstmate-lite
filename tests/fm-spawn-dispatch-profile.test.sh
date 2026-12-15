@@ -1014,7 +1014,7 @@ const busy = () => {
   const { ts, started, jobs, ...record } = Object.fromEntries(fields.map((field) => field.split("=")));
   assert.match(ts, /^\d+\.\d{6}$/);
   assert.match(started, /^\d+\.\d{6}$/);
-  assert.ok(Number(started) > 0 && Number(started) <= Number(ts));
+  assert.equal(Number(started), record.state === "busy" ? Number(ts) : 0);
   assert.equal(jobs, "-1");
   return record;
 };
