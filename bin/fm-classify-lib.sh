@@ -757,21 +757,17 @@ EOF
 # rule, so the two consumption strategies can never drift apart on semantics.
 # Reserved decision-key namespaces, and the rule that makes them mean something.
 #
-# A key like `pending-reply-<id>` names a decision that one library raises and is
-# the only thing that ever closes it. Every writer that can append to a task's
-# status log reaches this same stream. So without a rule here, any writer could
-# claim a reserved key with an unrelated note, take the key over in this fold,
-# and permanently block the owner's close - leaving a decision nothing will
-# ever resolve - or clear the owner's decision with a bare resolution.
+# Retained `pending-reply-<id>` decisions share the task status stream with
+# ordinary writers. Without this rule, an unrelated note could claim a
+# reserved key and block its resolution, or a bare resolution could clear it.
 #
 # The rule is deliberately generic, so this fold needs no knowledge of any
 # particular owner: a reserved key may only be opened or closed by a line whose
 # note speaks that namespace's own vocabulary, which its owner states by
 # beginning the note with a `<namespace>...:` token. A line failing that is not a
 # decision transition at all here and is folded as ordinary status. This is a
-# consumer-side rule on purpose - it protects local and remote writers
-# identically, and it can never fail a whole delta or wedge a stream the way a
-# writer-side rejection would.
+# consumer-side rule so an invalid transition never rejects the rest of
+# a delta or blocks later status events.
 FM_CLASSIFY_RESERVED_KEY_PREFIXES_DEFAULT='pending-reply-'
 
 # 0 when <key> is not reserved, or is reserved and <note> speaks its vocabulary.
@@ -906,13 +902,9 @@ EOF
   printf '%s\n' "$current"
 }
 
-# The subset of status_open_decisions the task raised about its own work: a
-# reserved-namespace key is raised by a supervisor library about the task (a
-# pending-reply escalation), and a `captain-hold-` key relays a child
-# decision escalated to the captain (bin/fm-captain-hold.sh) while
-# it keeps working, so the task is not waiting on any of them. Pending-reply
-# recovery and a fire-and-forget retry ring consult this set and leave a task
-# alone while it is non-empty.
+# A task's own open decisions exclude reserved compatibility keys and
+# `captain-hold-` keys tracked separately by bin/fm-captain-hold.sh. The watcher
+# defers a retained fire-and-forget retry ring while this set is nonempty.
 status_own_open_decisions() {  # <status-file>
   local line prefix
   status_open_decisions "$1" | while IFS= read -r line || [ -n "$line" ]; do

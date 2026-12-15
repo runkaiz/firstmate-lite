@@ -91,8 +91,7 @@ Removing or upgrading the shadowing client is the durable fix.
 ## Watching and task containers
 
 The ordinary topology puts one task tab per endpoint in the exact workspace of the Firstmate that launches it.
-When the launcher runs outside Herdr, the adapter uses a durable workspace labeled `firstmate`.
-
+For launchers outside Herdr, see [workspace selection by label](#firstmate-running-outside-herdr).
 
 ### Watching tasks
 
@@ -144,13 +143,12 @@ Rename it manually before expecting new tasks or recovery to use it.
 
 ### Recovery and existing tasks
 
-Recovery and list-live still scan the first workspace matching the home label, because they address panes they already recorded rather than choosing where new work goes.
+Read-only discovery scans the first workspace labeled `firstmate` for task tabs.
 The one recovery that does place new work is the control plane's reclaim of a destroyed endpoint.
 It mints a replacement tab through this section's ordinary placement rules while pinning the herdr session the task's record names ([`agent-control.md`](agent-control.md) "Reclaiming a task whose endpoint is gone").
 
 Existing task operations use recorded endpoint ids and do not move a live task when labels change.
-The per-home workspace is reused while it has task tabs.
-Closing its last tab can remove the workspace, and the next spawn recreates it.
+Closing the last tab can remove the fallback workspace, which the next spawn outside Herdr recreates on demand.
 
 ## Presentation spaces
 
@@ -624,7 +622,7 @@ The [control plane's stopped-worker safeguard](agent-control.md) governs reactiv
 ### Operational input markers
 
 The current operational envelope starts with U+2063 and `FIRSTMATE_OP: `.
-The separate routed-request carrier uses `[fm-from-firstmate]` plus U+2063.
+The retained compatibility carrier uses `[fm-from-firstmate]` plus U+2063.
 U+2063 survives Herdr terminal input as text, unlike the legacy ASCII control separator that could erase the visible routing label.
 `bin/fm-operational-input.sh` owns current operational construction and parsing.
 No Herdr-specific copy of that protocol exists.
@@ -766,7 +764,7 @@ Tests use thin compatibility wrappers in `tests/herdr-test-safety.sh` and never 
 
 - Presentation ordering needs protocol 16 and Python and is best-effort only.
 - Mutable labels can collide; they are never placement or destructive authority.
-- A Firstmate outside Herdr cannot resolve a launcher workspace, so a colliding home label refuses new spawns until the collision is cleared.
+- See [workspace selection by label](#firstmate-running-outside-herdr) for collisions when launching outside Herdr.
 - Ghost and placeholder recognition uses ANSI de-emphasis when available; an unstyled glyph row carrying trailing non-idle text fails safely to `unknown`.
 
 ## Regression entry points

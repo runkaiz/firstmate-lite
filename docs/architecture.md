@@ -22,7 +22,7 @@ The report decides nothing about the record's fate, because such a lane routinel
 The once-marker groups `dead` and `missing` as one disappearance and records the agent incarnation it was reported for - the task's per-incarnation busy gen (`state/<id>.busy-gen`, minted by `bin/fm-busy-event.sh arm`, which changes exactly when the agent is replaced) - so it re-arms when the agent is replaced.
 When no busy incarnation token is readable for the task (it was never armed, or its sidecar is unreadable), the marker falls back to the endpoint target, so a record-less task is still reported once rather than on every poll.
 Those actionable wakes are written to a durable local queue (`state/.wake-queue`) only after generation-bound recovery evidence is published, so an interrupted watcher or handling turn can be recovered without losing the queue record.
-`bin/fm-pr-check.sh` arms merge polls only on ship and scout records.
+`bin/fm-pr-check.sh` applies the [worker record rule](configuration.md#task-metadata) before arming a merge poll.
 [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh)'s header owns synchronous acknowledgement, PR-specific poll notifications, marker-locked deduplication, and recovery ordering.
 After successful outcome publication, the watcher immediately delivers the emitter's local actionable poll row and publishes a private retirement receipt bound to the poll's registration, bytes, file identities, metadata, provider, URL, and task ID.
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
@@ -51,7 +51,7 @@ The bounded STATUS OUTCOME BACKSTOP section recovers a task's latest event when 
 RECORD DIVERGENCE prints on the same drains for the opposite failure: the status fold went quiet on a key that the durable captain-held task still shows as open, so the status side reads as complete while the two records contradict each other; `bin/fm-captain-hold.sh diverged` decides what counts and closes nothing, and `docs/captain-hold-lifecycle.md` owns the mechanism.
 A failed read, output, or concurrent-replacement check prevents the snapshot cursor from advancing across uncertain bytes, and teardown retires a task's manifest row before that task ID can be reused.
 The explicit resolution is written by the actor that answers, not the busy worker: `fm-send`'s `--resolve-key` appends the closing `resolved` line to this home's status log at answer time.
-This home's answerer close, pending-reply escalation close, and captain-held transfer use the provenance-guarded append owned by `bin/fm-wake-lib.sh`, which records the exact byte range it appended so a later wake scan can tell this home's own growth from a foreign write instead of waking on it.
+This home's answerer closes and captain-held transfers use the provenance-guarded append owned by `bin/fm-wake-lib.sh`, which records the exact byte range it appended so a later wake scan can distinguish those writes from outside appends.
 The watcher marker advances past those bytes only when every earlier byte was already classified by the watcher or listed as an open decision by the OPEN DECISIONS fold; any other earlier line, including a worker line the fold read but never listed, and any interleaved foreign write, fails toward an ordinary wake.
 A turn-ended-only queue row omits its historical status annotation when that status file exactly matches the same seen marker.
 Any direct or remaining historical annotation prints every status line unread at the presentation cursor instead of replaying only the latest line.
@@ -117,7 +117,8 @@ Composer classification has one shared owner, `bin/fm-composer-lib.sh`: herdr co
 The current operator boundary is in [Composer and injection safety](herdr-backend.md#composer-and-injection-safety).
 `fm-send.sh` delivers ordinary text steers as durable steering-inbox records plus best-effort constant doorbell lines (`bin/fm-task-inbox-lib.sh`).
 The doorbell line is a shell no-op and is never typed into an endpoint classified as dead or missing; that record surfaces once for recovery instead of walking the re-ring ladder (`bin/fm-task-inbox-lib.sh` header).
-Its local-only typed plane - harness-native invocations and explicit backend targets - selects a pre-Enter popup-settle for slash commands and for codex `$...` skill invocations using metadata-routed target `harness=` values, then adds its own `FM_SEND_SETTLE` pause after successful typed sends so immediate peeks catch the receiving turn starting.
+Its local typed plane uses a pre-Enter pause for slash commands and uses the recorded harness to recognize Codex `$...` skill invocations that need the same pause.
+After a successful typed send, `FM_SEND_SETTLE` gives the receiving turn time to start before an immediate peek.
 
 Text for a worker to read and commands that drive a worker's process are separate planes.
 `fm-send.sh` is the text data plane; lifecycle actions use the verified control entry point instead of sending chat that an agent would have to interpret.

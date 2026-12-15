@@ -74,12 +74,6 @@ Lifecycle access to a backlog, task record, or pending-close record must resolve
 
 Other transient consumers retain their existing shell-relative behavior.
 
-### Backend labels and containers
-
-| Backend | Effect of the operational home |
-| --- | --- |
-| herdr | `FM_HOME` determines the adapter's workspace label. |
-
 ## Operational home layout and state
 
 This section is the single owner of the top-level operational-home layout.
@@ -268,15 +262,19 @@ An absent `backend=` names a legacy tmux task, which every consumer refuses as a
 
 - A herdr task additionally records `herdr_session=`, `herdr_workspace_id=`, `herdr_tab_id=`, and `herdr_pane_id=`.
 
+Firstmate treats `kind=ship`, `kind=scout`, and records with an empty or missing `kind=` (defaulting to `ship`) as worker records.
+Other kinds retain their records and endpoints but are excluded from worker supervision, lifecycle control, steering, capture, task merge handling, and backlog ownership.
+
 ### Task selectors
 
 Task selectors for `fm-peek.sh`, `fm-send.sh`, and `fm-crew-state.sh` resolve centrally through `fm_backend_resolve_selector`.
 A selector containing `:` is passed through as an explicit backend endpoint escape hatch.
 
 Otherwise an exact task id matching `state/<id>.meta` wins before the legacy `fm-<id>` label fallback, so task ids that themselves start with `fm-` route to their own metadata instead of being stripped.
-A metadata-routed selector returns the recorded `window=` target, and matching explicit targets can still recover the recorded backend when metadata contains the same endpoint.
+A metadata-routed selector returns the recorded `window=` target, and a matching explicit target can still recover the recorded backend when metadata contains the same endpoint.
 
-Only metadata-routed task selectors carry recorded harness context; explicit endpoint escape hatches do not.
+`fm-send.sh` and `fm-peek.sh` enforce the [worker record rule](#task-metadata) for both task selectors and explicit endpoints that match a local record.
+Explicit Herdr endpoints outside the local inventory remain available without local task metadata.
 These rules are the single owner of the task-selector vocabulary.
 Backend guides and other documents refer here instead of restating the resolution order.
 
@@ -289,10 +287,9 @@ Opaque endpoints require their recorded `endpoint_task_id=` binding.
 
 ### Herdr homes and presentation
 
-Herdr labels each home's workspace `firstmate`.
 [`herdr-backend.md`](herdr-backend.md#watching-and-task-containers) owns launcher-bound workspace placement, the label-only fallback, collision handling, and recovery behavior.
 
-The local `config/herdr-presentation-spaces` file instead opts a home out of, or explicitly in to, Herdr's default-on disposable single-task visual projection; [Presentation spaces](herdr-backend.md#presentation-spaces) owns its accepted values, default, Herdr version floor, migration, behavior, safety limits, recovery contract, and narrow locked session-start cleanup of exact restored idle-shell children.
+The [presentation spaces guide](herdr-backend.md#presentation-spaces) owns the local `config/herdr-presentation-spaces` setting, placement defaults, safety limits, and recovery.
 
 For normal herdr operations, `HERDR_SESSION` selects the named session, but destructive test cleanup must not rely on `HERDR_SESSION` alone.
 Use the explicit guarded cleanup path described in [`docs/herdr-backend.md`](herdr-backend.md) instead of `herdr server stop`.
@@ -599,7 +596,7 @@ Pi ranks a root's stored logins above environment variables, so a pinned Pi laun
 
 A home that authenticates Claude through environment credentials on purpose should leave the pin absent.
 
-### Failures, reporting, and inheritance
+### Failures and reporting
 
 A malformed file, a root that is not a readable directory, or a signed-out account refuses the launch and names the file to fix; Firstmate never falls back to the ambient account and never changes a global login or copies a credential.
 The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and records the same fields in the task record, so the session-start digest shows which account each worker launched on.
@@ -871,9 +868,6 @@ The failover header owns the guard lifecycle and pre-stop account checks.
 - Missing `jq` is reported through the normal `MISSING: jq` install-consent flow.
 - While the file remains present, no crewmate or scout spawn may proceed without an explicit resolved harness; malformed configuration must be reported and corrected rather than selected around.
 
-**Inheritance**
-
-
 ## Toolchain
 
 On session start the first mate detects what its required toolchain is missing or too old and lists each problem with either an exact install command or manual instructions.
@@ -1013,7 +1007,7 @@ Arm the check once per home with `bin/fm-tool-update-check.sh arm`.
 - Registering the check is itself a reason to watch, so the home keeps a watcher for it after the last task is torn down, and `disarm` is what ends that need.
 - `bin/fm-tool-update-check.sh disarm` removes the shim, its trust binding, and the report record.
 
-**Repeat reporting and inheritance**
+**Repeat reporting**
 
 - The check prints nothing when everything is current, and `state/.tool-updates` records the findings the last report was made from so the same pending update is reported once instead of on every poll.
 - A changed or returning condition is reported again.

@@ -56,7 +56,7 @@ The mid-turn pull warning in `bin/fm-guard.sh` judges watcher health differently
 The guard first calls the shared primary scope.
 An inherited non-empty `FM_TASK_ID` excludes a worker before any root check, even when its environment points at the supervisor's shared code checkout.
 The root checks below apply to the code root, while the effective state directory belongs to the operational home.
-The code root must be a plain checkout holding `AGENTS.md` and `bin/`.
+The code root must be a plain checkout.
 The git-dir check keeps crewmate and scout linked worktrees inert because their git dir differs from their git common dir.
 The code root must also contain `AGENTS.md` and `bin/`, and the effective state directory must exist.
 

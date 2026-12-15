@@ -1660,7 +1660,7 @@ fm_backend_herdr_server_ensure() {  # <session>
 }
 
 # fm_backend_herdr_workspace_find_all: EVERY workspace id inside <session>
-# whose label equals this HOME's own label (fm_backend_herdr_workspace_label),
+# whose label equals the fallback label (fm_backend_herdr_workspace_label),
 # one per line, in herdr's own list order (normally creation order, oldest
 # first). Empty when none match. Never creates anything.
 #
@@ -1685,9 +1685,8 @@ fm_backend_herdr_workspace_find_all() {  # <session>
     '.result.workspaces[]? | select(.label == $want) | .workspace_id' 2>/dev/null
 }
 
-# fm_backend_herdr_workspace_find: this HOME's own workspace id inside
-# <session>, or empty (never creates). Read-only, safe for recovery/list
-# paths, which address panes they already recorded and only need a container
+# fm_backend_herdr_workspace_find: first matching workspace id inside
+# <session>, or empty (never creates). Read-only discovery needs a container
 # to scan. Keeps the historical FIRST-match behavior on a label collision -
 # identical in spirit to the pre-existing tab duplicate-label check below.
 # NOT the spawn-time resolver: placing a new worker by first label match is
@@ -3800,13 +3799,11 @@ EOF
   return 1
 }
 
-# fm_backend_herdr_list_live: recovery/orphan discovery. Lists every tab whose
-# label looks like a firstmate task window (fm-<id>) in <session>'s, THIS
-# HOME'S OWN workspace (fm_backend_herdr_workspace_label - never another
-# home's), by LABEL - never by trusting a stored pane id, since ids are not
-# guaranteed stable across every server lifecycle (see herdr-verification-p2.md
-# "ID stability"). Read-only: a session/
-# workspace that does not exist yet simply lists nothing. One
+# fm_backend_herdr_list_live: recovery/orphan discovery. Lists task-shaped tabs
+# (fm-<id>) in the first matching workspace in <session>. Discovery reads
+# current pane ids because stored ids may change across server lifecycles.
+# A matching label grants no authority to act on a pane. A missing session
+# or workspace lists nothing. One
 # "<session>:<pane_id>\t<label>" line per live task tab.
 fm_backend_herdr_list_live() {  # <session>
   local session=$1 wsid tabs tab_id label pane_id

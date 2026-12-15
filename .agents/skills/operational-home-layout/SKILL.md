@@ -60,7 +60,7 @@ state/               runtime records and signals; gitignored
   <id>.claude-settings.json  firstmate-owned per-task Claude settings (busy-state hooks plus the session keys), passed through --settings so a worktree's own .claude/settings.local.json is never edited; written by fm-spawn; removed by relaunch retirement and teardown
   <id>.git-hooks/    per-task git hooksPath that strips AI commit trailers at the commit object unless config/keep-ai-trailers is present; written by fm-spawn, removed by teardown (bin/fm-git-strip-ai-trailers.sh)
   <id>.backlog-close  pending task-record retirement and any paired backlog transition; bin/fm-backlog-transition-lib.sh owns its format, native reservation retirement and guarded replay
-  <id>.inbox/          durable steering inbox: sequenced firstmate instruction records the worker acknowledges by moving them into its handled/ subdirectory; written by fm-send, with ordinary records re-rung and escalated by the watcher while explicit fire-and-forget records are excluded from that ladder, and removed by teardown (bin/fm-task-inbox-lib.sh)
+  <id>.inbox/          durable steering inbox; bin/fm-task-inbox-lib.sh owns delivery, acknowledgement, and retry rules
   <id>.meta          task metadata; each producer script's header owns its exact fields and mutation contract, with docs/configuration.md routing operator-facing backend and trace-context details
   <id>.git-worktree   native task-copy reservation and ownership; bin/fm-git-worktree-lib.sh owns its schema and guarded lifecycle
   <id>.retained       landing record left by bin/fm-teardown.sh --retain-branch so bin/fm-merge-local.sh can still land that branch; removed after landing

@@ -498,9 +498,9 @@ fm_send_feed_resolved_holds() { # <answer-text>
 }
 
 # Resolve the target's harness from its meta (recorded by fm-spawn), used only to
-# scope the codex `$<skill>` popup-settle below. A task selector carries
-# meta; an explicit backend-target escape hatch has none, so its harness is
-# unknown and treated as non-codex (the safe default that keeps the fast path).
+# scope the codex `$<skill>` popup-settle below. Task selectors and explicit
+# targets that match a local record supply its harness. An unmatched explicit
+# target has an unknown harness and uses the non-codex fast path.
 # The target's BACKEND comes from selector meta, from matching an explicit target
 # back to recorded meta, or from strict explicit-target shape validation.
 
