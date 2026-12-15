@@ -43,9 +43,7 @@ capture_codex_launch() {
   fakebin=$(fm_test_make_spawn_fakebin "$case_dir/fake")
   fm_test_spawn_home "$home" codex
   fm_test_spawn_brief "$home" "$id"
-  if [ "$name" = ludicrous ]; then
-    touch "$home/config/worker-ludicrous-mode"
-  elif [ "$name" = fast ]; then
+  if [ "$name" = fast ]; then
     touch "$home/config/worker-fast-mode"
     cat > "$fakebin/quota-axi" <<'SH'
 #!/usr/bin/env bash
@@ -131,6 +129,5 @@ test_installed_codex_accepts_fast_launch_controls() {
 test_installed_codex_still_reports_the_hook_feature
 test_installed_codex_disables_hooks_for_the_captured_crewmate_launch
 test_installed_codex_accepts_fast_launch_controls fast
-test_installed_codex_accepts_fast_launch_controls ludicrous
 
 echo "# all fm-codex-hook-layer-live-e2e tests passed"
