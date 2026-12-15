@@ -1185,7 +1185,7 @@ if [ "$TASK_BACKEND" = herdr ]; then
     dead) emit_gone " (agent gone, pane shell remains)" ;;
     *)
       case "$LOG_VERB" in
-        needs-decision|blocked|done|failed|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}") ;;
+        needs-decision|blocked|done|failed) ;;
         *) emit unknown none "backend unreachable (Herdr agent state unavailable)" ;;
       esac
       ;;

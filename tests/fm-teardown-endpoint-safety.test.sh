@@ -278,6 +278,113 @@ test_metadata_lock_serializes_destructive_cleanup() {
   pass "fm-teardown: destructive cleanup serializes with metadata writers"
 }
 
+test_marked_lab_stops_finished_worker_before_close() (
+  local dir id=1 rc=0
+  # shellcheck source=/dev/null
+  . "$ROOT/bin/fm-backend.sh"
+  "$ROOT/bin/fm-lab-home.sh" create "$TMP_ROOT/marked-lab/home" >/dev/null \
+    || fail "could not create a marked lab"
+  dir=$(make_case marked-lab "$id")
+  write_task_meta "$dir" "$id" harness=claude
+  printf 'done: ready for cleanup\n' > "$dir/home/state/$id.status"
+  : > "$dir/worktree/inspect-me"
+  printf '╭────╮\n│    │\n╰────╯\n' > "$dir/composer"
+  fm_test_herdr_seed "$dir/fakebin" "$id" claude "$(readlink "$dir/worktree")" \
+    || fail "could not seed the running worker"
+  env -u FM_GATE_REFUSE_BYPASS -u FM_ROOT_OVERRIDE -u FM_STATE_OVERRIDE \
+    NO_MISTAKES_GATE=1 FM_HOME="$dir/home" PATH="$dir/fakebin:$PATH" \
+    FM_FAKE_HERDR_SCREEN="$dir/composer" FM_FAKE_HERDR_LAUNCH_AGENT=1 \
+    "$TEARDOWN" "$id" > "$dir/stdout" 2> "$dir/stderr" || rc=$?
+  expect_code 1 "$rc" "untracked leftovers should retain the lab copy"
+  assert_contains "$(cat "$dir/stderr")" "closed the idle endpoint" \
+    "teardown did not stop the lab worker and close its pane"
+  assert_present "$dir/worktree/inspect-me" "teardown removed the lab leftover"
+  [ "$(fm_meta_get "$dir/home/state/$id.meta" worker_stopped)" = "test-$id" ] \
+    || fail "the lab worker's stop receipt is missing"
+  if "$dir/fakebin/herdr" pane get w1:p1 --session fm-test >/dev/null; then
+    fail "the lab worker's pane is still present"
+  fi
+  pass "teardown stops a finished lab worker and closes its pane while retaining leftovers"
+)
+
+test_retained_finished_endpoint_closes_with_receipt() (
+  local dir id=1 meta lock project_lock teardown_pid i rc
+  dir=$(make_case retained-finished "$id")
+  meta="$dir/home/state/$id.meta"
+  write_task_meta "$dir" "$id" harness=claude
+  printf 'done: ready for cleanup\n' > "$dir/home/state/$id.status"
+  : > "$dir/worktree/inspect-me"
+  "$dir/fakebin/herdr" workspace create --session fm-test >/dev/null \
+    || fail "could not create the idle fixture pane"
+  cat > "$dir/fakebin/.herdr-hook" <<'SH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  'pane close')
+    awk -F= '$1 == "worker_stopped" {stop=$2} $1 == "spawn_gen" {gen=$2}
+      END {exit !(gen != "" && stop == gen)}' "$FM_HOME/state/1.meta" || exit 1
+    ;;
+esac
+SH
+  chmod +x "$dir/fakebin/.herdr-hook"
+
+  # shellcheck source=/dev/null
+  . "$ROOT/bin/fm-wake-lib.sh"
+  # shellcheck source=/dev/null
+  . "$ROOT/bin/fm-backend.sh"
+  lock=$(fm_meta_lock_path "$meta")
+  project_lock=$(resolve_project_lock "$dir/home" "$dir/project")
+  fm_lock_try_acquire "$lock" || fail "could not stage a contended stop receipt"
+  run_case "$dir" "$id" > "$dir/stdout" 2> "$dir/stderr" &
+  teardown_pid=$!
+  fm_test_track_process "$teardown_pid"
+  for ((i=0; i<100; i++)); do
+    [ ! -e "$project_lock" ] || break
+    kill -0 "$teardown_pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  [ -e "$project_lock" ] || fail "teardown did not reach the metadata lock after the stop attempt: $(cat "$dir/stderr")"
+  [ -z "$(fm_meta_get "$meta" worker_stopped)" ] || fail "stop receipt bypassed the metadata lock"
+  fm_lock_release "$lock"
+  rc=0
+  wait "$teardown_pid" || rc=$?
+  expect_code 1 "$rc" "untracked leftovers should retain the copy"
+  assert_contains "$(cat "$dir/stderr")" "closed the idle endpoint" "teardown did not close the idle pane"
+  assert_present "$dir/worktree/inspect-me" "teardown removed the leftover"
+  [ "$(fm_meta_get "$meta" worker_stopped)" = "test-$id" ] || fail "retained task lacks its stop receipt"
+  if "$dir/fakebin/herdr" pane get w1:p1 --session fm-test >/dev/null; then
+    fail "the retained task's pane is still present"
+  fi
+  pass "teardown publishes a finished stop receipt before closing a retained idle pane"
+)
+
+test_unverified_finished_endpoint_has_no_stop_receipt() {
+  local dir id=1 meta rc=0
+  dir=$(make_case unverified-finished "$id")
+  meta="$dir/home/state/$id.meta"
+  write_task_meta "$dir" "$id" harness=claude
+  printf 'done: ready for cleanup\n' > "$dir/home/state/$id.status"
+  "$dir/fakebin/herdr" workspace create --session fm-test >/dev/null \
+    || fail "could not create the fixture pane"
+  cat > "$dir/fakebin/.herdr-hook" <<'SH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  'status --json')
+    printf '{"client":{"version":"0.7.4","protocol":16},"server":{"running":false}}\n'
+    exit 200
+    ;;
+  'agent get'|'pane close'|server\ *) exit 1 ;;
+esac
+SH
+  chmod +x "$dir/fakebin/.herdr-hook"
+  cp "$meta" "$dir/original.meta"
+  run_case "$dir" "$id" > "$dir/stdout" 2> "$dir/stderr" || rc=$?
+  expect_code 1 "$rc" "unverified endpoint cleanup should refuse"
+  assert_contains "$(cat "$dir/stderr")" "is not confirmed gone" "teardown did not reach endpoint close confirmation"
+  cmp -s "$dir/original.meta" "$meta" || fail "teardown changed metadata without a confirmed stop"
+  assert_present "$dir/worktree/sentinel" "teardown removed the copy with an unverified endpoint"
+  pass "teardown preserves the metadata and copy when it cannot verify or close a finished endpoint"
+}
+
 test_recorded_process_identity_cleanup_is_exact() {
   local dir target_pid control_pid target_record control_record live_command
   dir=$(make_case recorded-process)
@@ -469,10 +576,13 @@ test_remote_layout_homes_serialize_on_one_project_lock() {
   pass "project-copy locking still serializes two homes across the remote-seeded boundary"
 }
 
+test_marked_lab_stops_finished_worker_before_close
 test_invalid_endpoint_records_refuse_before_mutation
 test_control_lock_contention_refuses_before_mutation
 test_teardown_ignores_task_set_lock
 test_metadata_lock_serializes_destructive_cleanup
+test_retained_finished_endpoint_closes_with_receipt
+test_unverified_finished_endpoint_has_no_stop_receipt
 test_supported_backend_endpoint_records_validate
 test_recorded_process_identity_cleanup_is_exact
 test_bare_relative_origin_shares_project_lock_with_clone

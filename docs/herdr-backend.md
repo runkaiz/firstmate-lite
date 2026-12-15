@@ -735,7 +735,7 @@ The watcher maps the pane back to the task and skips these:
 
 The push path only shortens latency.
 The watcher checks recovery-grade native agent state each cycle, corroborating registrations with endpoint and process presence.
-Confirmed absence follows the [once-per-incarnation recovery path](architecture.md#event-driven-supervision), including for workers with declared waits.
+The [watcher's endpoint recovery policy](architecture.md#event-driven-supervision) also applies to workers with declared waits.
 Unknown reads retain uncertainty.
 These checks also run when any of these is unavailable:
 

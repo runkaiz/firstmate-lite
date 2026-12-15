@@ -213,6 +213,7 @@ After the landing and process checks pass, teardown discards recognised output s
 Ambiguous roots require project ignore rules covering their contents, and nested clones must be clean and contain no unique commits.
 The [library's classifier](../bin/fm-git-worktree-lib.sh) owns the recognised names and classification safeguards.
 A refusal for uncertain or unlanded work can still close a verified idle local endpoint when the copy has no other processes, while retaining the copy and task records for retry.
+For a finished worker, see the [watcher's endpoint recovery policy](architecture.md#event-driven-supervision).
 Teardown summarizes uncertain leftover roots and offers an explicit preservation command.
 Before moving any new artifacts, teardown enforces the library's preservation budget and reports the largest paths if the request exceeds it.
 The [worker brief scaffold](../bin/fm-brief.sh) routes reports, logs and small evidence to task data and bulky regenerable output to temporary storage or a shared cache.

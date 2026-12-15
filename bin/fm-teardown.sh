@@ -346,6 +346,8 @@ teardown_stop_finished_native_worker() {
   fi
   current=$(status_current_line "$STATE/$ID.status" "${kind:-ship}")
   [ "$(status_line_verb "$current")" = "done" ] || return 0
+  # Task control inherits any caller-supplied relocation and defaults to the
+  # same stock state directory. An injected override would block marked labs.
   if out=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-control.sh" "$ID" exit 2>&1); then
     printf 'teardown: finished worker stopped through task control: %s\n' "${out##*$'\n'}" >&2
   else
@@ -1578,6 +1580,17 @@ if [ "$BACKEND" = herdr ]; then
 fi
 
 teardown_close_endpoint() {
+  local current idle_pid
+  current=$(status_current_line "$STATE/$ID.status" "$KIND")
+  if [ "$(status_line_verb "$current")" = "done" ]; then
+    idle_pid=$(teardown_idle_endpoint_pid) || exit 1
+    if [ -n "$idle_pid" ]; then
+      fm_control_record_worker_stop_locked "$META" || {
+        echo "error: could not record the stop for finished task $ID; retaining its endpoint and copy" >&2
+        exit 1
+      }
+    fi
+  fi
   HERDR_PRESENTATION_JOURNAL="$STATE/$ID.herdr-presentation"
   HERDR_PRESENTATION_RETIRE_CANDIDATE=0
   HERDR_PRESENTATION_SESSION=

@@ -2,23 +2,17 @@
 # Firstmate watcher.
 # Classifies supervision wakes in bash. In normal mode it absorbs benign wakes
 # and keeps blocking; it queues and exits only for actionable wakes.
-# The no-verb signal and stale path is absorb-only-on-positive-evidence: a wake
-# is absorbed only when the crew shows it is still working through an actively
-# running no-mistakes step or a backend busy signal. Every other no-verb wake surfaces, so a crew
-# that finishes (or stops and waits) is never silently swallowed. A declared wait,
-# either a paused: external wait or a verified captain-held transfer, is the
-# separate idle absorb case and re-surfaces only on its long bounded cadence,
-# although its initial no-verb status signal still surfaces in normal mode.
-# That cadence is hours long and condition-aware: a paused: line naming
-# `until <UTC ISO 8601>` is rechecked when that time passes, but a declared time
-# beyond FM_PAUSE_RESURFACE_SECS cannot extend the ordinary recheck cadence.
+# See docs/architecture.md, "Event-driven supervision", for absorption,
+# declared-wait rechecks, and endpoint recovery.
 # Printed reason lines:
 #   signal: <file>...      status/turn-end signals, surfaced when a listed status
-#                          span has a captain-relevant event OR a no-verb signal lacks
-#                          positive execution evidence
+#                          span has a captain-relevant event or the batch fails
+#                          signal_crew_absorbable
 #   stale: <window>        a Herdr endpoint whose native agent state shows no
 #                          agent (wedge_dead_record), reported once per agent
-#                          incarnation rather than re-escalated; a declared
+#                          incarnation rather than re-escalated, unless the
+#                          finished task's worker was deliberately stopped
+#                          (stopped_finished_endpoint); a declared
 #                          external-wait pause or verified captain-held transfer
 #                          is absorbed instead with its own long re-surface
 #                          cadence, never as a wedge, and that recheck reason
@@ -249,20 +243,6 @@ esac
 # Busy state is decided by the semantic contract in bin/fm-busy-lib.sh, which
 # is the single owner of per-harness sources, source attribution, and the one
 # remaining rendered-text fallback (AGY only).
-# Always-on wake triage: most wakes during a long crew validation are benign (a
-# working: note or turn-end while a pipeline runs, a no-change heartbeat). Rather
-# than wake firstmate's LLM for each, this watcher classifies every wake in bash
-# and ABSORBS the benign majority - it advances the suppression marker, logs to a
-# debug log, and keeps blocking WITHOUT enqueuing or exiting. The no-verb signal
-# / stale path is absorb-only-on-positive-evidence. The shared proof is an actively
-# running no-mistakes step or a busy pane via crew_is_provably_working over
-# fm-crew-state.sh.
-# Every other crew that stopped its turn is SURFACED, so a finish reported
-# only through interactive pane menus (no done: status) is never swallowed. An
-# ACTIONABLE wake (a captain-relevant signal, a no-verb signal without
-# working proof, any check, an endpoint with no agent, or anything unknown) is written to
-# the durable queue and exits. That wakes the LLM through the background-task
-# completion.
 # A crew that declared a pause is idling on a known external wait, so its stale
 # pane is absorbed rather than wedge-escalated.
 # A declared wait uses this cadence while the endpoint remains live or ambiguous;
@@ -582,6 +562,22 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallba
   printf '%s %s' "$verdict" "$id" > "$marker"
   clear_write_tracking "$key"
   wake "$reason"
+}
+
+# Read without taking the task-control lock so a probe cannot block a lifecycle command.
+# The receipt contract is in docs/agent-control.md, "Stop receipts".
+stopped_finished_endpoint() {  # <task>
+  local task=$1 meta stopped gen kind current
+  [ -n "$task" ] || return 1
+  meta="$STATE/$task.meta"
+  [ -f "$meta" ] && [ ! -L "$meta" ] || return 1
+  stopped=$(fm_meta_get "$meta" worker_stopped)
+  [ -n "$stopped" ] || return 1
+  gen=$(fm_meta_get "$meta" spawn_gen)
+  [ "$stopped" = "${gen:-legacy}" ] || return 1
+  kind=$(fm_meta_get "$meta" kind)
+  current=$(status_current_line "$STATE/$task.status" "${kind:-ship}")
+  [ "$(status_line_verb "$current")" = "done" ]
 }
 
 # Absorb a stale pane under a declared external-wait pause (paused:) or a
@@ -1644,16 +1640,20 @@ EOF
     # Triage: a signal is ACTIONABLE when any of these holds (cheapest first):
     #   - any status file gained a captain-relevant event since it was last
     #     classified (its whole new span, not merely its last line);
-    #   - or it is a no-verb wake (a bare turn-end, a working: note) with no
-    #     positive evidence the crew is still executing - the crew stopped its turn
-    #     with no actively-running pipeline and no busy pane, so it may be done
+    #   - or it is a no-verb wake (a bare turn-end, a working: or paused: note)
+    #     with no positive evidence the crew is still executing or in a declared
+    #     wait - the crew stopped its turn with no actively-running pipeline, no
+    #     busy pane, and no standing paused: declaration, so it may be done
     #     (even via an interactive menu that wrote no done: status), waiting on a
     #     decision, or wedged. Absorbing such a turn-end is exactly the
     #     swallowed-finish this change guards against.
-    # Positive evidence is an authoritative provably-working verdict. Absorb stays
-    # evidence-driven: without it the wake surfaces.
+    # Positive evidence is an authoritative provably-working or declared-paused
+    # verdict (signal_crew_absorbable). A declared wait needs no wake here: the
+    # stale path below rechecks it on its bounded cadence and reports confirmed
+    # endpoint death at once. Absorb stays evidence-driven: without it the wake
+    # surfaces, and one unproven or actionable file surfaces the whole batch.
     # Actionable -> enqueue, advance .seen-* markers, exit. Benign (a no-verb wake
-    # whose crew is still executing) -> advance the markers so it
+    # whose crew is still executing or waiting as declared) -> advance the markers so it
     # will not re-fire, log, and keep blocking without enqueuing. The evidence
     # check is costly (a bounded no-mistakes call), so the || ordering evaluates
     # it ONLY for a signal with no captain-relevant status span.
@@ -1669,7 +1669,7 @@ EOF
     # only the per-row payload changes.
     # shellcheck disable=SC2086  # same space-separated status-path list
     if [ "$signal_actionable" -eq 0 ] \
-      || ! signal_crew_provably_working $files; then
+      || ! signal_crew_absorbable $files; then
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         file_reason="$reason"
@@ -1765,8 +1765,10 @@ EOF
       transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
       transition_rc=$?
       if [ "$transition_rc" -eq 3 ]; then
-        wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
-          "$transition"
+        if ! stopped_finished_endpoint "$task"; then
+          wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
+            "$transition"
+        fi
       elif status_is_paused_or_captain_held "$last"; then
         handle_paused_stale "$w" "$task"
       elif [ "$transition_rc" -eq 0 ]; then
