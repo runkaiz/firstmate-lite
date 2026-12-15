@@ -308,11 +308,9 @@ test_marked_lab_stops_finished_worker_before_close() (
 )
 
 test_retained_finished_endpoint_closes_with_receipt() (
-  local dir id=1 state meta lock project_lock teardown_pid i rc
+  local dir id=1 meta lock project_lock teardown_pid i rc
   dir=$(make_case retained-finished "$id")
-  state="$dir/home/state"
-  local FM_STATE_OVERRIDE=$state
-  meta="$state/$id.meta"
+  meta="$dir/home/state/$id.meta"
   write_task_meta "$dir" "$id" harness=claude
   printf 'done: ready for cleanup\n' > "$dir/home/state/$id.status"
   : > "$dir/worktree/inspect-me"
