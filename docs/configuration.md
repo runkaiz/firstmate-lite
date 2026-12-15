@@ -748,13 +748,10 @@ This applies only to agents Firstmate launches; the captain's own primary Firstm
 
 [`fm-spawn.sh --help`](../bin/fm-spawn.sh) owns the delivery mechanics, with focused regression coverage in [`tests/fm-spawn-compact-adviser-disable.test.sh`](../tests/fm-spawn-compact-adviser-disable.test.sh).
 
-### Worker fast mode
+### Worker service tier
 
-Use `/sparespeed on`, `/sparespeed off`, or `/sparespeed status` to set or inspect quota-gated Codex worker fast mode.
-The local, gitignored `config/worker-fast-mode` presence file opts ships and scouts in at spawn or relaunch; absent means off.
-The quota-gated setting keeps normal mode when quota is unknown or ineligible under the 2.5x burn-through-reset rule in `bin/fm-quota-axi-lib.sh`.
-Fast mode also requires an explicit non-default model and a successful, bounded, token-free CLI probe for `fast_mode` with `service_tier="fast"` in the worker environment.
-Claude stays normal because [its fast mode](https://code.claude.com/docs/en/fast-mode) spends separate paid usage credits outside the measured subscription allowance; other harnesses are unchanged.
+Canonical Codex ships and scouts always launch with `service_tier="default"`, and canonical Claude launches always carry `CLAUDE_CODE_DISABLE_FAST_MODE=1`, because Claude's fast mode spends separate paid usage credits outside the measured subscription allowance.
+Firstmate provides no configuration or flag to change either control; [`fm-spawn.sh`](../bin/fm-spawn.sh)'s header owns the recorded launch-profile evidence.
 
 ### Commit attribution
 

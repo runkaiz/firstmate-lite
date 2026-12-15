@@ -2129,52 +2129,21 @@ SH
   pass "fm-control exit removes the dialog file before it releases the control lock"
 }
 
-test_relaunch_recomputes_fast_mode_from_current_quota_and_opt_in() {
-  local dir out scenario expected
-  local -a model_args
-  dir=$(new_case fast-service rl-fast)
-  add_ship_task "$dir" rl-fast codex
-  mkdir -p "$dir/home/config"
-  printf 'launch_service_control=codex-fast\n' >> "$dir/home/state/rl-fast.meta"
+test_relaunch_recomputes_codex_default_service() {
+  local dir out
+  dir=$(new_case codex-service rl-service)
+  add_ship_task "$dir" rl-service codex
+  printf 'launch_service_control=unverified\n' >> "$dir/home/state/rl-service.meta"
   printf 'codex' > "$dir/fake/command"
   printf 'codex' > "$dir/fake/becomes"
-  cat > "$dir/fakebin/codex" <<'SH'
-#!/usr/bin/env bash
-printf 'fast_mode stable true\n'
-SH
-  cat > "$dir/fakebin/quota-axi" <<'SH'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$FM_FAKE_DIR/quota-calls"
-cat "$FM_FAKE_DIR/quota.json"
-SH
-  chmod +x "$dir/fakebin/codex" "$dir/fakebin/quota-axi"
-  cat > "$dir/fake/quota.json" <<'JSON'
-{"schemaVersion":5,"providers":[{"provider":"codex","state":{"status":"fresh","stale":false},"windows":[{"id":"weekly","percentRemaining":50,"resetsAt":"2099-01-01T00:00:00Z","pace":{"burnMultiple":0.5,"timeRemainingPercent":20,"projectionConfidence":"established"}}],"quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"boundedBy":["weekly"],"runway":{"status":"through_reset","projectionConfidence":"established"}}]}}]}
-JSON
-  for scenario in off healthy default-model tight; do
-    expected=codex-default
-    model_args=(--model gpt-6)
-    rm -f "$dir/fake/quota-calls"
-    case "$scenario" in
-      healthy) touch "$dir/home/config/worker-fast-mode"; expected=codex-fast ;;
-      default-model) model_args=(--model default) ;;
-      tight) printf '{}\n' > "$dir/fake/quota.json" ;;
-    esac
-    out=$(FM_FAKE_PANE_RUNNER=/bin/sh run_control "$dir" rl-fast relaunch "${model_args[@]}" --note 'recheck service for replacement')
-    expect_code 0 "$?" "fast $scenario relaunch failed: $out"
-    [ "$(meta_field "$dir" rl-fast launch_service_control)" = "$expected" ] || fail "relaunch retained stale service for $scenario"
-    assert_contains "$out" "service_control=$expected " "relaunch profile must report $expected"
-    [ "$scenario" != healthy ] || [ -s "$dir/fake/quota-calls" ] || fail "relaunch did not run quota checks"
-  done
-  pass 'relaunch recomputes service when opt-in or quota changes, preserving task identity'
+  out=$(FM_FAKE_PANE_RUNNER=/bin/sh run_control "$dir" rl-service relaunch --model gpt-6 --note 'recheck service for replacement')
+  expect_code 0 "$?" "codex relaunch failed: $out"
+  [ "$(meta_field "$dir" rl-service launch_service_control)" = codex-default ] || fail "relaunch retained stale service control"
+  assert_contains "$out" "service_control=codex-default " "relaunch profile must report codex-default"
+  pass 'relaunch recomputes default Codex service, preserving task identity'
 }
 
-if [ "${1:-}" = --fast-mode ]; then
-  test_relaunch_recomputes_fast_mode_from_current_quota_and_opt_in
-  exit 0
-fi
-
-test_relaunch_recomputes_fast_mode_from_current_quota_and_opt_in
+test_relaunch_recomputes_codex_default_service
 
 test_exit_and_relaunch_remove_the_dialog_file
 test_exit_removes_the_dialog_file_before_releasing_the_lock

@@ -295,13 +295,7 @@
 #     not runtime success; effective_profile=unverified states that boundary.
 #     stderr launch-profile reports all three axes; omitted unsupported effort
 #     warns explicitly instead of implying the requested effort took effect.
-#     Canonical Codex workers pass service_tier="default" unless the optional
-#     config/worker-fast-mode presence flag and fm_quota_codex_fast_eligible
-#     permit fast at spawn/relaunch. The installed CLI must accept fast_mode
-#     and service_tier="fast" in a bounded, token-free features-list probe.
-#     Quota and CLI probes run in the destination pane with the worker's launch
-#     environment filter; an unconfirmed probe retains default service.
-#     Only ships/scouts opt in; raw commands do not.
+#     Canonical Codex workers always pass service_tier="default".
 #     Claude keeps CLAUDE_CODE_DISABLE_FAST_MODE=1 because its fast mode spends
 #     separate paid credits, not the measured subscription allowance.
 #     Raw launch commands retain unverified
@@ -322,7 +316,7 @@
 #                  the `browser` MCP server when config/browser-mcp exists and
 #                  verifies (supplies its own trailing space, empty otherwise)
 #     __CLAUDESETTINGS__ quoted state/<task-id>.claude-settings.json path
-#     __CODEXSERVICE__ quoted Codex service config and optional fast_mode feature
+#     __CODEXSERVICE__ quoted Codex default service-tier config
 #     __PIBIN__    quoted concrete Pi executable path resolved from PATH
 #     __PITUIMODE__ optional --tui-mode regular when that executable advertises it
 #     __PIEXCLUDE__ optional ` --exclude-tools '<comma-joined names>'` from
@@ -3261,45 +3255,6 @@ else
   case "$HARNESS" in
     codex)
       SERVICE_CONTROL=codex-default
-      fast_control=codex-default
-      if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
-        [ ! -e "$CONFIG/worker-fast-mode" ] || fast_control=codex-fast
-      fi
-      fast_model=${MODEL#model:}
-      if [ "$fast_control" != codex-default ] && [ -n "$fast_model" ] && [ "$fast_model" != default ]; then
-        fast_dir=$(mktemp -d "$TASK_TMP/fast.XXXXXXXX") || fast_dir=
-        if [ -n "$fast_dir" ]; then
-          cat > "$fast_dir/check.sh" <<'SH'
-. "$1/fm-timeout-lib.sh"
-. "$1/fm-quota-axi-lib.sh"
-control=codex-default
-fast_quota=$(fm_run_timed 15 quota-axi --provider codex --full --json --no-credential-refresh 2>/dev/null </dev/null) || fast_quota=
-if printf '%s\n' "$fast_quota" | fm_quota_codex_fast_eligible "$2"; then
-  fast_features=$(fm_run_timed 5 codex -c 'service_tier="fast"' --enable fast_mode features list 2>/dev/null </dev/null) || fast_features=
-  if printf '%s\n' "$fast_features" | awk '$1 == "fast_mode" && $NF == "true" { supported=1 } END { exit !supported }'; then
-    control=codex-fast
-  fi
-fi
-printf '%s\n' "$control" > "$3/result"
-SH
-          fast_command="bash $(shell_quote "$fast_dir/check.sh") $(shell_quote "$SCRIPT_DIR") $(shell_quote "$MODEL") $(shell_quote "$fast_dir")"
-          if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
-            fast_command="$LAUNCH_ENV_PREFIX /bin/sh -c $(shell_quote "$fast_command")"
-          fi
-          printf '%s\n' "$fast_command" > "$fast_dir/probe.sh"
-          if spawn_send_text_line "$T" ". $(shell_quote "$fast_dir/probe.sh")"; then
-            for ((fast_poll=0; fast_poll<250; fast_poll++)); do
-              [ ! -f "$fast_dir/result" ] || break
-              sleep 0.1
-            done
-            if [ "$(cat "$fast_dir/result" 2>/dev/null)" = "$fast_control" ]; then
-              SERVICE_CONTROL=$fast_control
-              CODEX_SERVICE_FLAG='--enable fast_mode -c '\''service_tier="fast"'\'''
-            fi
-          fi
-          rm -rf -- "$fast_dir"
-        fi
-      fi
       ;;
     claude) SERVICE_CONTROL=claude-fast-disabled ;;
   esac
