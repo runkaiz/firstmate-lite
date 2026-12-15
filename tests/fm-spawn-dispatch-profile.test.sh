@@ -1967,12 +1967,6 @@ SH
   done
 }
 
-if [ "${1:-}" = --service-control ]; then
-  test_worker_service_controls_stay_default
-  test_launch_environment_allowlist
-  exit 0
-fi
-
 if [ "${1:-}" = --browser-mcp ]; then
   test_browser_mcp_attaches_to_supported_launches
   test_browser_mcp_bad_pin_refuses_supported_launches
