@@ -747,6 +747,20 @@ ok - codex (codex-cli 0.157.0): the doorbell reached a real worker, which acted 
 
 Pi 0.87.1 was installed but not verified: its configured model returned an account error (`The 'gpt-5.6-sol' model is not supported when using Codex with a ChatGPT account`) before it read the inbox.
 
+## Background-wait process group
+
+The process-group half of background-wait evidence (`fm_backend_background_wait` in `bin/fm-backend.sh`) assumes that a Claude Code `run_in_background` Bash shell still running when the turn ends is a direct child of the `claude` process in another process group, while the agent's MCP servers share its group.
+That was verified on 2026-12-15 against Claude Code 2.1.348 on Linux, through a real Stop hook in an isolated lab project:
+
+```text
+FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-background-wait-live-e2e.test.sh
+ok - Claude 2.1.348 (Claude Code): a still-running background shell is a detached child at turn end, and a foreground-only turn leaves none
+```
+
+The same day, a Herdr-hosted Claude Code worker pane showed the rendered half, the footer cell `⏵⏵ bypass permissions on · 1 shell · esc to interrupt`, which `fm_harness_background_footer_match` in `bin/fm-composer-lib.sh` matches.
+Refresh this record with the command above after a Claude Code upgrade.
+The portable regressions in `tests/fm-watch-triage.test.sh` pin each signal alone with real processes.
+
 ## Waiting-worker command ceilings
 
 The `# Waiting` section of the ship and scout briefs (`bin/fm-brief.sh`) bounds worker-owned blocking waits by what the harness lets one command run; the [CI-only handoff](../configuration.md#ci-only-worker-waits) is the exception.

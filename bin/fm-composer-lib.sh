@@ -436,6 +436,30 @@ fm_busy_lines_match() {  # [harness]
   [ -n "$regex" ] && printf '%s' "$lines" | grep -qiE "$regex"
 }
 
+# Claude Code counts its still-running `run_in_background` shells in the
+# footer cell row below the composer (` ⏵⏵ bypass permissions on · 1 shell ·
+# esc to interrupt`, verified live through Herdr on claude 2.1.348, 2026-12-15).
+# It is the rendered half of background-wait evidence
+# (fm_backend_background_wait, bin/fm-backend.sh), never busy state or a
+# delivery guard: the process-group fact there is the structural signal and
+# either one may carry a positive verdict.
+# The count cell must sit between middle-dot separators (or a row edge), so a
+# transcript line that merely mentions a shell does not match, and only the
+# last few non-blank rows - the footer - are read.
+FM_CLAUDE_BACKGROUND_FOOTER_RE='(^|·)[[:space:]]*[1-9][0-9]*[[:space:]]+(background[[:space:]]+)?shells?([[:space:]]+still[[:space:]]+running)?[[:space:]]*(·|$)'
+
+# fm_harness_background_footer_match: 0 when the screen on stdin shows
+# <harness>'s own still-running background-job footer; 1 otherwise, including
+# for every harness with no verified footer.
+fm_harness_background_footer_match() {  # <harness>
+  local regex
+  case "${1:-}" in
+    claude) regex=$FM_CLAUDE_BACKGROUND_FOOTER_RE ;;
+    *) cat >/dev/null; return 1 ;;
+  esac
+  grep -v '^[[:space:]]*$' | tail -n 3 | grep -qE "$regex"
+}
+
 # The prompt glyphs, each declared exactly once (see THE SAFETY RULE above).
 # AGENT glyphs are a genuine empty agent composer on any row, bordered or bare.
 # SHELL glyphs are one only INSIDE a composer container; on a bare row they are

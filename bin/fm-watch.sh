@@ -20,6 +20,9 @@
 #                          transition is handled by handle_push_transition.
 #                          No automatic interrupt, signal, or restart of the
 #                          worker or its tool process ever follows.
+#   stale: <window> (background wait ...)
+#                          the cadence recheck of a turn-end absorbed on
+#                          background-wait evidence (handle_background_wait_stale)
 #   stale: <window> (unread firstmate instruction: ...)
 #   stale: <window> (steering-inbox ladder bookkeeping unwritable: ...)
 #   stale: <window> (steering-inbox busy bookkeeping unwritable: ...)
@@ -308,6 +311,17 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # Endpoint and busy checks precede delivery so recovery never types into a busy,
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
+# A busy deferral while the worker's current run began after <record> was written
+# is progress on the delivered message, not a stuck worker
+# (fm_task_inbox_busy_is_progress, bin/fm-task-inbox-lib.sh).
+inbox_busy_is_progress() {  # <task> <record>
+  local task=$1 rec=$2 meta started
+  meta="$STATE/$task.meta"
+  [ -f "$meta" ] || return 1
+  started=$(fm_busy_turn_started_at "$STATE" "$task" "$(fm_meta_get "$meta" harness)") || return 1
+  fm_task_inbox_busy_is_progress "$rec" "$started"
+}
+
 inbox_steer_check() {  # <window> <task>
   local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
@@ -340,6 +354,10 @@ inbox_steer_check() {  # <window> <task>
   tail40=$WATCHER_CAPTURE
   if window_is_busy "$w" "$tail40"; then
     [ "$verb" != retry ] || return 0
+    if inbox_busy_is_progress "$task" "$rec"; then
+      triage_log "steer-inbox busy deferral is progress (run started after ${rec##*/} was written): $task"
+      return 0
+    fi
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
       [ -f "$rec" ] || return 0
       reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory)"
@@ -592,6 +610,48 @@ clear_pause_tracking() {  # <window-key>
   local key=$1
   clear_pause_state "$key"
   clear_stale_hash_tracking "$key"
+}
+
+# Background-wait bookkeeping for a turn-end absorbed on background-wait
+# evidence (signal_crew_absorbable, bin/fm-classify-lib.sh). state/.bgwait-<task>
+# marks the absorbed turn-end and its mtime starts the wait;
+# .bgwait-resurfaced-<task> throttles the recheck. Every classified signal batch
+# re-records its tasks: an absorb on that evidence restarts the wait, and any
+# other outcome - a surfaced wake, a working, paused, or trailing-done absorb -
+# drops it, because the worker has since taken a turn or written status.
+background_wait_record() {  # <file>...
+  local f base task
+  for f in "$@"; do
+    base=${f##*/}
+    case "$base" in
+      *.status) task=${base%.status} ;;
+      *.turn-ended) task=${base%.turn-ended} ;;
+      *) continue ;;
+    esac
+    case " $FM_SIGNAL_BACKGROUND_WAIT_TASKS " in
+      *" $task "*)
+        rm -f "$STATE/.bgwait-resurfaced-$task"
+        : > "$STATE/.bgwait-$task"
+        ;;
+      *) clear_background_wait "$task" ;;
+    esac
+  done
+}
+clear_background_wait() {  # <task>
+  [ -n "$1" ] || return 0
+  rm -f "$STATE/.bgwait-$1" "$STATE/.bgwait-resurfaced-$1"
+}
+
+# A worker idle on background work after an absorbed turn-end normally takes its
+# next turn when that work exits, and that turn's own signals replace the
+# marker. Re-surface it once per PAUSE_RESURFACE_SECS, the declared-wait
+# cadence, so a wait that never ends cannot rot invisibly; confirmed endpoint
+# death has already taken the recovery path before this runs.
+handle_background_wait_stale() {  # <window> <task>
+  local win=$1 task=$2 age
+  age=$(age_of "$STATE/.bgwait-$task")
+  resurface_absorbed "$win" "$STATE/.bgwait-resurfaced-$task" "$age" \
+    "stale: $win (background wait ${age}s - the worker ended its turn with background work still running and has not taken a turn since, rechecked on a long cadence not a wedge; confirm the background job is still expected)"
 }
 
 # Check and heartbeat cadence must survive actionable exits and restarts: the
@@ -1593,9 +1653,14 @@ EOF
       done <<EOF
 $FM_SIGNAL_SURFACE_ENDPOINTS
 EOF
+      FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
+      # shellcheck disable=SC2086  # same space-separated status-path list
+      background_wait_record $files
       send_status_notifications
       wake "$reason"
     else
+      # shellcheck disable=SC2086  # same space-separated status-path list
+      background_wait_record $files
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         case "$f" in *.status) ;; *) printf '%s' "$sig" > "$sf" ;; esac
@@ -1619,6 +1684,10 @@ $pending
 EOF
         wake "$reason"
       fi
+      [ -z "$FM_SIGNAL_BACKGROUND_WAIT_TASKS" ] \
+        || triage_log "background wait (idle worker still running background work): $FM_SIGNAL_BACKGROUND_WAIT_TASKS"
+      [ -z "$FM_SIGNAL_DONE_TRAILING_TASKS" ] \
+        || triage_log "turn-end trailing an already-surfaced done: $FM_SIGNAL_DONE_TRAILING_TASKS"
       triage_log "absorbed benign $reason"
     fi
   fi
@@ -1648,10 +1717,12 @@ EOF
             "$transition"
         fi
       elif status_is_paused_or_captain_held "$last"; then
+        clear_background_wait "$task"
         handle_paused_stale "$w" "$task"
       elif [ "$transition_rc" -eq 0 ]; then
         handle_push_transition herdr "${w%%:*}" "$transition"
       fi
+      [ -z "$task" ] || [ ! -e "$STATE/.bgwait-$task" ] || handle_background_wait_stale "$w" "$task"
       continue
     fi
     # A legacy record from a removed backend (including tmux) has no supported

@@ -336,6 +336,7 @@ family_for_basename() {
       printf '%s\n' session-bootstrap
       ;;
     fm-browser-mcp-live-e2e.test.sh|\
+    fm-claude-background-wait-live-e2e.test.sh|\
     fm-claude-stop-autoarm-live-e2e.test.sh|\
     fm-codex-continuity-live-e2e.test.sh|fm-codex-hook-layer-live-e2e.test.sh|\
     fm-harness-adapter-instructions-live-e2e.test.sh|\

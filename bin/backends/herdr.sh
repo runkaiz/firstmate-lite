@@ -3151,6 +3151,64 @@ fm_backend_herdr_capture() {  # <target> <lines>
   printf '%s' "$out" | tail -n "$lines"
 }
 
+# fm_backend_herdr_pane_agent_pid: print the pid of the verified harness
+# process in <pane-id>'s foreground group, from one pane process-info read.
+# Fails when the read is unusable or no foreground process classifies agent.
+fm_backend_herdr_pane_agent_pid() {  # <session> <pane-id>
+  local info count i pid name argv0 args
+  info=$(fm_backend_herdr_cli "$1" pane process-info --pane "$2" 2>/dev/null) || return 1
+  printf '%s' "$info" | jq -e --arg pane "$2" '
+    .result.type == "pane_process_info"
+    and .result.process_info.pane_id == $pane
+  ' >/dev/null 2>&1 || return 1
+  count=$(printf '%s' "$info" | jq -er \
+    '.result.process_info.foreground_processes | select(type == "array") | length' 2>/dev/null) || return 1
+  i=0
+  while [ "$i" -lt "$count" ]; do
+    pid=$(printf '%s' "$info" | jq -r --argjson i "$i" \
+      '.result.process_info.foreground_processes[$i].pid | select(type == "number" and . > 1) | floor' 2>/dev/null)
+    name=$(printf '%s' "$info" | jq -r --argjson i "$i" \
+      '.result.process_info.foreground_processes[$i].name // empty' 2>/dev/null)
+    argv0=$(printf '%s' "$info" | jq -r --argjson i "$i" '
+      .result.process_info.foreground_processes[$i] as $p
+      | (($p.argv // [])[0]) // $p.argv0 // empty' 2>/dev/null)
+    args=$(printf '%s' "$info" | jq -r --argjson i "$i" '
+      .result.process_info.foreground_processes[$i] as $p
+      | $p.cmdline // (($p.argv // []) | join(" ")) // empty' 2>/dev/null)
+    if [ -n "$pid" ] && [ "$(fm_agent_process_classify "$name" "$argv0" "$args" "$pid")" = agent ]; then
+      printf '%s' "$pid"
+      return 0
+    fi
+    i=$((i + 1))
+  done
+  return 1
+}
+
+# fm_backend_herdr_background_wait: positive evidence that the idle harness in
+# <target> is waiting on background work it started before its turn ended at
+# <turn-ended-epoch>. fm_backend_background_wait (bin/fm-backend.sh) owns the
+# contract; this prints the evidence source and returns 0, or returns 1.
+fm_backend_herdr_background_wait() {  # <target> <harness> <turn-ended-epoch>
+  local target=$1 harness=$2 ended=$3 pid min_age now count tail
+  case "$ended" in ''|*[!0-9]*) return 1 ;; esac
+  fm_backend_herdr_parse_target "$target" || return 1
+  now=$(date +%s)
+  min_age=$(( now - ended + ${FM_BACKGROUND_WAIT_MARGIN_SECS:-2} ))
+  [ "$min_age" -ge 0 ] || min_age=0
+  if pid=$(fm_backend_herdr_pane_agent_pid "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE") \
+    && count=$(fm_agent_process_detached_jobs "$pid" "$min_age") \
+    && [ "$count" -gt 0 ]; then
+    printf 'process-group'
+    return 0
+  fi
+  if tail=$(fm_backend_herdr_visible_capture "$target" 2>/dev/null) \
+    && printf '%s\n' "$tail" | fm_harness_background_footer_match "$harness"; then
+    printf 'footer'
+    return 0
+  fi
+  return 1
+}
+
 # fm_backend_herdr_visible_capture: the visible viewport only. `--source
 # visible` is herdr's viewport-bounded read, so it needs none of the --lines
 # workaround above - the bound is the pane itself, and asking for a line count

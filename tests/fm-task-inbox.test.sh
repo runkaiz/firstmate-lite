@@ -673,6 +673,62 @@ test_watcher_waits_on_busy_pane() {
   pass "watcher: busy deferrals survive restart, escalate once at the bound, and never type"
 }
 
+# An adapter-hooked worker (omp here) whose current run started after the
+# message was written is acting on it: its busy deferrals spend no stuck-busy
+# budget until the message passes FM_TASK_INBOX_PROGRESS_MAX_SECS. A run that
+# was already under way before the message arrived still escalates at the bound.
+omp_busy_case() {  # <name>
+  local dir
+  dir=$(setup_watch_case "$1")
+  fm_test_write_herdr_meta "$dir/state/t1.meta" t1 "kind=ship" "harness=omp"
+  "$ROOT/bin/fm-busy-event.sh" arm "$dir/state" t1 --state idle --source fm-spawn --event launch-brief >/dev/null \
+    || fail "could not arm the busy record"
+  printf 'working on it\n' > "$dir/busy.capture"
+  printf '%s' "$dir"
+}
+omp_run_start() {  # <dir>
+  "$ROOT/bin/fm-busy-event.sh" apply "$1/state" t1 busy --current-gen --source omp-ext --event agent-start >/dev/null \
+    || fail "could not record the worker's run start"
+}
+
+test_watcher_busy_progress_after_delivery_is_not_stuck() {
+  local dir rec i
+  dir=$(omp_busy_case busy-progress)
+  rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "please continue")
+  omp_run_start "$dir"
+  for i in 1 2 3 4; do
+    busy_steer_check "$dir"
+  done
+  [ ! -s "$dir/state/.wake-queue" ] \
+    || fail "a worker whose run started after delivery was escalated as stuck-busy:"$'\n'"$(cat "$dir/state/.wake-queue")"
+  [ ! -s "$dir/send.log" ] || fail "a progressing busy worker was typed into"
+  [ ! -e "$dir/state/t1.inbox/.busy-state" ] || fail "progressing busy checks spent the stuck-busy budget"
+  # Past the ceiling the same run no longer excuses the unread message.
+  perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or exit 1' "$(( $(date +%s) - 120 ))" "$rec" \
+    || fail "could not age the steer"
+  FM_TASK_INBOX_PROGRESS_MAX_SECS=60 busy_steer_check "$dir"
+  FM_TASK_INBOX_PROGRESS_MAX_SECS=60 busy_steer_check "$dir"
+  grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
+    || fail "a message past the progress ceiling never escalated"
+  pass "watcher: busy deferrals while the worker's run began after delivery are progress, bounded by the progress ceiling"
+}
+
+test_watcher_busy_run_before_delivery_still_stuck() {
+  local dir rec
+  dir=$(omp_busy_case busy-before-delivery)
+  omp_run_start "$dir"
+  # Cross a whole-second boundary so the message is strictly newer than the run.
+  sleep 1.1
+  rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "please continue")
+  [ -f "$rec" ] || fail "could not write the steer"
+  busy_steer_check "$dir"
+  [ ! -s "$dir/state/.wake-queue" ] || fail "first busy deferral must wait"
+  busy_steer_check "$dir"
+  grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
+    || fail "a run already under way before delivery did not escalate as stuck-busy"
+  pass "watcher: a worker busy since before the message was written still escalates as stuck-busy"
+}
+
 test_watcher_busy_budget_resets_on_ring_and_ack() {
   local dir rec
   dir=$(busy_case busy-reset)
@@ -1141,6 +1197,8 @@ test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
 test_watcher_busy_budget_resets_on_ring_and_ack
+test_watcher_busy_progress_after_delivery_is_not_stuck
+test_watcher_busy_run_before_delivery_still_stuck
 test_watcher_busy_bookkeeping_failure_surfaces
 test_watcher_successor_busy_reset_failure_surfaces idle
 test_watcher_successor_busy_reset_failure_surfaces busy

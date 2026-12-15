@@ -52,8 +52,12 @@
 # caller owns the busy and recovery-grade endpoint checks: due actions deferred
 # by a busy pane consume a separate durable consecutive-poll budget,
 # FM_TASK_INBOX_BUSY_MAX. At that bound the same escalation path surfaces a
-# stuck-busy reason without typing. A non-busy due check or acknowledgement resets
-# this budget. Fire-and-forget retries remain outside escalation. A positively
+# stuck-busy reason without typing. A busy deferral spends none of that budget
+# while it is progress (fm_task_inbox_busy_is_progress): the worker's harness
+# adapter reported its current run starting at or after the message was written,
+# so the worker is most likely already acting on the delivered message, until
+# that message is FM_TASK_INBOX_PROGRESS_MAX_SECS old. A non-busy due check or
+# acknowledgement resets this budget. Fire-and-forget retries remain outside escalation. A positively
 # dead or missing endpoint skips delivery and the ladder and escalates directly.
 # This library owns the schedule, durable budgets, and escalation marker.
 # If delivery-attempt or busy-deferral bookkeeping fails while the record remains unhandled,
@@ -82,6 +86,8 @@
 #   FM_TASK_INBOX_GRACE_SECS   default 90; delivery-attempt grace and spacing
 #   FM_TASK_INBOX_RING_MAX     default 3; delivery attempts before escalation
 #   FM_TASK_INBOX_BUSY_MAX     default 2; consecutive busy-deferred due polls before escalation
+#   FM_TASK_INBOX_PROGRESS_MAX_SECS  default 3600; oldest message age after which a
+#                              progressing busy deferral counts against the budget again
 
 _FM_TASK_INBOX_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Both dependencies are canonical lint roots in their own right. Keep them as
@@ -96,6 +102,7 @@ FM_TASK_INBOX_SCHEMA='fm-task-inbox.v1'
 FM_TASK_INBOX_GRACE_DEFAULT=90
 FM_TASK_INBOX_RING_MAX_DEFAULT=3
 FM_TASK_INBOX_BUSY_MAX_DEFAULT=2
+FM_TASK_INBOX_PROGRESS_MAX_DEFAULT=3600
 FM_TASK_INBOX_LOCK_WAIT_DEFAULT=5
 
 fm_task_inbox_grace_secs() {
@@ -122,6 +129,23 @@ fm_task_inbox_busy_max() {
 
 # Persist before returning the new count, so a fresh watcher continues the same
 # bounded wait. A removed or acknowledged record is a quiet no-op.
+# fm_task_inbox_busy_is_progress: 0 when a busy deferral of <record-path> is
+# progress rather than a stuck worker: <turn-started-epoch>, the epoch the
+# worker's harness adapter last reported a run starting, is at or after the
+# record was written, and the record is younger than
+# FM_TASK_INBOX_PROGRESS_MAX_SECS. A run already under way before the message
+# arrived never counts, so a worker busy since before delivery still escalates.
+fm_task_inbox_busy_is_progress() {  # <record-path> <turn-started-epoch>
+  local rec=$1 started=$2 written max
+  case "$started" in ''|*[!0-9]*) return 1 ;; esac
+  written=$(fm_path_mtime "$rec") || return 1
+  case "$written" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$started" -ge "$written" ] || return 1
+  max=${FM_TASK_INBOX_PROGRESS_MAX_SECS:-$FM_TASK_INBOX_PROGRESS_MAX_DEFAULT}
+  case "$max" in ''|*[!0-9]*) max=$FM_TASK_INBOX_PROGRESS_MAX_DEFAULT ;; esac
+  [ "${#max}" -le 9 ] || max=$FM_TASK_INBOX_PROGRESS_MAX_DEFAULT
+  [ "$(fm_path_age "$rec")" -lt "$max" ]
+}
 fm_task_inbox_record_busy() {  # <state-dir> <task-id> <record-path>
   local dir base previous count
   dir=$(fm_task_inbox_dir "$1" "$2")

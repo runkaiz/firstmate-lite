@@ -30,10 +30,14 @@ A concurrent replacement remains armed, every non-merged or invalid observation 
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns synchronous acknowledgement, poll publication, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
 No-verb wakes, such as `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait, all read through `bin/fm-crew-state.sh`.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
+A bare turn-end has two further forms of positive evidence.
+It is absorbed when it only trails an already-classified `done:` with no open decision, landed within `FM_DONE_TRAILING_TURN_END_SECS` of that append, and no steering-inbox message was written after it.
+It is also absorbed when the idle Claude Code worker is still waiting on background work it started during that turn, under the evidence contract `fm_backend_background_wait` in `bin/fm-backend.sh` owns.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
 The recheck is aged from the status file and its throttle is keyed to the declaration, so a display that keeps redrawing cannot reset the cadence.
-[`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers paused signals, rechecks, and recovery suppression for deliberately stopped workers.
+A background-wait absorb is rechecked on the same cadence, aged from the absorbed turn-end, until the worker's next signal replaces it.
+[`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers paused, background-wait, and trailing-`done:` signals, rechecks, and recovery suppression for deliberately stopped workers.
 No-change heartbeats are also benign.
 Separately from heartbeat backoff, the watcher poll runs `bin/fm-inactive-reconcile.sh` on its own bounded cadence, while locked session start sends the same bounded local scan through `bin/fm-startup-network.sh`'s deferred worker so current-state reads never block the digest.
 In each home the scan considers only that home's long-inactive direct ordinary crewmates, excludes captain-held work, and accepts only `done` or `failed` from `bin/fm-crew-state.sh`.
