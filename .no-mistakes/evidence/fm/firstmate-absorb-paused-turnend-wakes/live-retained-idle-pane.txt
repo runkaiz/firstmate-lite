@@ -1,0 +1,31 @@
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0/state/1.status
+{
+  "shell_pid": 2275973,
+  "foreground_processes": [
+    "bash"
+  ]
+}
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0
+WARNING: watcher still down (same stale episode; last beat: 1s ago, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0.task-copies/1/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  inspect-me (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0/data/1/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/bin/fm-teardown.sh 1 --preserve-untracked inspect-me
+teardown: closed the idle endpoint; preserving the copy and task records
+Herdr returns pane_not_found. The copy still contains inspect-me and the task records worker_stopped=lab-one.
+Watcher still running and wake queue empty after more than 40 seconds of polling the deliberately closed endpoint (heartbeat advanced 45s).
+stale: fm-lab-paused-wakes-2275593-14991:w1:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)
+Changing to a new incarnation made the same missing endpoint recoverable.
+{"session":{"default":false,"name":"fm-lab-paused-wakes-2275593-14991","running":false,"session_dir":"/home/runkai/.config/herdr/sessions/fm-lab-paused-wakes-2275593-14991","socket_path":"/home/runkai/.config/herdr/sessions/fm-lab-paused-wakes-2275593-14991/herdr.sock"},"stopped":true}
+{
+  "server_running": false
+}
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0/state/1.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0/state/1.turn-ended
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.L9jvAj/fm-lab.RLMCL0
+WARNING: watcher still down (same stale episode; last beat: 1s ago, grace 300s) - full banner already printed this episode.
+error: herdr endpoint fm-lab-paused-wakes-2275593-14991:w2:p1 for 1 has ambiguous structured presence; nothing was changed - restore reliable endpoint inspection and rerun teardown
+Unverified endpoint refused; the task has no stop receipt and the copy is preserved.

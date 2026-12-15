@@ -1,0 +1,6 @@
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.8tDqOO/fm-lab.Q33zlj/state/1.status
+The watcher is polling the idle endpoint with its real Herdr query held at the transport boundary.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.8tDqOO/fm-lab.Q33zlj
+already-stopped 1 harness=claude backend=herdr endpoint=fm-lab-paused-wakes-2316337-18529:w1:p1 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.8tDqOO/fm-lab.Q33zlj.task-copies/1/worktree
+Task control completed and recorded the stop while the passive watcher query was held.
+Watcher still running and wake queue empty after task control finished during the delayed watcher poll.

@@ -1,0 +1,17 @@
+Target d914590. Named Herdr lab fm-lab-wakebatch-2573224-31135.
+Preparing worktree (detached HEAD 558c533)
+HEAD is now at 558c533 initial
+Retained workspace control tab: w1:p2
+Claude worker registered in w1:p1 and ready (idle).
+Base commit 72d0e216, live endpoint and fresh pause:
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/1.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/1.turn-ended
+The base watcher queued both signals from a live paused task.
+Target commit d914590, two live idle Claude workers.
+state: idle · source: pane · Herdr agent is idle
+Publishing a benign pause update and an undeclared idle sibling turn-end before the same poll.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/1.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/2.turn-ended
+signal 1.status signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/1.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/2.turn-ended
+signal 2.turn-ended signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/1.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/2.turn-ended
+signal 1.status signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/1.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/2.turn-ended
+signal 2.turn-ended signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/1.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.jz6PNV/tmp/fm-lab.9SlDmk/state/2.turn-ended

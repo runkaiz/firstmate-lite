@@ -1,0 +1,6 @@
+Herdr worker registered and ready: idle
+state: paused · source: status-log · waiting for the background test suite
+Watcher still running and wake queue empty after the live ship declared paused.
+Watcher still running and wake queue empty after Claude Stop 1 (Herdr currently idle).
+Watcher still running and wake queue empty after Claude Stop 2 (Herdr currently idle).
+Watcher still running and wake queue empty after Claude Stop 3 (Herdr currently idle).

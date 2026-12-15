@@ -1,0 +1,7 @@
+Herdr worker registered and ready: idle
+state: paused · source: status-log · waiting for the background test suite
+Watcher still running and wake queue empty after the live scout declared paused.
+Watcher still running and wake queue empty after the live scout ended a turn during its wait.
+state: unknown · source: retired-supervisor · persistent supervisor records are preserved but no longer supervised
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.SVN4hw/fm-lab.xuUevA/state/1.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.SVN4hw/fm-lab.xuUevA/state/1.turn-ended

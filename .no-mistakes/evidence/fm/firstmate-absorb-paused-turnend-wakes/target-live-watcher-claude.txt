@@ -1,0 +1,87 @@
+Target d914590. Named Herdr lab fm-lab-waketest-2533287-29759.
+Preparing worktree (detached HEAD 57f0bf6)
+HEAD is now at 57f0bf6 initial
+Retained workspace control tab: w1:p2
+Claude worker registered in w1:p1 and ready (idle).
+state: paused · source: status-log · waiting for the background test suite
+Ship declared pause; status signal absorbed. Watcher alive, heartbeat advanced, wake queue empty.
+[2026-12-14T17:45:25-0800] absorbed benign signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+Claude completed a turn while the ship remained paused; Stop hook signal absorbed. Watcher alive, heartbeat advanced, wake queue empty.
+[2026-12-14T17:45:30-0800] absorbed benign signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.turn-ended
+Live scout paused; status signal absorbed. Watcher alive, heartbeat advanced, wake queue empty.
+Live scout published a separate turn end; signal absorbed. Watcher alive, heartbeat advanced, wake queue empty.
+stale: fm-lab-waketest-2533287-29759:w1:p1 (paused 7201s, awaiting external - declared pause, rechecked on a long cadence not a wedge; confirm the wait still holds)
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+stale: fm-lab-waketest-2533287-29759:w1:p1 (paused 1s, awaiting external - the declared clearing time has passed, rechecked on a long cadence not a wedge; confirm the wait cleared)
+Publishing an open decision alongside a pause, then a bare turn-end.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+state: parked · source: status-log · retain the artifact?
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.turn-ended
+Publishing a blocker and pause in the same status batch.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+Publishing a secondmate pause and a separate turn-end.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.turn-ended
+state: paused · source: status-log · waiting on a new background check
+Pause is eligible while backend reports the worker live. Watcher alive, heartbeat advanced, wake queue empty.
+Interrupting only the lab agent lookup, then publishing a pause and a separate turn-end.
+state: unknown · source: none · backend unreachable (Herdr agent state unavailable)
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.turn-ended
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+Before teardown: Claude native state idle.
+teardown: finished worker stopped through task control: stopped 1 harness=claude backend=herdr endpoint=fm-lab-waketest-2533287-29759:w1:p1 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/copies/1/worktree
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa
+WARNING: watcher still down (same stale episode; last beat: 4s ago, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/copies/1/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  inspect-me (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/data/1/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/bin/fm-teardown.sh 1 --preserve-untracked inspect-me
+teardown: closed the idle endpoint; preserving the copy and task records
+teardown: finished worker stopped through task control: stopped 1 harness=claude backend=herdr endpoint=fm-lab-waketest-2533287-29759:w1:p1 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/copies/1/worktree
+teardown: closed the idle endpoint; preserving the copy and task records
+worker_stopped=target-lab-one
+{"error":{"code":"pane_not_found","message":"pane w1:p1 not found"},"id":"cli:pane:get"}
+Retained copy still contains inspect-me.
+Closed endpoint observed for 45 seconds with its current stop receipt. Watcher alive, heartbeat advanced, wake queue empty.
+stale: fm-lab-waketest-2533287-29759:w1:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)
+An older stop receipt did not suppress recovery for the current incarnation.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+stale: fm-lab-waketest-2533287-29759:w1:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)
+An open decision re-armed recovery even with a matching stop receipt.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/state/1.status
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa
+already-stopped 1 harness=claude backend=herdr endpoint=fm-lab-waketest-2533287-29759:w1:p3 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/copies/1/worktree
+worker_stopped=target-lab-idle
+Explicit stop succeeded and wrote its receipt while the passive watcher query was held. Watcher alive, heartbeat advanced, wake queue empty.
+teardown: closed the idle endpoint; preserving the copy and task records
+worker_stopped=target-lab-idle
+Teardown closed an already-idle finished endpoint and retained the leftover. Watcher alive, heartbeat advanced, wake queue empty.
+{
+  "stopped": true
+}
+{
+  "running": false
+}
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa
+WARNING: watcher still down (same stale episode; last beat: 11s ago, grace 300s) - full banner already printed this episode.
+error: herdr endpoint fm-lab-waketest-2533287-29759:w1:p4 for 1 has ambiguous structured presence; nothing was changed - restore reliable endpoint inspection and rerun teardown
+Unverified pane refusal preserved its copy and issued no stop receipt.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa
+WARNING: watcher still down (same stale episode; last beat: 12s ago, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/copies/1/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  inspect-me (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa/data/1/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/tmp/fm-lab.aizcNa /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/bin/fm-teardown.sh 1 --preserve-untracked inspect-me
+==> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/watch.err <==
+
+==> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.Rl0S4j/watch.out <==
+Driver stopped at line 347 (exit 1).
+
+Fixture retry: Reprovisioning restored the earlier outage pane in the same copy. The metadata-contention case and unfinished-task recovery were rerun successfully in a fresh lab with a single task shell. See target-live-idle-fallback.txt.

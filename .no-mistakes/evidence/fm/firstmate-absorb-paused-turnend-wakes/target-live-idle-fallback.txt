@@ -1,0 +1,29 @@
+Target d914590. Named Herdr lab fm-lab-wakefallback-2614670-11991.
+Preparing worktree (detached HEAD 92d3548)
+HEAD is now at 92d3548 initial
+Retained workspace control tab: w1:p2
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.0GoOcj/tmp/fm-lab.d3haE2/state/1.status
+{
+  "shell_pid": 2615036,
+  "foreground_processes": [
+    "bash"
+  ]
+}
+Teardown is waiting for the metadata lock after the preliminary stop.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.0GoOcj/tmp/fm-lab.d3haE2
+WARNING: watcher still down (same stale episode; last beat: 3s ago, grace 300s) - full banner already printed this episode.
+error: native worktree: dirty or untracked content at /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.0GoOcj/copies/1/worktree; preserving copy
+Untracked or ignored leftovers, by top-level root:
+  inspect-me (1 file)
+Inspect these paths, including ignored session evidence, before using fm-teardown.sh --preserve-untracked to reconcile task-owned leftovers.
+full leftover list (1 path(s)): /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.0GoOcj/tmp/fm-lab.d3haE2/data/1/teardown-leftovers.txt
+next: inspect those roots; only if each is task-owned output safe to move or discard, run:
+  FM_HOME=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.0GoOcj/tmp/fm-lab.d3haE2 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/bin/fm-teardown.sh 1 --preserve-untracked inspect-me
+teardown: closed the idle endpoint; preserving the copy and task records
+teardown: closed the idle endpoint; preserving the copy and task records
+worker_stopped=target-lab-one
+{"error":{"code":"pane_not_found","message":"pane w1:p1 not found"},"id":"cli:pane:get"}
+Teardown wrote the fallback receipt for the verified idle shell after preliminary stop saw metadata contention. Watcher alive, heartbeat advanced, wake queue empty.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.phase-live.0GoOcj/tmp/fm-lab.d3haE2/state/1.status
+stale: fm-lab-wakefallback-2614670-11991:w1:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)
+A matching stop receipt leaves an unfinished paused task eligible for recovery.

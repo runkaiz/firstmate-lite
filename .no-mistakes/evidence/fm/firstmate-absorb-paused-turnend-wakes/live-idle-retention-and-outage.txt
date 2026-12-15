@@ -1,0 +1,19 @@
+Herdr worker registered and ready: idle
+state: paused · source: status-log · waiting for the background test suite
+Watcher still running and wake queue empty after the live ship declared paused.
+Watcher still running and wake queue empty after the real Claude Stop hook sent a separate turn-end.
+Watcher still running and wake queue empty after a separate turn-end event was published with the worker still at its composer.
+[2026-12-14T17:36:24-0800] absorbed benign signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.KT7SVO/fm-lab.Mr7VYb/state/1.turn-ended
+[2026-12-14T17:36:27-0800] absorbed benign signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.KT7SVO/fm-lab.Mr7VYb/state/1.turn-ended
+stale: fm-lab-paused-wakes-2262941-19967:w1:p1 (paused 7202s, awaiting external - declared pause, rechecked on a long cadence not a wedge; confirm the wait still holds)
+stale: fm-lab-paused-wakes-2262941-19967:w1:p1 (paused 0s, awaiting external - the declared clearing time has passed, rechecked on a long cadence not a wedge; confirm the wait cleared)
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.KT7SVO/fm-lab.Mr7VYb/state/1.status
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.KT7SVO/fm-lab.Mr7VYb/state/1.turn-ended
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.KT7SVO/fm-lab.Mr7VYb/state/1.status
+Initial teardown while the finished worker had a running Claude harness:
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VK8BR2359RZNYMVH8Z58CW/.paused-live.KT7SVO/fm-lab.Mr7VYb
+WARNING: watcher still down (same stale episode; last beat: 1s ago, grace 300s) - full banner already printed this episode.
+REFUSED: native copy has a live or unverified endpoint owner; stop it through task control first
+teardown: the finished-worker stop through task control failed: error: refusing fleet lifecycle from inside a no-mistakes gate worktree (/var/home/runkai/.no-mistakes/repos/6b05071b95c8.git)
+Sending /exit to the test worker to leave the pane shell idle.
+unknown option: w1:p1
