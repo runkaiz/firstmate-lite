@@ -492,7 +492,6 @@ recorded_windows() {
   local meta w seen=
   for meta in "$STATE"/*.meta; do
     [ -e "$meta" ] || continue
-    [ "$(fm_meta_get "$meta" kind)" != secondmate ] || continue
     w=$(fm_backend_target_of_meta "$meta")
     [ -n "$w" ] || continue
     case "$seen" in
@@ -616,17 +615,23 @@ stopped_finished_endpoint() {  # <task>
   [ "$(status_line_verb "$current")" = "done" ]
 }
 
-# Absorb a deliberately stopped finished worker's dead or missing endpoint (see
-# stopped_finished_endpoint), logging once per stop receipt rather than every
-# poll. The marker shares wedge_dead_record's file but never matches its
-# "<verdict> <id>" body, so a record that stops qualifying is reported in full.
-absorb_stopped_finished() {  # <window> <task> <agent-state>
-  local win=$1 task=$2 agent_state=$3 marker body
-  marker="$STATE/.dead-reported-$(window_key "$win")"
-  body="stopped-finished $(fm_meta_get "$STATE/$task.meta" worker_stopped)"
-  [ "$(cat "$marker" 2>/dev/null || true)" != "$body" ] || return 0
-  printf '%s' "$body" > "$marker"
-  triage_log "absorbed stale (agent $agent_state after a deliberate stop of finished task $task): $win"
+check_dead_endpoint() {  # <window> <task>
+  local win=$1 task=$2 state key
+  [ -n "$task" ] || return 0
+  ENDPOINT_CONTROL_LOCK="$STATE/.control-$task.lock"
+  fm_lock_try_acquire "$ENDPOINT_CONTROL_LOCK" || { ENDPOINT_CONTROL_LOCK=; return 0; }
+  if [ "$(fm_backend_target_of_meta "$STATE/$task.meta")" = "$win" ] \
+    && ! stopped_finished_endpoint "$task"; then
+    state=$(fm_backend_herdr_agent_state "$win" activity)
+    case "$state" in
+      dead|missing)
+        key=$(window_key "$win")
+        wedge_dead_record "$win" "$STATE/.stale-since-$key" "$task" 0 "$win" "$task" "$state"
+        ;;
+    esac
+  fi
+  fm_lock_release "$ENDPOINT_CONTROL_LOCK"
+  ENDPOINT_CONTROL_LOCK=
 }
 
 # Absorb a stale pane under a declared external-wait pause (paused:) or a
@@ -1319,6 +1324,7 @@ fi
 
 PR_POLL_CONTROL_LOCK=
 PR_POLL_PUBLISH_LOCK=
+ENDPOINT_CONTROL_LOCK=
 
 pr_poll_control_release() {
   [ -z "$PR_POLL_CONTROL_LOCK" ] || fm_lock_release "$PR_POLL_CONTROL_LOCK" || return 1
@@ -1332,6 +1338,7 @@ pr_poll_publish_release() {
 
 watcher_cleanup() {
   local cleanup_status=0 owns_lock=0 transition=release-lock
+  [ -z "$ENDPOINT_CONTROL_LOCK" ] || fm_lock_release "$ENDPOINT_CONTROL_LOCK" || cleanup_status=1
   pr_poll_publish_release || cleanup_status=1
   pr_poll_control_release || cleanup_status=1
   if [ "$(cat "$WATCH_LOCK/pid" 2>/dev/null || true)" = "${WATCHER_PID:-}" ]; then
@@ -1813,11 +1820,8 @@ EOF
       fm_backend_source herdr || continue
       transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
       transition_rc=$?
-      if [ "$transition_rc" -eq 3 ] && stopped_finished_endpoint "$task"; then
-        absorb_stopped_finished "$w" "$task" "$transition"
-      elif [ "$transition_rc" -eq 3 ]; then
-        wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
-          "$transition"
+      if [ "$transition_rc" -eq 3 ]; then
+        check_dead_endpoint "$w" "$task"
       elif status_is_paused_or_captain_held "$last"; then
         handle_paused_stale "$w" "$task"
       elif [ "$transition_rc" -eq 0 ]; then

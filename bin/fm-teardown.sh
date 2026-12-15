@@ -1578,6 +1578,15 @@ if [ "$BACKEND" = herdr ]; then
 fi
 
 teardown_close_endpoint() {
+  local current
+  current=$(status_current_line "$STATE/$ID.status" "$KIND")
+  if [ "$(status_line_verb "$current")" = done ]; then
+    teardown_idle_endpoint_pid >/dev/null || exit 1
+    fm_control_record_worker_stop_locked "$META" || {
+      echo "error: could not record the stop for finished task $ID; retaining its endpoint and copy" >&2
+      exit 1
+    }
+  fi
   HERDR_PRESENTATION_JOURNAL="$STATE/$ID.herdr-presentation"
   HERDR_PRESENTATION_RETIRE_CANDIDATE=0
   HERDR_PRESENTATION_SESSION=

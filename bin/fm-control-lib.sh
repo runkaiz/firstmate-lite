@@ -12,12 +12,9 @@
 # verbs addressed to an exact task id, with the per-harness mechanics owned
 # here rather than improvised per harness in agent prose.
 #
-# This file owns three capability tables plus their pure artifact-path tables,
-# and ONE named exception to that purity - fm_control_endpoint_absence_verdict,
-# the single owner of the per-backend endpoint-absence proof, which does run
-# backend reads. Everything else has no side effects, runs no backend command,
-# and reads no state, so sourcing this file is still free and the tables can be
-# read by a test as a pure contract:
+# This file owns three capability tables plus their pure artifact-path tables.
+# It also owns the per-backend endpoint-absence proof and the stop receipt.
+# Sourcing this file has no side effects:
 #
 #   1. Verb allowlist. There is no arbitrary-text and no generic raw-key entry
 #      point on the control plane; a caller either names an allowlisted verb or
@@ -318,4 +315,19 @@ fm_control_harness_wiring_paths() {  # <harness> <worktree> <state-dir> <id> [ki
     pi) printf '%s\n' "$state/$id.pi-ext.ts" ;;
     omp) printf '%s\n' "$state/$id.omp-ext.ts" ;;
   esac
+}
+
+fm_control_record_worker_stop_locked() {  # <meta-file>
+  local meta=$1 tmp generation
+  [ -f "$meta" ] && [ ! -L "$meta" ] || return 1
+  generation=$(fm_meta_get "$meta" spawn_gen)
+  generation=${generation:-legacy}
+  [ "$(fm_meta_get "$meta" worker_stopped)" != "$generation" ] || return 0
+  tmp=$(mktemp "$meta.stopped.XXXXXX") || return 1
+  if ! awk '!/^worker_stopped=/' "$meta" > "$tmp" \
+    || ! printf 'worker_stopped=%s\n' "$generation" >> "$tmp" \
+    || ! chmod 600 "$tmp" || ! mv -f "$tmp" "$meta"; then
+    rm -f "$tmp"
+    return 1
+  fi
 }

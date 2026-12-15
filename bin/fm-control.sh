@@ -193,6 +193,7 @@ die() {  # <message>
 
 CONTROL_LOCK=
 CONTROL_LOCK_HELD=0
+STOP_META_LOCK=
 RELAUNCH_ACTIVE=0
 RELAUNCH_PHASE=start
 
@@ -207,6 +208,7 @@ control_cleanup() {
   if [ -n "${FM_COMPOSER_DIALOG_SINK:-}" ]; then
     rm -f "$FM_COMPOSER_DIALOG_SINK"
   fi
+  [ -z "$STOP_META_LOCK" ] || fm_lock_release "$STOP_META_LOCK" || true
   if [ "$CONTROL_LOCK_HELD" = 1 ]; then
     CONTROL_LOCK_HELD=0
     fm_lock_release "$CONTROL_LOCK" || true
@@ -326,6 +328,11 @@ if [ ! -f "$META" ]; then
       ;;
   esac
   die "no task '$ID' in $STATE (fm-control resolves an exact task id only)"
+fi
+
+if [ "$VERB" = exit ]; then
+  STOP_META_LOCK=$(fm_meta_lock_path "$META") || die "could not resolve the task metadata lock"
+  fm_lock_try_acquire "$STOP_META_LOCK" || die "task $ID's metadata is locked; retry exit"
 fi
 
 # Refuse retired supervisor records before interpreting their endpoint as local;
@@ -559,26 +566,6 @@ clear_retired_meta_busy_gen() {  # <gen>
   fm_lock_release "$lock"
 }
 
-record_worker_stop() {
-  local lock tmp generation rc=0
-  lock=$(fm_meta_lock_path "$META") || return 1
-  fm_lock_try_acquire "$lock" || return 1
-  if [ ! -f "$META" ] || [ -L "$META" ]; then
-    fm_lock_release "$lock"
-    return 1
-  fi
-  generation=$(fm_meta_get "$META" spawn_gen)
-  tmp=$(mktemp "$META.stopped.XXXXXX") || { fm_lock_release "$lock"; return 1; }
-  if ! awk '!/^worker_stopped=/' "$META" > "$tmp" \
-    || ! printf 'worker_stopped=%s\n' "${generation:-legacy}" >> "$tmp" \
-    || ! chmod 600 "$tmp" || ! mv -f "$tmp" "$META"; then
-    rm -f "$tmp"
-    rc=1
-  fi
-  fm_lock_release "$lock"
-  return "$rc"
-}
-
 retire_busy_incarnation() {
   local gen=
   if [ -f "$STATE/$ID.busy-gen" ]; then
@@ -645,7 +632,6 @@ do_exit() {
       state=$(agent_state)
       case "$state" in
         dead)
-          retire_busy_incarnation
           printf 'stopped'
           return 0
           ;;
@@ -709,9 +695,6 @@ do_exit() {
     fi
     die "exit-delivered $ID interrupt=$interrupt_result exit-command=delivered agent-state=$state exit=unconfirmed; the agent did not stop within ${EXIT_WAIT}s"
   }
-  # The incarnation is over: retire its busy wiring so no stale record or
-  # orphaned generation survives the agent that produced it.
-  retire_busy_incarnation
   printf 'stopped'
 }
 
@@ -1019,6 +1002,7 @@ do_relaunch() {
 
   journal_write stopping "${CHECKPOINT_LINES[@]}" "$note_line"
   exit_result=$(do_exit)
+  [ "$exit_result" != stopped ] || retire_busy_incarnation
   journal_write exited "${CHECKPOINT_LINES[@]}" "$note_line" "exit_result=$exit_result"
 
   # The launch owner (fm-spawn --relaunch) clears the previous incarnation's
@@ -1085,7 +1069,12 @@ case "$VERB" in
     ;;
   exit)
     result=$(do_exit)
-    record_worker_stop || die "worker stopped, but its stop receipt could not be recorded; retry exit (work is preserved)"
+    receipt_status=0
+    fm_control_record_worker_stop_locked "$META" || receipt_status=$?
+    fm_lock_release "$STOP_META_LOCK"
+    STOP_META_LOCK=
+    [ "$result" != stopped ] || retire_busy_incarnation
+    [ "$receipt_status" = 0 ] || die "worker stopped, but its stop receipt could not be recorded; retry exit (work is preserved)"
     echo "$result $ID harness=$HARNESS backend=$BACKEND endpoint=$T worktree=$WT"
     ;;
   relaunch)

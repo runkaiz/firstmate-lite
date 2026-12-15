@@ -815,10 +815,20 @@ SH
 # when its declared `until` time has passed.
 test_herdr_paused_wait_still_resurfaces_on_cadence() {
   command -v jq >/dev/null 2>&1 || { pass "Herdr paused cadence test skipped without jq"; return; }
-  local dir state fakebin out pid
-  dir=$(make_case herdr-paused-cadence); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
-  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship"
+  local kind=$1 dir state fakebin out pid
+  dir=$(make_case "herdr-paused-cadence-$kind"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=$kind"
   install_fake_herdr "$fakebin" "$state"
+  if [ "$kind" = secondmate ]; then
+    printf 'idle\n' > "$state/native-agent"
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+    pid=$!
+    if ! wait_poll_cycle "$state" "$pid"; then
+      reap "$pid"; fail "an ordinary idle secondmate woke firstmate: $(cat "$out")"
+    fi
+    [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "ordinary secondmate idleness surfaced"; }
+    reap "$pid"
+  fi
   printf 'paused [at=1]: full suite running in the background\n' > "$state/native.status"
   export FM_FAKE_CREW_STATE='state: paused · source: status-log · full suite running in the background'
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
@@ -841,18 +851,22 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
     || fail "a passed until time did not re-surface its recheck: $(cat "$out")"
   ! grep -q '^signal:' "$out" || fail "the paused: status write itself surfaced as a signal wake: $(cat "$out")"
   unset FM_FAKE_CREW_STATE
-  pass "an absorbed paused: signal keeps the bounded cadence and until-time rechecks"
+  pass "an absorbed paused: signal from a $kind keeps the bounded cadence and until-time rechecks"
 }
 
 # A finished task whose worker task control stopped (worker_stopped= for its
 # spawn_gen) and whose idle endpoint cleanup then closed is not a recovery case;
 # every other dead or missing endpoint still is.
-test_herdr_stopped_finished_endpoint_absorbed() {
+test_herdr_stopped_finished_endpoint_absorbed() (
   command -v jq >/dev/null 2>&1 || { pass "Herdr stopped-endpoint test skipped without jq"; return; }
-  local dir state fakebin out pid
+  local dir state fakebin out pid lock
   dir=$(make_case herdr-stopped-finished); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
-  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" \
-    "spawn_gen=s100.1.2" "worker_stopped=s100.1.2"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" "spawn_gen=s100.1.2"
+  local FM_STATE_OVERRIDE=$state
+  # shellcheck source=/dev/null
+  . "$ROOT/bin/fm-wake-lib.sh"
+  lock="$state/.control-native.lock"
+  fm_lock_try_acquire "$lock" || fail "could not stage a worker stop in progress"
   install_fake_herdr "$fakebin" "$state"
   printf 'done [at=1]: PR https://github.com/example/test/pull/7 checks green\n' > "$state/native.status"
   printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
@@ -860,6 +874,13 @@ test_herdr_stopped_finished_endpoint_absorbed() {
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
   if ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "watcher queued recovery before task control published the stop receipt: $(cat "$out")"
+  fi
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] \
+    || { reap "$pid"; fail "watcher reported recovery while task control held the lock"; }
+  printf 'worker_stopped=s100.1.2\n' >> "$state/native.meta"
+  fm_lock_release "$lock"
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
     reap "$pid"; fail "a deliberately stopped finished worker's dead pane woke firstmate: $(cat "$out")"
   fi
   printf 'missing\n' > "$state/native-presence"
@@ -868,11 +889,12 @@ test_herdr_stopped_finished_endpoint_absorbed() {
   fi
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] \
     || { reap "$pid"; fail "a deliberately closed finished endpoint was queued: $(cat "$out")"; }
-  [ "$(grep -cF 'after a deliberate stop of finished task native' "$state/.watch-triage.log")" = 1 ] \
-    || { reap "$pid"; fail "the deliberate stop was not logged exactly once: $(cat "$state/.watch-triage.log")"; }
+  reap "$pid"
   # A decision opened after the stop makes the task unfinished again.
   printf 'needs-decision [key=cleanup]: retain the oversize cache?\n' >> "$state/native.status"
   printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "an open decision on a stopped finished task hid its missing endpoint"; }
   grep -q 'herdr: agent missing' "$out" || fail "open-decision endpoint recovery was lost: $(cat "$out")"
   ack_stopped_cycle "$state" || fail "could not acknowledge the open-decision recovery"
@@ -900,7 +922,7 @@ test_herdr_stopped_finished_endpoint_absorbed() {
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "a stopped unfinished worker's missing endpoint was absorbed"; }
   grep -q 'herdr: agent missing' "$out" || fail "stopped unfinished endpoint recovery was lost: $(cat "$out")"
   pass "a deliberately stopped finished worker's closed endpoint is absorbed; open decisions, stale receipts, and unfinished tasks still surface"
-}
+)
 
 # --- a no-verb signal whose crew is NOT provably working SURFACES -------------
 # This is the swallowed-finish fix: a crew that finished (or stopped and waits)
@@ -2500,7 +2522,8 @@ test_turn_ended_provably_working_absorbed
 test_paused_signal_and_turn_end_absorbed
 test_paused_signal_with_captain_relevant_event_surfaced
 test_paused_signal_with_unproven_sibling_surfaced
-test_herdr_paused_wait_still_resurfaces_on_cadence
+test_herdr_paused_wait_still_resurfaces_on_cadence ship
+test_herdr_paused_wait_still_resurfaces_on_cadence secondmate
 test_herdr_stopped_finished_endpoint_absorbed
 test_turn_ended_not_working_surfaced
 test_working_note_not_working_surfaced
