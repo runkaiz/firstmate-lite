@@ -1929,83 +1929,29 @@ test_non_claude_harness_ignores_claude_permission_mode() {
   pass "config/claude-permission-mode changes claude launches only"
 }
 
-test_worker_fast_mode_is_opt_in_and_quota_gated() {
-  local scenario harness id rec out launch expected model runner
-  local -a model_args
-  for scenario in off healthy scout tight unknown unsupported omitted-model default-model pane-account filtered-account retained-account pane-cli no-context model-default claude pi raw; do
+test_worker_service_controls_stay_default() {
+  local scenario harness id rec out launch expected
+  for scenario in ship scout claude pi raw; do
     harness=codex
     case "$scenario" in claude|pi) harness=$scenario ;; esac
-    id="fast-$scenario"
+    id="service-$scenario"
     rec=$(make_spawn_case "$id" "$harness" "$id")
     read_case_record "$rec"
-    case "$scenario" in
-      off) ;;
-      *) touch "$HOME_DIR/config/worker-fast-mode" ;;
-    esac
-    cat > "$FAKEBIN_DIR/fast-quota.json" <<'JSON'
-{"schemaVersion":5,"providers":[{"provider":"codex","state":{"status":"fresh","stale":false},"windows":[{"id":"weekly","percentRemaining":50,"resetsAt":"2099-01-01T00:00:00Z","pace":{"burnMultiple":0.5,"timeRemainingPercent":20,"projectionConfidence":"established"}}],"quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":50,"boundedBy":["weekly"],"runway":{"status":"through_reset","projectionConfidence":"established"}}]}}]}
-JSON
-    model=gpt-6
-    runner=/bin/sh
-    case "$scenario" in
-      omitted-model) model= ;;
-      default-model) model=default ;;
-      model-default) model=model:default ;;
-      no-context) runner= ;;
-      filtered-account) : > "$HOME_DIR/config/launch-env-allowlist" ;;
-      retained-account) printf 'CODEX_HOME\n' > "$HOME_DIR/config/launch-env-allowlist" ;;
-    esac
-    model_args=(--model "$model")
-    case "$scenario" in omitted-model|claude|pi) model_args=() ;; esac
-    case "$scenario" in
-      tight) jq '.providers[0].windows[0].pace.burnMultiple=2' "$FAKEBIN_DIR/fast-quota.json" > "$CASE_DIR/tight.json"; mv "$CASE_DIR/tight.json" "$FAKEBIN_DIR/fast-quota.json" ;;
-      unknown) printf '{}\n' > "$FAKEBIN_DIR/fast-quota.json" ;;
-    esac
     cat > "$FAKEBIN_DIR/quota-axi" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$(dirname "$0")/quota-calls"
-if [ -e "$(dirname "$0")/require-account" ] && [ "${CODEX_HOME:-}" != healthy ]; then
-  printf '{}\n'
-else
-  cat "$(dirname "$0")/fast-quota.json"
-fi
+printf '{}\n'
 SH
-    cat > "$FAKEBIN_DIR/codex" <<'SH'
-#!/usr/bin/env bash
-[ "$*" = '-c service_tier="fast" --enable fast_mode features list' ] || exit 1
-printf '%s\n' "$*" >> "$(dirname "$0")/feature-calls"
-[ ! -e "$(dirname "$0")/unsupported" ] || exit 1
-printf 'fast_mode stable true\n'
-SH
-    chmod +x "$FAKEBIN_DIR/codex"
-    case "$scenario" in unsupported) touch "$FAKEBIN_DIR/unsupported" ;; esac
+    chmod +x "$FAKEBIN_DIR/quota-axi"
     case "$scenario" in
-      pane-account|filtered-account|retained-account) touch "$FAKEBIN_DIR/require-account" ;;
-    esac
-    case "$scenario" in
-      pane-account|pane-cli)
-        runner="$CASE_DIR/pane-shell"
-        cat > "$runner" <<SH
-#!/usr/bin/env bash
-export CODEX_HOME=tight
-[ '$scenario' != pane-cli ] || export PATH='$CASE_DIR/pane-bin':\$PATH
-exec /bin/sh "\$@"
-SH
-        chmod +x "$runner"
-        mkdir -p "$CASE_DIR/pane-bin"
-        printf '#!/usr/bin/env bash\nexit 1\n' > "$CASE_DIR/pane-bin/codex"
-        chmod +x "$CASE_DIR/pane-bin/codex"
-        ;;
-    esac
-    case "$scenario" in
-      scout) out=$(FM_FAKE_PANE_RUNNER="$runner" CODEX_HOME=healthy run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "${model_args[@]}" --scout) ;;
+      scout) out=$(FM_FAKE_PANE_RUNNER=/bin/sh run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model gpt-6 --scout) ;;
       raw) out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" 'codex --no-alt-screen') ;;
-      *) out=$(FM_FAKE_PANE_RUNNER="$runner" CODEX_HOME=healthy run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" "${model_args[@]}") ;;
+      ship) out=$(FM_FAKE_PANE_RUNNER=/bin/sh run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --model gpt-6) ;;
+      *) out=$(FM_FAKE_PANE_RUNNER=/bin/sh run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR") ;;
     esac
-    expect_code 0 "$?" "fast mode $scenario spawn failed: $out"
+    expect_code 0 "$?" "service $scenario spawn failed: $out"
     expected=codex-default
     case "$scenario" in
-      healthy|scout|retained-account) expected=codex-fast ;;
       claude) expected=claude-fast-disabled ;;
       pi|raw) expected=unverified ;;
     esac
@@ -2013,26 +1959,13 @@ SH
     grep -Fxq "launch_service_control=$expected" "$HOME_DIR/state/$id.meta" || fail "wrong service metadata for $scenario"
     launch=$(cat "$LAUNCH_LOG")
     case "$expected" in
-      codex-fast) assert_contains "$launch" '--enable fast_mode' "fast feature missing"; assert_contains "$launch" 'service_tier="fast"' "fast tier missing" ;;
-      codex-default) assert_contains "$launch" 'service_tier="default"' "normal tier missing" ;;
+      codex-default) assert_contains "$launch" 'service_tier="default"' "normal tier missing"; assert_not_contains "$launch" 'service_tier="fast"' "Codex worker requested a fast tier" ;;
       claude-fast-disabled) assert_contains "$launch" 'CLAUDE_CODE_DISABLE_FAST_MODE=1' "Claude must not spend paid fast credits" ;;
     esac
-    case "$scenario" in
-      off|omitted-model|default-model|model-default|no-context|claude|pi|raw) [ ! -e "$FAKEBIN_DIR/quota-calls" ] || fail "$scenario must not probe fast quota" ;;
-      *) assert_contains "$(cat "$FAKEBIN_DIR/quota-calls")" '--provider codex --full --json --no-credential-refresh' "quota read must be scoped and read-only" ;;
-    esac
-    case "$scenario" in
-      default-model|model-default) [ ! -e "$FAKEBIN_DIR/feature-calls" ] || fail "$scenario must not probe the CLI" ;;
-    esac
-    pass "worker fast mode: $scenario"
+    [ ! -e "$FAKEBIN_DIR/quota-calls" ] || fail "$scenario spawn must not query quota for service selection"
+    pass "worker service control: $scenario"
   done
 }
-
-if [ "${1:-}" = --fast-mode ]; then
-  test_worker_fast_mode_is_opt_in_and_quota_gated
-  test_launch_environment_allowlist
-  exit 0
-fi
 
 if [ "${1:-}" = --browser-mcp ]; then
   test_browser_mcp_attaches_to_supported_launches
@@ -2041,7 +1974,7 @@ if [ "${1:-}" = --browser-mcp ]; then
   exit 0
 fi
 
-test_worker_fast_mode_is_opt_in_and_quota_gated
+test_worker_service_controls_stay_default
 test_launch_environment_allowlist
 test_launch_environment_invalid_config_refuses
 test_launch_environment_inaccessible_config_refuses

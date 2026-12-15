@@ -8,23 +8,6 @@ This record contains reusable version-scoped evidence for active runtime guarant
 The backend guides own current setup, safety boundaries, and limitations.
 Exact task chronology, branch names, temporary homes, local paths, process ids, thread ids, and delivery transcripts remain in private reports or PR evidence.
 
-## Codex worker fast-mode controls
-
-Verified on 2026-11-28 with codex-cli 0.172.0 on Linux, using the installed CLI without submitting a model request.
-Refresh with `bash bin/fm-test-run.sh tests/fm-codex-hook-layer-live-e2e.test.sh`.
-The guard checks installed CLI capability, captures a launch for the quota-gated setting, then replays its flags through the real `codex features list` consumer.
-CLIs without `fast_mode` support must accept the captured normal-service fallback; the verified fast-capable CLI produced:
-
-```text
-ok - codex codex-cli 0.172.0 accepts captured fast launch controls with fast_mode enabled
-```
-
-This verifies CLI acceptance and feature activation, not provider access, effective response tier, or billing.
-[OpenAI's speed reference](https://learn.chatgpt.com/docs/agent-configuration/speed) documents the fast service configuration and subscription usage multiplier.
-The portable quota, spawn, and relaunch regressions are `tests/fm-quota-choose.test.sh`, `tests/fm-spawn-dispatch-profile.test.sh --fast-mode`, and `tests/fm-control-relaunch.test.sh --fast-mode`.
-Those regressions cover differing pane credentials and CLI paths, launch-environment filtering, unresolved models, unconfirmed probes and changing quota on relaunch; they do not establish live Herdr behavior.
-The [configuration guide](../configuration.md#worker-fast-mode) owns the opt-in and fallback behavior.
-
 ## CI-only worker waits
 
 Verified on 2026-10-29 with Bash 5.3.9, Git 2.56.0 and deterministic no-mistakes/forge fixtures.
