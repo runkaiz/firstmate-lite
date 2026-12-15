@@ -573,6 +573,20 @@ fm_backend_busy_state() {  # <backend> <target>
   esac
 }
 
+# fm_backend_background_wait: print process-group or footer for evidence of
+# work left by the caller's verified idle turn. A detached child must have
+# started inside that turn, at least two seconds before its end. A verified
+# Claude footer proves new work when its count exceeds the count at turn entry.
+fm_backend_background_wait() {  # <backend> <target> <harness> <started-us> <ended-us> <prior-jobs>
+  local backend=$1
+  shift
+  fm_backend_source "$backend" || return 1
+  case "$backend" in
+    herdr) fm_backend_herdr_background_wait "$@" ;;
+    *) return 1 ;;
+  esac
+}
+
 # fm_backend_composer_state: classify the composer/input area of <target> as
 # empty|pending|pending-unproven|unknown for callers that need a pre-submit
 # input guard, a submit acknowledgement, or a launch-readiness check. It is

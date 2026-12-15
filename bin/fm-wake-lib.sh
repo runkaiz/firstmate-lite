@@ -1995,7 +1995,7 @@ fm_wake_print_deduped() {
 # state/.seen-* marker.
 # fm-classify-lib.sh's header owns the status marker contract, including its
 # independent reported signature and classified position.
-# These helpers own wake-facing marker routing, the legacy turn-ended signature,
+# These helpers own wake-facing marker routing, the turn-ended signature,
 # drain-time staleness checks, and guarded bookkeeping writes.
 
 fm_wake_signal_sig() {  # <file> -> reported-state signature
@@ -2005,7 +2005,15 @@ fm_wake_signal_sig() {  # <file> -> reported-state signature
       status_observed_signature "$1"
       ;;
     *)
-      if [ "$_FM_UNAME" = Darwin ]; then /usr/bin/stat -f '%z:%Fm' "$1" 2>/dev/null; else stat -c '%s:%Y' "$1" 2>/dev/null; fi
+      if [ "$_FM_UNAME" = Darwin ]; then
+        perl -MTime::HiRes=stat -e '
+          @s = stat($ARGV[0]);
+          exit 1 unless @s;
+          printf "%d:%d:%.6f\n", $s[7], $s[9], $s[9];
+        ' "$1" 2>/dev/null
+      else
+        TZ=UTC0 stat -c '%s:%Y:%y' "$1" 2>/dev/null
+      fi
       ;;
   esac
 }

@@ -436,6 +436,32 @@ fm_busy_lines_match() {  # [harness]
   [ -n "$regex" ] && printf '%s' "$lines" | grep -qiE "$regex"
 }
 
+# Match the footer cell below the composer so transcript text cannot supply a
+# shell count. See docs/verification/runtime-backends.md for live evidence.
+FM_CLAUDE_BACKGROUND_FOOTER_RE='^[[:space:]]*⏵⏵[[:space:]]+bypass permissions on[[:space:]]+·[[:space:]]+([1-9][0-9]{0,8})[[:space:]]+shells?([[:space:]]+still[[:space:]]+running)?[[:space:]]*(·|$)'
+
+fm_harness_background_footer_count() {  # <harness>
+  local line footer i
+  local -a rows=()
+  [ "$1" = claude ] || return 1
+  while IFS= read -r line; do
+    fm_composer_normalize_trim_var line
+    [ -z "$line" ] || rows+=("$line")
+  done < <(tail -n 12)
+  i=${#rows[@]}
+  [ "$i" -ge 4 ] || return 1
+  footer=${rows[i-1]}
+  if ! _fm_composer_pi_separator_row "${rows[i-2]}"; then
+    i=$((i - 1))
+  fi
+  [ "$i" -ge 4 ] \
+    && _fm_composer_pi_separator_row "${rows[i-4]}" \
+    && [ "${rows[i-3]}" = '❯' ] \
+    && _fm_composer_pi_separator_row "${rows[i-2]}" \
+    && [[ "$footer" =~ $FM_CLAUDE_BACKGROUND_FOOTER_RE ]] \
+    && printf '%s' "${BASH_REMATCH[1]}"
+}
+
 # The prompt glyphs, each declared exactly once (see THE SAFETY RULE above).
 # AGENT glyphs are a genuine empty agent composer on any row, bordered or bare.
 # SHELL glyphs are one only INSIDE a composer container; on a bare row they are

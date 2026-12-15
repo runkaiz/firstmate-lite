@@ -74,6 +74,8 @@ GEN=
 USE_CURRENT_GEN=0
 SOURCE=
 EVENT=
+STARTED=0
+JOBS=-1
 if [ "$CMD" = apply ]; then
   NEW_STATE=${1:-}
   case "$NEW_STATE" in busy|idle|unknown) shift ;; *) usage ;; esac
@@ -99,6 +101,12 @@ if [ "$CMD" = apply ] || [ "$CMD" = arm ]; then
 fi
 
 [ "$CMD" != progress ] || [ "$USE_CURRENT_GEN" = 0 ] || usage
+
+if [ "$CMD:$NEW_STATE:$SOURCE:$EVENT" = apply:busy:claude-hook:user-prompt-submit ]; then
+  # shellcheck source=bin/fm-agent-process-lib.sh
+  . "$SCRIPT_DIR/fm-agent-process-lib.sh"
+  JOBS=$(fm_agent_process_claude_hook_baseline "$$") || JOBS=-1
+fi
 
 REC=$(fm_busy_record_path "$STATE" "$ID")
 GEN_FILE=$(fm_busy_gen_path "$STATE" "$ID")
@@ -145,10 +153,17 @@ lock_acquire() {
 lock_release() { rmdir "$LOCK" 2>/dev/null || true; }
 
 write_record() {  # <gen> <seq>
-  local tmp
+  local tmp now
   tmp="$REC.tmp.$$"
-  printf 'v1 gen=%s seq=%s state=%s source=%s event=%s ts=%s\n' \
-    "$1" "$2" "$NEW_STATE" "$SOURCE" "$EVENT" "$(date +%s)" > "$tmp" || return 1
+  # shellcheck disable=SC2119 # No path selects the current clock.
+  now=$(fm_busy_time_us) || return 1
+  if [ "$NEW_STATE" = busy ]; then
+    STARTED=$now
+  fi
+  printf 'v1 gen=%s seq=%s state=%s source=%s event=%s ts=%d.%06d started=%d.%06d jobs=%s\n' \
+    "$1" "$2" "$NEW_STATE" "$SOURCE" "$EVENT" \
+    "$((now / 1000000))" "$((now % 1000000))" \
+    "$((STARTED / 1000000))" "$((STARTED % 1000000))" "$JOBS" > "$tmp" || return 1
   mv -f "$tmp" "$REC"
 }
 
@@ -225,18 +240,26 @@ if [ "$CMD" = progress ]; then
   exit 0
 fi
 OLD_SEQ=0
-if [ -f "$REC" ]; then
-  old_line=$(head -n 1 "$REC" 2>/dev/null || true)
-  case "$old_line" in
-    *" gen=$GEN "*)
-      old_seq_field=${old_line##* seq=}
-      old_seq_field=${old_seq_field%% *}
-      case "$old_seq_field" in
-        ''|*[!0-9]*) OLD_SEQ=0 ;;
-        *) OLD_SEQ=$old_seq_field ;;
-      esac
-      ;;
-  esac
+if previous=$(fm_busy_record_read "$STATE" "$ID"); then
+  read -r old_state old_source _ OLD_SEQ _ old_started old_jobs <<< "$previous"
+  if [ "$NEW_STATE:$old_state" = idle:busy ]; then
+    case "$old_source:$SOURCE" in
+      claude-hook:claude-hook|fm-spawn:claude-hook)
+        STARTED=$old_started
+        JOBS=$old_jobs ;;
+    esac
+  fi
+else
+  if [ -f "$REC" ]; then
+    old_line=$(head -n 1 "$REC" 2>/dev/null || true)
+    case "$old_line" in
+      *" gen=$GEN "*)
+        old_seq_field=${old_line##* seq=}
+        old_seq_field=${old_seq_field%% *}
+        case "$old_seq_field" in ''|*[!0-9]*) ;; *) OLD_SEQ=$old_seq_field ;; esac
+        ;;
+    esac
+  fi
 fi
 write_record "$GEN" $((OLD_SEQ + 1)) || {
   lock_release

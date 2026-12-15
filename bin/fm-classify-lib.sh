@@ -2464,20 +2464,33 @@ crew_is_paused() {  # <id>
 FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 
 # 0 (benign/absorb) if EVERY task referenced by a no-verb "signal:" wake has positive
-# absorb evidence from crew_absorb_class: it is provably working, or its
-# authoritative current state as a ship or scout is a declared `paused:` wait. 1 (actionable/surface)
-# if any task has neither, or no task can be resolved. Pass the same
-# space-separated file list the caller classified with the span read above, and
-# call this only for a batch whose span read found no captain-relevant event.
+# absorb evidence; 1 (actionable/surface) if any task has none, or no task can be
+# resolved. Pass the same space-separated file list the caller classified with the
+# span read above, and call this only for a batch whose span read found no
+# captain-relevant event. Per task, the evidence is, in order:
+#   - crew_absorb_class reports it provably working, or, for a ship or scout, its
+#     authoritative current state is a declared `paused:` wait;
+#   - the batch carries only its turn-end, not a status change, and that turn-end
+#     trails an already-classified `done:` (signal_turn_end_trails_done);
+#   - the batch carries its turn-end and the idle worker is still waiting on
+#     background work it started during that turn
+#     (crew_background_wait_evidence).
 # The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
 # when no decision the fold holds is open and Herdr activity reads idle or done,
 # and because the watcher's stale path keeps rechecking a declared wait
 # on its bounded cadence and still reports confirmed endpoint death at once.
+# A background-wait absorb gets the same bounded recheck: the caller records each
+# task named in FM_SIGNAL_BACKGROUND_WAIT_TASKS for the stale path. Tasks absorbed
+# as a trailing turn-end are named in FM_SIGNAL_DONE_TRAILING_TASKS.
 # Files are mapped to task ids by stripping the .status / .turn-ended suffix;
 # a no-verb wake with no such evidence (an undeclared idle stop may be a finish
 # or a wedge) must surface, so an empty/unresolvable list returns 1.
+FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
+FM_SIGNAL_DONE_TRAILING_TASKS=''
 signal_crew_absorbable() {  # <file> ...
-  local f base dir task kind seen=""
+  local f base dir task kind seen="" all=" $* "
+  FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
+  FM_SIGNAL_DONE_TRAILING_TASKS=''
   for f in "$@"; do
     base=${f##*/}
     dir=${f%/*}
@@ -2492,15 +2505,88 @@ signal_crew_absorbable() {  # <file> ...
     case " $seen " in *" $task "*) continue ;; esac
     seen="$seen $task"
     case "$(crew_absorb_class "$task")" in
-      working) ;;
+      working) continue ;;
       paused)
         [ -f "$dir/$task.meta" ] || return 1
-        case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
+        case "${kind:-ship}" in ship|scout) continue ;; *) return 1 ;; esac
         ;;
-      *) return 1 ;;
     esac
+    case "$all" in *" $dir/$task.turn-ended "*) ;; *) return 1 ;; esac
+    case "$all" in
+      *" $dir/$task.status "*) ;;
+      *)
+        if signal_turn_end_trails_done "$dir" "$task"; then
+          FM_SIGNAL_DONE_TRAILING_TASKS="${FM_SIGNAL_DONE_TRAILING_TASKS:+$FM_SIGNAL_DONE_TRAILING_TASKS }$task"
+          continue
+        fi
+        ;;
+    esac
+    if crew_background_wait_evidence "$dir" "$task" >/dev/null; then
+      FM_SIGNAL_BACKGROUND_WAIT_TASKS="${FM_SIGNAL_BACKGROUND_WAIT_TASKS:+$FM_SIGNAL_BACKGROUND_WAIT_TASKS }$task"
+      continue
+    fi
+    return 1
   done
   [ -n "$seen" ] || return 1
   return 0
+}
+
+# See docs/architecture.md for the trailing-completion wake policy.
+signal_turn_end_trails_done() {  # <state-dir> <task>
+  local dir=$1 task=$2 meta kind harness statusf turnf done_at ended turn started stopped msg msg_at bound=600000000
+  meta="$dir/$task.meta"
+  statusf="$dir/$task.status"
+  turnf="$dir/$task.turn-ended"
+  [ -f "$meta" ] && [ ! -L "$meta" ] && [ -f "$statusf" ] || return 1
+  kind=$(grep '^kind=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
+  case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
+  harness=$(grep '^harness=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
+  case "$harness" in claude*) ;; *) return 1 ;; esac
+  [ "$(status_line_verb "$(status_current_line "$statusf" "${kind:-ship}")")" = "done" ] || return 1
+  [ "$(status_line_verb "$(last_status_line "$statusf")")" = "done" ] || return 1
+  [ -z "$(status_own_open_decisions "$statusf")" ] || return 1
+  done_at=$(fm_busy_time_us "$statusf") || return 1
+  ended=$(fm_busy_time_us "$turnf") || return 1
+  case "$done_at$ended" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$ended" -gt "$done_at" ] && [ "$((ended - done_at))" -le "$bound" ] || return 1
+  turn=$(fm_busy_stopped_turn "$dir" "$task" "$harness" "$ended") || return 1
+  read -r started _ stopped _ <<< "$turn"
+  [ "$done_at" -gt "$started" ] && [ "$done_at" -lt "$stopped" ] || return 1
+  for msg in "$dir/$task.inbox"/*.msg "$dir/$task.inbox/handled"/*.msg; do
+    [ -e "$msg" ] || continue
+    msg_at=$(fm_busy_time_us "$msg") || return 1
+    [ "$msg_at" -lt "$done_at" ] || return 1
+  done
+  return 0
+}
+
+crew_background_wait_evidence() {  # <state-dir> <task>
+  local dir=$1 task=$2 meta kind harness backend target ended turn started seq jobs activity busy
+  meta="$dir/$task.meta"
+  [ -f "$meta" ] && [ ! -L "$meta" ] || return 1
+  command -v fm_backend_background_wait >/dev/null 2>&1 || return 1
+  kind=$(grep '^kind=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
+  case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
+  harness=$(grep '^harness=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
+  [ "$harness" = claude ] || return 1
+  backend=$(fm_backend_of_meta "$meta")
+  target=$(fm_backend_target_of_meta "$meta")
+  [ -n "$target" ] || return 1
+  [ "$backend" = herdr ] && fm_backend_source "$backend" || return 1
+  activity=$(fm_backend_herdr_agent_state "$target" activity)
+  busy=$(fm_busy_adapter_record "$dir" "$task" "$harness") || busy=
+  case "$activity:${busy%% *}" in
+    working:*|idle:busy|done:busy) return 2 ;;
+    idle:*|done:*) ;;
+    *) return 1 ;;
+  esac
+  [ -z "$(status_own_open_decisions "$dir/$task.status")" ] || return 1
+  ended=$(fm_busy_time_us "$dir/$task.turn-ended") || return 1
+  turn=$(fm_busy_stopped_turn "$dir" "$task" "$harness" "$ended") || return 1
+  read -r started seq _ jobs <<< "$turn"
+  if [ "$jobs" -eq -1 ] && [ "$seq" -le 3 ]; then
+    jobs=0
+  fi
+  fm_backend_background_wait "$backend" "$target" "$harness" "$started" "$ended" "$jobs"
 }
 

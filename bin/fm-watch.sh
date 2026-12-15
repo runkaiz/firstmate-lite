@@ -20,6 +20,9 @@
 #                          transition is handled by handle_push_transition.
 #                          No automatic interrupt, signal, or restart of the
 #                          worker or its tool process ever follows.
+#   stale: <window> (background wait ...)
+#                          the cadence recheck of a turn-end absorbed on
+#                          background-wait evidence (handle_background_wait_stale)
 #   stale: <window> (unread firstmate instruction: ...)
 #   stale: <window> (steering-inbox ladder bookkeeping unwritable: ...)
 #   stale: <window> (steering-inbox busy bookkeeping unwritable: ...)
@@ -594,6 +597,68 @@ clear_pause_tracking() {  # <window-key>
   clear_stale_hash_tracking "$key"
 }
 
+# Background-wait bookkeeping for a turn-end absorbed on background-wait
+# evidence (signal_crew_absorbable, bin/fm-classify-lib.sh). state/.bgwait-<task>
+# marks the absorbed turn-end, with wait start initially in its mtime and then
+# in its contents alongside the first missing observation while settling.
+# .bgwait-resurfaced-<task> throttles the recheck. Every classified signal batch
+# re-records its tasks: an absorb on that evidence restarts the wait, and any
+# other outcome - a surfaced wake, a working, paused, or trailing-done absorb -
+# drops it, because the worker has since taken a turn or written status.
+background_wait_record() {  # <file>...
+  local f base task
+  for f in "$@"; do
+    base=${f##*/}
+    case "$base" in
+      *.status) task=${base%.status} ;;
+      *.turn-ended) task=${base%.turn-ended} ;;
+      *) continue ;;
+    esac
+    case " $FM_SIGNAL_BACKGROUND_WAIT_TASKS " in
+      *" $task "*)
+        rm -f "$STATE/.bgwait-resurfaced-$task"
+        : > "$STATE/.bgwait-$task"
+        ;;
+      *) clear_background_wait "$task" ;;
+    esac
+  done
+}
+clear_background_wait() {  # <task>
+  [ -n "$1" ] || return 0
+  rm -f "$STATE/.bgwait-$1" "$STATE/.bgwait-resurfaced-$1"
+}
+
+handle_background_wait_stale() {  # <window> <task>
+  local win=$1 task=$2 mark="$STATE/.bgwait-$2" age now since='' missing_since='' verdict=0
+  crew_background_wait_evidence "$STATE" "$task" >/dev/null || verdict=$?
+  if [ "$verdict" -eq 2 ]; then
+    clear_background_wait "$task"
+    return 0
+  fi
+  fm_epoch_seconds_to now
+  read -r since missing_since 2>/dev/null < "$mark" || [ -f "$mark" ] || return 0
+  case "$since" in ''|*[!0-9]*) since=$(stat_mtime "$mark") || since=$now ;; esac
+  case "$missing_since" in *[!0-9]*) missing_since='' ;; esac
+  if [ "$verdict" -eq 0 ]; then
+    if [ -n "$missing_since" ]; then
+      printf '%s\n' "$since" > "$mark"
+    fi
+    age=$((now - since))
+    resurface_absorbed "$win" "$STATE/.bgwait-resurfaced-$task" "$age" \
+      "stale: $win (background wait ${age}s - the worker is still idle with background work running; confirm the job is still expected)"
+    return 0
+  fi
+  if [ -z "$missing_since" ]; then
+    printf '%s %s\n' "$since" "$now" > "$mark" && return 0
+  elif ! awk -v elapsed="$((now - missing_since))" -v grace="$SIGNAL_GRACE" 'BEGIN { exit !(elapsed > grace) }'; then
+    return 0
+  fi
+  local reason="stale: $win (background wait ended without the worker resuming)"
+  fm_wake_append stale "$win" "$reason" || exit 1
+  clear_background_wait "$task"
+  wake "$reason"
+}
+
 # Check and heartbeat cadence must survive actionable exits and restarts: the
 # watcher may be relaunched before in-memory counters reach their threshold on a
 # busy fleet. Persist the schedule as file mtimes instead.
@@ -630,7 +695,7 @@ scan_signals() {
     sf=$(fm_wake_signal_seen_path "$STATE" "$f")
     case "$f" in
       *.status) fm_wake_signal_seen_current "$STATE" "$f" && continue ;;
-      *) [ "$sig" = "$(cat "$sf" 2>/dev/null)" ] && continue ;;
+      *) [ "$(cat "$sf" 2>/dev/null)" = "$sig" ] && continue ;;
     esac
     fm_meta_is_worker "${f%.*}.meta" || continue
     printf '%s\t%s\t%s\n' "$sf" "$sig" "$f"
@@ -1528,26 +1593,10 @@ EOF
 $pending
 EOF
     reason="signal:$files"
-    # Triage: a signal is ACTIONABLE when any of these holds (cheapest first):
-    #   - any status file gained a captain-relevant event since it was last
-    #     classified (its whole new span, not merely its last line);
-    #   - or it is a no-verb wake (a bare turn-end, a working: or paused: note)
-    #     with no positive evidence the crew is still executing or in a declared
-    #     wait - the crew stopped its turn with no actively-running pipeline, no
-    #     busy pane, and no standing paused: declaration, so it may be done
-    #     (even via an interactive menu that wrote no done: status), waiting on a
-    #     decision, or wedged. Absorbing such a turn-end is exactly the
-    #     swallowed-finish this change guards against.
-    # Positive evidence is an authoritative provably-working or declared-paused
-    # verdict (signal_crew_absorbable). A declared wait needs no wake here: the
-    # stale path below rechecks it on its bounded cadence and reports confirmed
-    # endpoint death at once. Absorb stays evidence-driven: without it the wake
-    # surfaces, and one unproven or actionable file surfaces the whole batch.
-    # Actionable -> enqueue, advance .seen-* markers, exit. Benign (a no-verb wake
-    # whose crew is still executing or waiting as declared) -> advance the markers so it
-    # will not re-fire, log, and keep blocking without enqueuing. The evidence
-    # check is costly (a bounded no-mistakes call), so the || ordering evaluates
-    # it ONLY for a signal with no captain-relevant status span.
+    # See docs/architecture.md for signal absorption. Check the whole new status
+    # span first so an actionable event wins even if later lines look routine.
+    # The || ordering also avoids gathering per-task evidence, including a
+    # bounded no-mistakes call, for batches that already need to surface.
     FM_SIGNAL_SURFACE_ENDPOINTS=''
     FM_SIGNAL_NEEDS_DECISION_FILES=''
     # shellcheck disable=SC2086  # $files is a space-separated status-path list (ids carry no spaces)
@@ -1593,9 +1642,14 @@ EOF
       done <<EOF
 $FM_SIGNAL_SURFACE_ENDPOINTS
 EOF
+      FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
+      # shellcheck disable=SC2086  # same space-separated status-path list
+      background_wait_record $files
       send_status_notifications
       wake "$reason"
     else
+      # shellcheck disable=SC2086  # same space-separated status-path list
+      background_wait_record $files
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         case "$f" in *.status) ;; *) printf '%s' "$sig" > "$sf" ;; esac
@@ -1619,6 +1673,10 @@ $pending
 EOF
         wake "$reason"
       fi
+      [ -z "$FM_SIGNAL_BACKGROUND_WAIT_TASKS" ] \
+        || triage_log "background wait (idle worker still running background work): $FM_SIGNAL_BACKGROUND_WAIT_TASKS"
+      [ -z "$FM_SIGNAL_DONE_TRAILING_TASKS" ] \
+        || triage_log "turn-end trailing an already-surfaced done: $FM_SIGNAL_DONE_TRAILING_TASKS"
       triage_log "absorbed benign $reason"
     fi
   fi
@@ -1643,15 +1701,18 @@ EOF
       transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
       transition_rc=$?
       if [ "$transition_rc" -eq 3 ]; then
+        clear_background_wait "$task"
         if ! stopped_finished_endpoint "$task"; then
           wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
             "$transition"
         fi
       elif status_is_paused_or_captain_held "$last"; then
+        clear_background_wait "$task"
         handle_paused_stale "$w" "$task"
       elif [ "$transition_rc" -eq 0 ]; then
         handle_push_transition herdr "${w%%:*}" "$transition"
       fi
+      [ -z "$task" ] || [ ! -e "$STATE/.bgwait-$task" ] || handle_background_wait_stale "$w" "$task"
       continue
     fi
     # A legacy record from a removed backend (including tmux) has no supported

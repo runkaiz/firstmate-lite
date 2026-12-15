@@ -2984,9 +2984,9 @@ BUSY_GEN=
 
       stop_turnend=
       if [ "$busy_notify_turnend" = true ]; then
-        stop_turnend="touch $(shell_quote "$TURNEND"); "
+        stop_turnend="; touch $(shell_quote "$TURNEND")"
       fi
-      j_stop=$(json_escape "${stop_turnend}$busy_cmd_prefix idle $busy_suffix --event stop 2>/dev/null || true")
+      j_stop=$(json_escape "$busy_cmd_prefix idle $busy_suffix --event stop 2>/dev/null || true${stop_turnend}")
       stop_entry="\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stop\"}]}],"
 
     hooks_json="\"hooks\":{\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_submit\"}]}],${stop_entry}\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stopfail\"}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_sessionend\"}]}]}"
