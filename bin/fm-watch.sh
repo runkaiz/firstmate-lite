@@ -401,14 +401,18 @@ inbox_steer_check() {  # <window> <task>
 }
 
 
-# Only ship and scout records are supervised; a record of any other kind stays
-# inert.
+supervised_record() {  # <meta>
+  case "$(fm_meta_get "$1" kind)" in
+    ''|ship|scout) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 recorded_windows() {
-  local meta w kind seen=
+  local meta w seen=
   for meta in "$STATE"/*.meta; do
     [ -e "$meta" ] || continue
-    kind=$(fm_meta_get "$meta" kind)
-    case "${kind:-ship}" in ship|scout) ;; *) continue ;; esac
+    supervised_record "$meta" || continue
     w=$(fm_backend_target_of_meta "$meta")
     [ -n "$w" ] || continue
     case "$seen" in
@@ -860,6 +864,7 @@ watcher_capture() {  # <backend> <target> <lines> [expected-label]
 collect_status_notifications() {  # <task> <events>
   local task=$1 events=$2 meta="$STATE/$1.meta" target line verb note category
   [ -n "$events" ] && [ "$(fm_backend_of_meta "$meta")" = herdr ] || return 0
+  supervised_record "$meta" || return 0
   target=$(fm_backend_target_of_meta "$meta") || return 0
   case "$target" in ?*:?*) ;; *) return 0 ;; esac
   while IFS= read -r line; do
@@ -1409,6 +1414,7 @@ while :; do
         continue
       else
         id=$(basename "$c" .check.sh)
+        supervised_record "$STATE/$id.meta" || continue
         if fm_pr_poll_snapshot_capture "$STATE" "$id" "$SCRIPT_DIR/fm-pr-poll.sh" \
           || { rerecord_device_shifted_pr_poll "$id" \
             && fm_pr_poll_snapshot_capture "$STATE" "$id" "$SCRIPT_DIR/fm-pr-poll.sh"; }; then

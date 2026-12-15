@@ -1675,6 +1675,7 @@ test_herdr_native_watch_and_notifications() {
   state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/out"
   fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship"
   fm_write_meta "$state/fallback.meta" "window=test:fm-fallback" "backend=tmux" "kind=ship"
+  fm_write_meta "$state/archived.meta" "window=test:w1:p3" "backend=herdr" "kind=legacy"
   cat > "$fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
 set -u
@@ -1735,13 +1736,14 @@ SH
 
   printf 'done: PR https://github.com/example/test/pull/1 checks green\nworking: routine update\n' > "$state/native.status"
   printf 'needs-decision: choose a release\n' > "$state/fallback.status"
+  printf 'needs-decision: archived release decision\n' > "$state/archived.status"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "reported delivery did not wake"; }
   wait "$pid" || fail "delivery watcher failed"
   grep -q '^signal:' "$out" || fail "delivery did not surface as a status signal"
   [ "$(cat "$state/notices")" = "$(printf '%s\n' 'Firstmate: decision needed|native' 'Firstmate: review ready|native')" ] \
-    || fail "delivery notice was lost, duplicated, or sent for routine or removed-backend events"
+    || fail "delivery notice was lost, duplicated, or sent for an ineligible event"
   ack_stopped_cycle "$state" || fail "could not acknowledge delivery wake"
   rm "$state/fallback.meta" "$state/fallback.status"
 
@@ -1778,6 +1780,8 @@ SH
 
   printf 'done: PR https://github.com/example/test/pull/4\nneeds-decision: approve deployment\n' > "$state/native.status"
   seen_sig "$state/native.status" > "$state/.seen-native_status"
+  printf 'needs-decision: archived deployment decision\n' >> "$state/archived.status"
+  seen_sig "$state/archived.status" > "$state/.seen-archived_status"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_HEARTBEAT=1
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "heartbeat missed eligible notices"; }

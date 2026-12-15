@@ -1810,6 +1810,34 @@ test_different_merged_pr_for_same_task_is_not_absorbed() {
   pass "a different merged PR for the same task gets its own first notification"
 }
 
+test_non_delivery_record_skips_persisted_poll() {
+  local dir state url before
+  dir=$(make_case non-delivery-skips-poll)
+  state="$dir/home/state"
+  url=https://github.com/o/r/pull/2
+  fm_write_meta "$state/domain.meta" 'window=session:fm-domain' 'kind=legacy' \
+    'backend=herdr' "worktree=$dir/wt" "pr=$url"
+  seed_canonical_poll "$dir" domain "$url"
+  fm_pr_poll_artifacts_valid "$state" domain "$POLL" || fail "persisted poll fixture was invalid"
+  before=$(poll_artifact_snapshot "$state" domain)
+  add_stop_custom_check "$dir"
+
+  FM_TEST_GH_LOG="$dir/gh.log" FM_TEST_GH_STATE=MERGED \
+    run_watcher_bounded "$dir/home" "$dir/fakebin" > "$dir/watch.out" 2> "$dir/watch.err" \
+    || fail "persisted poll watcher failed: $(cat "$dir/watch.err")"
+  case "$(cat "$dir/watch.out")" in
+    check:*z-stop.check.sh:*stop-cycle) ;;
+    *) fail "persisted poll woke the watcher: $(cat "$dir/watch.out")" ;;
+  esac
+  [ ! -s "$dir/gh.log" ] || fail "persisted poll reached the forge"
+  [ ! -e "$state/domain.pr-poll-merge-notified" ] || fail "persisted poll recorded a merge notification"
+  ! grep -E 'merged-domain-|domain\.check\.sh' "$state/.wake-queue" >/dev/null \
+    || fail "persisted poll queued a wake"
+  [ "$(poll_artifact_snapshot "$state" domain)" = "$before" ] \
+    || fail "watcher changed the unsupported record or its persisted poll"
+  pass "watcher leaves a persisted PR poll on an unsupported record inert"
+}
+
 test_retirement_crash_recovery() {
   local dir state rc raw_count drain_count historical_poll
 
@@ -2823,6 +2851,7 @@ test_authority_persists_before_control_unlock
 test_teardown_cannot_race_authority_consumption
 test_authority_retirement_preserves_replacement
 test_different_merged_pr_for_same_task_is_not_absorbed
+test_non_delivery_record_skips_persisted_poll
 test_retirement_crash_recovery
 test_external_merge_transition_retires_only_terminal_poll
 test_retirement_refuses_replacement_and_nonterminal_results
