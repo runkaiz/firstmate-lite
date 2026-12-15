@@ -2101,12 +2101,9 @@ fm_backend_herdr_pane_process_state() {  # <session> <pane_id>
   printf '%s' "$verdict"
 }
 
-# fm_backend_herdr_pane_process_state_sample: one instantaneous observation
-# for fm_backend_herdr_pane_process_state, which owns the verdict contract and
-# the settle retry.
-fm_backend_herdr_pane_process_state_sample() {  # <session> <pane_id>
+fm_backend_herdr_foreground_process() {  # <session> <pane_id>
   local session=$1 pane_id=$2 info shell_pid count i pid name argv0 args verdict
-  local others=0 ps_bin rows
+  local others=0
   info=$(fm_backend_herdr_cli "$session" pane process-info --pane "$pane_id" 2>/dev/null) \
     || { printf 'unreadable'; return 0; }
   printf '%s' "$info" | jq -e --arg pane "$pane_id" '
@@ -2133,19 +2130,37 @@ fm_backend_herdr_pane_process_state_sample() {  # <session> <pane_id>
       | $p.cmdline // (($p.argv // []) | join(" ")) // empty' 2>/dev/null)
     verdict=$(fm_agent_process_classify "$name" "$argv0" "$args" "$pid")
     case "$verdict" in
-      agent) printf 'agent'; return 0 ;;
+      agent) printf 'agent %s' "$pid"; return 0 ;;
       shell) ;;
       *) others=$((others + 1)) ;;
     esac
     i=$((i + 1))
   done
 
+  if [ "$others" -eq 0 ]; then
+    printf 'shell %s' "$shell_pid"
+  else
+    printf 'other'
+  fi
+}
+
+# fm_backend_herdr_pane_process_state_sample: one instantaneous observation
+# for fm_backend_herdr_pane_process_state, which owns the verdict contract and
+# the settle retry.
+fm_backend_herdr_pane_process_state_sample() {  # <session> <pane_id>
+  local foreground shell_pid ps_bin rows pid name args argv0
+  foreground=$(fm_backend_herdr_foreground_process "$1" "$2")
+  case "$foreground" in
+    agent\ *) printf 'agent'; return 0 ;;
+    shell\ *) shell_pid=${foreground#* } ;;
+    *) printf '%s' "$foreground"; return 0 ;;
+  esac
+
   # Nothing in the foreground is a harness. A foreground that is not purely
   # shells is already `other`, whatever else the pane holds. Before calling a
   # shells-only foreground a shell-only PANE, look for a harness that is still a
   # descendant of the pane shell outside the foreground group; only its
   # absence, read from the real process table, is proof of an agent-free pane.
-  [ "$others" -eq 0 ] || { printf 'other'; return 0; }
   ps_bin=${FM_HERDR_PS_BIN:-ps}
   command -v "$ps_bin" >/dev/null 2>&1 || { printf 'unreadable'; return 0; }
   rows=$(LC_ALL=C "$ps_bin" -axo pid=,ppid=,comm= 2>/dev/null) || { printf 'unreadable'; return 0; }
@@ -3151,57 +3166,21 @@ fm_backend_herdr_capture() {  # <target> <lines>
   printf '%s' "$out" | tail -n "$lines"
 }
 
-# fm_backend_herdr_pane_agent_pid: print the pid of the verified harness
-# process in <pane-id>'s foreground group, from one pane process-info read.
-# Fails when the read is unusable or no foreground process classifies agent.
-fm_backend_herdr_pane_agent_pid() {  # <session> <pane-id>
-  local info count i pid name argv0 args
-  info=$(fm_backend_herdr_cli "$1" pane process-info --pane "$2" 2>/dev/null) || return 1
-  printf '%s' "$info" | jq -e --arg pane "$2" '
-    .result.type == "pane_process_info"
-    and .result.process_info.pane_id == $pane
-  ' >/dev/null 2>&1 || return 1
-  count=$(printf '%s' "$info" | jq -er \
-    '.result.process_info.foreground_processes | select(type == "array") | length' 2>/dev/null) || return 1
-  i=0
-  while [ "$i" -lt "$count" ]; do
-    pid=$(printf '%s' "$info" | jq -r --argjson i "$i" \
-      '.result.process_info.foreground_processes[$i].pid | select(type == "number" and . > 1) | floor' 2>/dev/null)
-    name=$(printf '%s' "$info" | jq -r --argjson i "$i" \
-      '.result.process_info.foreground_processes[$i].name // empty' 2>/dev/null)
-    argv0=$(printf '%s' "$info" | jq -r --argjson i "$i" '
-      .result.process_info.foreground_processes[$i] as $p
-      | (($p.argv // [])[0]) // $p.argv0 // empty' 2>/dev/null)
-    args=$(printf '%s' "$info" | jq -r --argjson i "$i" '
-      .result.process_info.foreground_processes[$i] as $p
-      | $p.cmdline // (($p.argv // []) | join(" ")) // empty' 2>/dev/null)
-    if [ -n "$pid" ] && [ "$(fm_agent_process_classify "$name" "$argv0" "$args" "$pid")" = agent ]; then
-      printf '%s' "$pid"
-      return 0
-    fi
-    i=$((i + 1))
-  done
-  return 1
-}
-
-# fm_backend_herdr_background_wait: positive evidence that the idle harness in
-# <target> is waiting on background work it started before its turn ended at
-# <turn-ended-epoch>. fm_backend_background_wait (bin/fm-backend.sh) owns the
-# contract; this prints the evidence source and returns 0, or returns 1.
-fm_backend_herdr_background_wait() {  # <target> <harness> <turn-ended-epoch>
-  local target=$1 harness=$2 ended=$3 pid min_age now count tail
-  case "$ended" in ''|*[!0-9]*) return 1 ;; esac
+fm_backend_herdr_background_wait() {  # <target> <harness> <started> <ended> <first-turn>
+  local target=$1 harness=$2 started=$3 ended=$4 first=$5 foreground pid now count tail margin=2
   fm_backend_herdr_parse_target "$target" || return 1
+  foreground=$(fm_backend_herdr_foreground_process "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE")
+  case "$foreground" in agent\ *) ;; *) return 1 ;; esac
+  pid=${foreground#* }
+  [ "${pid:-0}" -gt 1 ] || return 1
   now=$(date +%s)
-  min_age=$(( now - ended + ${FM_BACKGROUND_WAIT_MARGIN_SECS:-2} ))
-  [ "$min_age" -ge 0 ] || min_age=0
-  if pid=$(fm_backend_herdr_pane_agent_pid "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE") \
-    && count=$(fm_agent_process_detached_jobs "$pid" "$min_age") \
+  if count=$(fm_agent_process_detached_jobs "$pid" "$((now - ended + margin))" "$((now - started - 1))") \
     && [ "$count" -gt 0 ]; then
     printf 'process-group'
     return 0
   fi
-  if tail=$(fm_backend_herdr_visible_capture "$target" 2>/dev/null) \
+  if [ "$first" = yes ] \
+    && tail=$(fm_backend_herdr_visible_capture "$target" 2>/dev/null) \
     && printf '%s\n' "$tail" | fm_harness_background_footer_match "$harness"; then
     printf 'footer'
     return 0

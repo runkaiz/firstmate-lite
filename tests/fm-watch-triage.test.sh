@@ -765,6 +765,18 @@ case "$1 $2" in
     printf '{"result":{"type":"pane_process_info","process_info":{"pane_id":"%s","shell_pid":%s,"foreground_processes":%s}}}\n' "$4" "$$" "$processes"
     ;;
   'status --json') printf '{"server":{"running":true}}\n' ;;
+  'pane send-text')
+    [ -n "${FM_TEST_BUSY_EVENT:-}" ] || exit 1
+    printf '%s' "$4" > "$FM_STATE_OVERRIDE/typed-prompt"
+    ;;
+  'pane send-keys')
+    [ "$4" = enter ] && [ -s "$FM_STATE_OVERRIDE/typed-prompt" ] || exit 1
+    jq -cn --arg prompt "$(cat "$FM_STATE_OVERRIDE/typed-prompt")" \
+      '{hook_event_name:"UserPromptSubmit",prompt:$prompt}' |
+      "$FM_TEST_BUSY_EVENT" apply "$FM_STATE_OVERRIDE" task busy --current-gen \
+        --source claude-hook --event user-prompt-submit --prompt-stdin || exit 1
+    printf 'working\n' > "$FM_STATE_OVERRIDE/native-agent"
+    ;;
   'pane read')
     [ -f "$FM_STATE_OVERRIDE/native-screen" ] || exit 1
     cat "$FM_STATE_OVERRIDE/native-screen"
@@ -939,6 +951,25 @@ stop_fake_agent_tree() {  # <agent> <detached> <same>
   kill "$1" 2>/dev/null || true
   wait "$1" 2>/dev/null || true
 }
+claude_turn_arm() {
+  "$ROOT/bin/fm-busy-event.sh" arm "$1" "$2" >/dev/null || fail "could not arm Claude lifecycle"
+}
+
+claude_turn_start() {
+  "$ROOT/bin/fm-busy-event.sh" apply "$1" "$2" busy --current-gen --source claude-hook \
+    --event user-prompt-submit || fail "could not start Claude turn"
+}
+
+claude_turn_stop() {
+  "$ROOT/bin/fm-busy-event.sh" apply "$1" "$2" idle --current-gen --source claude-hook \
+    --event stop || fail "could not stop Claude turn"
+  touch "$1/$2.turn-ended"
+}
+
+claude_background_screen() {  # <transcript> <footer>
+  printf '%s\n────────────\n❯\n────────────\nOpus | ctx 20%%\n%s\n' "$1" "$2"
+}
+
 background_wait_case() {  # <name>  -> echoes the case dir
   local dir state
   dir=$(make_case "$1"); state="$dir/state"
@@ -954,14 +985,16 @@ test_background_wait_turn_end_absorbed() {
   command -v jq >/dev/null 2>&1 || { pass "background-wait turn-end test skipped without jq"; return; }
   local dir state fakebin out pid tree agent detached same
   dir=$(background_wait_case background-wait-absorbed); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  claude_turn_arm "$state" native
+  sleep 2
   tree=$(start_fake_agent_tree "$dir")
   read -r agent detached same <<EOF
 $tree
 EOF
   printf '%s\n' "$agent" > "$state/native-agent-pid"
-  sleep 2
-  : > "$state/native.turn-ended"
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_BACKGROUND_WAIT_MARGIN_SECS=0
+  sleep 3
+  claude_turn_stop "$state" native
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
   if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
     reap "$pid"; stop_fake_agent_tree "$agent" "$detached" "$same"
@@ -976,10 +1009,8 @@ EOF
   # The background shell exits; a turn-end with only same-group helpers left
   # is an undeclared idle stop and surfaces.
   kill "$detached" 2>/dev/null || true
-  sleep 0.5
-  printf 'x' >> "$state/native.turn-ended"
   wait_for_exit "$pid" 100 || { reap "$pid"; stop_fake_agent_tree "$agent" "$detached" "$same"; fail "a turn-end with no background work left was absorbed"; }
-  grep -F "signal: $state/native.turn-ended" "$out" >/dev/null \
+  grep -F "background wait ended without the worker resuming" "$out" >/dev/null \
     || { stop_fake_agent_tree "$agent" "$detached" "$same"; fail "the no-background turn-end did not surface: $(cat "$out")"; }
   [ ! -e "$state/.bgwait-native" ] || { stop_fake_agent_tree "$agent" "$detached" "$same"; fail "a surfaced turn-end kept its background-wait marker"; }
   stop_fake_agent_tree "$agent" "$detached" "$same"
@@ -995,30 +1026,57 @@ test_background_wait_footer_absorbed() {
   printf '%s\n' "$$" > "$state/native-agent-pid"
   [ "$(bash -c '. "$1" && fm_agent_process_detached_jobs "$2" 0' _ "$ROOT/bin/fm-agent-process-lib.sh" "$$")" = 0 ] \
     || fail "the footer case's agent unexpectedly has detached children"
-  printf '\xe2\x9d\xaf\n  Opus | ctx 20%%\n  \xe2\x8f\xb5\xe2\x8f\xb5 bypass permissions on \xc2\xb7 2 shells still running \xc2\xb7 \xe2\x86\x93 to manage\n' > "$state/native-screen"
-  : > "$state/native.turn-ended"
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_BACKGROUND_WAIT_MARGIN_SECS=0
+  claude_background_screen '' '⏵⏵ bypass permissions on · 2 shells still running · ↓ to manage' > "$state/native-screen"
+  claude_turn_arm "$state" native
+  claude_turn_stop "$state" native
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
   if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
     reap "$pid"; fail "a turn-end under a background-shell footer woke firstmate: $(cat "$out")"
   fi
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "footer background wait was queued: $(cat "$out")"; }
   reap "$pid"
-  # A transcript line that merely mentions a shell is not the footer.
-  printf '  I ran 1 shell command earlier\n\xe2\x9d\xaf\n  \xe2\x8f\xb5\xe2\x8f\xb5 bypass permissions on\n' > "$state/native-screen"
-  printf 'x' >> "$state/native.turn-ended"
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_BACKGROUND_WAIT_MARGIN_SECS=0
+  dir=$(background_wait_case background-wait-lookalike); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  printf '%s\n' "$$" > "$state/native-agent-pid"
+  printf '2 shells still running\n❯\n⏵⏵ bypass permissions on\n' > "$state/native-screen"
+  claude_turn_arm "$state" native
+  claude_turn_stop "$state" native
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "a turn-end without a background footer was absorbed"; }
   grep -F "signal: $state/native.turn-ended" "$out" >/dev/null || fail "the footer-less turn-end did not surface: $(cat "$out")"
   pass "the background-shell footer alone carries a background-wait absorb, and transcript text does not"
 }
 
+test_later_turn_with_old_background_work_surfaces() {
+  command -v jq >/dev/null 2>&1 || { pass "Herdr test skipped without jq"; return; }
+  local dir state out pid tree agent detached same
+  dir=$(background_wait_case background-wait-old-job); state="$dir/state"; out="$dir/watch.out"
+  claude_turn_arm "$state" native
+  tree=$(start_fake_agent_tree "$dir")
+  read -r agent detached same <<< "$tree"
+  printf '%s\n' "$agent" > "$state/native-agent-pid"
+  sleep 3
+  claude_turn_stop "$state" native
+  claude_turn_start "$state" native
+  claude_background_screen '' '⏵⏵ bypass permissions on · 1 shell · esc to interrupt' > "$state/native-screen"
+  claude_turn_stop "$state" native
+  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; stop_fake_agent_tree "$agent" "$detached" "$same"; fail "an old job swallowed a later turn-end"; }
+  stop_fake_agent_tree "$agent" "$detached" "$same"
+  grep -F "signal: $state/native.turn-ended" "$out" >/dev/null || fail "the later turn-end did not surface: $(cat "$out")"
+  pass "a live job and genuine footer from an earlier turn leave a later stop actionable"
+}
+
 test_background_wait_rechecks_on_cadence_and_death() {
   command -v jq >/dev/null 2>&1 || { pass "background-wait recheck test skipped without jq"; return; }
   local dir state fakebin out pid
   dir=$(background_wait_case background-wait-recheck); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
-  : > "$state/.bgwait-native"
+  printf '%s\n' "$$" > "$state/native-agent-pid"
+  claude_background_screen '' '⏵⏵ bypass permissions on · 1 shell' > "$state/native-screen"
+  claude_turn_arm "$state" native
+  claude_turn_stop "$state" native
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
   pid=$!
   if ! wait_poll_cycle "$state" "$pid"; then
@@ -1043,12 +1101,37 @@ test_background_wait_rechecks_on_cadence_and_death() {
   pass "an absorbed background wait re-surfaces once per cadence, and endpoint death still surfaces at once"
 }
 
+test_background_wait_resumed_clears_marker() {
+  command -v jq >/dev/null 2>&1 || { pass "Herdr test skipped without jq"; return; }
+  local dir state out pid
+  dir=$(background_wait_case background-wait-resumed); state="$dir/state"; out="$dir/watch.out"
+  printf '%s\n' "$$" > "$state/native-agent-pid"
+  claude_background_screen '' '⏵⏵ bypass permissions on · 1 shell' > "$state/native-screen"
+  claude_turn_arm "$state" native
+  claude_turn_stop "$state" native
+  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
+  pid=$!
+  wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "the background wait woke before resume"; }
+  [ -e "$state/.bgwait-native" ] || { reap "$pid"; fail "resume test never established the wait"; }
+  reap "$pid"
+  claude_turn_start "$state" native
+  set_mtime "$(( $(date +%s) - 7200 ))" "$state/.bgwait-native"
+  watch_bg "$state" "$dir/fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
+  pid=$!
+  wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "a resumed background wait woke firstmate: $(cat "$out")"; }
+  [ ! -e "$state/.bgwait-native" ] || { reap "$pid"; fail "resume did not clear the background marker"; }
+  reap "$pid"
+  pass "an active Claude turn clears the overdue wait even with Herdr reporting idle"
+}
+
 # --- a turn-end trailing an already-surfaced done: is absorbed --------------
 
 trailing_done_case() {  # <name> -> echoes the case dir
   local dir state
   dir=$(make_case "$1"); state="$dir/state"
-  printf 'kind=ship\n' > "$state/task.meta"
+  printf 'kind=ship\nharness=claude\n' > "$state/task.meta"
+  claude_turn_arm "$state" task
+  sleep 1.1
   printf 'working [at=1]: implementing\ndone [at=2]: PR https://github.com/example/test/pull/5 checks green\n' > "$state/task.status"
   printf '%s' "$(seen_sig "$state/task.status")" > "$state/.seen-task_status"
   mkdir -p "$state/task.inbox/handled"
@@ -1060,7 +1143,7 @@ test_turn_end_trailing_done_absorbed() {
   dir=$(trailing_done_case trailing-done-absorbed); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
   printf 'schema=fm-task-inbox.v1\nat=x\n--\nearlier steer\n' > "$state/task.inbox/handled/001.msg"
   set_mtime "$(( $(date +%s) - 300 ))" "$state/task.inbox/handled/001.msg"
-  : > "$state/task.turn-ended"
+  claude_turn_stop "$state" task
   watch_bg "$state" "$fakebin" "$out"
   pid=$!
   if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
@@ -1078,7 +1161,7 @@ test_turn_end_trailing_done_exceptions_surface() {
   # A fresh done: and its turn-end in one batch still wake.
   dir=$(trailing_done_case trailing-done-fresh); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
   rm -f "$state/.seen-task_status"
-  : > "$state/task.turn-ended"
+  claude_turn_stop "$state" task
   watch_bg "$state" "$fakebin" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "a fresh done: with its turn-end was absorbed"; }
@@ -1086,10 +1169,9 @@ test_turn_end_trailing_done_exceptions_surface() {
 
   # A steer written after the done: means more work; its turn-end surfaces.
   dir=$(trailing_done_case trailing-done-steered); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
-  set_mtime "$(( $(date +%s) - 60 ))" "$state/task.status"
-  printf '%s' "$(seen_sig "$state/task.status")" > "$state/.seen-task_status"
+  sleep 1.1
   printf 'schema=fm-task-inbox.v1\nat=x\n--\nrun no-mistakes\n' > "$state/task.inbox/handled/002.msg"
-  : > "$state/task.turn-ended"
+  claude_turn_stop "$state" task
   watch_bg "$state" "$fakebin" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "a turn-end after a post-done steer was absorbed"; }
@@ -1099,7 +1181,7 @@ test_turn_end_trailing_done_exceptions_surface() {
   dir=$(trailing_done_case trailing-done-late); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
   set_mtime "$(( $(date +%s) - 3600 ))" "$state/task.status"
   printf '%s' "$(seen_sig "$state/task.status")" > "$state/.seen-task_status"
-  : > "$state/task.turn-ended"
+  claude_turn_stop "$state" task
   watch_bg "$state" "$fakebin" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "a turn-end an hour after done: was absorbed"; }
@@ -1109,12 +1191,37 @@ test_turn_end_trailing_done_exceptions_surface() {
   dir=$(trailing_done_case trailing-done-open); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
   printf 'needs-decision [key=cache]: keep the cache?\n' >> "$state/task.status"
   printf '%s' "$(seen_sig "$state/task.status")" > "$state/.seen-task_status"
-  : > "$state/task.turn-ended"
+  claude_turn_stop "$state" task
   watch_bg "$state" "$fakebin" "$out"
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "a turn-end with a decision opened after done: was absorbed"; }
   grep -F "signal: $state/task.turn-ended" "$out" >/dev/null || fail "the open-decision turn-end did not surface: $(cat "$out")"
   pass "a fresh done:, a post-done steer, a late turn-end, and a decision opened after done: each still surface"
+}
+
+test_turn_end_after_explicit_typed_followup_surfaces() {
+  command -v jq >/dev/null 2>&1 || { pass "Herdr test skipped without jq"; return; }
+  local dir state fakebin out pid
+  dir=$(trailing_done_case trailing-done-typed); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  fm_write_meta "$state/task.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" "harness=claude"
+  install_fake_herdr "$fakebin" "$state"
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_stop "$state" task
+  printf '%s' "$(seen_sig "$state/task.turn-ended")" > "$state/.seen-task_turn-ended"
+  sleep 1.1
+  PATH="$fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$state" FM_SEND_SETTLE=0 \
+    FM_TEST_BUSY_EVENT="$ROOT/bin/fm-busy-event.sh" \
+    "$ROOT/bin/fm-send.sh" test:w1:p1 'Please check one more thing' \
+    || fail "explicit typed follow-up could not be submitted"
+  [ "$(cat "$state/typed-prompt")" = 'Please check one more thing' ] || fail "the follow-up was not typed"
+  [ -z "$(ls -A "$state/task.inbox" | sed '/^handled$/d')" ] || fail "the explicit follow-up used the inbox"
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_stop "$state" task
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "the explicit typed follow-up turn-end was swallowed"; }
+  grep -F "signal: $state/task.turn-ended" "$out" >/dev/null || fail "typed follow-up stop did not surface: $(cat "$out")"
+  pass "a typed follow-up can stop without a status append and still wake after done"
 }
 
 # --- a no-verb signal whose crew is NOT provably working SURFACES -------------
@@ -2646,9 +2753,12 @@ test_herdr_paused_wait_still_resurfaces_on_cadence
 test_herdr_stopped_finished_endpoint_absorbed
 test_background_wait_turn_end_absorbed
 test_background_wait_footer_absorbed
+test_later_turn_with_old_background_work_surfaces
 test_background_wait_rechecks_on_cadence_and_death
+test_background_wait_resumed_clears_marker
 test_turn_end_trailing_done_absorbed
 test_turn_end_trailing_done_exceptions_surface
+test_turn_end_after_explicit_typed_followup_surfaces
 test_turn_ended_not_working_surfaced
 test_working_note_not_working_surfaced
 test_self_announced_close_does_not_rewake_but_next_note_does

@@ -311,19 +311,8 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # Endpoint and busy checks precede delivery so recovery never types into a busy,
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
-# A busy deferral while the worker's current run began after <record> was written
-# is progress on the delivered message, not a stuck worker
-# (fm_task_inbox_busy_is_progress, bin/fm-task-inbox-lib.sh).
-inbox_busy_is_progress() {  # <task> <record>
-  local task=$1 rec=$2 meta started
-  meta="$STATE/$task.meta"
-  [ -f "$meta" ] || return 1
-  started=$(fm_busy_turn_started_at "$STATE" "$task" "$(fm_meta_get "$meta" harness)") || return 1
-  fm_task_inbox_busy_is_progress "$rec" "$started"
-}
-
 inbox_steer_check() {  # <window> <task>
-  local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
+  local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state busy_record
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
   [ "$verb" != quiet ] || return 0
@@ -354,8 +343,9 @@ inbox_steer_check() {  # <window> <task>
   tail40=$WATCHER_CAPTURE
   if window_is_busy "$w" "$tail40"; then
     [ "$verb" != retry ] || return 0
-    if inbox_busy_is_progress "$task" "$rec"; then
-      triage_log "steer-inbox busy deferral is progress (run started after ${rec##*/} was written): $task"
+    busy_record=$(fm_busy_adapter_record "$STATE" "$task" "$(window_harness "$w")") || busy_record=
+    if fm_task_inbox_busy_is_progress "$rec" "$busy_record"; then
+      triage_log "steer-inbox busy deferral after confirmed doorbell: $task ${rec##*/}"
       return 0
     fi
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
@@ -642,16 +632,23 @@ clear_background_wait() {  # <task>
   rm -f "$STATE/.bgwait-$1" "$STATE/.bgwait-resurfaced-$1"
 }
 
-# A worker idle on background work after an absorbed turn-end normally takes its
-# next turn when that work exits, and that turn's own signals replace the
-# marker. Re-surface it once per PAUSE_RESURFACE_SECS, the declared-wait
-# cadence, so a wait that never ends cannot rot invisibly; confirmed endpoint
-# death has already taken the recovery path before this runs.
 handle_background_wait_stale() {  # <window> <task>
-  local win=$1 task=$2 age
-  age=$(age_of "$STATE/.bgwait-$task")
-  resurface_absorbed "$win" "$STATE/.bgwait-resurfaced-$task" "$age" \
-    "stale: $win (background wait ${age}s - the worker ended its turn with background work still running and has not taken a turn since, rechecked on a long cadence not a wedge; confirm the background job is still expected)"
+  local win=$1 task=$2 age verdict=0
+  crew_background_wait_evidence "$STATE" "$task" >/dev/null || verdict=$?
+  case "$verdict" in
+    2) clear_background_wait "$task" ;;
+    0)
+      age=$(age_of "$STATE/.bgwait-$task")
+      resurface_absorbed "$win" "$STATE/.bgwait-resurfaced-$task" "$age" \
+        "stale: $win (background wait ${age}s - the worker is still idle with background work running; confirm the job is still expected)"
+      ;;
+    *)
+      local reason="stale: $win (background wait ended without the worker resuming)"
+      fm_wake_append stale "$win" "$reason" || exit 1
+      clear_background_wait "$task"
+      wake "$reason"
+      ;;
+  esac
 }
 
 # Check and heartbeat cadence must survive actionable exits and restarts: the
@@ -1712,6 +1709,7 @@ EOF
       transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
       transition_rc=$?
       if [ "$transition_rc" -eq 3 ]; then
+        clear_background_wait "$task"
         if ! stopped_finished_endpoint "$task"; then
           wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
             "$transition"

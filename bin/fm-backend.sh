@@ -573,20 +573,11 @@ fm_backend_busy_state() {  # <backend> <target>
   esac
 }
 
-# fm_backend_background_wait: positive evidence that the harness in <target>,
-# whose turn ended at <turn-ended-epoch>, is waiting on background work it
-# started during that turn, such as Claude Code's `run_in_background` shells.
-# Two independent signals, either of which carries a positive verdict: a live
-# direct child of the agent process in another process group that started at
-# least FM_BACKGROUND_WAIT_MARGIN_SECS (default 2) before the turn ended
-# (fm_agent_process_detached_jobs, bin/fm-agent-process-lib.sh), or the
-# harness's own rendered background-job footer
-# (fm_harness_background_footer_match, bin/fm-composer-lib.sh).
-# Prints the evidence source (process-group|footer) and returns 0; returns 1
-# with no evidence, an unreadable endpoint, or an unsupported backend, so
-# callers treat absence as "not proven" and surface.
-# This is wake-suppression evidence only, never busy state.
-fm_backend_background_wait() {  # <backend> <target> <harness> <turn-ended-epoch>
+# fm_backend_background_wait: print process-group or footer for evidence of
+# work left by the caller's verified idle turn. A detached child must have
+# started inside that turn, at least two seconds before its end. The verified
+# Claude footer can stand alone only on the first turn of the incarnation.
+fm_backend_background_wait() {  # <backend> <target> <harness> <started> <ended> <first-turn>
   local backend=$1
   shift
   fm_backend_source "$backend" || return 1

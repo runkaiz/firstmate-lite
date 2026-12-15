@@ -14,7 +14,7 @@
 # Record file: state/<id>.busy-state - exactly one line, atomically replaced
 # by bin/fm-busy-event.sh (the only writer):
 #
-#   v1 gen=<token> seq=<uint> state=<busy|idle|unknown> source=<token> event=<token> ts=<epoch>
+#   v1 gen=<token> seq=<uint> state=<busy|idle|unknown> source=<token> event=<token> ts=<epoch> [started=<epoch>]
 #
 # Gen sidecar: state/<id>.busy-gen - one token minted when the task's busy
 # wiring is armed (fm-spawn, or a documented recovery re-arm). Every event
@@ -192,7 +192,7 @@ fm_busy_source_trusted() {  # <harness> <source>
 }
 
 # fm_busy_record_read: parse and validate state/<id>.busy-state against the
-# armed gen. Prints "<state> <source> <event> <seq> <ts>" for a valid record.
+# armed gen. Prints "<state> <source> <event> <seq> <ts> <started>" for a valid record.
 # Non-zero returns name the reason on stdout instead:
 #   missing      no record file (or no armed gen and no record)
 #   malformed    unparseable line, bad tokens, or a missing armed gen for an
@@ -200,7 +200,7 @@ fm_busy_source_trusted() {  # <harness> <source>
 #   gen-mismatch a record from a stale incarnation
 fm_busy_record_read() {  # <state-dir> <id>
   local state=$1 id=$2 rec gen line extra ver f
-  local r_gen='' r_seq='' r_state='' r_source='' r_event='' r_ts=''
+  local r_gen='' r_seq='' r_state='' r_source='' r_event='' r_ts='' r_started=0
   rec=$(fm_busy_record_path "$state" "$id")
   if [ ! -f "$rec" ]; then
     printf 'missing'
@@ -230,6 +230,7 @@ fm_busy_record_read() {  # <state-dir> <id>
       source=*) r_source=${f#source=} ;;
       event=*) r_event=${f#event=} ;;
       ts=*) r_ts=${f#ts=} ;;
+      started=*) r_started=${f#started=} ;;
       *) printf 'malformed'; return 1 ;;
     esac
   done
@@ -238,30 +239,38 @@ fm_busy_record_read() {  # <state-dir> <id>
   fm_busy_token_valid "$r_event" || { printf 'malformed'; return 1; }
   case "$r_seq" in ''|*[!0-9]*) printf 'malformed'; return 1 ;; esac
   case "$r_ts" in ''|*[!0-9]*) printf 'malformed'; return 1 ;; esac
+  case "$r_started" in ''|*[!0-9]*) printf 'malformed'; return 1 ;; esac
+  [ "$r_started" -le "$r_ts" ] || { printf 'malformed'; return 1; }
   case "$r_state" in busy|idle|unknown) : ;; *) printf 'malformed'; return 1 ;; esac
   if [ "$r_gen" != "$gen" ]; then
     printf 'gen-mismatch'
     return 1
   fi
-  printf '%s %s %s %s %s' "$r_state" "$r_source" "$r_event" "$r_seq" "$r_ts"
+  printf '%s %s %s %s %s %s' "$r_state" "$r_source" "$r_event" "$r_seq" "$r_ts" "$r_started"
 }
 
-# fm_busy_turn_started_at: print the epoch at which <id>'s current busy record
-# was written by its harness adapter (a trusted *-hook or *-ext source for the
-# task's <harness>), which is when the adapter last reported a run starting.
-# Fails for any record that is not busy, not adapter-written, untrusted, or
-# invalid, so the seed and recovery sources never date a turn.
-fm_busy_turn_started_at() {  # <state-dir> <id> <harness>
-  local out r_state r_source r_ts
+fm_busy_adapter_record() {  # <state-dir> <id> <harness>
+  local out source
   out=$(fm_busy_record_read "$1" "$2") || return 1
-  r_state=${out%% *}
-  out=${out#* }
-  r_source=${out%% *}
-  r_ts=${out##* }
-  [ "$r_state" = busy ] || return 1
-  case "$r_source" in *-hook|*-ext) ;; *) return 1 ;; esac
-  fm_busy_source_trusted "$3" "$r_source" || return 1
-  printf '%s' "$r_ts"
+  source=${out#* }
+  source=${source%% *}
+  case "$source" in *-hook|*-ext) ;; *) return 1 ;; esac
+  fm_busy_source_trusted "$3" "$source" || return 1
+  printf '%s' "$out"
+}
+
+fm_busy_stopped_turn() {  # <state-dir> <id> <harness> <turn-ended-epoch>
+  local out state source event seq ts started ended=$4
+  case "$ended" in ''|*[!0-9]*) return 1 ;; esac
+  out=$(fm_busy_adapter_record "$1" "$2" "$3") || return 1
+  read -r state source event seq ts started <<< "$out"
+  case "$state:$source:$event" in
+    idle:claude-hook:stop|idle:pi-ext:agent-settled|idle:omp-ext:agent-end) ;;
+    *) return 1 ;;
+  esac
+  [ "$started" -gt 0 ] && [ "$started" -le "$ended" ] || return 1
+  [ "$ts" -ge "$((ended - 2))" ] && [ "$ts" -le "$((ended + 2))" ] || return 1
+  printf '%s %s %s' "$started" "$seq" "$ts"
 }
 
 # fm_busy_agy_tail_busy: the AGY-only temporary rendered-tail fallback.

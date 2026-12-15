@@ -2531,16 +2531,9 @@ signal_crew_absorbable() {  # <file> ...
   return 0
 }
 
-# 0 when <task>'s turn-end only trails a `done:` firstmate has already been
-# woken for: a ship or scout whose current status is `done:` with no own open
-# decision, whose turn-end landed within FM_DONE_TRAILING_TURN_END_SECS (default
-# 600) of that last status append, and whose steering inbox holds no message,
-# pending or handled, written after it. A message written after the `done:` means
-# firstmate gave the finished worker more work, so its turn-end must surface.
-# Callers pass only a task whose status file is absent from the batch, so the
-# `done:` itself was classified, and surfaced as captain-relevant, earlier.
+# See docs/architecture.md for the trailing-completion wake policy.
 signal_turn_end_trails_done() {  # <state-dir> <task>
-  local dir=$1 task=$2 meta kind statusf turnf done_at ended bound msg msg_at
+  local dir=$1 task=$2 meta kind statusf turnf done_at ended turn started stopped msg msg_at bound=600
   meta="$dir/$task.meta"
   statusf="$dir/$task.status"
   turnf="$dir/$task.turn-ended"
@@ -2553,9 +2546,10 @@ signal_turn_end_trails_done() {  # <state-dir> <task>
   done_at=$(_fm_status_file_mtime "$statusf") || return 1
   ended=$(_fm_status_file_mtime "$turnf") || return 1
   case "$done_at$ended" in ''|*[!0-9]*) return 1 ;; esac
-  bound=${FM_DONE_TRAILING_TURN_END_SECS:-600}
-  case "$bound" in ''|*[!0-9]*) bound=600 ;; esac
-  [ "$ended" -ge "$done_at" ] && [ $(( ended - done_at )) -le "$bound" ] || return 1
+  [ "$ended" -ge "$done_at" ] && [ "$((ended - done_at))" -le "$bound" ] || return 1
+  turn=$(fm_busy_stopped_turn "$dir" "$task" "$(grep '^harness=' "$meta" | tail -1 | cut -d= -f2-)" "$ended") || return 1
+  read -r started _ stopped <<< "$turn"
+  [ "$done_at" -gt "$started" ] && [ "$done_at" -le "$stopped" ] || return 1
   for msg in "$dir/$task.inbox"/*.msg "$dir/$task.inbox/handled"/*.msg; do
     [ -e "$msg" ] || continue
     msg_at=$(_fm_status_file_mtime "$msg") || return 1
@@ -2564,14 +2558,8 @@ signal_turn_end_trails_done() {  # <state-dir> <task>
   return 0
 }
 
-# Print the evidence source and return 0 when <task>'s worker is idle on
-# background work it started before its latest turn-end; fm_backend_background_wait
-# (bin/fm-backend.sh) owns the evidence contract. Scoped to ships and scouts on
-# Claude Code, the harness whose background-shell signals are verified
-# (docs/verification/runtime-backends.md). Returns 1 without the backend
-# library, so a caller without it surfaces.
 crew_background_wait_evidence() {  # <state-dir> <task>
-  local dir=$1 task=$2 meta kind harness backend target ended
+  local dir=$1 task=$2 meta kind harness backend target ended turn started seq activity busy first=no
   meta="$dir/$task.meta"
   [ -f "$meta" ] && [ ! -L "$meta" ] || return 1
   command -v fm_backend_background_wait >/dev/null 2>&1 || return 1
@@ -2582,7 +2570,19 @@ crew_background_wait_evidence() {  # <state-dir> <task>
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
   [ -n "$target" ] || return 1
+  [ "$backend" = herdr ] && fm_backend_source "$backend" || return 1
+  activity=$(fm_backend_herdr_agent_state "$target" activity)
+  busy=$(fm_busy_adapter_record "$dir" "$task" "$harness") || busy=
+  case "$activity:${busy%% *}" in
+    working:*|idle:busy|done:busy) return 2 ;;
+    idle:*|done:*) ;;
+    *) return 1 ;;
+  esac
+  [ -z "$(status_own_open_decisions "$dir/$task.status")" ] || return 1
   ended=$(_fm_status_file_mtime "$dir/$task.turn-ended") || return 1
-  fm_backend_background_wait "$backend" "$target" "$harness" "$ended"
+  turn=$(fm_busy_stopped_turn "$dir" "$task" "$harness" "$ended") || return 1
+  read -r started seq _ <<< "$turn"
+  [ "$seq" -gt 3 ] || first=yes
+  fm_backend_background_wait "$backend" "$target" "$harness" "$started" "$ended" "$first"
 }
 

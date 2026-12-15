@@ -14,7 +14,7 @@
 #       the old gen are rejected as stale from then on.
 #
 #   apply <state-dir> <id> <busy|idle|unknown> (--gen G | --current-gen)
-#         --source S --event E
+#         --source S --event E [--prompt-stdin]
 #       Append one lifecycle event: validate the gen against the armed
 #       sidecar, advance seq under the lock, atomically replace the record.
 #       Adapter wiring passes the exact --gen embedded at arm time, so a
@@ -74,6 +74,8 @@ GEN=
 USE_CURRENT_GEN=0
 SOURCE=
 EVENT=
+PROMPT_STDIN=0
+STARTED=0
 if [ "$CMD" = apply ]; then
   NEW_STATE=${1:-}
   case "$NEW_STATE" in busy|idle|unknown) shift ;; *) usage ;; esac
@@ -89,6 +91,7 @@ while [ $# -gt 0 ]; do
     --current-gen) USE_CURRENT_GEN=1; shift ;;
     --source) SOURCE=${2:-}; shift 2 || usage ;;
     --event) EVENT=${2:-}; shift 2 || usage ;;
+    --prompt-stdin) PROMPT_STDIN=1; shift ;;
     *) usage ;;
   esac
 done
@@ -99,6 +102,18 @@ if [ "$CMD" = apply ] || [ "$CMD" = arm ]; then
 fi
 
 [ "$CMD" != progress ] || [ "$USE_CURRENT_GEN" = 0 ] || usage
+
+if [ "$PROMPT_STDIN" = 1 ]; then
+  [ "$CMD:$NEW_STATE:$SOURCE:$EVENT" = apply:busy:claude-hook:user-prompt-submit ] || usage
+  STARTED=$(date +%s)
+  # shellcheck source=/dev/null
+  . "$SCRIPT_DIR/fm-task-inbox-lib.sh"
+  doorbell=$(fm_task_inbox_doorbell_line "$STATE/$ID.inbox/001.msg") || doorbell=
+  if [ -n "$doorbell" ] && jq -e --arg doorbell "$doorbell" \
+    '.hook_event_name == "UserPromptSubmit" and .prompt == $doorbell' >/dev/null 2>&1; then
+    EVENT=inbox-doorbell
+  fi
+fi
 
 REC=$(fm_busy_record_path "$STATE" "$ID")
 GEN_FILE=$(fm_busy_gen_path "$STATE" "$ID")
@@ -145,10 +160,14 @@ lock_acquire() {
 lock_release() { rmdir "$LOCK" 2>/dev/null || true; }
 
 write_record() {  # <gen> <seq>
-  local tmp
+  local tmp now
   tmp="$REC.tmp.$$"
-  printf 'v1 gen=%s seq=%s state=%s source=%s event=%s ts=%s\n' \
-    "$1" "$2" "$NEW_STATE" "$SOURCE" "$EVENT" "$(date +%s)" > "$tmp" || return 1
+  now=$(date +%s)
+  if [ "$NEW_STATE" = busy ] && [ "$STARTED" -eq 0 ]; then
+    STARTED=$now
+  fi
+  printf 'v1 gen=%s seq=%s state=%s source=%s event=%s ts=%s started=%s\n' \
+    "$1" "$2" "$NEW_STATE" "$SOURCE" "$EVENT" "$now" "$STARTED" > "$tmp" || return 1
   mv -f "$tmp" "$REC"
 }
 
@@ -225,18 +244,26 @@ if [ "$CMD" = progress ]; then
   exit 0
 fi
 OLD_SEQ=0
-if [ -f "$REC" ]; then
-  old_line=$(head -n 1 "$REC" 2>/dev/null || true)
-  case "$old_line" in
-    *" gen=$GEN "*)
-      old_seq_field=${old_line##* seq=}
-      old_seq_field=${old_seq_field%% *}
-      case "$old_seq_field" in
-        ''|*[!0-9]*) OLD_SEQ=0 ;;
-        *) OLD_SEQ=$old_seq_field ;;
-      esac
-      ;;
-  esac
+if previous=$(fm_busy_record_read "$STATE" "$ID"); then
+  read -r old_state old_source _ OLD_SEQ old_ts old_started <<< "$previous"
+  if [ "$NEW_STATE:$old_state" = idle:busy ]; then
+    case "$old_source:$SOURCE" in
+      claude-hook:claude-hook|pi-ext:pi-ext|omp-ext:omp-ext|fm-spawn:claude-hook|fm-spawn:pi-ext|fm-spawn:omp-ext)
+        STARTED=$old_started
+        [ "$STARTED" -gt 0 ] || STARTED=$old_ts ;;
+    esac
+  fi
+else
+  if [ -f "$REC" ]; then
+    old_line=$(head -n 1 "$REC" 2>/dev/null || true)
+    case "$old_line" in
+      *" gen=$GEN "*)
+        old_seq_field=${old_line##* seq=}
+        old_seq_field=${old_seq_field%% *}
+        case "$old_seq_field" in ''|*[!0-9]*) ;; *) OLD_SEQ=$old_seq_field ;; esac
+        ;;
+    esac
+  fi
 fi
 write_record "$GEN" $((OLD_SEQ + 1)) || {
   lock_release

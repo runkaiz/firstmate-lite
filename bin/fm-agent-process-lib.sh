@@ -91,7 +91,7 @@ fm_agent_process_etime_secs() {  # <etime>
 
 # fm_agent_process_detached_jobs: count the live direct children of
 # <agent-pid> that run in a process group other than the agent's own and that
-# had already started <min-age> seconds ago.
+# had already started between <min-age> and <max-age> seconds ago.
 # This is a kernel fact, not rendered text: an agent's long-lived helpers (MCP
 # servers, its pane foreground group) share its process group, while a job a
 # harness detached into its own group or session - Claude Code's
@@ -101,10 +101,12 @@ fm_agent_process_etime_secs() {  # <etime>
 # <min-age> lets a caller exclude anything the turn-end itself started.
 # Zombies are excluded. Prints the count (0 included) and returns 0; returns 1
 # when the process table cannot be read or the agent is not live.
-fm_agent_process_detached_jobs() {  # <agent-pid> <min-age-secs>
-  local agent=$1 min_age=$2 rows agent_pgid pid ppid pgid stat etime age count=0
+fm_agent_process_detached_jobs() {  # <agent-pid> <min-age-secs> [max-age-secs]
+  local agent=$1 min_age=$2 max_age=${3:-2147483647} rows agent_pgid pid ppid pgid stat etime age count=0
   case "$agent" in ''|*[!0-9]*) return 1 ;; esac
   case "$min_age" in ''|*[!0-9]*) return 1 ;; esac
+  case "$max_age" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$max_age" -ge "$min_age" ] || return 1
   rows=$(LC_ALL=C ps -A -o pid= -o ppid= -o pgid= -o stat= -o etime= 2>/dev/null) || return 1
   agent_pgid=$(printf '%s\n' "$rows" | awk -v p="$agent" '$1 == p { print $3; exit }')
   [ -n "$agent_pgid" ] || return 1
@@ -113,7 +115,7 @@ fm_agent_process_detached_jobs() {  # <agent-pid> <min-age-secs>
     [ "$pgid" != "$agent_pgid" ] || continue
     case "$stat" in Z*) continue ;; esac
     age=$(fm_agent_process_etime_secs "$etime") || continue
-    [ "$age" -ge "$min_age" ] || continue
+    [ "$age" -ge "$min_age" ] && [ "$age" -le "$max_age" ] || continue
     count=$((count + 1))
   done <<ROWS
 $rows
