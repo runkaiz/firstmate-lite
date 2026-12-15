@@ -750,8 +750,11 @@ This applies only to agents Firstmate launches; the captain's own primary Firstm
 
 ### Worker service tier
 
-Canonical Codex ships and scouts always launch with `service_tier="default"`, and canonical Claude launches always carry `CLAUDE_CODE_DISABLE_FAST_MODE=1`, because Claude's fast mode spends separate paid usage credits outside the measured subscription allowance.
-Firstmate provides no configuration or flag to change either control; [`fm-spawn.sh`](../bin/fm-spawn.sh)'s header owns the recorded launch-profile evidence.
+When Firstmate builds a Codex worker command, it passes `service_tier="default"` on spawn and relaunch.
+For Claude worker commands it builds, Firstmate sets `CLAUDE_CODE_DISABLE_FAST_MODE=1` because Claude's fast mode spends separate paid usage credits outside the measured subscription allowance.
+Firstmate provides no configuration or flag to change either control.
+Raw launch commands supply their own service settings.
+The [`fm-spawn.sh`](../bin/fm-spawn.sh) header defines what the launch profile records about those settings.
 
 ### Commit attribution
 
