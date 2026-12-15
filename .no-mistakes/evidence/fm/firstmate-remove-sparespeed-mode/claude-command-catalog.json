@@ -1,0 +1,7 @@
+{
+  "interface": "Claude Code stream-json initialize",
+  "known_skill": "/ahoy",
+  "known_skill_available": true,
+  "removed_command": "/sparespeed",
+  "removed_command_available": false
+}

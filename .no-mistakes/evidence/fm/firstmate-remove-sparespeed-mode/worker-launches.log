@@ -1,0 +1,59 @@
+Legacy worker-fast-mode flag is present.
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/fm-lab.aG1UcE/data/codex-ship/brief.md (ship, mode=local-only)
+Exit status (brief-codex-ship): 0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/fm-lab.aG1UcE
+Preparing worktree (detached HEAD 2e2b987)
+HEAD is now at 2e2b987 fixture
+native allocation task=codex-ship source_ref=refs/heads/main base=2e2b987c0f8e9e7b91684c53e5ea9e68d924b98b worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/codex-ship/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=gpt-5.4 requested_effort=default model_control=flag effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned codex-ship harness=codex kind=ship mode=local-only yolo=off window=fm-lab-spare-removal-1061486-13266:w3:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/codex-ship/worktree
+Exit status (spawn-codex-ship): 0
+launch_service_control=codex-default
+{"name":"codex","default_service":true,"fast_service":false,"fast_mode_enable":false}
+true
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/fm-lab.aG1UcE/data/codex-scout/brief.md (scout)
+Exit status (brief-codex-scout): 0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/fm-lab.aG1UcE
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Preparing worktree (detached HEAD 2e2b987)
+HEAD is now at 2e2b987 fixture
+native allocation task=codex-scout source_ref=refs/heads/main base=2e2b987c0f8e9e7b91684c53e5ea9e68d924b98b worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/codex-scout/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=gpt-5.4 requested_effort=default model_control=flag effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned codex-scout harness=codex kind=scout window=fm-lab-spare-removal-1061486-13266:w4:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/codex-scout/worktree
+Exit status (spawn-codex-scout): 0
+launch_service_control=codex-default
+{"name":"codex","default_service":true,"fast_service":false,"fast_mode_enable":false}
+true
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/fm-lab.aG1UcE/data/claude-ship/brief.md (ship, mode=local-only)
+Exit status (brief-claude-ship): 0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/fm-lab.aG1UcE
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+Preparing worktree (detached HEAD 2e2b987)
+HEAD is now at 2e2b987 fixture
+native allocation task=claude-ship source_ref=refs/heads/main base=2e2b987c0f8e9e7b91684c53e5ea9e68d924b98b worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/claude-ship/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=claude-fast-disabled effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned claude-ship harness=claude kind=ship mode=local-only yolo=off window=fm-lab-spare-removal-1061486-13266:w5:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/claude-ship/worktree
+Exit status (spawn-claude-ship): 0
+launch_service_control=claude-fast-disabled
+{"name":"claude","default_service":false,"fast_service":false,"fast_mode_enable":false}
+Live Claude process has CLAUDE_CODE_DISABLE_FAST_MODE=1
+launch_service_control=codex-fast
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/fm-lab.aG1UcE
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+launch-profile: requested_model=gpt-5.4 requested_effort=default model_control=flag effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned codex-ship harness=codex kind=ship mode=local-only yolo=off window=fm-lab-spare-removal-1061486-13266:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/codex-ship/worktree
+Exit status (relaunch): 0
+launch_service_control=codex-default
+{"name":"codex","default_service":true,"fast_service":false,"fast_mode_enable":false}
+true
+worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9VHF0DRJFC3HK78H4HNW50W/.fm-sparespeed-scratch/copies/codex-ship/worktree
+Retired Codex quota probe calls across ship, scout and relaunch: 0
