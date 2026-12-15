@@ -14,7 +14,7 @@
 #       the old gen are rejected as stale from then on.
 #
 #   apply <state-dir> <id> <busy|idle|unknown> (--gen G | --current-gen)
-#         --source S --event E [--prompt-stdin]
+#         --source S --event E
 #       Append one lifecycle event: validate the gen against the armed
 #       sidecar, advance seq under the lock, atomically replace the record.
 #       Adapter wiring passes the exact --gen embedded at arm time, so a
@@ -74,8 +74,8 @@ GEN=
 USE_CURRENT_GEN=0
 SOURCE=
 EVENT=
-PROMPT_STDIN=0
 STARTED=0
+JOBS=-1
 if [ "$CMD" = apply ]; then
   NEW_STATE=${1:-}
   case "$NEW_STATE" in busy|idle|unknown) shift ;; *) usage ;; esac
@@ -91,7 +91,6 @@ while [ $# -gt 0 ]; do
     --current-gen) USE_CURRENT_GEN=1; shift ;;
     --source) SOURCE=${2:-}; shift 2 || usage ;;
     --event) EVENT=${2:-}; shift 2 || usage ;;
-    --prompt-stdin) PROMPT_STDIN=1; shift ;;
     *) usage ;;
   esac
 done
@@ -103,16 +102,10 @@ fi
 
 [ "$CMD" != progress ] || [ "$USE_CURRENT_GEN" = 0 ] || usage
 
-if [ "$PROMPT_STDIN" = 1 ]; then
-  [ "$CMD:$NEW_STATE:$SOURCE:$EVENT" = apply:busy:claude-hook:user-prompt-submit ] || usage
-  STARTED=$(date +%s)
-  # shellcheck source=/dev/null
-  . "$SCRIPT_DIR/fm-task-inbox-lib.sh"
-  doorbell=$(fm_task_inbox_doorbell_line "$STATE/$ID.inbox/001.msg") || doorbell=
-  if [ -n "$doorbell" ] && jq -e --arg doorbell "$doorbell" \
-    '.hook_event_name == "UserPromptSubmit" and .prompt == $doorbell' >/dev/null 2>&1; then
-    EVENT=inbox-doorbell
-  fi
+if [ "$CMD:$NEW_STATE:$SOURCE:$EVENT" = apply:busy:claude-hook:user-prompt-submit ]; then
+  # shellcheck source=bin/fm-agent-process-lib.sh
+  . "$SCRIPT_DIR/fm-agent-process-lib.sh"
+  JOBS=$(fm_agent_process_claude_hook_baseline "$$") || JOBS=-1
 fi
 
 REC=$(fm_busy_record_path "$STATE" "$ID")
@@ -162,12 +155,14 @@ lock_release() { rmdir "$LOCK" 2>/dev/null || true; }
 write_record() {  # <gen> <seq>
   local tmp now
   tmp="$REC.tmp.$$"
-  now=$(date +%s)
-  if [ "$NEW_STATE" = busy ] && [ "$STARTED" -eq 0 ]; then
+  now=$(fm_busy_time_us) || return 1
+  if [ "$NEW_STATE" = busy ]; then
     STARTED=$now
   fi
-  printf 'v1 gen=%s seq=%s state=%s source=%s event=%s ts=%s started=%s\n' \
-    "$1" "$2" "$NEW_STATE" "$SOURCE" "$EVENT" "$now" "$STARTED" > "$tmp" || return 1
+  printf 'v1 gen=%s seq=%s state=%s source=%s event=%s ts=%d.%06d started=%d.%06d jobs=%s\n' \
+    "$1" "$2" "$NEW_STATE" "$SOURCE" "$EVENT" \
+    "$((now / 1000000))" "$((now % 1000000))" \
+    "$((STARTED / 1000000))" "$((STARTED % 1000000))" "$JOBS" > "$tmp" || return 1
   mv -f "$tmp" "$REC"
 }
 
@@ -245,12 +240,12 @@ if [ "$CMD" = progress ]; then
 fi
 OLD_SEQ=0
 if previous=$(fm_busy_record_read "$STATE" "$ID"); then
-  read -r old_state old_source _ OLD_SEQ old_ts old_started <<< "$previous"
+  read -r old_state old_source _ OLD_SEQ _ old_started old_jobs <<< "$previous"
   if [ "$NEW_STATE:$old_state" = idle:busy ]; then
     case "$old_source:$SOURCE" in
       claude-hook:claude-hook|pi-ext:pi-ext|omp-ext:omp-ext|fm-spawn:claude-hook|fm-spawn:pi-ext|fm-spawn:omp-ext)
         STARTED=$old_started
-        [ "$STARTED" -gt 0 ] || STARTED=$old_ts ;;
+        JOBS=$old_jobs ;;
     esac
   fi
 else

@@ -757,7 +757,7 @@ FM_CLAUDE_LIVE_E2E=1 tests/fm-claude-background-wait-live-e2e.test.sh
 ok - Claude 2.1.348 (Claude Code): a still-running background shell is a detached child at turn end, and a foreground-only turn leaves none
 ```
 
-The same day, a Herdr-hosted Claude Code worker pane showed the rendered half, the footer cell `⏵⏵ bypass permissions on · 1 shell · esc to interrupt`, which `fm_harness_background_footer_match` in `bin/fm-composer-lib.sh` matches.
+The same day, a Herdr-hosted Claude Code worker pane showed the rendered half, the footer cell `⏵⏵ bypass permissions on · 1 shell · esc to interrupt`, which `fm_harness_background_footer_count` in `bin/fm-composer-lib.sh` matches.
 Refresh this record with the command above after a Claude Code upgrade.
 The portable regressions in `tests/fm-watch-triage.test.sh` pin each signal alone with real processes.
 

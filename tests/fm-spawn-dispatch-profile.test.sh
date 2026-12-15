@@ -1011,8 +1011,11 @@ const gen = readFileSync(genFile, "utf8").trim();
 const busy = () => {
   const [version, ...fields] = readFileSync(join(stateDir, process.env.TASK_ID + ".busy-state"), "utf8").trim().split(" ");
   assert.equal(version, "v1");
-  const { ts, ...record } = Object.fromEntries(fields.map((field) => field.split("=")));
-  assert.match(ts, /^\d+$/);
+  const { ts, started, jobs, ...record } = Object.fromEntries(fields.map((field) => field.split("=")));
+  assert.match(ts, /^\d+\.\d{6}$/);
+  assert.match(started, /^\d+\.\d{6}$/);
+  assert.ok(Number(started) > 0 && Number(started) <= Number(ts));
+  assert.equal(jobs, "-1");
   return record;
 };
 const seeded = busy();

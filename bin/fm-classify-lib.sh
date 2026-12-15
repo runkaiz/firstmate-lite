@@ -2533,33 +2533,35 @@ signal_crew_absorbable() {  # <file> ...
 
 # See docs/architecture.md for the trailing-completion wake policy.
 signal_turn_end_trails_done() {  # <state-dir> <task>
-  local dir=$1 task=$2 meta kind statusf turnf done_at ended turn started stopped msg msg_at bound=600
+  local dir=$1 task=$2 meta kind harness statusf turnf done_at ended turn started stopped msg msg_at bound=600000000
   meta="$dir/$task.meta"
   statusf="$dir/$task.status"
   turnf="$dir/$task.turn-ended"
   [ -f "$meta" ] && [ ! -L "$meta" ] && [ -f "$statusf" ] || return 1
   kind=$(grep '^kind=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
   case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
+  harness=$(grep '^harness=' "$meta" 2>/dev/null | tail -1 | cut -d= -f2-)
+  case "$harness" in claude*|pi|omp) ;; *) return 1 ;; esac
   [ "$(status_line_verb "$(status_current_line "$statusf" "${kind:-ship}")")" = "done" ] || return 1
   [ "$(status_line_verb "$(last_status_line "$statusf")")" = "done" ] || return 1
   [ -z "$(status_own_open_decisions "$statusf")" ] || return 1
-  done_at=$(_fm_status_file_mtime "$statusf") || return 1
-  ended=$(_fm_status_file_mtime "$turnf") || return 1
+  done_at=$(fm_busy_time_us "$statusf") || return 1
+  ended=$(fm_busy_time_us "$turnf") || return 1
   case "$done_at$ended" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$ended" -ge "$done_at" ] && [ "$((ended - done_at))" -le "$bound" ] || return 1
-  turn=$(fm_busy_stopped_turn "$dir" "$task" "$(grep '^harness=' "$meta" | tail -1 | cut -d= -f2-)" "$ended") || return 1
-  read -r started _ stopped <<< "$turn"
-  [ "$done_at" -gt "$started" ] && [ "$done_at" -le "$stopped" ] || return 1
+  [ "$ended" -gt "$done_at" ] && [ "$((ended - done_at))" -le "$bound" ] || return 1
+  turn=$(fm_busy_stopped_turn "$dir" "$task" "$harness" "$ended") || return 1
+  read -r started _ stopped _ <<< "$turn"
+  [ "$done_at" -gt "$started" ] && [ "$done_at" -lt "$stopped" ] || return 1
   for msg in "$dir/$task.inbox"/*.msg "$dir/$task.inbox/handled"/*.msg; do
     [ -e "$msg" ] || continue
-    msg_at=$(_fm_status_file_mtime "$msg") || return 1
+    msg_at=$(fm_busy_time_us "$msg") || return 1
     [ "$msg_at" -lt "$done_at" ] || return 1
   done
   return 0
 }
 
 crew_background_wait_evidence() {  # <state-dir> <task>
-  local dir=$1 task=$2 meta kind harness backend target ended turn started seq activity busy first=no
+  local dir=$1 task=$2 meta kind harness backend target ended turn started seq jobs activity busy
   meta="$dir/$task.meta"
   [ -f "$meta" ] && [ ! -L "$meta" ] || return 1
   command -v fm_backend_background_wait >/dev/null 2>&1 || return 1
@@ -2579,10 +2581,12 @@ crew_background_wait_evidence() {  # <state-dir> <task>
     *) return 1 ;;
   esac
   [ -z "$(status_own_open_decisions "$dir/$task.status")" ] || return 1
-  ended=$(_fm_status_file_mtime "$dir/$task.turn-ended") || return 1
+  ended=$(fm_busy_time_us "$dir/$task.turn-ended") || return 1
   turn=$(fm_busy_stopped_turn "$dir" "$task" "$harness" "$ended") || return 1
-  read -r started seq _ <<< "$turn"
-  [ "$seq" -gt 3 ] || first=yes
-  fm_backend_background_wait "$backend" "$target" "$harness" "$started" "$ended" "$first"
+  read -r started seq _ jobs <<< "$turn"
+  if [ "$jobs" -eq -1 ] && [ "$seq" -le 3 ]; then
+    jobs=0
+  fi
+  fm_backend_background_wait "$backend" "$target" "$harness" "$started" "$ended" "$jobs"
 }
 

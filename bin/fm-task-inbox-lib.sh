@@ -52,10 +52,9 @@
 # caller owns the busy and recovery-grade endpoint checks: due actions deferred
 # by a busy pane consume a separate durable consecutive-poll budget,
 # FM_TASK_INBOX_BUSY_MAX. At that bound the same escalation path surfaces a
-# stuck-busy reason without typing. An adapter-confirmed doorbell turn can
-# defer that budget for up to one hour after enqueue. A non-busy due check or
-# acknowledgement resets the budget. Fire-and-forget retries stay outside it.
-# A positively dead or missing endpoint escalates directly.
+# stuck-busy reason without typing. A non-busy due check or acknowledgement
+# resets the budget. Fire-and-forget retries stay outside it. A positively
+# dead or missing endpoint escalates directly.
 # This library owns the schedule, durable budgets, and escalation marker.
 # If delivery-attempt or busy-deferral bookkeeping fails while the record remains unhandled,
 # the caller surfaces that failure instead of retrying silently; a concurrently
@@ -119,14 +118,6 @@ fm_task_inbox_busy_max() {
     m=$FM_TASK_INBOX_BUSY_MAX_DEFAULT
   fi
   printf '%s' "$m"
-}
-
-fm_task_inbox_busy_is_progress() {  # <record-path> <trusted-adapter-record>
-  local rec=$1 state source event started written progress_max=3600
-  read -r state source event _ _ started <<< "$2"
-  [ "$state:$source:$event" = busy:claude-hook:inbox-doorbell ] || return 1
-  written=$(fm_path_mtime "$rec") || return 1
-  [ "$started" -gt "$written" ] && [ "$(fm_path_age "$rec")" -lt "$progress_max" ]
 }
 
 # Persist before returning the new count, so a fresh watcher continues the same
@@ -328,7 +319,7 @@ fm_task_inbox_doorbell_line() {  # <record-path>
     ''|*[![:print:]]*) return 1 ;;
   esac
   quoted=$(printf '%s' "$name" | sed "s/'/'\\\\''/g")
-  printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox, read and act on each in numeric order, then mv each into its handled/." \
+  printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox, read each in numeric order, mv it into handled/, then act on it." \
     "$quoted"
 }
 

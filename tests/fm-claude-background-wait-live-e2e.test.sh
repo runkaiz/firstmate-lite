@@ -39,6 +39,12 @@ cat > "$PROJECT/probe.sh" <<'SH'
 #!/usr/bin/env bash
 # Stop hook: record how many detached children the claude process has.
 cat >/dev/null 2>&1 || true
+if [ "${1:-}" = baseline ]; then
+  . "$FM_BG_LIVE_ROOT/bin/fm-agent-process-lib.sh"
+  count=$(fm_agent_process_claude_hook_baseline "$$") || count=unreadable
+  printf '%s\n' "$count" >> "$FM_BG_LIVE_OUT.baseline"
+  exit 0
+fi
 pid=$$
 while [ -n "$pid" ] && [ "$pid" -gt 1 ]; do
   case "$(ps -o comm= -p "$pid" 2>/dev/null)" in *claude*) break ;; esac
@@ -53,6 +59,9 @@ chmod +x "$PROJECT/probe.sh"
 cat > "$PROJECT/.claude/settings.local.json" <<'JSON'
 {
   "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR/probe.sh\" baseline" } ] }
+    ],
     "Stop": [
       { "hooks": [ { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/probe.sh" } ] }
     ]
@@ -73,6 +82,8 @@ run_turn() {  # <out-file> <prompt>
 BACKGROUND_PROMPT='Use the Bash tool exactly twice and no other tool. First call: command `sleep 60` with run_in_background set to true. Second call: command `sleep 4` in the foreground. Then reply with exactly OK and stop without waiting for the background command.'
 run_turn "$LAB/background.count" "$BACKGROUND_PROMPT" \
   || fail "Claude $CLAUDE_VERSION background-shell turn failed: $(tail -20 "$LAB/background.count.transcript")"
+baseline=$(head -1 "$LAB/background.count.baseline" 2>/dev/null || true)
+[ "$baseline" = 0 ] || fail "Claude $CLAUDE_VERSION: the opening prompt did not report an empty detached-job baseline: '$baseline'"
 first=$(head -1 "$LAB/background.count" 2>/dev/null || true)
 case "$first" in
   ''|unreadable|*[!0-9]*) fail "Claude $CLAUDE_VERSION: the Stop hook probe recorded no count: '$first'" ;;

@@ -101,8 +101,8 @@ fm_agent_process_etime_secs() {  # <etime>
 # <min-age> lets a caller exclude anything the turn-end itself started.
 # Zombies are excluded. Prints the count (0 included) and returns 0; returns 1
 # when the process table cannot be read or the agent is not live.
-fm_agent_process_detached_jobs() {  # <agent-pid> <min-age-secs> [max-age-secs]
-  local agent=$1 min_age=$2 max_age=${3:-2147483647} rows agent_pgid pid ppid pgid stat etime age count=0
+fm_agent_process_detached_jobs() {  # <agent-pid> <min-age-secs> [max-age-secs] [excluded-pid]
+  local agent=$1 min_age=$2 max_age=${3:-2147483647} excluded=${4:-} rows agent_pgid pid ppid pgid stat etime age count=0
   case "$agent" in ''|*[!0-9]*) return 1 ;; esac
   case "$min_age" in ''|*[!0-9]*) return 1 ;; esac
   case "$max_age" in ''|*[!0-9]*) return 1 ;; esac
@@ -111,7 +111,7 @@ fm_agent_process_detached_jobs() {  # <agent-pid> <min-age-secs> [max-age-secs]
   agent_pgid=$(printf '%s\n' "$rows" | awk -v p="$agent" '$1 == p { print $3; exit }')
   [ -n "$agent_pgid" ] || return 1
   while read -r pid ppid pgid stat etime; do
-    [ "$ppid" = "$agent" ] || continue
+    [ "$ppid" = "$agent" ] && [ "$pid" != "$excluded" ] || continue
     [ "$pgid" != "$agent_pgid" ] || continue
     case "$stat" in Z*) continue ;; esac
     age=$(fm_agent_process_etime_secs "$etime") || continue
@@ -121,4 +121,21 @@ fm_agent_process_detached_jobs() {  # <agent-pid> <min-age-secs> [max-age-secs]
 $rows
 ROWS
   printf '%s' "$count"
+}
+
+fm_agent_process_claude_hook_baseline() {  # <hook-pid>
+  local parent child
+  parent=$1
+  while [ "$parent" -gt 1 ]; do
+    case "$(LC_ALL=C ps -o comm= -p "$parent" 2>/dev/null)" in
+      claude|*/claude)
+        fm_agent_process_detached_jobs "$parent" 0 "" "$child"
+        return $?
+        ;;
+    esac
+    child=$parent
+    parent=$(LC_ALL=C ps -o ppid= -p "$child" 2>/dev/null | tr -d ' ') || return 1
+    case "$parent" in ''|*[!0-9]*) return 1 ;; esac
+  done
+  return 1
 }

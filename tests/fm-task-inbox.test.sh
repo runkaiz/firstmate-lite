@@ -125,7 +125,7 @@ test_write_is_durable_and_exact() {
   assert_contains "$doorbell" "list \"\$FM_TASK_INBOX\"/*.msg" "doorbell should list all unhandled records through FM_TASK_INBOX"
   assert_contains "$doorbell" "'t1.inbox' steering inbox" "doorbell should quote and name the inbox"
   assert_contains "$doorbell" "numeric order" "doorbell should require ordered processing"
-  assert_contains "$doorbell" "handled/" "doorbell should name the handled dir"
+  assert_contains "$doorbell" "mv it into handled/, then act on it" "doorbell should require acknowledgement before action"
   assert_contains "$doorbell" "Firstmate instruction waiting" "doorbell should be self-describing"
   case "$doorbell" in
     *$'\n'*) fail "the doorbell must be a single line" ;;
@@ -682,50 +682,20 @@ claude_busy_case() {  # <name>
   printf 'working on it\n' > "$dir/busy.capture"
   printf '%s' "$dir"
 }
-claude_prompt_submit() {  # <dir> <prompt>
-  jq -cn --arg prompt "$2" '{hook_event_name:"UserPromptSubmit",prompt:$prompt}' |
-    "$ROOT/bin/fm-busy-event.sh" apply "$1/state" t1 busy --current-gen --source claude-hook \
-      --event user-prompt-submit --prompt-stdin || fail "could not record Claude prompt submission"
-}
-
-test_watcher_busy_progress_after_delivery_is_not_stuck() {
-  local dir rec i doorbell
-  dir=$(claude_busy_case busy-progress)
+test_watcher_submitted_doorbell_still_spends_busy_budget() {
+  local dir rec
+  dir=$(claude_busy_case busy-submitted-doorbell)
   rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "please continue")
   perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or exit 1' "$(( $(date +%s) - 5 ))" "$rec" \
-    || fail "could not give enqueue and submission distinct timestamps"
-  doorbell=$(inbox_lib "$dir/state" fm_task_inbox_doorbell_line "$rec")
-  claude_prompt_submit "$dir" "$doorbell"
-  for i in 1 2 3 4; do
-    busy_steer_check "$dir"
-  done
-  [ ! -s "$dir/state/.wake-queue" ] \
-    || fail "a worker processing the submitted doorbell was escalated as stuck-busy:"$'\n'"$(cat "$dir/state/.wake-queue")"
-  [ ! -s "$dir/send.log" ] || fail "a progressing busy worker was typed into"
-  [ ! -e "$dir/state/t1.inbox/.busy-state" ] || fail "confirmed busy checks spent the stuck-busy budget"
-  perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or exit 1' "$(( $(date +%s) - 3660 ))" "$rec" \
     || fail "could not age the steer"
-  busy_steer_check "$dir"
-  busy_steer_check "$dir"
-  grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
-    || fail "a message past the progress ceiling never escalated"
-  pass "watcher: a turn opened by the submitted doorbell defers the busy budget up to its ceiling"
-}
-
-test_watcher_busy_run_before_delivery_still_stuck() {
-  local dir rec doorbell
-  dir=$(claude_busy_case busy-before-delivery)
-  doorbell=$(inbox_lib "$dir/state" fm_task_inbox_doorbell_line "$dir/state/t1.inbox/001.msg")
-  claude_prompt_submit "$dir" "$doorbell"
-  sleep 1.1
-  rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "please continue")
-  [ -f "$rec" ] || fail "could not write the steer"
+  "$ROOT/bin/fm-busy-event.sh" apply "$dir/state" t1 busy --current-gen --source claude-hook \
+    --event inbox-doorbell || fail "could not seed a retained doorbell event"
   busy_steer_check "$dir"
   [ ! -s "$dir/state/.wake-queue" ] || fail "first busy deferral must wait"
   busy_steer_check "$dir"
   grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
-    || fail "a doorbell run already under way before enqueue did not escalate as stuck-busy"
-  pass "watcher: even a confirmed doorbell turn keeps its busy budget for newer unread steers"
+    || fail "the retained submission event masked an unread steer"
+  pass "watcher: even a recorded doorbell submission spends the unread busy budget"
 }
 
 test_watcher_unrelated_busy_turn_spends_budget() {
@@ -734,7 +704,8 @@ test_watcher_unrelated_busy_turn_spends_budget() {
   rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "please continue")
   perl -e 'utime $ARGV[0], $ARGV[0], $ARGV[1] or exit 1' "$(( $(date +%s) - 5 ))" "$rec" \
     || fail "could not give enqueue and submission distinct timestamps"
-  claude_prompt_submit "$dir" 'Please inspect this other issue'
+  "$ROOT/bin/fm-busy-event.sh" apply "$dir/state" t1 busy --current-gen --source claude-hook \
+    --event user-prompt-submit || fail "could not record the unrelated turn"
   busy_steer_check "$dir"
   [ ! -s "$dir/state/.wake-queue" ] || fail "first busy deferral must wait"
   busy_steer_check "$dir"
@@ -1211,8 +1182,7 @@ test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
 test_watcher_busy_budget_resets_on_ring_and_ack
-test_watcher_busy_progress_after_delivery_is_not_stuck
-test_watcher_busy_run_before_delivery_still_stuck
+test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget
 test_watcher_busy_bookkeeping_failure_surfaces
 test_watcher_successor_busy_reset_failure_surfaces idle

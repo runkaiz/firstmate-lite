@@ -14,7 +14,7 @@
 # Record file: state/<id>.busy-state - exactly one line, atomically replaced
 # by bin/fm-busy-event.sh (the only writer):
 #
-#   v1 gen=<token> seq=<uint> state=<busy|idle|unknown> source=<token> event=<token> ts=<epoch> [started=<epoch>]
+#   v1 gen=<token> seq=<uint> state=<busy|idle|unknown> source=<token> event=<token> ts=<epoch> [started=<epoch>] [jobs=<count|-1>]
 #
 # Gen sidecar: state/<id>.busy-gen - one token minted when the task's busy
 # wiring is armed (fm-spawn, or a documented recovery re-arm). Every event
@@ -191,8 +191,32 @@ fm_busy_source_trusted() {  # <harness> <source>
   return 1
 }
 
+fm_busy_time_us() {  # [path, for mtime instead of now]
+  perl -MTime::HiRes=time,stat -e '
+    if (@ARGV) {
+      @info = stat($ARGV[0]);
+      exit 1 unless @info;
+      printf "%.0f", $info[9] * 1000000;
+    } else {
+      printf "%.0f", time() * 1000000;
+    }
+  ' "$@"
+}
+
+fm_busy_parse_time_us() {  # <serialized epoch>
+  if [[ "$1" =~ ^(0|[1-9][0-9]{0,9})([.]([0-9]{6}))?$ ]]; then
+    if [ -n "${BASH_REMATCH[3]:-}" ]; then
+      printf '%s' "$((BASH_REMATCH[1] * 1000000 + 10#${BASH_REMATCH[3]}))"
+    else
+      printf '0'
+    fi
+    return 0
+  fi
+  return 1
+}
+
 # fm_busy_record_read: parse and validate state/<id>.busy-state against the
-# armed gen. Prints "<state> <source> <event> <seq> <ts> <started>" for a valid record.
+# armed gen. Prints "<state> <source> <event> <seq> <ts-us> <started-us> <jobs>" for a valid record.
 # Non-zero returns name the reason on stdout instead:
 #   missing      no record file (or no armed gen and no record)
 #   malformed    unparseable line, bad tokens, or a missing armed gen for an
@@ -200,7 +224,7 @@ fm_busy_source_trusted() {  # <harness> <source>
 #   gen-mismatch a record from a stale incarnation
 fm_busy_record_read() {  # <state-dir> <id>
   local state=$1 id=$2 rec gen line extra ver f
-  local r_gen='' r_seq='' r_state='' r_source='' r_event='' r_ts='' r_started=0
+  local r_gen='' r_seq='' r_state='' r_source='' r_event='' r_ts='' r_started=0 r_jobs=-1
   rec=$(fm_busy_record_path "$state" "$id")
   if [ ! -f "$rec" ]; then
     printf 'missing'
@@ -231,6 +255,7 @@ fm_busy_record_read() {  # <state-dir> <id>
       event=*) r_event=${f#event=} ;;
       ts=*) r_ts=${f#ts=} ;;
       started=*) r_started=${f#started=} ;;
+      jobs=*) r_jobs=${f#jobs=} ;;
       *) printf 'malformed'; return 1 ;;
     esac
   done
@@ -238,15 +263,16 @@ fm_busy_record_read() {  # <state-dir> <id>
   fm_busy_token_valid "$r_source" || { printf 'malformed'; return 1; }
   fm_busy_token_valid "$r_event" || { printf 'malformed'; return 1; }
   case "$r_seq" in ''|*[!0-9]*) printf 'malformed'; return 1 ;; esac
-  case "$r_ts" in ''|*[!0-9]*) printf 'malformed'; return 1 ;; esac
-  case "$r_started" in ''|*[!0-9]*) printf 'malformed'; return 1 ;; esac
+  r_ts=$(fm_busy_parse_time_us "$r_ts") || { printf 'malformed'; return 1; }
+  r_started=$(fm_busy_parse_time_us "$r_started") || { printf 'malformed'; return 1; }
+  case "$r_jobs" in -1) ;; ''|*[!0-9]*) printf 'malformed'; return 1 ;; esac
   [ "$r_started" -le "$r_ts" ] || { printf 'malformed'; return 1; }
   case "$r_state" in busy|idle|unknown) : ;; *) printf 'malformed'; return 1 ;; esac
   if [ "$r_gen" != "$gen" ]; then
     printf 'gen-mismatch'
     return 1
   fi
-  printf '%s %s %s %s %s %s' "$r_state" "$r_source" "$r_event" "$r_seq" "$r_ts" "$r_started"
+  printf '%s %s %s %s %s %s %s' "$r_state" "$r_source" "$r_event" "$r_seq" "$r_ts" "$r_started" "$r_jobs"
 }
 
 fm_busy_adapter_record() {  # <state-dir> <id> <harness>
@@ -259,18 +285,18 @@ fm_busy_adapter_record() {  # <state-dir> <id> <harness>
   printf '%s' "$out"
 }
 
-fm_busy_stopped_turn() {  # <state-dir> <id> <harness> <turn-ended-epoch>
-  local out state source event seq ts started ended=$4
+fm_busy_stopped_turn() {  # <state-dir> <id> <harness> <turn-ended-us>
+  local out state source event seq ts started jobs ended=$4
   case "$ended" in ''|*[!0-9]*) return 1 ;; esac
   out=$(fm_busy_adapter_record "$1" "$2" "$3") || return 1
-  read -r state source event seq ts started <<< "$out"
+  read -r state source event seq ts started jobs <<< "$out"
   case "$state:$source:$event" in
     idle:claude-hook:stop|idle:pi-ext:agent-settled|idle:omp-ext:agent-end) ;;
     *) return 1 ;;
   esac
-  [ "$started" -gt 0 ] && [ "$started" -le "$ended" ] || return 1
-  [ "$ts" -ge "$((ended - 2))" ] && [ "$ts" -le "$((ended + 2))" ] || return 1
-  printf '%s %s %s' "$started" "$seq" "$ts"
+  [ "$started" -gt 0 ] && [ "$started" -lt "$ended" ] || return 1
+  [ "$ts" -ge "$((ended - 2000000))" ] && [ "$ts" -le "$((ended + 2000000))" ] || return 1
+  printf '%s %s %s %s' "$started" "$seq" "$ts" "$jobs"
 }
 
 # fm_busy_agy_tail_busy: the AGY-only temporary rendered-tail fallback.

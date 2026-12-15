@@ -312,7 +312,7 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
 inbox_steer_check() {  # <window> <task>
-  local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state busy_record
+  local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
   [ "$verb" != quiet ] || return 0
@@ -343,11 +343,6 @@ inbox_steer_check() {  # <window> <task>
   tail40=$WATCHER_CAPTURE
   if window_is_busy "$w" "$tail40"; then
     [ "$verb" != retry ] || return 0
-    busy_record=$(fm_busy_adapter_record "$STATE" "$task" "$(window_harness "$w")") || busy_record=
-    if fm_task_inbox_busy_is_progress "$rec" "$busy_record"; then
-      triage_log "steer-inbox busy deferral after confirmed doorbell: $task ${rec##*/}"
-      return 0
-    fi
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
       [ -f "$rec" ] || return 0
       reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory)"
@@ -687,7 +682,7 @@ scan_signals() {
     sf=$(fm_wake_signal_seen_path "$STATE" "$f")
     case "$f" in
       *.status) fm_wake_signal_seen_current "$STATE" "$f" && continue ;;
-      *) [ "$sig" = "$(cat "$sf" 2>/dev/null)" ] && continue ;;
+      *) fm_wake_turn_end_sig_matches "$(cat "$sf" 2>/dev/null)" "$sig" && continue ;;
     esac
     fm_meta_is_worker "${f%.*}.meta" || continue
     printf '%s\t%s\t%s\n' "$sf" "$sig" "$f"
