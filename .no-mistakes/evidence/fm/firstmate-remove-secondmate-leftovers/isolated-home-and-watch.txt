@@ -1,0 +1,86 @@
+Bootstrapping isolated home carrying preserved legacy marker files
+
+================================================================================
+SESSION START - /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/cli.kRIlz2
+================================================================================
+
+LOCK
+--------------------------------------------------------------------------------
+lock acquired: harness pid 674464
+
+HOME ROLE
+--------------------------------------------------------------------------------
+fm-role: user (default)
+
+BOOTSTRAP
+--------------------------------------------------------------------------------
+(silent - all good)
+
+WAKE QUEUE
+--------------------------------------------------------------------------------
+(no queued wakes)
+================================================================================
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: codex
+================================================================================
+Current state:
+- Lock: held by this session; this session owns normal supervision.
+- Ordinary wake: take the next foreground bin/fm-watch-checkpoint.sh checkpoint as directed below.
+PROACTIVE MODE: off
+Use baseline orchestration; any earlier proactive instruction is inactive.
+- Load work-queue for native queue capture/pickup, startup reconciliation, and reconsideration on heartbeat or completion/teardown.
+
+Mode: Codex foreground checkpoint.
+
+When this session owns supervision:
+1. Drain first with `bin/fm-wake-drain.sh`.
+   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`; until then the work remains durable for idempotent re-handling after interruption.
+2. First cycle: run one foreground watcher checkpoint with `bin/fm-watch-checkpoint.sh --seconds "${FM_CODEX_WATCH_CHECKPOINT:-180}"`.
+3. Ordinary wake: if the command prints `signal:`, `stale:`, `check:`, or `heartbeat`, drain queued wakes, handle that wake, then start the next checkpoint.
+4. If the command prints `checkpoint:` or exits 124 with no wake, drain queued wakes anyway, process any queued user message now visible to Codex, then start the next checkpoint.
+5. Never use shell `&` or Codex background tasks for firstmate watcher supervision.
+6. Do not run `bin/fm-watch-arm.sh` as Codex's normal supervision command.
+   If it is ever shelled anyway, a backgrounded, piped, or bundled anti-pattern is denied automatically by the PreToolUse seatbelt (`bin/fm-arm-pretool-check.sh`) registered in `.codex/hooks.json`.
+7. Failure or missing cycle only: drain queued wakes, inspect the failure, then start a fresh foreground checkpoint.
+
+Codex cannot reason while a foreground tool call is running.
+The bounded checkpoint returns control regularly so user messages and queued wakes can be handled without relying on background-task wake semantics.
+Both marker files preserved
+
+status input with final kind=legacy
+watcher: idle - no work needs supervision
+Heartbeat advanced with empty wake queue and no check execution.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 0 --recovery-generation 749906.1797318613.Bc2FV8
+archived [key=old] needs-decision: approve archived release
+
+turn-ended input with final kind=legacy
+watcher: idle - no work needs supervision
+Heartbeat advanced with empty wake queue and no check execution.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 0 --recovery-generation 752453.1797318615.xgvA1Q
+archived [key=old] needs-decision: approve archived release
+
+heartbeat input with final kind=legacy
+watcher: idle - no work needs supervision
+Heartbeat advanced with empty wake queue and no check execution.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 0 --recovery-generation 754231.1797318617.u1NOKy
+archived [key=old] needs-decision: approve archived release
+
+Plain checkout and marked linked worktree receive the same Stop payload
+plain Stop exit 2
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  TURN WOULD END BLIND - SUPERVISION IS OFF
+●  1 task(s) in flight, but no live watcher holds this home lock (last beat: never).
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+linked Stop exit 0
+
+Fresh status for record ending with empty kind
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/cli.kRIlz2/accepted/state/defaulted.status
+1797318620	1	signal	defaulted.status	needs-decision: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/cli.kRIlz2/accepted/state/defaulted.status
+1797318620	2	signal	defaulted.status	needs-decision: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/cli.kRIlz2/accepted/state/defaulted.status
+
+Bootstrap reconciles the native local backlog against eligible worker records
+BOOTSTRAP_INFO: marked defaulted in flight to match the worker this home already owns
+BOOTSTRAP_INFO: marked researcher in flight to match the worker this home already owns
+defaulted state: in_flight
+researcher state: in_flight
+archived state: queued

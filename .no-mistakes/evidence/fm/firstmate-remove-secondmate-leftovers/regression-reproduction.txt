@@ -1,0 +1,12 @@
+$ base bin/fm-session-start.sh (marked disposable home)
+error: persistent supervisor homes are no longer supported; private home state is preserved
+Base startup exit 1
+
+Poll-loop trace of the target against an already-seen archived status and turn-end
+watcher: idle - no work needs supervision
+++[depth=1] fm_meta_is_worker /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/compare.xgvzQT/trace/state/archived.meta
+[depth=1] _fm_meta_get_to kind /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/compare.xgvzQT/trace/state/archived.meta kind
++[depth=0] fm_meta_is_worker /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/compare.xgvzQT/trace/state/archived.meta
+[depth=0] _fm_meta_get_to kind /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/compare.xgvzQT/trace/state/archived.meta kind
++[depth=0] fm_meta_is_worker /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/compare.xgvzQT/trace/state/archived.meta
+[depth=0] _fm_meta_get_to kind /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/compare.xgvzQT/trace/state/archived.meta kind

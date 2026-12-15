@@ -1,0 +1,4 @@
+Reserved key visible from its owner:
+owner [key=pending-reply-c44897ee2db4326b] blocked: pending-reply-missed: task=owner pending-reply-id=c44897ee2db4326b
+owner resolved corr=c44897ee2db4326b [key=pending-reply-c44897ee2db4326b]: pending-reply-missed: answered
+The same reserved key is absent from open decisions after the correlated resolution.

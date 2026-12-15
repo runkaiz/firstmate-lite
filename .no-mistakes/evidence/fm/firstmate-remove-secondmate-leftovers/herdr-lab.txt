@@ -1,0 +1,117 @@
+{"pane_id":"w1:p1","workspace_id":"w1","agent":"codex","agent_status":"unknown"}
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+warning: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/data/dispatch/launch-brief.md records no ship branch; defaulting to legacy branch fm/dispatch
+warning: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/data/dispatch/launch-brief.md records no delivery contract line (scaffolded before ship briefs recorded one); launching on the explicit --mode no-mistakes - confirm its definition of done matches
+Preparing worktree (detached HEAD 61e5668)
+HEAD is now at 61e5668 initial
+native allocation task=dispatch source_ref=refs/remotes/origin/master base=61e5668c859c435b59a529cdcab0d747345b3a61 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/dispatch/worktree
+launch-profile: requested_model=default requested_effort=default model_control=unverified effort_control=unverified service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned dispatch harness=bash kind=ship mode=no-mistakes yolo=off window=fm-lab-cleanup-782634-392:w1:p3 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/dispatch/worktree
+ship rc=0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+warn: no registry at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/data/projects.md; defaulting project to no-mistakes off
+Preparing worktree (detached HEAD 61e5668)
+HEAD is now at 61e5668 initial
+native allocation task=research source_ref=refs/remotes/origin/master base=61e5668c859c435b59a529cdcab0d747345b3a61 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/research/worktree
+launch-profile: requested_model=default requested_effort=default model_control=unverified effort_control=unverified service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned research harness=bash kind=scout window=fm-lab-cleanup-782634-392:w1:p4 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/research/worktree
+scout rc=0
+{"pane_id":"w1:p3","workspace_id":"w1"}
+{"pane_id":"w1:p4","workspace_id":"w1"}
+{"label":"firstmate","workspace_id":"w1"}
+Ship inherited the launcher workspace. Scout had no launcher identity and selected the constant firstmate workspace.
+Before local metadata is added, explicit access to this pane succeeds.
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+Explicit capture returned 307 text bytes from the Codex pane.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+$ bin/fm-peek.sh archived
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: archived is not a ship or scout task record; its endpoint is not captured
+$ bin/fm-send.sh archived --key Escape
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: archived is not a ship or scout task record; its metadata and endpoint are preserved
+$ bin/fm-send.sh archived do not deliver this
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: archived is not a ship or scout task record; its metadata and endpoint are preserved
+$ bin/fm-peek.sh fm-lab-cleanup-782634-392:w1:p1
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: fm-lab-cleanup-782634-392:w1:p1 is not a ship or scout task record; its endpoint is not captured
+$ bin/fm-send.sh fm-lab-cleanup-782634-392:w1:p1 --key Escape
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: fm-lab-cleanup-782634-392:w1:p1 is not a ship or scout task record; its metadata and endpoint are preserved
+$ bin/fm-send.sh fm-lab-cleanup-782634-392:w1:p1 do not deliver this
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: fm-lab-cleanup-782634-392:w1:p1 is not a ship or scout task record; its metadata and endpoint are preserved
+$ bin/fm-control.sh archived exit
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+error: task 'archived' is not a ship or scout record; lifecycle control preserves its record and endpoint
+$ bin/fm-teardown.sh archived
+REFUSED: archived is not a ship or scout task record; teardown preserves its records and endpoint
+$ bin/fm-pr-check.sh archived https://github.com/example-lab/disposable/pull/1
+error: archived is not a ship or scout task, so it is not a delivery lane for https://github.com/example-lab/disposable/pull/1
+$ bin/fm-pr-merge.sh archived https://github.com/example-lab/disposable/pull/1
+error: archived is not a ship or scout task, so it is not a delivery lane for https://github.com/example-lab/disposable/pull/1
+{"pane_id":"w1:p1","agent":"codex","agent_status":"blocked"}
+Unsupported record and status remained byte-identical. Its pane is still present.
+$ bin/fm-peek.sh dispatch 40
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+SHIP-HERDR-READY
+$ bin/fm-peek.sh research 40
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+SCOUT-HERDR-READY
+# Fleet View
+
+Schema: fm-fleet-snapshot.v1
+Home: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+
+## Under Way
+| ID | Current | Kind | Repo/Project | Backend | Endpoint | Artifact | Path | Watch |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dispatch | unknown / none | ship | /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/project | herdr | present | - | /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/dispatch/worktree | bin/fm-peek.sh fm-dispatch |
+| research | unknown / none | scout | /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/project | herdr | present | - | /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/research/worktree | bin/fm-peek.sh fm-research |
+
+## Queued
+No queued backlog records found.
+
+## Done
+No done backlog records found.
+[{"id":"dispatch","kind":"ship"},{"id":"research","kind":"scout"}]
+$ bin/fm-bearings-snapshot.sh --json
+{"schema":"fm-bearings.v1","home":"herdr.h2nXv9/home","contributions":{"scope":"owned contributions per home","known":0,"checked":0,"counts":{"captain":0,"fleet":0,"maintainer":0,"nobody":0},"complete":false,"proven_clear":false,"unmeasured_homes":0,"unreadable_records":1,"unmeasured":0,"stale_verdicts":0,"missing_verdicts":0,"captain_omitted":0,"captain":[]}}
+$ bin/fm-send.sh dispatch "Local lab steer for dispatch"
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+fm-send: doorbell not typed because the agent in fm-lab-cleanup-782634-392:w1:p3 has exited; the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/state/dispatch.inbox/001.msg for recovery (stuck-crewmate-recovery), and the watcher will not re-ring a dead pane
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/state/dispatch.inbox/001.msg:Local lab steer for dispatch
+$ bin/fm-send.sh research "Local lab steer for research"
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+fm-send: doorbell not typed because the agent in fm-lab-cleanup-782634-392:w1:p4 has exited; the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/state/research.inbox/001.msg for recovery (stuck-crewmate-recovery), and the watcher will not re-ring a dead pane
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/state/research.inbox/001.msg:Local lab steer for research
+complete: research captain-call inventory reviewed
+
+Tearing down the ordinary ship and scout through Firstmate
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/project: already current
+teardown dispatch complete (window fm-lab-cleanup-782634-392:w1:p3, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/dispatch/worktree)
+Backlog: dispatch just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/data/backlog.md - move dispatch to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown research complete (window fm-lab-cleanup-782634-392:w1:p4, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/copies/research/worktree)
+Backlog: research just finished (config/backlog-backend selects manual editing). Update /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01M9W5N9AHSE5K1C34C45T01CR/.live-validation/herdr.h2nXv9/home/data/backlog.md - move research to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+{"pane_id":"w1:p1","agent":"codex","agent_status":"blocked"}
+Guarded Herdr teardown completed with validation exit 0.
