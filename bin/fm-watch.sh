@@ -539,8 +539,10 @@ clear_write_tracking() {  # <window-key>
 # exists to stop. docs/architecture.md owns that contract and why only the two
 # recovery-grade verdicts license it.
 #
-# The Herdr backend owns the vocabulary and process-level proof.
-# Every verdict short of a dead or missing agent reports nothing here.
+# fm_backend_agent_state (bin/fm-backend.sh) owns the vocabulary and the
+# process-level proof behind it. Every verdict short of proof - `alive`,
+# `ambiguous`, `unreadable`, `unverified`, or a read that failed outright -
+# returns 1 and reports nothing here.
 #
 # The marker records the verdict together
 # with the agent incarnation it was reported for: the task's per-incarnation busy
@@ -550,37 +552,42 @@ clear_write_tracking() {  # <window-key>
 # file exists. The incarnation half re-arms a relaunch: a successor's own later
 # death is reported in full even when its dead display hashes identically to the
 # reported one. Only when no incarnation token is readable for the task does the
-# recorded window stands in as the discriminator, so an unreadable token never
-# means re-reporting on every poll.
-wedge_dead_record() {  # <window> <task> <agent-state> <metadata-snapshot>
-  local win=$1 task=$2 agent_state=$3 snapshot=$4 key marker detail reason gen id status=0
+# <fallback-id> stand in as the discriminator, so an unreadable token never means
+# re-report on every poll.
+# Returns 0 when it has handled the window, 1 when there is nothing to report.
+wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallback-id> <task> [agent-state]
+  local win=$1 since_file=$2 label=$3 age=$4 hash=$5 task=$6 key marker agent_state=${7:-} detail reason gen id verdict
   key=$(window_key "$win")
   marker="$STATE/.dead-reported-$key"
+  if [ -z "$agent_state" ]; then
+    agent_state=$(fm_backend_agent_state "$(window_backend "$win")" "$win" 2>/dev/null) || agent_state=unreadable
+  fi
   case "$agent_state" in
     dead) detail='the endpoint is still there with no agent running in it' ;;
     missing) detail='the recorded endpoint is gone' ;;
-    *) return 0 ;;
+    *) rm -f "$marker"; return 1 ;;
   esac
-  id=$win
+  date +%s > "$since_file"
+  id=$hash
   if gen=$(fm_busy_current_gen "$STATE" "$task"); then
     id=$gen
   fi
-  if [ "$(cat "$marker" 2>/dev/null || true)" = "gone $id" ]; then
-    triage_log "absorbed $task (agent $agent_state, already reported once, idle 0s): $win"
+  verdict=$agent_state
+  [ "$(window_backend "$win")" != herdr ] || verdict=gone
+  if [ "$(cat "$marker" 2>/dev/null || true)" = "$verdict $id" ]; then
+    triage_log "absorbed $label (agent $agent_state, already reported once, idle ${age}s): $win"
     return 0
   fi
-  reason="stale: $win (herdr: agent $agent_state - $detail, recovery required - reconcile this record, and check for unlanded work before any cleanup)"
-  fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK" || exit 1
-  if stopped_finished_endpoint "$task" || endpoint_control_active "$task" \
-    || [ "$(cat "$STATE/$task.meta" 2>/dev/null)" != "$snapshot" ]; then
-    fm_lock_release "$FM_WAKE_QUEUE_LOCK"
-    return 0
+  reason="stale: $win (idle ${age}s, agent $agent_state - $detail, so this is not a wedge; reported once and not re-escalated while it stays that way - reconcile this record, and check for unlanded work before any cleanup)"
+  # Append before the marker: a marker
+  # written ahead of a failed append outlives it, and the next sighting would then
+  # absorb the retry - the one way this bound could swallow the report outright
+  # rather than deliver it once.
+  if [ "$(window_backend "$win")" = herdr ]; then
+    reason="stale: $win (herdr: agent $agent_state - $detail, recovery required - reconcile this record, and check for unlanded work before any cleanup)"
   fi
-  fm_wake_append_locked stale "$win" "$reason" || status=$?
-  fm_lock_release "$FM_WAKE_QUEUE_LOCK"
-  [ "$status" -eq 0 ] || exit 1
-  date +%s > "$STATE/.stale-since-$key"
-  printf 'gone %s' "$id" > "$marker"
+  fm_wake_append stale "$win" "$reason" || exit 1
+  printf '%s %s' "$verdict" "$id" > "$marker"
   clear_write_tracking "$key"
   wake "$reason"
 }
@@ -607,25 +614,6 @@ stopped_finished_endpoint() {  # <task>
   kind=$(fm_meta_get "$meta" kind)
   current=$(status_current_line "$STATE/$task.status" "${kind:-ship}")
   [ "$(status_line_verb "$current")" = "done" ]
-}
-
-endpoint_control_active() {  # <task>
-  local lock="$STATE/.control-$1.lock" owner
-  [ -e "$lock" ] || [ -L "$lock" ] || return 1
-  owner=$(cat "$lock/pid" 2>/dev/null || true)
-  fm_pid_alive "$owner" || fm_lock_mid_acquire_is_fresh "$lock" "$owner"
-}
-
-check_dead_endpoint() {  # <window> <task>
-  local win=$1 task=$2 state meta snapshot
-  [ -n "$task" ] || return 0
-  endpoint_control_active "$task" && return 0
-  meta="$STATE/$task.meta"
-  snapshot=$(cat "$meta" 2>/dev/null) || return 0
-  [ "$(fm_backend_target_of_meta "$meta")" = "$win" ] || return 0
-  stopped_finished_endpoint "$task" && return 0
-  state=$(fm_backend_herdr_agent_state "$win" activity)
-  wedge_dead_record "$win" "$task" "$state" "$snapshot"
 }
 
 # Absorb a stale pane under a declared external-wait pause (paused:) or a
@@ -1813,7 +1801,10 @@ EOF
       transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
       transition_rc=$?
       if [ "$transition_rc" -eq 3 ]; then
-        check_dead_endpoint "$w" "$task"
+        if ! stopped_finished_endpoint "$task"; then
+          wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
+            "$transition"
+        fi
       elif status_is_paused_or_captain_held "$last"; then
         handle_paused_stale "$w" "$task"
       elif [ "$transition_rc" -eq 0 ]; then

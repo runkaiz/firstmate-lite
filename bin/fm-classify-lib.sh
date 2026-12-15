@@ -2518,8 +2518,8 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # space-separated file list the caller classified with the span read above, and
 # call this only for a batch whose span read found no captain-relevant event.
 # The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
-# when no decision the fold holds is open and the endpoint is not positively dead
-# or missing, and because the watcher's stale path keeps rechecking a declared wait
+# when no decision the fold holds is open and Herdr confirms the worker is live,
+# and because the watcher's stale path keeps rechecking a declared wait
 # on its bounded cadence and still reports confirmed endpoint death at once.
 # Files are mapped to task ids by stripping the .status / .turn-ended suffix;
 # a no-verb wake with no such evidence (an undeclared idle stop may be a finish

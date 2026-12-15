@@ -193,7 +193,6 @@ die() {  # <message>
 
 CONTROL_LOCK=
 CONTROL_LOCK_HELD=0
-STOP_META_LOCK=
 RELAUNCH_ACTIVE=0
 RELAUNCH_PHASE=start
 
@@ -208,7 +207,6 @@ control_cleanup() {
   if [ -n "${FM_COMPOSER_DIALOG_SINK:-}" ]; then
     rm -f "$FM_COMPOSER_DIALOG_SINK"
   fi
-  [ -z "$STOP_META_LOCK" ] || fm_lock_release "$STOP_META_LOCK" || true
   if [ "$CONTROL_LOCK_HELD" = 1 ]; then
     CONTROL_LOCK_HELD=0
     fm_lock_release "$CONTROL_LOCK" || true
@@ -310,15 +308,9 @@ fi
 ID=$RAW_ID
 CONTROL_LOCK="$STATE/.control-$ID.lock"
 trap control_cleanup EXIT
-if [ "$VERB" = exit ] && [ "${FM_CONTROL_TEARDOWN_EXIT:-0}" = 1 ]; then
-  control_owner=$(cat "$CONTROL_LOCK/pid" 2>/dev/null || true)
-  [ "$control_owner" = "$PPID" ] && fm_pid_alive "$control_owner" \
-    || die "teardown does not hold the task-control lock for $ID"
-else
-  fm_lock_try_acquire "$CONTROL_LOCK" \
-    || die "another lifecycle action is already running for task $ID"
-  CONTROL_LOCK_HELD=1
-fi
+fm_lock_try_acquire "$CONTROL_LOCK" \
+  || die "another lifecycle action is already running for task $ID"
+CONTROL_LOCK_HELD=1
 # do_exit runs in a command substitution. That subshell does not run this
 # EXIT trap, so the parent has to hold the path the trap removes. Set it
 # only once the lock is held: a process that loses the lock runs the same
@@ -334,11 +326,6 @@ if [ ! -f "$META" ]; then
       ;;
   esac
   die "no task '$ID' in $STATE (fm-control resolves an exact task id only)"
-fi
-
-if [ "$VERB" = exit ]; then
-  STOP_META_LOCK=$(fm_meta_lock_path "$META") || die "could not resolve the task metadata lock"
-  fm_lock_try_acquire "$STOP_META_LOCK" || die "task $ID's metadata is locked; retry exit"
 fi
 
 # Refuse retired supervisor records before interpreting their endpoint as local;
@@ -572,6 +559,15 @@ clear_retired_meta_busy_gen() {  # <gen>
   fm_lock_release "$lock"
 }
 
+record_worker_stop() {
+  local lock rc=0
+  lock=$(fm_meta_lock_path "$META") || return 1
+  fm_lock_try_acquire "$lock" || return 1
+  fm_control_record_worker_stop_locked "$META" || rc=$?
+  fm_lock_release "$lock"
+  return "$rc"
+}
+
 retire_busy_incarnation() {
   local gen=
   if [ -f "$STATE/$ID.busy-gen" ]; then
@@ -638,6 +634,7 @@ do_exit() {
       state=$(agent_state)
       case "$state" in
         dead)
+          retire_busy_incarnation
           printf 'stopped'
           return 0
           ;;
@@ -701,6 +698,9 @@ do_exit() {
     fi
     die "exit-delivered $ID interrupt=$interrupt_result exit-command=delivered agent-state=$state exit=unconfirmed; the agent did not stop within ${EXIT_WAIT}s"
   }
+  # The incarnation is over: retire its busy wiring so no stale record or
+  # orphaned generation survives the agent that produced it.
+  retire_busy_incarnation
   printf 'stopped'
 }
 
@@ -1008,7 +1008,6 @@ do_relaunch() {
 
   journal_write stopping "${CHECKPOINT_LINES[@]}" "$note_line"
   exit_result=$(do_exit)
-  [ "$exit_result" != stopped ] || retire_busy_incarnation
   journal_write exited "${CHECKPOINT_LINES[@]}" "$note_line" "exit_result=$exit_result"
 
   # The launch owner (fm-spawn --relaunch) clears the previous incarnation's
@@ -1075,12 +1074,7 @@ case "$VERB" in
     ;;
   exit)
     result=$(do_exit)
-    receipt_status=0
-    fm_control_record_worker_stop_locked "$META" || receipt_status=$?
-    fm_lock_release "$STOP_META_LOCK"
-    STOP_META_LOCK=
-    [ "$result" != stopped ] || retire_busy_incarnation
-    [ "$receipt_status" = 0 ] || die "worker stopped, but its stop receipt could not be recorded; retry exit (work is preserved)"
+    record_worker_stop || die "worker stopped, but its stop receipt could not be recorded; retry exit (work is preserved)"
     echo "$result $ID harness=$HARNESS backend=$BACKEND endpoint=$T worktree=$WT"
     ;;
   relaunch)

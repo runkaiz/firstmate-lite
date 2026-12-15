@@ -811,7 +811,11 @@ case "$1 $2" in
     printf '{"result":{"type":"pane_process_info","process_info":{"pane_id":"%s","shell_pid":%s,"foreground_processes":%s}}}\n' "$4" "$$" "$processes"
     ;;
   'status --json') printf '{"server":{"running":true}}\n' ;;
-  'agent get') printf '{"result":{"agent":{"agent_status":"%s"}}}\n' "$(cat "$FM_STATE_OVERRIDE/native-agent")" ;;
+  'agent get')
+    status=$(cat "$FM_STATE_OVERRIDE/native-agent")
+    [ "$status" != unreadable ] || exit 1
+    printf '{"result":{"agent":{"agent_status":"%s"}}}\n' "$status"
+    ;;
   *) exit 1 ;;
 esac
 SH
@@ -819,6 +823,31 @@ SH
   printf 'present\n' > "$state/native-presence"
   printf 'agent\n' > "$state/native-process"
   printf 'done\n' > "$state/native-agent"
+}
+
+test_herdr_unreadable_pause_signals_surface() {
+  command -v jq >/dev/null 2>&1 || { pass "Herdr unreadable pause test skipped without jq"; return; }
+  local signal dir state fakebin out pid
+  for signal in status turn-ended; do
+    dir=$(make_case "herdr-unreadable-pause-$signal"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+    fm_git_init_commit "$dir/worktree" || fail "could not initialize the pause test worktree"
+    git -C "$dir/worktree" checkout --quiet --detach || fail "could not detach the pause test worktree"
+    fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" "worktree=$dir/worktree"
+    install_fake_herdr "$fakebin" "$state"
+    printf 'unreadable\n' > "$state/native-agent"
+    printf 'paused: waiting for the background suite\n' > "$state/native.status"
+    if [ "$signal" = turn-ended ]; then
+      printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
+      : > "$state/native.turn-ended"
+    fi
+    watch_bg "$state" "$fakebin" "$out" env FM_CREW_STATE_BIN="$ROOT/bin/fm-crew-state.sh" FM_BACKEND_HERDR_EVENTS_FORCE=0
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "unverified liveness absorbed the paused $signal"; }
+    grep -F "signal: $state/native.$signal" "$out" >/dev/null \
+      || fail "unverified liveness did not surface the paused $signal: $(cat "$out")"
+    [ -s "$state/.wake-queue" ] || fail "the paused $signal did not queue a wake"
+  done
+  pass "an unverified Herdr worker's pause status and turn-end each surface"
 }
 
 # The absorbed paused: signal leaves the declared wait's bounded recheck intact:
@@ -858,29 +887,18 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
 # A finished task whose worker task control stopped (worker_stopped= for its
 # spawn_gen) and whose idle endpoint cleanup then closed is not a recovery case;
 # every other dead or missing endpoint still is.
-test_herdr_stopped_finished_endpoint_absorbed() (
+test_herdr_stopped_finished_endpoint_absorbed() {
   command -v jq >/dev/null 2>&1 || { pass "Herdr stopped-endpoint test skipped without jq"; return; }
-  local dir state fakebin out pid lock
+  local dir state fakebin out pid
   dir=$(make_case herdr-stopped-finished); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
-  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" "spawn_gen=s100.1.2"
-  local FM_STATE_OVERRIDE=$state
-  # shellcheck source=/dev/null
-  . "$ROOT/bin/fm-wake-lib.sh"
-  lock="$state/.control-native.lock"
-  fm_lock_try_acquire "$lock" || fail "could not stage a worker stop in progress"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" \
+    "spawn_gen=s100.1.2" "worker_stopped=s100.1.2"
   install_fake_herdr "$fakebin" "$state"
   printf 'done [at=1]: PR https://github.com/example/test/pull/7 checks green\n' > "$state/native.status"
   printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
   printf 'shell\n' > "$state/native-process"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
-  if ! wait_poll_cycle "$state" "$pid"; then
-    reap "$pid"; fail "watcher queued recovery before task control published the stop receipt: $(cat "$out")"
-  fi
-  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] \
-    || { reap "$pid"; fail "watcher reported recovery while task control held the lock"; }
-  printf 'worker_stopped=s100.1.2\n' >> "$state/native.meta"
-  fm_lock_release "$lock"
   if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
     reap "$pid"; fail "a deliberately stopped finished worker's dead pane woke firstmate: $(cat "$out")"
   fi
@@ -923,7 +941,7 @@ test_herdr_stopped_finished_endpoint_absorbed() (
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "a stopped unfinished worker's missing endpoint was absorbed"; }
   grep -q 'herdr: agent missing' "$out" || fail "stopped unfinished endpoint recovery was lost: $(cat "$out")"
   pass "a deliberately stopped finished worker's closed endpoint is absorbed; open decisions, stale receipts, and unfinished tasks still surface"
-)
+}
 
 # --- a no-verb signal whose crew is NOT provably working SURFACES -------------
 # This is the swallowed-finish fix: a crew that finished (or stopped and waits)
@@ -2523,6 +2541,7 @@ test_turn_ended_provably_working_absorbed
 test_paused_signal_and_turn_end_absorbed
 test_paused_signal_with_captain_relevant_event_surfaced
 test_paused_signal_with_unproven_sibling_surfaced
+test_herdr_unreadable_pause_signals_surface
 test_herdr_paused_wait_still_resurfaces_on_cadence
 test_herdr_stopped_finished_endpoint_absorbed
 test_turn_ended_not_working_surfaced
