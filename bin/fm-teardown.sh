@@ -1582,7 +1582,7 @@ fi
 teardown_close_endpoint() {
   local current idle_pid
   current=$(status_current_line "$STATE/$ID.status" "$KIND")
-  if [ "$(status_line_verb "$current")" = done ]; then
+  if [ "$(status_line_verb "$current")" = "done" ]; then
     idle_pid=$(teardown_idle_endpoint_pid) || exit 1
     if [ -n "$idle_pid" ]; then
       fm_control_record_worker_stop_locked "$META" || {
