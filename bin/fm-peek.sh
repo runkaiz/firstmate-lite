@@ -19,16 +19,20 @@ RAW_TARGET=$1
 N=${2:-40}
 
 TARGET_META=$(fm_backend_meta_for_selector "$RAW_TARGET" "$STATE" 2>/dev/null || true)
+T=$(fm_backend_resolve_selector "$RAW_TARGET" "$STATE")
+if [ -z "$TARGET_META" ]; then
+  TARGET_META=$(fm_backend_meta_for_window "$T" "$STATE" 2>/dev/null || true)
+fi
 if [ -n "$TARGET_META" ]; then
-  case "$(fm_meta_get "$TARGET_META" kind)" in
-    ''|ship|scout) ;;
-    *) echo "error: $RAW_TARGET is not a ship or scout task record; its endpoint is not captured" >&2; exit 1 ;;
-  esac
+  if ! fm_meta_is_worker "$TARGET_META"; then
+    echo "error: $RAW_TARGET is not a ship or scout task record; its endpoint is not captured" >&2
+    exit 1
+  fi
+  BACKEND=$(fm_backend_of_meta "$TARGET_META")
+else
+  BACKEND=herdr
 fi
 
-T=$(fm_backend_resolve_selector "$RAW_TARGET" "$STATE")
-
-BACKEND=$(fm_backend_of_selector "$RAW_TARGET" "$T" "$STATE")
 EXPECTED_LABEL=$(fm_backend_expected_label_of_selector "$RAW_TARGET" "$STATE")
 
 fm_backend_capture "$BACKEND" "$T" "$N" "$EXPECTED_LABEL"

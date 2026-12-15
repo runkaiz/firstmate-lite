@@ -203,13 +203,6 @@ fm_send_resolve_target() { # <raw-target>
 
   meta=$(fm_backend_meta_for_selector "$raw" "$STATE" 2>/dev/null || true)
   if [ -n "$meta" ]; then
-    case "$(fm_meta_get "$meta" kind)" in
-      ''|ship|scout) ;;
-      *)
-        echo "error: $raw is not a ship or scout task record; its metadata and endpoint are preserved" >&2
-        return 1
-        ;;
-    esac
     RESOLUTION_TRIED="meta=$meta; backend=from-meta"
     target=$(fm_backend_target_of_meta "$meta")
     if [ -z "$target" ]; then
@@ -283,6 +276,10 @@ fm_send_resolve_target() { # <raw-target>
 
 RAW_TARGET=$1
 fm_send_resolve_target "$RAW_TARGET" || exit 1
+if [ -n "$TARGET_META" ] && ! fm_meta_is_worker "$TARGET_META"; then
+  echo "error: $RAW_TARGET is not a ship or scout task record; its metadata and endpoint are preserved" >&2
+  exit 1
+fi
 T=$RESOLVED_TARGET
 shift
 

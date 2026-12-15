@@ -254,6 +254,39 @@ test_key_path_never_touches_inbox() {
   pass "fm-send planes: the --key lifecycle path never touches the inbox"
 }
 
+test_unsupported_explicit_target_refuses_send_and_peek() {
+  local dir err target calls kind
+  dir=$(setup_case explicit-unsupported)
+  err="$dir/send.err"; calls="$dir/herdr.log"; target=fm-test:wt1:p1
+  for kind in legacy ''; do
+    fm_write_meta "$dir/home/state/t1.meta" "window=$target" backend=herdr "kind=$kind"
+    if [ "$kind" = legacy ]; then
+      if run_send "$dir" "$err" -- "$target" 'test message'; then
+        fail "text send accepted an explicit unsupported endpoint"
+      fi
+      grep -qF 'is not a ship or scout task record' "$err" || fail "text send refusal did not name the kind rule"
+      if run_send "$dir" "$err" -- "$target" --key Enter; then
+        fail "key send accepted an explicit unsupported endpoint"
+      fi
+      grep -qF 'is not a ship or scout task record' "$err" || fail "key send refusal did not name the kind rule"
+    else
+      run_send "$dir" "$err" -- "$target" --key Enter || fail "key send rejected an empty-kind endpoint: $(cat "$err")"
+    fi
+    : > "$calls"
+    if fm_test_in_herdr PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" \
+        FM_FAKE_HERDR_LOG="$calls" FM_FAKE_HERDR_SCREEN="$dir/fakebin/.screen-empty" \
+        "$ROOT/bin/fm-peek.sh" "$target" > "$dir/peek.out" 2> "$err"; then
+      [ -z "$kind" ] || fail "peek accepted an explicit unsupported endpoint"
+      [ -s "$dir/peek.out" ] || fail "peek returned no capture for an empty-kind endpoint"
+    else
+      [ "$kind" = legacy ] || fail "peek rejected an empty-kind endpoint: $(cat "$err")"
+      grep -qF 'is not a ship or scout task record' "$err" || fail "peek refusal did not name the kind rule"
+      [ ! -s "$calls" ] || fail "peek contacted Herdr for an unsupported record"
+    fi
+  done
+  pass "explicit endpoints enforce local record eligibility for send and peek"
+}
+
 test_meta_lock_contention_fails_bounded() {
   local dir err rc holder marker lock i
   dir=$(setup_case meta-lock)
@@ -351,6 +384,7 @@ test_pending_composer_skips_ring_advisorily
 test_failed_ring_is_still_sent
 test_harness_invocations_stay_typed
 test_explicit_target_stays_typed
+test_unsupported_explicit_target_refuses_send_and_peek
 test_key_path_never_touches_inbox
 test_meta_lock_contention_fails_bounded
 test_unwritable_inbox_fails_loudly

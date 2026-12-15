@@ -2298,6 +2298,32 @@ test_heartbeat_no_change_absorbed() {
   pass "a heartbeat with no captain-relevant change is absorbed and backs off the cadence"
 }
 
+test_unsupported_record_stays_quiet() {
+  local path dir state out pid
+  for path in status turn-ended heartbeat; do
+    dir=$(make_case "unsupported-$path"); state="$dir/state"; out="$dir/watch.out"
+    fm_write_meta "$state/archived.meta" kind=legacy
+    printf 'needs-decision [key=old]: approve release\n' > "$state/archived.status"
+    touch -t 202001010000 "$state/.last-heartbeat"
+    if [ "$path" != status ]; then
+      seen_sig "$state/archived.status" > "$state/.seen-archived_status"
+    fi
+    if [ "$path" = turn-ended ]; then
+      touch "$state/archived.turn-ended"
+    fi
+    watch_bg "$state" "$dir/fakebin" "$out" env FM_WATCH_EXIT_WHEN_IDLE=1 FM_HEARTBEAT=1
+    pid=$!
+    wait_for_exit "$pid" 100 || fail "watcher did not exit cleanly on unsupported $path"
+    grep -qx 'watcher: idle - no work needs supervision' "$out" \
+      || fail "unsupported $path woke the watcher: $(cat "$out")"
+    [ ! -s "$state/.wake-queue" ] || fail "unsupported $path queued a wake"
+    FM_STATE_OVERRIDE="$state" "$DRAIN" > "$dir/drain.out" 2>/dev/null \
+      || fail "could not fold the historical decision"
+    grep -qF '[key=old]' "$dir/drain.out" || fail "the historical decision became invisible"
+  done
+  pass "unsupported status and turn-end signals stay quiet, and historical decisions remain visible"
+}
+
 test_heartbeat_backstop_surfaces_a_masked_status() {
   local dir state fakebin out sig pid
   dir=$(make_case heartbeat-masked); state="$dir/state"; fakebin="$dir/fakebin"
@@ -2429,6 +2455,7 @@ test_procevent_surface_serializes_with_drain
 test_procevent_surface_crash_boundaries
 test_procevent_marker_failure_exits_and_replays
 test_heartbeat_no_change_absorbed
+test_unsupported_record_stays_quiet
 test_heartbeat_backstop_surfaces_unsurfaced_status
 test_heartbeat_backstop_surfaces_a_masked_status
 test_beacon_stays_fresh_while_absorbing

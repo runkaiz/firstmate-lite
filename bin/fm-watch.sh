@@ -401,18 +401,11 @@ inbox_steer_check() {  # <window> <task>
 }
 
 
-supervised_record() {  # <meta>
-  case "$(fm_meta_get "$1" kind)" in
-    ''|ship|scout) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
 recorded_windows() {
   local meta w seen=
   for meta in "$STATE"/*.meta; do
     [ -e "$meta" ] || continue
-    supervised_record "$meta" || continue
+    fm_meta_is_worker "$meta" || continue
     w=$(fm_backend_target_of_meta "$meta")
     [ -n "$w" ] || continue
     case "$seen" in
@@ -632,6 +625,7 @@ scan_signals() {
     if [ ! -e "$f" ]; then
       case "$f" in *.status) [ -L "$f" ] || continue ;; *) continue ;; esac
     fi
+    fm_meta_is_worker "${f%.*}.meta" || continue
     sig=$(fm_wake_signal_sig "$f") || continue
     [ -n "$sig" ] || continue
     sf=$(fm_wake_signal_seen_path "$STATE" "$f")
@@ -864,7 +858,7 @@ watcher_capture() {  # <backend> <target> <lines> [expected-label]
 collect_status_notifications() {  # <task> <events>
   local task=$1 events=$2 meta="$STATE/$1.meta" target line verb note category
   [ -n "$events" ] && [ "$(fm_backend_of_meta "$meta")" = herdr ] || return 0
-  supervised_record "$meta" || return 0
+  fm_meta_is_worker "$meta" || return 0
   target=$(fm_backend_target_of_meta "$meta") || return 0
   case "$target" in ?*:?*) ;; *) return 0 ;; esac
   while IFS= read -r line; do
@@ -1002,6 +996,7 @@ heartbeat_scan_finds_actionable() {
   FM_HEARTBEAT_SURFACE_ENDPOINTS=''
   for f in "$STATE"/*.status; do
     [ -e "$f" ] || [ -L "$f" ] || continue
+    fm_meta_is_worker "${f%.status}.meta" || continue
     task=$(basename "$f"); task="${task%.status}"
     record=''
     status_span_first_actionable_record "$f" "$(hb_surfaced_offset "$task")" record '' notification_events
@@ -1414,7 +1409,7 @@ while :; do
         continue
       else
         id=$(basename "$c" .check.sh)
-        supervised_record "$STATE/$id.meta" || continue
+        fm_meta_is_worker "$STATE/$id.meta" || continue
         if fm_pr_poll_snapshot_capture "$STATE" "$id" "$SCRIPT_DIR/fm-pr-poll.sh" \
           || { rerecord_device_shifted_pr_poll "$id" \
             && fm_pr_poll_snapshot_capture "$STATE" "$id" "$SCRIPT_DIR/fm-pr-poll.sh"; }; then

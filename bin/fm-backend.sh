@@ -159,6 +159,14 @@ fm_meta_get() {  # <meta-file> <key>
   printf '%s' "$value"
 }
 
+fm_meta_is_worker() {  # <meta-file>
+  [ -f "$1" ] || return 0
+  case "$(fm_meta_get "$1" kind)" in
+    ''|ship|scout) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # fm_backend_of_meta: the backend recorded in <meta-file>. An absent field names
 # a legacy tmux task (the legacy-record contract in this file's header), which
 # every consumer then refuses as a removed backend.

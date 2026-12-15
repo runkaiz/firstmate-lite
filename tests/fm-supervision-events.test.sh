@@ -113,6 +113,21 @@ case "$PANES" in *"default:wA:pS"*) fail "an unsupported-kind window must be EXC
 pass "event_wait_or_sleep: herdr windows go on the event pane list, but unsupported-kind endpoints are excluded"
 
 reset_state
+printf '#!/usr/bin/env bash\nexit 0\n' > "$STATE_DIR/archived.check.sh"
+chmod 700 "$STATE_DIR/archived.check.sh"
+"$ROOT/bin/fm-check-register.sh" archived >/dev/null || fail "could not register the fixture check"
+fm_write_meta "$STATE_DIR/archived.meta" kind=legacy
+fm_supervision_status "$STATE_DIR"
+[ "$FM_SUP_NEEDED" = false ] && [ "$FM_SUP_IN_FLIGHT" -eq 0 ] && [ "$FM_SUP_CHECKS" -eq 0 ] \
+  || fail "an unsupported task or its trusted check kept supervision active"
+fm_write_meta "$STATE_DIR/archived.meta" kind=
+fm_supervision_status "$STATE_DIR"
+[ "$FM_SUP_NEEDED" = true ] && [ "$FM_SUP_IN_FLIGHT" -eq 1 ] && [ "$FM_SUP_CHECKS" -eq 1 ] \
+  || fail "an empty-kind task or its trusted check lost supervision"
+rm "$STATE_DIR/archived.check.sh" "$STATE_DIR/archived.check-trust"
+pass "supervision counts eligible tasks and checks"
+
+reset_state
 fm_write_meta "$STATE_DIR/tk3.meta" "window=default:wG:pQ" "backend=herdr" "kind=ship"
 CAP_CALLS=0
 # shellcheck disable=SC2329 # Runtime overrides called by the isolated watcher.

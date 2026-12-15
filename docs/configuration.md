@@ -340,8 +340,9 @@ A task's project counts as the firstmate repository when it shares the code root
 ## Waiting worker spends no turns (config/wait-no-turns)
 
 The optional local, gitignored `config/wait-no-turns` presence flag opts this home into keeping a waiting worker from spending turns until it is answered.
-With it present, ship and scout briefs gain the `# Waiting` section and the foreground no-mistakes drive text for harnesses other than Claude Code, every brief's inbox section keeps the natural-checkpoint check and adds that a waiting worker does not poll or list its inbox because a waiting instruction rings, a pending-reply recovery waits while that worker has its own open decision or blocker, and a fire-and-forget steer whose doorbell did not land gets one later ring.
-With the file absent, generated briefs omit the waiting section and the no-poll inbox line, other harnesses' drive text backgrounds the call, recovery sends during an open decision, and a fire-and-forget steer is not owed a retry ring.
+With it present, ship and scout briefs add the `# Waiting` section and tell workers to rely on the terminal notification for new instructions while waiting.
+The flag also selects foreground no-mistakes drive instructions for harnesses other than Claude Code.
+With the file absent, generated briefs omit the waiting section and the no-poll inbox line, and the drive instructions use background calls.
 The flag is a home-local preference; the shared [pause rules](../bin/fm-brief.sh) for silent long-command waits and timeout retries apply with or without it.
 Those rules also tell a Claude Code worker to use native background waits with or without the flag, including pipeline waits governed by the shared [no-mistakes driving block](../bin/fm-dod-lib.sh).
 They limit waiting on exit to jobs that finish on their own, so a worker waits on a long-lived service it must use (a server, runtime, or emulator) only until that service is ready, then stops it after use.

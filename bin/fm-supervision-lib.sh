@@ -89,6 +89,9 @@ fm_supervision_status() {
   local home=${FM_HOME:-${FM_ROOT_OVERRIDE:-${1%/*}}}
   local backlog=${FM_DATA_OVERRIDE:-$home/data}/backlog.md
   local queue=${FM_WAKE_QUEUE:-$state/.wake-queue}
+  local FM_HOME=$home FM_ROOT=${FM_ROOT:-} FM_BACKEND_CONFIG_DIR
+  # shellcheck source=/dev/null
+  . "$FM_SUP_LIB_DIR/fm-backend.sh"
   FM_SUP_IN_FLIGHT=0
   FM_SUP_NEEDED=false
   FM_SUP_WATCHER_FRESH=false
@@ -97,10 +100,10 @@ fm_supervision_status() {
 
   for meta in "$state"/*.meta; do
     [ -e "$meta" ] || [ -L "$meta" ] || continue
+    fm_meta_is_worker "$meta" || continue
     id=${meta##*/}
     id=${id%.meta}
-    # Keep the common empty/no-backlog path fork-free. Only proven parked
-    # tasks can be excluded. Once a proof stalls, retain all remaining tasks
+    # Only proven parked tasks can be excluded. Once a proof stalls, retain all remaining tasks
     # for this read so a shared stalled dependency cannot delay every task.
     if [ "$probe_timed_out" -eq 0 ] \
       && [ -f "$meta" ] && [ -r "$meta" ] && [ ! -L "$meta" ] \
@@ -135,6 +138,7 @@ fm_supervision_status() {
       continue
     fi
     [ -e "$state/$id.check-trust" ] || continue
+    fm_meta_is_worker "$state/$id.meta" || continue
     FM_SUP_CHECKS=$((FM_SUP_CHECKS + 1))
   done
   # shellcheck disable=SC2034 # Also read by callers after sourcing.
