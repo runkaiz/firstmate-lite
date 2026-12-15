@@ -1075,6 +1075,7 @@ test_later_turn_immediate_background_wait() {
   "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen --source claude-hook --event stop \
     || fail "could not settle the first turn"
   cp "$(command -v bash)" "$dir/claude" || fail "could not create the Claude process fixture"
+  # shellcheck disable=SC2016 # The fixture shell expands its own variables.
   "$dir/claude" -c '
     set -em
     sleep 300 &
@@ -1278,7 +1279,7 @@ test_codex_turn_end_after_done_surfaces() {
 test_pi_family_inner_turn_end_after_done_surfaces() {
   local harness event dir state out pid record started
   for harness in pi omp; do
-    case "$harness" in pi) event=agent-settled ;; omp) event=agent-end ;; esac
+    case "$harness" in pi) event='agent-settled' ;; omp) event='agent-end' ;; esac
     dir=$(trailing_done_case "trailing-done-$harness"); state="$dir/state"; out="$dir/watch.out"
     printf 'kind=ship\nharness=%s\n' "$harness" > "$state/task.meta"
     : > "$state/task.turn-ended"
@@ -1354,7 +1355,8 @@ test_turn_end_after_explicit_typed_followup_surfaces() {
     "$ROOT/bin/fm-send.sh" test:w1:p1 'Please check one more thing' \
     || fail "explicit typed follow-up could not be submitted"
   [ "$(cat "$state/typed-prompt")" = 'Please check one more thing' ] || fail "the follow-up was not typed"
-  [ -z "$(ls -A "$state/task.inbox" | sed '/^handled$/d')" ] || fail "the explicit follow-up used the inbox"
+  [ -z "$(find "$state/task.inbox" -mindepth 1 -maxdepth 1 ! -name handled -print)" ] \
+    || fail "the explicit follow-up used the inbox"
   printf 'idle\n' > "$state/native-agent"
   claude_turn_stop "$state" task
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
