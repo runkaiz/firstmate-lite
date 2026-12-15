@@ -310,9 +310,15 @@ fi
 ID=$RAW_ID
 CONTROL_LOCK="$STATE/.control-$ID.lock"
 trap control_cleanup EXIT
-fm_lock_try_acquire "$CONTROL_LOCK" \
-  || die "another lifecycle action is already running for task $ID"
-CONTROL_LOCK_HELD=1
+if [ "$VERB" = exit ] && [ "${FM_CONTROL_TEARDOWN_EXIT:-0}" = 1 ]; then
+  control_owner=$(cat "$CONTROL_LOCK/pid" 2>/dev/null || true)
+  [ "$control_owner" = "$PPID" ] && fm_pid_alive "$control_owner" \
+    || die "teardown does not hold the task-control lock for $ID"
+else
+  fm_lock_try_acquire "$CONTROL_LOCK" \
+    || die "another lifecycle action is already running for task $ID"
+  CONTROL_LOCK_HELD=1
+fi
 # do_exit runs in a command substitution. That subshell does not run this
 # EXIT trap, so the parent has to hold the path the trap removes. Set it
 # only once the lock is held: a process that loses the lock runs the same

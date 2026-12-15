@@ -37,8 +37,8 @@
 # Unmerged paths refuse.
 # One-pass stop: a native ship or scout whose current status reads done, with
 # no open decision, is first stopped through bin/fm-control.sh exit (which
-# preserves the endpoint, copy, and every uncommitted change) before teardown
-# takes its locks; if a live/unverified endpoint remains, teardown refuses
+# preserves the endpoint, copy, and every uncommitted change) under the same
+# task-control lock as teardown; if a live/unverified endpoint remains, teardown refuses
 # and names any stop failure. Unfinished tasks never stop a worker.
 # A leftover refusal summarizes by root and prints the exact preserve command
 # (native_leftover_next_action); a named directory holding tracked content
@@ -329,8 +329,7 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 }
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
-# One-pass stop (see the header). It runs before the control and metadata locks
-# below, which bin/fm-control.sh takes itself.
+# One-pass stop (see the header).
 TEARDOWN_STOP_NOTE=
 teardown_stop_finished_native_worker() {
   local meta="$STATE/$ID.meta" allocator kind current out
@@ -346,13 +345,13 @@ teardown_stop_finished_native_worker() {
   fi
   current=$(status_current_line "$STATE/$ID.status" "${kind:-ship}")
   [ "$(status_line_verb "$current")" = "done" ] || return 0
-  if out=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-control.sh" "$ID" exit 2>&1); then
+  if out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONTROL_TEARDOWN_EXIT=1 \
+    exec "$SCRIPT_DIR/fm-control.sh" "$ID" exit 2>&1); then
     printf 'teardown: finished worker stopped through task control: %s\n' "${out##*$'\n'}" >&2
   else
     TEARDOWN_STOP_NOTE=${out##*$'\n'}
   fi
 }
-teardown_stop_finished_native_worker
 
 META="$STATE/$ID.meta"
 if [ -f "$META" ] && [ ! -L "$META" ] && [ "$(fm_meta_get "$META" kind)" = secondmate ]; then
@@ -361,23 +360,6 @@ if [ -f "$META" ] && [ ! -L "$META" ] && [ "$(fm_meta_get "$META" kind)" = secon
 fi
 PROJECT_COPY_LOCK=
 PROJECT_COPY_LOCK_HELD=0
-if [ -f "$META" ] && [ ! -L "$META" ]; then
-  TEARDOWN_LOCK_ALLOCATOR=$(fm_git_worktree_meta_allocator "$META" "$STATE/$ID.git-worktree") || exit 1
-  if [ "$TEARDOWN_LOCK_ALLOCATOR" != git ]; then
-    fm_git_worktree_legacy_refusal "$ID" || true
-    exit 1
-  fi
-  TEARDOWN_LOCK_PROJECT=$(fm_meta_get "$META" project)
-  PROJECT_COPY_LOCK=$(fm_project_copy_lock_path "$TEARDOWN_LOCK_PROJECT") || {
-    echo "REFUSED: cannot resolve the shared project-copy lock for ${TEARDOWN_LOCK_PROJECT:-<missing>}; nothing was changed" >&2
-    exit 1
-  }
-  fm_lock_try_acquire "$PROJECT_COPY_LOCK" || {
-    echo "REFUSED: another task-copy allocation or removal is in progress for $TEARDOWN_LOCK_PROJECT; nothing was changed" >&2
-    exit 1
-  }
-  PROJECT_COPY_LOCK_HELD=1
-fi
 CONTROL_LOCK="$STATE/.control-$ID.lock"
 CONTROL_LOCK_HELD=0
 SM_LIVENESS_LOCK=
@@ -413,13 +395,13 @@ teardown_release_locks() {
     fm_lock_release "$SM_LIVENESS_LOCK" || true
     SM_LIVENESS_LOCK=
   fi
-  if [ "$CONTROL_LOCK_HELD" = 1 ]; then
-    fm_lock_release "$CONTROL_LOCK" || true
-    CONTROL_LOCK_HELD=0
-  fi
   if [ "$PROJECT_COPY_LOCK_HELD" = 1 ]; then
     fm_lock_release "$PROJECT_COPY_LOCK" || true
     PROJECT_COPY_LOCK_HELD=0
+  fi
+  if [ "$CONTROL_LOCK_HELD" = 1 ]; then
+    fm_lock_release "$CONTROL_LOCK" || true
+    CONTROL_LOCK_HELD=0
   fi
   return "$status"
 }
@@ -433,6 +415,24 @@ CONTROL_LOCK_HELD=1
 # down a worktree (see bin/fm-gate-refuse-lib.sh).
 fm_refuse_if_gate_agent
 FM_LOCK_LOG_PREFIX=teardown
+teardown_stop_finished_native_worker
+if [ -f "$META" ] && [ ! -L "$META" ]; then
+  TEARDOWN_LOCK_ALLOCATOR=$(fm_git_worktree_meta_allocator "$META" "$STATE/$ID.git-worktree") || exit 1
+  if [ "$TEARDOWN_LOCK_ALLOCATOR" != git ]; then
+    fm_git_worktree_legacy_refusal "$ID" || true
+    exit 1
+  fi
+  TEARDOWN_LOCK_PROJECT=$(fm_meta_get "$META" project)
+  PROJECT_COPY_LOCK=$(fm_project_copy_lock_path "$TEARDOWN_LOCK_PROJECT") || {
+    echo "REFUSED: cannot resolve the shared project-copy lock for ${TEARDOWN_LOCK_PROJECT:-<missing>}; nothing was changed" >&2
+    exit 1
+  }
+  fm_lock_try_acquire "$PROJECT_COPY_LOCK" || {
+    echo "REFUSED: another task-copy allocation or removal is in progress for $TEARDOWN_LOCK_PROJECT; nothing was changed" >&2
+    exit 1
+  }
+  PROJECT_COPY_LOCK_HELD=1
+fi
 
 fm_backlog_record_present "$META" "task record" "$STATE" || {
   echo "error: teardown refused: $FM_BACKLOG_TRANSITION_ERROR" >&2

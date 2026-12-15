@@ -600,12 +600,16 @@ test_signal_crew_absorbable_classifier() {
     || fail "a coalesced batch including a stopped crew was treated as benign"
   ! signal_crew_absorbable "$state/b.turn-ended" \
     || fail "a stopped crew's bare turn-end was treated as benign"
+  printf 'kind=ship\n' > "$state/p.meta"
   signal_crew_absorbable "$state/p.status" "$state/p.turn-ended" \
     || fail "a declared paused: crew's status and turn-end were not benign"
+  printf 'kind=scout\n' > "$state/p.meta"
   signal_crew_absorbable "$state/p.turn-ended" "$state/a.turn-ended" \
     || fail "a batch of a paused crew and a working crew was not benign"
   ! signal_crew_absorbable "$state/p.turn-ended" "$state/i.turn-ended" \
     || fail "a batch including an undeclared idle crew was treated as benign"
+  rm -f "$state/p.meta"
+  ! signal_crew_absorbable "$state/p.turn-ended" || fail "a pause without a recorded task was absorbed"
   ! signal_crew_absorbable "$state/i.turn-ended" \
     || fail "an undeclared idle crew's bare turn-end was treated as benign"
   ! signal_crew_absorbable "$state/a.meta" \
@@ -628,6 +632,10 @@ test_secondmate_status_routine_absorbed_routed_surfaced_classifier() {
     || fail "a working secondmate's routine working/paused progress was not absorbed"
   signal_crew_absorbable "$state/sm.turn-ended" \
     || fail "a working secondmate's bare turn-end lost its ordinary absorb"
+  export FM_FAKE_CREW_STATE_sm='state: paused · source: status-log · waiting on CI'
+  ! signal_crew_absorbable "$state/sm.status" || fail "a declared secondmate pause was absorbed"
+  ! signal_crew_absorbable "$state/sm.turn-ended" || fail "a paused secondmate's turn-end was absorbed"
+  export FM_FAKE_CREW_STATE_sm='state: working · source: run-step · running'
   # A terminal outcome surfaces even from a healthy mate: an unmarked resolved:
   # line self-closing a decision must still wake the primary.
   printf 'working: routine\nresolved: took A\n' > "$state/sm.status"
@@ -712,6 +720,7 @@ test_paused_signal_and_turn_end_absorbed() {
   local dir state fakebin out status_file pid
   dir=$(make_case paused-signal-absorbed); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
   status_file="$state/task.status"
+  printf 'kind=ship\n' > "$state/task.meta"
   printf 'working: tests written\npaused [at=1]: full suite running in the background; resume when it exits\n' > "$status_file"
   : > "$state/task.turn-ended"
   export FM_FAKE_CREW_STATE='state: paused · source: status-log · full suite running in the background'
@@ -745,6 +754,7 @@ test_paused_signal_with_captain_relevant_event_surfaced() {
       'failed [at=1]: build broke'; do
     name=$(printf '%s' "${span%%[ :]*}" | tr -c 'A-Za-z0-9' '-')
     dir=$(make_case "paused-relevant-$name"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+    printf 'kind=ship\n' > "$state/task.meta"
     printf '%s\npaused [at=2]: waiting on the background suite\n' "$span" > "$state/task.status"
     : > "$state/task.turn-ended"
     export FM_FAKE_CREW_STATE='state: paused · source: status-log · waiting on the background suite'
@@ -761,6 +771,7 @@ test_paused_signal_with_captain_relevant_event_surfaced() {
 test_paused_signal_with_unproven_sibling_surfaced() {
   local dir state fakebin out pid
   dir=$(make_case paused-unproven-sibling); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  printf 'kind=ship\n' > "$state/waiter.meta"
   printf 'paused [at=1]: waiting on the GPU lock\n' > "$state/waiter.status"
   : > "$state/stopper.turn-ended"
   export FM_FAKE_CREW_STATE_waiter='state: paused · source: status-log · waiting on the GPU lock'
@@ -815,20 +826,10 @@ SH
 # when its declared `until` time has passed.
 test_herdr_paused_wait_still_resurfaces_on_cadence() {
   command -v jq >/dev/null 2>&1 || { pass "Herdr paused cadence test skipped without jq"; return; }
-  local kind=$1 dir state fakebin out pid
-  dir=$(make_case "herdr-paused-cadence-$kind"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
-  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=$kind"
+  local dir state fakebin out pid
+  dir=$(make_case herdr-paused-cadence); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship"
   install_fake_herdr "$fakebin" "$state"
-  if [ "$kind" = secondmate ]; then
-    printf 'idle\n' > "$state/native-agent"
-    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
-    pid=$!
-    if ! wait_poll_cycle "$state" "$pid"; then
-      reap "$pid"; fail "an ordinary idle secondmate woke firstmate: $(cat "$out")"
-    fi
-    [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "ordinary secondmate idleness surfaced"; }
-    reap "$pid"
-  fi
   printf 'paused [at=1]: full suite running in the background\n' > "$state/native.status"
   export FM_FAKE_CREW_STATE='state: paused · source: status-log · full suite running in the background'
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
@@ -851,7 +852,7 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
     || fail "a passed until time did not re-surface its recheck: $(cat "$out")"
   ! grep -q '^signal:' "$out" || fail "the paused: status write itself surfaced as a signal wake: $(cat "$out")"
   unset FM_FAKE_CREW_STATE
-  pass "an absorbed paused: signal from a $kind keeps the bounded cadence and until-time rechecks"
+  pass "an absorbed paused: signal keeps the bounded cadence and until-time rechecks"
 }
 
 # A finished task whose worker task control stopped (worker_stopped= for its
@@ -2522,8 +2523,7 @@ test_turn_ended_provably_working_absorbed
 test_paused_signal_and_turn_end_absorbed
 test_paused_signal_with_captain_relevant_event_surfaced
 test_paused_signal_with_unproven_sibling_surfaced
-test_herdr_paused_wait_still_resurfaces_on_cadence ship
-test_herdr_paused_wait_still_resurfaces_on_cadence secondmate
+test_herdr_paused_wait_still_resurfaces_on_cadence
 test_herdr_stopped_finished_endpoint_absorbed
 test_turn_ended_not_working_surfaced
 test_working_note_not_working_surfaced

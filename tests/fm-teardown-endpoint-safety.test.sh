@@ -279,10 +279,11 @@ test_metadata_lock_serializes_destructive_cleanup() {
 }
 
 test_retained_finished_endpoint_closes_with_receipt() (
-  local dir id=1 meta lock project_lock teardown_pid i rc
+  local dir id=1 state meta lock teardown_pid watch_pid i rc git_bin
   dir=$(make_case retained-finished "$id")
-  local FM_STATE_OVERRIDE="$dir/home/state"
-  meta="$dir/home/state/$id.meta"
+  state="$dir/home/state"
+  local FM_STATE_OVERRIDE=$state
+  meta="$state/$id.meta"
   write_task_meta "$dir" "$id" harness=claude
   printf 'done: ready for cleanup\n' > "$dir/home/state/$id.status"
   : > "$dir/worktree/inspect-me"
@@ -291,6 +292,23 @@ test_retained_finished_endpoint_closes_with_receipt() (
   cat > "$dir/fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
 case "$1 $2" in
+  'agent get')
+    if [ -n "${FM_TEST_HANDOFF_WATCH:-}" ]; then
+      dir=$FM_TEST_HANDOFF_WATCH
+      if [ -e "$dir/probe-resumed" ]; then
+        : > "$dir/probe-repolled"
+      elif [ -e "$dir/probe-first" ]; then
+        : > "$dir/probe-held"
+        for ((i=0; i<150; i++)); do
+          [ ! -e "$dir/probe-release" ] || break
+          sleep 0.1
+        done
+        : > "$dir/probe-resumed"
+      else
+        : > "$dir/probe-first"
+      fi
+    fi
+    ;;
   'pane close')
     awk -F= '$1 == "worker_stopped" {stop=$2} $1 == "spawn_gen" {gen=$2}
       END {exit !(gen != "" && stop == gen)}' "$FM_HOME/state/1.meta" || exit 1
@@ -304,18 +322,54 @@ SH
   # shellcheck source=/dev/null
   . "$ROOT/bin/fm-backend.sh"
   lock=$(fm_meta_lock_path "$meta")
-  project_lock=$(resolve_project_lock "$dir/home" "$dir/project")
+  git_bin=$(command -v git)
+  cat > "$dir/fakebin/git" <<'SH'
+#!/usr/bin/env bash
+if [ -n "${FM_TEST_HANDOFF_TEARDOWN:-}" ] && [ "${3:-} ${4:-} ${5:-}" = 'remote get-url origin' ]; then
+  dir=$FM_TEST_HANDOFF_TEARDOWN
+  : > "$dir/teardown-handoff"
+  for ((i=0; i<150; i++)); do
+    [ ! -e "$dir/teardown-release" ] || break
+    sleep 0.1
+  done
+fi
+exec "$FM_TEST_HANDOFF_GIT" "$@"
+SH
+  chmod +x "$dir/fakebin/git"
+  export FM_TEST_HANDOFF_GIT=$git_bin
+  fm_wake_status_mark_current "$state" "$state/$id.status" || fail "could not mark the prior completion as seen"
+  fm_test_track_watcher_state "$state"
+  FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" FM_ROOT_OVERRIDE="$ROOT" \
+    FM_TEST_HANDOFF_WATCH="$dir" FM_FAKE_HERDR_LOG="$dir/watch-runtime.log" PATH="$dir/fakebin:$PATH" \
+    FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 FM_BACKEND_HERDR_EVENTS_FORCE=0 \
+    "$ROOT/bin/fm-watch.sh" > "$dir/watch.out" 2> "$dir/watch.err" &
+  watch_pid=$!
+  for ((i=0; i<100; i++)); do
+    [ ! -e "$dir/probe-held" ] || break
+    kill -0 "$watch_pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  [ -e "$dir/probe-held" ] || fail "watcher did not reach its recovery recheck: $(cat "$dir/watch.out" "$dir/watch.err"); $(tail -n 12 "$dir/watch-runtime.log" 2>/dev/null)"
   fm_lock_try_acquire "$lock" || fail "could not stage a contended stop receipt"
-  run_case "$dir" "$id" > "$dir/stdout" 2> "$dir/stderr" &
+  FM_TEST_HANDOFF_TEARDOWN="$dir" run_case "$dir" "$id" > "$dir/stdout" 2> "$dir/stderr" &
   teardown_pid=$!
   fm_test_track_process "$teardown_pid"
   for ((i=0; i<100; i++)); do
-    [ ! -e "$project_lock" ] || break
+    [ ! -e "$dir/teardown-handoff" ] || break
     kill -0 "$teardown_pid" 2>/dev/null || break
     sleep 0.1
   done
-  [ -e "$project_lock" ] || fail "teardown did not reach the metadata lock after the stop attempt: $(cat "$dir/stderr")"
+  [ -e "$dir/teardown-handoff" ] || fail "teardown was refused during the watcher probe: $(cat "$dir/stderr")"
   [ -z "$(fm_meta_get "$meta" worker_stopped)" ] || fail "stop receipt bypassed the metadata lock"
+  : > "$dir/probe-release"
+  for ((i=0; i<100; i++)); do
+    [ ! -e "$dir/probe-repolled" ] || break
+    kill -0 "$watch_pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  [ -e "$dir/probe-repolled" ] && [ ! -s "$dir/watch.out" ] && [ ! -s "$state/.wake-queue" ] \
+    || fail "watcher queued recovery during the stop handoff: $(cat "$dir/watch.out")"
+  : > "$dir/teardown-release"
   fm_lock_release "$lock"
   rc=0
   wait "$teardown_pid" || rc=$?
@@ -326,7 +380,25 @@ SH
   if "$dir/fakebin/herdr" pane get w1:p1 --session fm-test >/dev/null; then
     fail "the retained task's pane is still present"
   fi
-  pass "teardown publishes a finished stop receipt before closing a retained idle pane"
+  local beat
+  beat=$(fm_path_mtime "$state/.last-watcher-beat")
+  for ((i=0; i<100; i++)); do
+    kill -0 "$watch_pid" 2>/dev/null || break
+    if [ "$(fm_path_mtime "$state/.last-watcher-beat")" -gt "$((beat + 1))" ]; then
+      break
+    fi
+    sleep 0.1
+  done
+  kill -0 "$watch_pid" 2>/dev/null && [ "$i" -lt 100 ] && [ ! -s "$dir/watch.out" ] && [ ! -s "$state/.wake-queue" ] \
+    || fail "watcher did not keep polling silently after the retained endpoint closed: $(cat "$dir/watch.out")"
+  kill "$watch_pid"
+  wait "$watch_pid" || true
+  rc=0
+  run_case "$dir" "$id" > "$dir/stdout" 2> "$dir/stderr" || rc=$?
+  expect_code 1 "$rc" "a retry should still retain the leftover"
+  assert_contains "$(cat "$dir/stderr")" "finished worker stopped through task control: endpoint-gone" \
+    "task control did not use teardown's held lock on the uncontended retry"
+  pass "teardown publishes the stop receipt across a live watcher poll and closes the retained endpoint without waking firstmate"
 )
 
 test_recorded_process_identity_cleanup_is_exact() {

@@ -2490,7 +2490,7 @@ crew_absorb_class() {  # <id>
 # 0 if crew <id> shows POSITIVE evidence it is still working (crew_absorb_class
 # reports `working`). This is the "provably working" predicate at the heart of
 # absorb-only-on-positive-evidence; signal_crew_absorbable below additionally
-# accepts a declared `paused:` wait, while every other verdict surfaces because
+# accepts a ship or scout's declared `paused:` wait, while every other verdict surfaces because
 # the crew may be done, waiting on a decision, or wedged. See crew_absorb_class
 # for the exact working/paused/none decision.
 crew_is_provably_working() {  # <id>
@@ -2513,7 +2513,7 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 
 # 0 (benign/absorb) if EVERY task referenced by a no-verb "signal:" wake has positive
 # absorb evidence from crew_absorb_class: it is provably working, or its
-# authoritative current state is a declared `paused:` wait. 1 (actionable/surface)
+# authoritative current state as a ship or scout is a declared `paused:` wait. 1 (actionable/surface)
 # if any task has neither, or no task can be resolved. Pass the same
 # space-separated file list the caller classified with the span read above, and
 # call this only for a batch whose span read found no captain-relevant event.
@@ -2531,13 +2531,12 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # and any verb this library does not know is parent-directed content the
 # supervisor must read, so it surfaces regardless of how busy the mate is. Only
 # unmarked routine `working:` and `paused:` progress falls through
-# to the same absorb evidence an ordinary crewmate gets, so a healthy
-# mate's progress no longer wakes the primary on every append while an unproven
-# mate still surfaces. The span starts at the classified position its owner
+# to the provably-working check, so a working mate's progress no longer wakes
+# the primary on every append while an unproven mate still surfaces. The span starts at the classified position its owner
 # reports (fm_wake_signal_seen_size, bin/fm-wake-lib.sh, loaded by every watcher
 # caller); a caller without that library reads the whole log, which can only
 # surface more. An unreadable span surfaces. Scoped to .status files - a mate's
-# bare turn-ended ping always used the ordinary absorb evidence.
+# bare turn-ended ping also requires a provably-working verdict.
 _fm_secondmate_status_new_lines_routine() {  # <status-file> <state>
   local f=$1 state=$2 start=0 size chunk line verb
   if command -v fm_wake_signal_seen_size >/dev/null 2>&1; then
@@ -2564,7 +2563,7 @@ EOF
   return 0
 }
 signal_crew_absorbable() {  # <file> ...
-  local f base dir task seen=""
+  local f base dir task kind seen=""
   for f in "$@"; do
     base=${f##*/}
     dir=${f%/*}
@@ -2575,16 +2574,20 @@ signal_crew_absorbable() {  # <file> ...
       *)            continue ;;
     esac
     [ -n "$task" ] || continue
-    case "$base" in
-      *.status)
-        if [ "$(grep '^kind=' "$dir/$task.meta" 2>/dev/null | tail -1 | cut -d= -f2-)" = secondmate ]; then
-          _fm_secondmate_status_new_lines_routine "$f" "$dir" || return 1
-        fi
-        ;;
-    esac
+    kind=$(grep '^kind=' "$dir/$task.meta" 2>/dev/null | tail -1 | cut -d= -f2-)
+    if [ "$kind" = secondmate ] && [ "${base##*.}" = status ]; then
+      _fm_secondmate_status_new_lines_routine "$f" "$dir" || return 1
+    fi
     case " $seen " in *" $task "*) continue ;; esac
     seen="$seen $task"
-    [ "$(crew_absorb_class "$task")" != none ] || return 1
+    case "$(crew_absorb_class "$task")" in
+      working) ;;
+      paused)
+        [ -f "$dir/$task.meta" ] || return 1
+        case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
+        ;;
+      *) return 1 ;;
+    esac
   done
   [ -n "$seen" ] || return 1
   return 0
