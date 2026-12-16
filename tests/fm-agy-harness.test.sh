@@ -376,10 +376,10 @@ SH
       jq --arg tool "$tool" ".toolCall.name=\$tool" <<< "$AGY_PRETOOL" | "$AGY_ADAPTER" >/dev/null
       if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi
     done
-    "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
-    "$FM_HOME/bin/fm-lock.sh" >/dev/null
+    TZ=PST8 "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+    TZ=UTC0 "$FM_HOME/bin/fm-lock.sh" >/dev/null
     [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
-    || fail "only run_command PreToolUse should let the resumed agy process reclaim the lock"
+    || fail "run_command PreToolUse should let the resumed agy process reclaim the lock across time zones"
 
   # A symlinked state directory works with the same proof-file checks.
   ln -s "$home/state" "$home/state-link" || fail "could not link the fixture state directory"
@@ -387,7 +387,7 @@ SH
     set -euo pipefail
     proof="$FM_STATE_OVERRIDE/.agy-hook.$$"
     refused() { if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi; [ "$(cat "$FM_STATE_OVERRIDE/.lock")" != "$$" ]; }
-    start=$(LC_ALL=C ps -o lstart= -p "$$" | tr -s " " | sed "s/^ //; s/ $//")
+    start=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | tr -s " " | sed "s/^ //; s/ $//")
     printf "pid=%s\nstart=%s\n" 1 "$start" > "$proof"; refused
     printf "pid=%s\nstart=%s\n" "$$" "Thu Jan  1 00:00:00 1970" > "$proof"; refused
     printf "garbage\n" > "$proof"; refused

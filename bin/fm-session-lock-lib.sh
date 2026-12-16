@@ -404,7 +404,7 @@ fm_session_lock_pid_is_agy() {  # <pid>
 # Print the start-time fingerprint of live pid $1, or return 1.
 _fm_agy_hook_proof_start() {  # <pid>
   local start
-  start=$(LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null) || return 1
+  start=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null) || return 1
   start=$(printf '%s' "$start" | tr -s ' ' | sed 's/^ //; s/ $//')
   [ -n "$start" ] || return 1
   printf '%s\n' "$start"
