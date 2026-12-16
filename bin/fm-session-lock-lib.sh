@@ -438,9 +438,7 @@ fm_agy_hook_proof_record() {  # <state>
   pid=$(fm_session_lock_anchor_pid) || return 1
   fm_session_lock_pid_is_agy "$pid" || return 1
   start=$(_fm_agy_hook_proof_start "$pid") || return 1
-  if [ -L "$state" ]; then
-    return 1
-  elif [ ! -e "$state" ]; then
+  if [ ! -e "$state" ]; then
     mkdir -p "$state" 2>/dev/null || return 1
   fi
   [ -d "$state" ] || return 1

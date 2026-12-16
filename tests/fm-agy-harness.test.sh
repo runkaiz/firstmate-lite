@@ -379,8 +379,9 @@ SH
     [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
     || fail "only run_command PreToolUse should let the resumed agy process reclaim the lock"
 
-  # Foreign, linked, corrupt, and non-regular proofs all refuse.
-  fm_run_timed 20 "$home/agy" -c '
+  # A symlinked state directory works with the same proof-file checks.
+  ln -s "$home/state" "$home/state-link" || fail "could not link the fixture state directory"
+  FM_STATE_OVERRIDE="$home/state-link" fm_run_timed 20 "$home/agy" -c '
     set -eu
     proof="$FM_STATE_OVERRIDE/.agy-hook.$$"
     refused() { if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi; [ "$(cat "$FM_STATE_OVERRIDE/.lock")" != "$$" ]; }
@@ -397,9 +398,10 @@ SH
     [ ! -e "$FM_HOME/missing.proof" ]
     rm -f "$proof"; mkdir "$proof"; refused; rmdir "$proof"
     "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+    [ -f "$FM_HOME/state/.agy-hook.$$" ]
     "$FM_HOME/bin/fm-lock.sh" >/dev/null
-    [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
-    || fail "a foreign, linked, corrupt, or non-regular hook proof was accepted"
+    [ "$(cat "$FM_HOME/state/.lock")" = "$$" ]' \
+    || fail "the symlinked state directory should accept only a valid hook proof"
 
   fm_run_timed 20 "$home/agy" -c '
     set -eu
