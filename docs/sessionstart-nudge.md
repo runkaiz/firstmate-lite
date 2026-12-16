@@ -90,10 +90,12 @@ The full digest updates the completion record in this order:
 
 So `clear` or `compact` cannot skip startup sweeps after a truncated run.
 
-`bin/fm-lock.sh` treats a lock as this session's own when it is owned through either of these:
+`bin/fm-lock.sh` verifies ownership through either of these identity checks:
 
 - The shared ancestry verdict.
 - A trusted same-session Claude id.
+
+See [Antigravity CLI](#antigravity-cli) for its additional ownership requirement.
 
 So a proven `clear` or `compact` re-emit re-verifies ownership and proceeds.
 A lock another live session took meanwhile still produces the ordinary read-only digest.
@@ -192,7 +194,7 @@ The nudge payload has three parts:
 - It retains exactly ``Run `bin/fm-session-start.sh` now, exactly once, before executing any other instructions.`` as its body.
 
 [`bin/fm-operational-input.sh`](../bin/fm-operational-input.sh) owns operational-input classification and legacy compatibility.
-[`AGENTS.md` section 3](../AGENTS.md#3-session-start-run-once-at-every-session-start) owns the fallback when the digest is absent, including when the first command is a skill.
+[`AGENTS.md` section 3](../AGENTS.md#3-session-start-complete-once-per-session) owns the fallback when the digest is absent, including when the first command is a skill.
 
 ### Nudge wrapper lock check
 
@@ -273,8 +275,12 @@ The trusted workspace loads `.agents/hooks.json` and passes `SessionStart` to [`
 In a separate home, `bin/fm-install.sh` copies the registration when the file is absent because agy 1.5.21 skips symlinked hook files.
 If the home has a custom hook file, retain it and add the tracked `firstmate-primary` group to it.
 The adapter gives the shared run wrapper the source-free re-emit path, which runs the full digest unless this process already completed startup.
-The hook delivers the resulting digest as an injected system message and supplies the startup proof required to acquire a new agy lock.
-Start a new interactive conversation with workspace hooks enabled if the lock refuses that proof.
+The hook delivers the resulting digest as an injected system message.
+An agy process needs valid proof that an eligible Firstmate workspace hook ran in that process before it can acquire or verify ownership of the lock.
+`SessionStart` and `PreToolUse` for `run_command` record proof for their own process under the contract in [`bin/fm-session-lock-lib.sh`](../bin/fm-session-lock-lib.sh).
+If startup was refused while an older session was still exiting, wait for it to exit and run `bin/fm-session-start.sh` in the current conversation.
+After resuming a conversation in a new process, run the same command once the lock is free so the command's `PreToolUse` hook can supply proof even if `SessionStart` did not fire.
+If the lock reports that no Firstmate workspace hook has run, stay read-only and check that the Firstmate workspace is trusted and has hooks enabled, then reopen or resume the conversation there.
 The [agy record](verification/agy.md#primary-startup-and-supervision) covers the verified launch surface.
 
 ## Regression coverage

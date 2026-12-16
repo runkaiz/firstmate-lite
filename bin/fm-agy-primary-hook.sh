@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Antigravity CLI workspace hook transport for native SessionStart, PreToolUse,
 # and Stop. The existing Firstmate scripts own startup, watcher policy and
-# turn-end decisions. agy consumes JSON on stdout with exit status 0.
+# turn-end decisions. The shared session-lock library owns the hook proof
+# contract. agy consumes JSON on stdout with exit status 0.
 set -u
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -30,7 +31,8 @@ case "$event" in
     # agy does not identify the session-open source. Re-emit for a process
     # that already completed startup; a new lock owner runs the full digest.
     [ "$("$SCRIPT_DIR/fm-harness.sh")" = agy ] || exit 0
-    FM_AGY_SESSION_START_HOOK=1 "$SCRIPT_DIR/fm-sessionstart-run.sh" --source clear </dev/null |
+    fm_agy_hook_proof_record "$STATE" >/dev/null 2>&1 || :
+    "$SCRIPT_DIR/fm-sessionstart-run.sh" --source clear </dev/null |
       jq -Rs 'if length == 0 then {} else {injectSteps: [{systemMessage: {systemMessage: .}}]} end'
     ;;
   PreToolUse)
@@ -43,6 +45,7 @@ case "$event" in
         fi
         ;;
       run_command)
+        fm_agy_hook_proof_record "$STATE" >/dev/null 2>&1 || :
         cmd=$(jq -er '.toolCall.args.CommandLine | strings' <<< "$payload" 2>/dev/null) || cmd=
         set -- --command "$cmd"
         if jq -e '.toolCall.args.IsDaemon == true' <<< "$payload" >/dev/null 2>&1; then
