@@ -1,0 +1,6 @@
+Antigravity CLI 1.5.31 in named Herdr lab fm-lab-agy-stale-proof-3670407-26594. Workspace hooks were disabled.
+Seeded a disposable lock with the actual agy PID (3670620) and the hook proof with a stale start time.
+  error: no Firstmate workspace hook has run in this agy process (pid 3670620); trust this Firstmate home with
+  workspace hooks enabled, then reopen or resume the conversation there, and operate read-only until then
+  watcher: FAILED - agy does not own this home's session lock
+The disposable lock record still had the seeded PID and no watcher lock was created.

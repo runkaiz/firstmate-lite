@@ -1,0 +1,5 @@
+Antigravity CLI 1.5.31 in named Herdr lab fm-lab-agy-untrusted-3654488-24201
+Do you trust the contents of this project?
+> No, exit
+Foreground after confirming: [{"name":"bash"}]
+Firstmate lock status after refusing workspace trust: lock: free

@@ -1,0 +1,25 @@
+Antigravity CLI 1.5.31 in named Herdr lab fm-lab-agy-primary-3650785-15499, using session-only trust and the tracked workspace hooks.
+first
+[{"name":"antigravity","pid":3651108}]
+● Bash(bin/fm-lock.sh) (ctrl+o to expand)
+    error: no Firstmate workspace hook has run in this agy process (pid 3651108); trust this Firstmate home with
+    workspace hooks enabled, then reopen or resume the conversation there, and operate read-only until then
+I1216 11:53:02.154635       1 hooks_manager.go:53] loaded 3 named hooks from 2 hooks.json file(s)
+I1216 11:53:02.164231     307 hooks_manager.go:53] loaded 3 named hooks from 2 hooks.json file(s)
+lock: free
+overlap
+[{"name":"antigravity","pid":3651221}]
+● Bash(bin/fm-lock.sh) (ctrl+o to expand)
+    error: no Firstmate workspace hook has run in this agy process (pid 3651221); trust this Firstmate home with
+    workspace hooks enabled, then reopen or resume the conversation there, and operate read-only until then
+I1216 11:53:03.110845       1 hooks_manager.go:53] loaded 3 named hooks from 2 hooks.json file(s)
+I1216 11:53:03.124782     297 hooks_manager.go:53] loaded 3 named hooks from 2 hooks.json file(s)
+lock: free
+resumed
+[{"name":"antigravity","pid":3651850}]
+● Bash(bin/fm-lock.sh) (ctrl+o to expand)
+    error: no Firstmate workspace hook has run in this agy process (pid 3651221); trust this Firstmate home with
+    workspace hooks enabled, then reopen or resume the conversation there, and operate read-only until then
+lock: free
+Gate worktree startup eligibility probe with the marked lab FM_HOME
+Startup eligibility probe exit 3 (3 indicates stand-down).
