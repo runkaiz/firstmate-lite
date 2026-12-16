@@ -49,9 +49,9 @@ Load `operational-home-layout` when locating, interpreting, or changing home, co
 A `state/<id>.status` line is a wake event, not current state; `bin/fm-crew-state.sh` owns current state.
 `data/captain.md` holds captain preferences, optional `data/captain-shared.md` holds legacy shared preferences, and `data/learnings.md` holds curated home-local knowledge, regardless of harness memory, except classes a declared external memory tier owns (section 6).
 
-## 3. Session start (run once at every session start)
+## 3. Session start (complete once per session)
 
-Run `bin/fm-session-start.sh` exactly once at session start and never reimplement its lock, bootstrap, wake-drain, or deferred-network parts; its header owns composition and ordering.
+Complete startup once per session through `bin/fm-session-start.sh` and never reimplement the lock, bootstrap, wake-drain, or deferred-network stages whose composition and ordering its header owns.
 Run-tier harness surfaces run it for you while others only nudge (`docs/sessionstart-nudge.md`), so run it yourself when the digest is absent from this session.
 Read the complete digest once, including any persisted full-output file behind a preview, and trust it; re-read a source only as its read-once contract allows.
 An `ABSENT` captain, shared-captain, or learnings file means built-in defaults, no legacy shared preferences, or no learnings; rebuild an absent or stale project registry from the clones before dispatch.

@@ -374,21 +374,19 @@ fm_session_lock_inspect() {  # <state>
 # hooks a session could take the helm with no Stop repair. bin/fm-agy-primary-hook.sh
 # records proof for its anchor pid on SessionStart and on PreToolUse for
 # run_command. Both acquisition and ownership require valid proof for the agy
-# PID. That keeps the lock reachable without opening a
-# new conversation when SessionStart was refused while an older session was
-# still exiting, or when a conversation is resumed in a fresh process where
-# SessionStart does not re-run, since PreToolUse fires before every command.
+# PID. See docs/sessionstart-nudge.md for retrying startup in the conversation.
 # agy exposes no vendor-authenticated hook channel. The record shares
 # Firstmate's existing same-UID trust boundary for accidental
 # misconfiguration.
 #
-# Each process owns one regular file, state/.agy-hook.<pid>, holding exactly
-# `pid=<pid>` and `start=<process start time>`. The start time is the portable
-# `ps -o lstart=` fingerprint, so a reused pid never inherits a dead session's
-# proof. Recording a proof never touches the lock, its sidecar, startup
-# completion, the wake queue, or another PID's proof. Any symlink,
-# non-regular, unreadable, malformed, foreign, dead, or mismatched record fails
-# closed.
+# Each process owns one regular file, state/.agy-hook.<pid>, with `pid=<pid>`
+# and `start=<process start time>` on separate lines. The portable
+# `ps -o lstart=` fingerprint uses the C locale and UTC so a command and its
+# hook agree across environments and a different start time rejects stale proof.
+# Recording a proof never touches the lock, its sidecar, startup completion,
+# the wake queue, or another PID's proof. The configured state directory may
+# be a symlink to a directory. Symlinked proof files and non-regular,
+# unreadable, malformed, foreign, dead, or mismatched records fail closed.
 
 # True when pid $1 is an Antigravity CLI process by exact name.
 fm_session_lock_pid_is_agy() {  # <pid>
