@@ -275,7 +275,7 @@ If the home has a custom hook file, retain it and add the tracked `firstmate-pri
 The adapter gives the shared run wrapper the source-free re-emit path, which runs the full digest unless this process already completed startup.
 The hook delivers the resulting digest as an injected system message.
 A fresh agy process may take the lock only after the trusted workspace hooks have run in it.
-Every eligible `SessionStart`, `PreToolUse`, or `Stop` hook records a per-process proof for that check, which [`bin/fm-session-lock-lib.sh`](../bin/fm-session-lock-lib.sh) owns.
+`SessionStart` and `PreToolUse` for `run_command` record proof for their own process under the contract in [`bin/fm-session-lock-lib.sh`](../bin/fm-session-lock-lib.sh).
 A session refused while an older session was still exiting, or a conversation resumed in a new process, can therefore run `bin/fm-session-start.sh` once the lock is free.
 If the lock still reports that no workspace hook ran, enable workspace hooks for the trusted home and reopen the conversation there.
 The [agy record](verification/agy.md#primary-startup-and-supervision) covers the verified launch surface.

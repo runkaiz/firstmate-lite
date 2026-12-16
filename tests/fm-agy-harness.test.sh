@@ -194,6 +194,9 @@ grep -q "no Firstmate workspace hook has run in this agy process" "$FM_HOME/manu
 [ ! -e "$FM_STATE_OVERRIDE/.lock" ]
 FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
 [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
+jq -n --arg cwd "$FM_HOME" \
+  '{hookEventName:"PreToolUse",cwd:$cwd,toolCall:{name:"run_command",args:{CommandLine:"echo hi"}}}' |
+  "$adapter" >/dev/null
 "$FM_HOME/bin/fm-lock.sh" >/dev/null
 "$adapter" <<< "$AGY_STOP_PAYLOAD" |
   jq -e '.decision == "continue" and (.reason | contains("TURN WOULD END BLIND") and contains("bin/fm-watch-arm.sh"))' >/dev/null
@@ -359,25 +362,28 @@ touch "$FM_HOME/a.release"
 while kill -0 "$a" 2>/dev/null; do sleep 0.1; done
 "$FM_HOME/bin/fm-lock.sh" >/dev/null
 [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
+"$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+cmp -s "$FM_STATE_OVERRIDE/.agy-hook.$a" "$FM_HOME/a.proof"
 "$AGY_ADAPTER" <<< "$AGY_STOP" | jq -e '.decision == "continue"' >/dev/null
-[ ! -e "$FM_STATE_OVERRIDE/.agy-hook.$a" ]
 SH
   fm_run_timed 60 "$home/agy" "$home/session-b.sh" \
     || fail "an overlapped agy session could not take the lock in place after the older session exited"
   wait "$a_pid" 2>/dev/null || true
 
   # A conversation resumed in a new process reclaims the dead owner's lock
-  # through either PreToolUse or Stop.
-  local event
-  for event in AGY_PRETOOL AGY_STOP; do
-    AGY_EVENT="$event" fm_run_timed 20 "$home/agy" -c '
-      set -eu
+  # after a run_command PreToolUse event.
+  fm_run_timed 20 "$home/agy" -c '
+    set -euo pipefail
+    "$AGY_ADAPTER" <<< "$AGY_STOP" >/dev/null
+    if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi
+    for tool in invoke_subagent define_subagent; do
+      jq --arg tool "$tool" ".toolCall.name=\$tool" <<< "$AGY_PRETOOL" | "$AGY_ADAPTER" >/dev/null
       if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi
-      "$AGY_ADAPTER" <<< "${!AGY_EVENT}" >/dev/null
-      "$FM_HOME/bin/fm-lock.sh" >/dev/null
-      [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
-      || fail "a resumed agy process could not reclaim the lock after its $event hook"
-  done
+    done
+    "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+    "$FM_HOME/bin/fm-lock.sh" >/dev/null
+    [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
+    || fail "only run_command PreToolUse should let the resumed agy process reclaim the lock"
 
   # Foreign, linked, corrupt, and non-regular proofs all refuse.
   fm_run_timed 20 "$home/agy" -c '
@@ -391,10 +397,27 @@ SH
     printf "pid=%s\nstart=%s\n" "$$" "$start" > "$FM_HOME/real.proof"
     rm -f "$proof"; ln -s "$FM_HOME/real.proof" "$proof"; refused
     rm -f "$proof"; mkdir "$proof"; refused; rmdir "$proof"
-    cp "$FM_HOME/real.proof" "$proof"
+    "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
     "$FM_HOME/bin/fm-lock.sh" >/dev/null
     [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
     || fail "a foreign, linked, corrupt, or non-regular hook proof was accepted"
+
+  fm_run_timed 20 "$home/agy" -c '
+    set -eu
+    lock="$FM_STATE_OVERRIDE/.lock"
+    proof="$FM_STATE_OVERRIDE/.agy-hook.$$"
+    printf "%s\n" "$$" > "$lock"
+    for old_proof in absent stale; do
+      if [ "$old_proof" = stale ]; then
+        printf "pid=%s\nstart=Thu Jan 1 00:00:00 1970\n" "$$" > "$proof"
+      fi
+      if "$FM_HOME/bin/fm-lock.sh" >"$FM_HOME/recycled.log" 2>&1; then exit 1; fi
+      grep -q "no Firstmate workspace hook has run in this agy process" "$FM_HOME/recycled.log"
+    done
+    "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+    "$FM_HOME/bin/fm-lock.sh" >/dev/null
+    [ "$(cat "$lock")" = "$$" ]' \
+    || fail "a recycled agy lock PID should require current hook proof"
 
   # A gate agent, a worker, another workspace, and a linked worktree never
   # record a primary hook proof.
