@@ -335,7 +335,6 @@ test_agy_hook_proof_reacquires_the_lock() (
   cat > "$home/session-a.sh" <<'SH'
 set -eu
 FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
-"$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
 printf '%s\n' "$$" > "$FM_HOME/a.ready"
 while [ ! -e "$FM_HOME/a.release" ]; do sleep 0.1; done
 SH
@@ -343,17 +342,14 @@ SH
   local a_pid=$! i
   for ((i=0; i<100; i++)); do [ -s "$home/a.ready" ] && break; sleep 0.1; done
   [ -s "$home/a.ready" ] || fail "session A never took the lock"
-  [ -f "$home/state/.agy-hook.$a_pid" ] || fail "session A's PreToolUse recorded no hook proof"
 
   # Session B opens while A is still alive, then takes over once A exits.
   cat > "$home/session-b.sh" <<'SH'
 set -eu
 set -o pipefail
 a=$(cat "$FM_HOME/a.ready")
-cp "$FM_STATE_OVERRIDE/.agy-hook.$a" "$FM_HOME/a.proof"
 "$AGY_ADAPTER" <<< "$AGY_START" >/dev/null
 [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$a" ]
-cmp -s "$FM_STATE_OVERRIDE/.agy-hook.$a" "$FM_HOME/a.proof"
 [ -f "$FM_STATE_OVERRIDE/.agy-hook.$$" ]
 [ ! -e "$FM_STATE_OVERRIDE/.session-start-complete" ]
 if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi
@@ -362,8 +358,6 @@ touch "$FM_HOME/a.release"
 while kill -0 "$a" 2>/dev/null; do sleep 0.1; done
 "$FM_HOME/bin/fm-lock.sh" >/dev/null
 [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
-"$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
-cmp -s "$FM_STATE_OVERRIDE/.agy-hook.$a" "$FM_HOME/a.proof"
 "$AGY_ADAPTER" <<< "$AGY_STOP" | jq -e '.decision == "continue"' >/dev/null
 SH
   fm_run_timed 60 "$home/agy" "$home/session-b.sh" \
@@ -395,7 +389,12 @@ SH
     printf "pid=%s\nstart=%s\n" "$$" "Thu Jan  1 00:00:00 1970" > "$proof"; refused
     printf "garbage\n" > "$proof"; refused
     printf "pid=%s\nstart=%s\n" "$$" "$start" > "$FM_HOME/real.proof"
-    rm -f "$proof"; ln -s "$FM_HOME/real.proof" "$proof"; refused
+    for target in "$FM_HOME/real.proof" "$FM_HOME/missing.proof"; do
+      rm -f "$proof"; ln -s "$target" "$proof"; refused
+      "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+      [ "$(readlink "$proof")" = "$target" ]; refused
+    done
+    [ ! -e "$FM_HOME/missing.proof" ]
     rm -f "$proof"; mkdir "$proof"; refused; rmdir "$proof"
     "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
     "$FM_HOME/bin/fm-lock.sh" >/dev/null
@@ -413,21 +412,24 @@ SH
       fi
       if "$FM_HOME/bin/fm-lock.sh" >"$FM_HOME/recycled.log" 2>&1; then exit 1; fi
       grep -q "no Firstmate workspace hook has run in this agy process" "$FM_HOME/recycled.log"
+      if "$FM_HOME/bin/fm-watch-arm.sh" --stop >"$FM_HOME/recycled-watch.log" 2>&1; then exit 1; fi
+      grep -q "agy does not own" "$FM_HOME/recycled-watch.log"
     done
     "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+    "$FM_HOME/bin/fm-watch-arm.sh" --stop >"$FM_HOME/recycled-watch.log" 2>&1
+    grep -qx "watcher: none running" "$FM_HOME/recycled-watch.log"
     "$FM_HOME/bin/fm-lock.sh" >/dev/null
     [ "$(cat "$lock")" = "$$" ]' \
-    || fail "a recycled agy lock PID should require current hook proof"
+    || fail "a recycled agy lock PID should require current hook proof to acquire the lock or control the watcher"
 
   # A gate agent, a worker, another workspace, and a linked worktree never
   # record a primary hook proof.
-  rm -f "$home/state"/.agy-hook.*
   "$home/agy" -c '
+    set -euo pipefail
     env -u FM_GATE_REFUSE_BYPASS NO_MISTAKES_GATE=1 "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
     FM_TASK_ID=worker "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
     jq ".cwd=\"/\"" <<< "$AGY_PRETOOL" | "$AGY_ADAPTER" >/dev/null
-    printf "%s\n" "$$"' > "$home/ineligible.pid"
-  [ -z "$(find "$home/state" -name '.agy-hook.*' -print)" ] \
+    [ ! -e "$FM_STATE_OVERRIDE/.agy-hook.$$" ]' \
     || fail "an ineligible PreToolUse recorded a primary hook proof"
   repo="$TMP_ROOT/reacquire-repo"
   wt="$TMP_ROOT/reacquire-wt"

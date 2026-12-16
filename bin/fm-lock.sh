@@ -57,8 +57,7 @@ fi
 
 me=$(fm_session_lock_anchor_pid) || { echo "error: cannot locate harness process in ancestry" >&2; exit 1; }
 
-if [ "${FM_AGY_SESSION_START_HOOK:-}" != 1 ] && fm_session_lock_pid_is_agy "$me" &&
-   ! fm_agy_hook_proof_valid "$STATE" "$me"; then
+if ! fm_session_lock_hook_requirement_met "$STATE" "$me"; then
   echo "error: no Firstmate workspace hook has run in this agy process (pid $me); trust this Firstmate home with workspace hooks enabled, then reopen or resume the conversation there, and operate read-only until then" >&2
   exit 1
 fi

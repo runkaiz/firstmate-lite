@@ -260,6 +260,7 @@ fm_session_lock_owned_by_self() {
   case "$lock_pid" in
     ''|*[!0-9]*) return 1 ;;
   esac
+  fm_session_lock_hook_requirement_met "$state" "$lock_pid" || return 1
   pids=$(fm_harness_ancestry_pids) || return 1
   while IFS= read -r pid; do
     [ "$pid" = "$lock_pid" ] && return 0
@@ -372,8 +373,8 @@ fm_session_lock_inspect() {  # <state>
 # workspace hook has run inside that same agy process, because without the
 # hooks a session could take the helm with no Stop repair. bin/fm-agy-primary-hook.sh
 # records proof for its anchor pid on SessionStart and on PreToolUse for
-# run_command, and bin/fm-lock.sh requires the SessionStart marker or valid
-# proof for its own anchor pid. That keeps the lock reachable without opening a
+# run_command. Both acquisition and ownership require the SessionStart marker
+# or valid proof for the agy PID. That keeps the lock reachable without opening a
 # new conversation when SessionStart was refused while an older session was
 # still exiting, or when a conversation is resumed in a fresh process where
 # SessionStart does not re-run, since PreToolUse fires before every command.
@@ -423,6 +424,12 @@ fm_agy_hook_proof_valid() {  # <state> <pid>
   [ "$content" = "$expected" ]
 }
 
+fm_session_lock_hook_requirement_met() {  # <state> <pid>
+  [ "${FM_AGY_SESSION_START_HOOK:-}" = 1 ] ||
+    ! fm_session_lock_pid_is_agy "$2" ||
+    fm_agy_hook_proof_valid "$1" "$2"
+}
+
 # Record a hook proof in state dir $1 for this process's agy anchor pid.
 # Returns 1 when no agy anchor exists or the proof cannot be published;
 # callers on a hook path ignore that so a hook never fails because of it.
@@ -438,12 +445,8 @@ fm_agy_hook_proof_record() {  # <state>
   fi
   [ -d "$state" ] || return 1
   path="$state/.agy-hook.$pid"
+  [ ! -L "$path" ] || return 1
   if ! fm_agy_hook_proof_valid "$state" "$pid"; then
-    # A planted link is dropped rather than followed; anything else that is not
-    # a regular file is left alone and no proof is published.
-    if [ -L "$path" ]; then
-      rm -f "$path" 2>/dev/null || return 1
-    fi
     if [ -e "$path" ] && [ ! -f "$path" ]; then
       return 1
     fi
