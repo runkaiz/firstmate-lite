@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Antigravity CLI workspace hook transport for native SessionStart, PreToolUse,
 # and Stop. The existing Firstmate scripts own startup, watcher policy and
-# turn-end decisions. agy consumes JSON on stdout with exit status 0.
+# turn-end decisions. Every eligible primary hook also records the per-process
+# hook proof that bin/fm-lock.sh requires before a fresh agy process may take
+# the lock. agy consumes JSON on stdout with exit status 0.
 set -u
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -24,6 +26,13 @@ if [ -z "$workspace" ] || ! [ "$workspace" -ef "$HOME_DIR" ] ||
   [ "$event" != PreToolUse ] || printf '%s\n' '{"decision":"allow"}'
   exit 0
 fi
+
+# Prove to bin/fm-lock.sh that this agy process runs the workspace hooks, so a
+# session refused at SessionStart, or resumed in a new process, can still take
+# a free lock later. The shared lock lib owns the proof contract.
+case "$event" in
+  SessionStart|PreToolUse|Stop) fm_agy_hook_proof_record "$STATE" >/dev/null 2>&1 || : ;;
+esac
 
 case "$event" in
   SessionStart)

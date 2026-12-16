@@ -366,3 +366,103 @@ fm_session_lock_inspect() {  # <state>
   # shellcheck disable=SC2034 # Output global, read by lock status and inbox ready.
   FM_LOCK_INSPECT_LIVE_HARNESS=false
 }
+
+# --- Antigravity CLI workspace-hook proof ------------------------------------
+# A fresh agy primary may take the session lock only after a Firstmate
+# workspace hook has run inside that same agy process, because without the
+# hooks a session could take the helm with no Stop repair. bin/fm-agy-primary-hook.sh
+# records a proof for its anchor pid whenever an eligible primary hook
+# (SessionStart, PreToolUse, or Stop) fires, and bin/fm-lock.sh accepts that
+# proof for its own anchor pid. That keeps the lock reachable without opening a
+# new conversation when SessionStart was refused while an older session was
+# still exiting, or when a conversation is resumed in a fresh process where
+# SessionStart does not re-run, since PreToolUse fires before every command.
+#
+# Each process owns one regular file, state/.agy-hook.<pid>, holding exactly
+# `pid=<pid>` and `start=<process start time>`. The start time is the portable
+# `ps -o lstart=` fingerprint, so a reused pid never inherits a dead session's
+# proof. Recording a proof never touches the lock, its sidecar, startup
+# completion, the wake queue, or another live process's proof. Any symlink,
+# non-regular, unreadable, malformed, foreign, dead, or mismatched record fails
+# closed.
+
+# True when pid $1 is an Antigravity CLI process by exact name.
+fm_session_lock_pid_is_agy() {  # <pid>
+  local comm
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  comm=$(ps -o comm= -p "$1" 2>/dev/null) || return 1
+  case "${comm##*/}" in
+    agy|antigravity) return 0 ;;
+  esac
+  return 1
+}
+
+# Print the start-time fingerprint of live pid $1, or return 1.
+_fm_agy_hook_proof_start() {  # <pid>
+  local start
+  start=$(LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null) || return 1
+  start=$(printf '%s' "$start" | tr -s ' ' | sed 's/^ //; s/ $//')
+  [ -n "$start" ] || return 1
+  printf '%s\n' "$start"
+}
+
+# True when state dir $1 holds a valid hook proof for live agy pid $2.
+fm_agy_hook_proof_valid() {  # <state> <pid>
+  local state=$1 pid=$2 path content start expected
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  path="$state/.agy-hook.$pid"
+  [ -f "$path" ] && [ ! -L "$path" ] && [ -r "$path" ] || return 1
+  content=$(cat "$path" 2>/dev/null) || return 1
+  fm_harness_pid_alive "$pid" || return 1
+  fm_session_lock_pid_is_agy "$pid" || return 1
+  start=$(_fm_agy_hook_proof_start "$pid") || return 1
+  expected=$(printf 'pid=%s\nstart=%s' "$pid" "$start")
+  [ "$content" = "$expected" ]
+}
+
+# Record a hook proof in state dir $1 for this process's agy anchor pid, and
+# remove proofs whose process is gone or whose pid now belongs to a process that
+# started later. A live process's proof is never removed. Returns 1 when no agy
+# anchor exists or the proof cannot be published; callers on a hook path ignore
+# that so a hook never fails because of it.
+fm_agy_hook_proof_record() {  # <state>
+  local state=$1 pid start path tmp entry other recorded current
+  pid=$(fm_session_lock_anchor_pid) || return 1
+  fm_session_lock_pid_is_agy "$pid" || return 1
+  start=$(_fm_agy_hook_proof_start "$pid") || return 1
+  if [ -L "$state" ]; then
+    return 1
+  elif [ ! -e "$state" ]; then
+    mkdir -p "$state" 2>/dev/null || return 1
+  fi
+  [ -d "$state" ] || return 1
+  path="$state/.agy-hook.$pid"
+  if ! fm_agy_hook_proof_valid "$state" "$pid"; then
+    # A planted link is dropped rather than followed; anything else that is not
+    # a regular file is left alone and no proof is published.
+    if [ -L "$path" ]; then
+      rm -f "$path" 2>/dev/null || return 1
+    fi
+    if [ -e "$path" ] && [ ! -f "$path" ]; then
+      return 1
+    fi
+    tmp=$(mktemp "$state/.agy-hook-tmp.XXXXXX" 2>/dev/null) || return 1
+    if ! { printf 'pid=%s\nstart=%s\n' "$pid" "$start" > "$tmp" && mv -f "$tmp" "$path"; } 2>/dev/null; then
+      rm -f "$tmp" 2>/dev/null
+      return 1
+    fi
+  fi
+  for entry in "$state"/.agy-hook.*; do
+    other=${entry##*/.agy-hook.}
+    case "$other" in ''|*[!0-9]*) continue ;; esac
+    [ "$other" != "$pid" ] || continue
+    [ -f "$entry" ] && [ ! -L "$entry" ] || continue
+    if kill -0 "$other" 2>/dev/null || ps -o pid= -p "$other" >/dev/null 2>&1; then
+      recorded=$(sed -n 's/^start=//p' "$entry" 2>/dev/null)
+      current=$(_fm_agy_hook_proof_start "$other") || continue
+      [ -n "$recorded" ] && [ "$recorded" != "$current" ] || continue
+    fi
+    rm -f "$entry" 2>/dev/null || true
+  done
+  return 0
+}

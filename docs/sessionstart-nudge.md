@@ -273,8 +273,11 @@ The trusted workspace loads `.agents/hooks.json` and passes `SessionStart` to [`
 In a separate home, `bin/fm-install.sh` copies the registration when the file is absent because agy 1.5.21 skips symlinked hook files.
 If the home has a custom hook file, retain it and add the tracked `firstmate-primary` group to it.
 The adapter gives the shared run wrapper the source-free re-emit path, which runs the full digest unless this process already completed startup.
-The hook delivers the resulting digest as an injected system message and supplies the startup proof required to acquire a new agy lock.
-Start a new interactive conversation with workspace hooks enabled if the lock refuses that proof.
+The hook delivers the resulting digest as an injected system message.
+A fresh agy process may take the lock only after the trusted workspace hooks have run in it.
+Every eligible `SessionStart`, `PreToolUse`, or `Stop` hook records a per-process proof for that check, which [`bin/fm-session-lock-lib.sh`](../bin/fm-session-lock-lib.sh) owns.
+A session refused while an older session was still exiting, or a conversation resumed in a new process, can therefore run `bin/fm-session-start.sh` once the lock is free.
+If the lock still reports that no workspace hook ran, enable workspace hooks for the trusted home and reopen the conversation there.
 The [agy record](verification/agy.md#primary-startup-and-supervision) covers the verified launch surface.
 
 ## Regression coverage

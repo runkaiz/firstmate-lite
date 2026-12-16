@@ -200,16 +200,14 @@ if [ -f "$LOCK" ] && [ ! -L "$LOCK" ]; then
   fi
 fi
 
-# A fresh Antigravity CLI primary must have loaded the workspace hook.
-# Without that hook a manual startup could take the helm without Stop repair.
-if [ "${FM_AGY_SESSION_START_HOOK:-}" != 1 ]; then
-  comm=$(ps -o comm= -p "$me" 2>/dev/null)
-  case "${comm##*/}" in
-    agy|antigravity)
-      echo "error: agy session-start hook did not run; launch a new agy conversation in the trusted Firstmate home with workspace hooks enabled, and operate read-only until then" >&2
-      exit 1
-      ;;
-  esac
+# A fresh Antigravity CLI primary must have loaded the workspace hooks.
+# Without them a manual startup could take the helm without Stop repair. The
+# SessionStart hook run, or a hook proof recorded for this exact agy process by
+# any eligible primary hook, is the evidence (bin/fm-session-lock-lib.sh).
+if [ "${FM_AGY_SESSION_START_HOOK:-}" != 1 ] && fm_session_lock_pid_is_agy "$me" &&
+   ! fm_agy_hook_proof_valid "$STATE" "$me"; then
+  echo "error: no Firstmate workspace hook has run in this agy process (pid $me); trust this Firstmate home with workspace hooks enabled, then reopen or resume the conversation there, and operate read-only until then" >&2
+  exit 1
 fi
 
 if ! fm_lock_try_acquire "$CLAIM_LOCK"; then

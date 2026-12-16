@@ -190,7 +190,8 @@ set -eu
 set -o pipefail
 adapter=$1
 if "$FM_HOME/bin/fm-lock.sh" >"$FM_HOME/manual-lock.log" 2>&1; then exit 1; fi
-grep -q "agy session-start hook did not run" "$FM_HOME/manual-lock.log"
+grep -q "no Firstmate workspace hook has run in this agy process" "$FM_HOME/manual-lock.log"
+[ ! -e "$FM_STATE_OVERRIDE/.lock" ]
 FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
 [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
 "$FM_HOME/bin/fm-lock.sh" >/dev/null
@@ -289,6 +290,138 @@ SH
   verdict=$(jq '.toolCall.name="invoke_subagent"' <<< "$payload" | "$adapter")
   assert_equals "$(jq -r .decision <<< "$verdict")" deny 'native delegated work bypassed Firstmate dispatch'
   pass "agy primary hooks scope recovery and tool policy to the right home and session"
+)
+
+# An agy process proves it runs the workspace hooks once any eligible primary
+# hook fires inside it, so a session refused at SessionStart while an older
+# session was exiting, or a conversation resumed in a fresh process, can take a
+# free lock without a new conversation. Without that proof the lock still
+# refuses, and a proof for any other process, link, or malformed record never
+# counts.
+# shellcheck disable=SC2016 # Each agy child script expands its own variables.
+test_agy_hook_proof_reacquires_the_lock() (
+  local home adapter wt repo
+  home="$TMP_ROOT/reacquire"
+  mkdir -p "$home/state"
+  git -C "$home" init -q || fail "could not initialize the reacquire fixture"
+  touch "$home/AGENTS.md" "$home/state/demo.meta"
+  ln -s "$ROOT/bin" "$home/bin"
+  ln -s /bin/bash "$home/agy"
+  # shellcheck disable=SC2031 # Each test intentionally exports its own isolated home.
+  export FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_STATE_OVERRIDE="$home/state"
+  unset FM_TASK_ID NO_MISTAKES_GATE FM_ALLOW_SUBAGENT FM_AGY_SESSION_START_HOOK
+  adapter="$ROOT/bin/fm-agy-primary-hook.sh"
+  export AGY_ADAPTER="$adapter"
+  AGY_PRETOOL=$(jq -n --arg cwd "$home" \
+    '{hookEventName:"PreToolUse",cwd:$cwd,toolCall:{name:"run_command",args:{CommandLine:"echo hi",IsDaemon:false}}}')
+  AGY_STOP=$(jq -n --arg cwd "$home" \
+    '{hookEventName:"Stop",cwd:$cwd,continuationActive:false,terminationReason:"NO_TOOL_CALL"}')
+  AGY_START=$(jq -n --arg cwd "$home" '{hookEventName:"SessionStart",cwd:$cwd}')
+  export AGY_PRETOOL AGY_STOP AGY_START
+
+  # A fresh agy whose hooks never ran still refuses.
+  # A trailing command keeps bash from exec-ing the script away from agy.
+  if "$home/agy" -c '"$FM_HOME/bin/fm-lock.sh"; rc=$?; exit "$rc"' >"$home/fresh.log" 2>&1; then
+    fail "an agy process with no hook run acquired the lock"
+  fi
+  assert_contains "$(cat "$home/fresh.log")" "no Firstmate workspace hook has run in this agy process" \
+    "the no-hook refusal was not reported"
+  [ ! -e "$home/state/.lock" ] || fail "a refused agy acquisition wrote the lock"
+
+  # Session A holds the lock and stays alive until released.
+  cat > "$home/session-a.sh" <<'SH'
+set -eu
+FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
+"$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+printf '%s\n' "$$" > "$FM_HOME/a.ready"
+while [ ! -e "$FM_HOME/a.release" ]; do sleep 0.1; done
+SH
+  "$home/agy" "$home/session-a.sh" &
+  local a_pid=$! i
+  for ((i=0; i<100; i++)); do [ -s "$home/a.ready" ] && break; sleep 0.1; done
+  [ -s "$home/a.ready" ] || fail "session A never took the lock"
+  [ -f "$home/state/.agy-hook.$a_pid" ] || fail "session A's PreToolUse recorded no hook proof"
+
+  # Session B opens while A is still alive, then takes over once A exits.
+  cat > "$home/session-b.sh" <<'SH'
+set -eu
+set -o pipefail
+a=$(cat "$FM_HOME/a.ready")
+cp "$FM_STATE_OVERRIDE/.agy-hook.$a" "$FM_HOME/a.proof"
+"$AGY_ADAPTER" <<< "$AGY_START" >/dev/null
+[ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$a" ]
+cmp -s "$FM_STATE_OVERRIDE/.agy-hook.$a" "$FM_HOME/a.proof"
+[ -f "$FM_STATE_OVERRIDE/.agy-hook.$$" ]
+[ ! -e "$FM_STATE_OVERRIDE/.session-start-complete" ]
+if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi
+[ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$a" ]
+touch "$FM_HOME/a.release"
+while kill -0 "$a" 2>/dev/null; do sleep 0.1; done
+"$FM_HOME/bin/fm-lock.sh" >/dev/null
+[ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
+"$AGY_ADAPTER" <<< "$AGY_STOP" | jq -e '.decision == "continue"' >/dev/null
+[ ! -e "$FM_STATE_OVERRIDE/.agy-hook.$a" ]
+SH
+  fm_run_timed 60 "$home/agy" "$home/session-b.sh" \
+    || fail "an overlapped agy session could not take the lock in place after the older session exited"
+  wait "$a_pid" 2>/dev/null || true
+
+  # A conversation resumed in a new process reclaims the dead owner's lock
+  # through either PreToolUse or Stop.
+  local event
+  for event in AGY_PRETOOL AGY_STOP; do
+    AGY_EVENT="$event" fm_run_timed 20 "$home/agy" -c '
+      set -eu
+      if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi
+      "$AGY_ADAPTER" <<< "${!AGY_EVENT}" >/dev/null
+      "$FM_HOME/bin/fm-lock.sh" >/dev/null
+      [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
+      || fail "a resumed agy process could not reclaim the lock after its $event hook"
+  done
+
+  # Foreign, linked, corrupt, and non-regular proofs all refuse.
+  fm_run_timed 20 "$home/agy" -c '
+    set -eu
+    proof="$FM_STATE_OVERRIDE/.agy-hook.$$"
+    refused() { if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi; [ "$(cat "$FM_STATE_OVERRIDE/.lock")" != "$$" ]; }
+    start=$(LC_ALL=C ps -o lstart= -p "$$" | tr -s " " | sed "s/^ //; s/ $//")
+    printf "pid=%s\nstart=%s\n" 1 "$start" > "$proof"; refused
+    printf "pid=%s\nstart=%s\n" "$$" "Thu Jan  1 00:00:00 1970" > "$proof"; refused
+    printf "garbage\n" > "$proof"; refused
+    printf "pid=%s\nstart=%s\n" "$$" "$start" > "$FM_HOME/real.proof"
+    rm -f "$proof"; ln -s "$FM_HOME/real.proof" "$proof"; refused
+    rm -f "$proof"; mkdir "$proof"; refused; rmdir "$proof"
+    cp "$FM_HOME/real.proof" "$proof"
+    "$FM_HOME/bin/fm-lock.sh" >/dev/null
+    [ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]' \
+    || fail "a foreign, linked, corrupt, or non-regular hook proof was accepted"
+
+  # A gate agent, a worker, another workspace, and a linked worktree never
+  # record a primary hook proof.
+  rm -f "$home/state"/.agy-hook.*
+  "$home/agy" -c '
+    env -u FM_GATE_REFUSE_BYPASS NO_MISTAKES_GATE=1 "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+    FM_TASK_ID=worker "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+    jq ".cwd=\"/\"" <<< "$AGY_PRETOOL" | "$AGY_ADAPTER" >/dev/null
+    printf "%s\n" "$$"' > "$home/ineligible.pid"
+  [ -z "$(find "$home/state" -name '.agy-hook.*' -print)" ] \
+    || fail "an ineligible PreToolUse recorded a primary hook proof"
+  repo="$TMP_ROOT/reacquire-repo"
+  wt="$TMP_ROOT/reacquire-wt"
+  if ! { git init -q "$repo" &&
+    git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m init &&
+    git -C "$repo" worktree add -q "$wt"; }; then
+    fail "could not create the linked worktree fixture"
+  fi
+  mkdir -p "$wt/state"
+  touch "$wt/AGENTS.md"
+  ln -s "$ROOT/bin" "$wt/bin"
+  FM_HOME="$wt" FM_ROOT_OVERRIDE="$wt" FM_STATE_OVERRIDE="$wt/state" \
+    AGY_PRETOOL="$(jq --arg cwd "$wt" '.cwd=$cwd' <<< "$AGY_PRETOOL")" \
+    "$home/agy" -c '"$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null; :'
+  [ -z "$(find "$wt/state" -name '.agy-hook.*' -print)" ] \
+    || fail "a linked worktree PreToolUse recorded a primary hook proof"
+  pass "agy hook proof lets an overlapped or resumed session take a free lock and refuses everything else"
 )
 
 test_agy_split_home_installs_a_regular_hook_file() {
@@ -1038,6 +1171,7 @@ test_agy_ancestry_detects_the_native_command_name
 test_agy_ancestry_rejects_unrelated_mentions
 test_agy_claims_no_inherited_launcher_marker
 test_agy_primary_hooks_and_lock || exit 1
+test_agy_hook_proof_reacquires_the_lock || exit 1
 test_agy_split_home_installs_a_regular_hook_file
 test_agy_control_mechanics_are_the_verified_ones
 test_agy_busy_tail_needs_the_pinned_status_row
