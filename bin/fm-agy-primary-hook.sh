@@ -32,7 +32,7 @@ case "$event" in
     # that already completed startup; a new lock owner runs the full digest.
     [ "$("$SCRIPT_DIR/fm-harness.sh")" = agy ] || exit 0
     fm_agy_hook_proof_record "$STATE" >/dev/null 2>&1 || :
-    FM_AGY_SESSION_START_HOOK=1 "$SCRIPT_DIR/fm-sessionstart-run.sh" --source clear </dev/null |
+    "$SCRIPT_DIR/fm-sessionstart-run.sh" --source clear </dev/null |
       jq -Rs 'if length == 0 then {} else {injectSteps: [{systemMessage: {systemMessage: .}}]} end'
     ;;
   PreToolUse)

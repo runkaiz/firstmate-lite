@@ -373,13 +373,13 @@ fm_session_lock_inspect() {  # <state>
 # workspace hook has run inside that same agy process, because without the
 # hooks a session could take the helm with no Stop repair. bin/fm-agy-primary-hook.sh
 # records proof for its anchor pid on SessionStart and on PreToolUse for
-# run_command. Both acquisition and ownership require the SessionStart marker
-# or valid proof for the agy PID. That keeps the lock reachable without opening a
+# run_command. Both acquisition and ownership require valid proof for the agy
+# PID. That keeps the lock reachable without opening a
 # new conversation when SessionStart was refused while an older session was
 # still exiting, or when a conversation is resumed in a fresh process where
 # SessionStart does not re-run, since PreToolUse fires before every command.
-# agy exposes no vendor-authenticated hook channel. The marker and record
-# share Firstmate's existing same-UID trust boundary for accidental
+# agy exposes no vendor-authenticated hook channel. The record shares
+# Firstmate's existing same-UID trust boundary for accidental
 # misconfiguration.
 #
 # Each process owns one regular file, state/.agy-hook.<pid>, holding exactly
@@ -425,8 +425,7 @@ fm_agy_hook_proof_valid() {  # <state> <pid>
 }
 
 fm_session_lock_hook_requirement_met() {  # <state> <pid>
-  [ "${FM_AGY_SESSION_START_HOOK:-}" = 1 ] ||
-    ! fm_session_lock_pid_is_agy "$2" ||
+  ! fm_session_lock_pid_is_agy "$2" ||
     fm_agy_hook_proof_valid "$1" "$2"
 }
 

@@ -192,12 +192,11 @@ adapter=$1
 if "$FM_HOME/bin/fm-lock.sh" >"$FM_HOME/manual-lock.log" 2>&1; then exit 1; fi
 grep -q "no Firstmate workspace hook has run in this agy process" "$FM_HOME/manual-lock.log"
 [ ! -e "$FM_STATE_OVERRIDE/.lock" ]
-FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
-[ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
 jq -n --arg cwd "$FM_HOME" \
   '{hookEventName:"PreToolUse",cwd:$cwd,toolCall:{name:"run_command",args:{CommandLine:"echo hi"}}}' |
   "$adapter" >/dev/null
 "$FM_HOME/bin/fm-lock.sh" >/dev/null
+[ "$(cat "$FM_STATE_OVERRIDE/.lock")" = "$$" ]
 "$adapter" <<< "$AGY_STOP_PAYLOAD" |
   jq -e '.decision == "continue" and (.reason | contains("TURN WOULD END BLIND") and contains("bin/fm-watch-arm.sh"))' >/dev/null
 for payload in "$(jq '.continuationActive=true' <<< "$AGY_STOP_PAYLOAD")" \
@@ -312,7 +311,7 @@ test_agy_hook_proof_reacquires_the_lock() (
   ln -s /bin/bash "$home/agy"
   # shellcheck disable=SC2031 # Each test intentionally exports its own isolated home.
   export FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_STATE_OVERRIDE="$home/state"
-  unset FM_TASK_ID NO_MISTAKES_GATE FM_ALLOW_SUBAGENT FM_AGY_SESSION_START_HOOK
+  unset FM_TASK_ID NO_MISTAKES_GATE FM_ALLOW_SUBAGENT
   adapter="$ROOT/bin/fm-agy-primary-hook.sh"
   export AGY_ADAPTER="$adapter"
   AGY_PRETOOL=$(jq -n --arg cwd "$home" \
@@ -334,12 +333,14 @@ test_agy_hook_proof_reacquires_the_lock() (
   # Session A holds the lock and stays alive until released.
   cat > "$home/session-a.sh" <<'SH'
 set -eu
-FM_AGY_SESSION_START_HOOK=1 "$FM_HOME/bin/fm-lock.sh" >/dev/null
+"$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+"$FM_HOME/bin/fm-lock.sh" >/dev/null
 printf '%s\n' "$$" > "$FM_HOME/a.ready"
 while [ ! -e "$FM_HOME/a.release" ]; do sleep 0.1; done
 SH
   "$home/agy" "$home/session-a.sh" &
   local a_pid=$! i
+  trap 'kill "$a_pid" 2>/dev/null || true; wait "$a_pid" 2>/dev/null || true' EXIT
   for ((i=0; i<100; i++)); do [ -s "$home/a.ready" ] && break; sleep 0.1; done
   [ -s "$home/a.ready" ] || fail "session A never took the lock"
 
@@ -363,6 +364,7 @@ SH
   fm_run_timed 60 "$home/agy" "$home/session-b.sh" \
     || fail "an overlapped agy session could not take the lock in place after the older session exited"
   wait "$a_pid" 2>/dev/null || true
+  trap - EXIT
 
   # A conversation resumed in a new process reclaims the dead owner's lock
   # after a run_command PreToolUse event.
@@ -382,7 +384,7 @@ SH
   # A symlinked state directory works with the same proof-file checks.
   ln -s "$home/state" "$home/state-link" || fail "could not link the fixture state directory"
   FM_STATE_OVERRIDE="$home/state-link" fm_run_timed 20 "$home/agy" -c '
-    set -eu
+    set -euo pipefail
     proof="$FM_STATE_OVERRIDE/.agy-hook.$$"
     refused() { if "$FM_HOME/bin/fm-lock.sh" >/dev/null 2>&1; then exit 1; fi; [ "$(cat "$FM_STATE_OVERRIDE/.lock")" != "$$" ]; }
     start=$(LC_ALL=C ps -o lstart= -p "$$" | tr -s " " | sed "s/^ //; s/ $//")
@@ -393,6 +395,9 @@ SH
     for target in "$FM_HOME/real.proof" "$FM_HOME/missing.proof"; do
       rm -f "$proof"; ln -s "$target" "$proof"; refused
       "$AGY_ADAPTER" <<< "$AGY_PRETOOL" >/dev/null
+      [ "$(readlink "$proof")" = "$target" ]; refused
+      "$AGY_ADAPTER" <<< "$AGY_START" |
+        jq -e ".injectSteps[0].systemMessage.systemMessage | contains(\"no Firstmate workspace hook has run in this agy process\")" >/dev/null
       [ "$(readlink "$proof")" = "$target" ]; refused
     done
     [ ! -e "$FM_HOME/missing.proof" ]
