@@ -40,6 +40,10 @@ if [ "$operation" = poll ]; then
 fi
 
 status=$(printf '%s\n' "$output" | sed -n 's/^  status: //p')
+if [ "$status" = user-ended ]; then
+  printf '%s\n' "$output" >&2
+  exit 1
+fi
 url=$(printf '%s\n' "$output" | sed -n 's/^  url: //p')
 # TOON quotes URLs because they contain a colon.
 url=${url#\"}
