@@ -742,7 +742,7 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   local rule open close solid hint status agy_idle agy_done agy_working pi_idle
   local idle typed old_hint short_close tail_label shell_below dialog_below
   local activity_below two_hints invalid_close draft solid_draft copied_opener plain out
-  local printed_capture after_scroll
+  local printed_capture after_scroll typed_status typed_without_hint
   rule='────────────────────────'
   open="${ESC}[38;5;64m────────────${ESC}[38;5;98m────────────"
   close="${ESC}[38;5;64m──────────────${ESC}[38;5;109m ctx ${ESC}[38;5;111m3%${ESC}[38;5;109m ${ESC}[38;5;98m──"
@@ -778,6 +778,21 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   # Typed input stays pending when styled and unknown when unstyled.
   assert_screen "typed draft over a labelled rule" pending "$CAPS_STYLED" "$typed" "$agy_idle"
   assert_screen "typed draft over a labelled rule while working" pending "$CAPS_STYLED" "$typed" "$agy_working"
+  typed_status='        auto · Gemini 4 Neon · high · ▁ 1%(1d)'
+  typed_without_hint=${typed%$'\n'*}
+  typed_without_hint=${typed_without_hint%$'\n'*}
+  assert_screen "typed agy draft with only the right-hand status" pending "$CAPS_STYLED" \
+    "$typed_without_hint"$'\n'"$typed_status" "$agy_idle"
+  assert_screen "typed agy draft with credits in the right-hand status" pending "$CAPS_STYLED" \
+    "$typed_without_hint"$'\n'"$typed_status · AI: 489 (/credits to add more)" "$agy_idle"
+  assert_screen "a right-hand status alone cannot prove an empty composer" unknown "$CAPS_STYLED" \
+    "$open"$'\n>\n'"$close"$'\n'"$typed_status" "$agy_idle"
+  assert_screen "the right-hand status cannot follow the hint" unknown "$CAPS_STYLED" \
+    "${typed%$'\n'*}"$'\n'"$typed_status" "$agy_idle"
+  assert_screen "a dialog in place of the typed status" unknown "$CAPS_STYLED" \
+    "$typed_without_hint"$'\nDo you want to allow this command?' "$agy_idle"
+  assert_screen "a shell prompt in place of the typed status" unknown "$CAPS_STYLED" \
+    "$typed_without_hint"$'\nuser@host:~$' "$agy_idle"
   plain=$(printf '%s\n' "$typed" | fm_composer_strip_ansi)
   assert_screen "unstyled typed draft over a labelled rule" unknown $'styled=0\nidentity=1' "$plain" "$agy_idle"
   assert_screen "unstyled bare prompt over a labelled rule" empty $'styled=0\nidentity=1' \

@@ -1752,13 +1752,16 @@ _fm_composer_classify_bare_pi_overlap() {  # <screen> <styled> <has-identity> <i
 # When agy exits, the shell prints its prompt in place of the status row and
 # the stale rules and `>` stay on screen (verified live, agy 1.5.30), so any
 # row ending in a shell prompt glyph refuses, as do extra rows and a meter
-# footer without its `? for shortcuts` status row.
+# footer without its `? for shortcuts` status row. With typed input, agy
+# 1.5.32 hides `? for shortcuts` and shows only the right-hand status segment.
+# That single-row meter footer can prove pending input, never an empty composer.
 # Identity remains the proof; these checks only ever move the verdict toward
 # `unknown`, never toward `empty`.
 FM_COMPOSER_AGY_HINT_ROW='press esc again to browse or rewind'
 _fm_composer_classify_agy_rows() {  # <screen> <styled>
   local screen=$1 styled=$2 row raw content plain glyph_seen=0 below=0 line glyph
-  local previous=''
+  local previous='' typed_footer=0
+  local typed_status='^auto · [^·]+ · [^·]+ · (▁|▂|▃|▄|▅|▆|▇|█) [0-9]+%\([[:alnum:]]+\)( · AI: [0-9]+ \(/credits to add more\))?$'
   while IFS= read -r line; do
     fm_composer_normalize_trim_var line
     [ -n "$line" ] || continue
@@ -1784,7 +1787,14 @@ EOF
   if [ "$FM_COMPOSER_SCAN_PI_CLOSE_LABELLED" = 1 ]; then
     case "$previous" in
       '? for shortcuts'|'? for shortcuts '*) ;;
-      *) printf 'unknown'; return 0 ;;
+      *)
+        if [ "$below" = 1 ] && [[ "$previous" =~ $typed_status ]]; then
+          typed_footer=1
+        else
+          printf 'unknown'
+          return 0
+        fi
+        ;;
     esac
   fi
   row=$((FM_COMPOSER_SCAN_PI_OPEN + 1))
@@ -1810,7 +1820,7 @@ EOF
     fi
     row=$((row + 1))
   done
-  if [ "$glyph_seen" = 1 ]; then printf 'empty'; else printf 'unknown'; fi
+  if [ "$glyph_seen" = 1 ] && [ "$typed_footer" = 0 ]; then printf 'empty'; else printf 'unknown'; fi
 }
 
 # The separated-shape verdict for pi and agy: identity + structure conjunction

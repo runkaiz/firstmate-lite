@@ -247,14 +247,14 @@ test_ring_skips_dead_agent() {
   pass "inbox: the ring skips dead or missing endpoints and still rings live or unclassifiable endpoints"
 }
 
-# A fake herdr whose pane is a Claude-style composer that keeps its content in
+# A fake herdr whose pane is a composer that keeps its content in
 # FM_FAKE_COMPOSER: typed text appends to it, a read renders it wrapped between
 # rules, and Enter submits it (logged as SUBMIT) unless FM_FAKE_DROP_ENTERS
 # still holds a count of Enters to swallow.
-make_composer_stub() {  # <dir>
+make_composer_stub() {  # <dir> <harness>
   mkdir -p "$1/fakebin"
   fm_test_fake_herdr "$1/fakebin"
-  fm_test_herdr_seed "$1/fakebin" t1 claude
+  fm_test_herdr_seed "$1/fakebin" t1 "$2"
   cat > "$1/fakebin/.herdr-hook" <<'SH'
 #!/usr/bin/env bash
 set -u
@@ -277,14 +277,22 @@ case "${1:-} ${2:-}" in
 esac
 screen="${0%/*}/.composer-screen"
 rule=$(printf '─%.0s' $(seq 64))
+prompt='❯'; close=$rule; status='  ? for shortcuts'
+if [ "$FM_FAKE_COMPOSER_HARNESS" = agy ]; then
+  prompt='>'
+  close="${rule%──────────} ctx 23% ─"
+  if [ -s "$FM_FAKE_COMPOSER" ]; then
+    status='                  auto · Gemini 4 Neon · high · ▁ 1%(1d)'
+  fi
+fi
 {
   printf '● done\n%s\n' "$rule"
   if [ -s "$FM_FAKE_COMPOSER" ]; then
-    fold -w 60 "$FM_FAKE_COMPOSER" | awk 'NR == 1 { print "❯ " $0; next } { print "  " $0 }'
+    fold -w 60 "$FM_FAKE_COMPOSER" | awk -v prompt="$prompt" 'NR == 1 { print prompt " " $0; next } { print "  " $0 }'
   else
-    printf '❯ \n'
+    printf '%s \n' "$prompt"
   fi
-  printf '%s\n  ? for shortcuts\n' "$rule"
+  printf '%s\n%s\n' "$close" "$status"
 } > "$screen"
 jq --arg c "$screen" '.tabs |= map(.screen = $c)' "$STATE" > "$STATE.tmp.$$" && mv "$STATE.tmp.$$" "$STATE"
 exit 0
@@ -297,16 +305,17 @@ SH
 # rings. Our own exact doorbell is submitted instead; any other pending text
 # still skips untouched; and a lost Enter after typing gets one retry.
 test_ring_submits_its_own_stuck_doorbell() {
-  local dir state rec doorbell log composer drops rc other
-  dir="$TMP_ROOT/ring-stuck"
+  local harness=$1 dir state rec doorbell log composer drops rc other
+  dir="$TMP_ROOT/ring-stuck-$harness"
   state="$dir/state"
   mkdir -p "$state"
-  make_composer_stub "$dir"
+  make_composer_stub "$dir" "$harness"
   rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
   doorbell=$(inbox_lib "$state" fm_task_inbox_doorbell_line "$rec")
   log="$dir/send.log"; composer="$dir/composer"; drops="$dir/drops"
   ring() {
     PATH="$dir/fakebin:$PATH" FM_SEND_LOG="$log" FM_FAKE_COMPOSER="$composer" \
+      FM_FAKE_COMPOSER_HARNESS="$harness" \
       FM_FAKE_DROP_ENTERS="$drops" inbox_lib "$state" fm_task_inbox_ring herdr fm-test:wt1:p1 "$rec" fm-t1
   }
 
@@ -314,7 +323,7 @@ test_ring_submits_its_own_stuck_doorbell() {
   rc=0; ring || rc=$?
   [ "$rc" = 0 ] || fail "a composer holding our own stuck doorbell should be submitted, got rc $rc"
   [ "$(cat "$log")" = "SUBMIT: $doorbell" ] \
-    || fail "the stuck doorbell should be submitted exactly once, not retyped:"$'\n'"$(cat "$log")"
+    || fail "$harness should submit the stuck doorbell exactly once, without retyping:"$'\n'"$(cat "$log")"
   [ ! -s "$composer" ] || fail "the stuck doorbell was left in the composer"
 
   : > "$log"; printf '%s' "$doorbell" > "$composer"; echo 1 > "$drops"
@@ -338,7 +347,7 @@ test_ring_submits_its_own_stuck_doorbell() {
   [ "$(cat "$log")" = "SUBMIT: $doorbell" ] \
     || fail "the retry Enter should submit the doorbell once:"$'\n'"$(cat "$log")"
   [ ! -s "$composer" ] || fail "a lost Enter left the doorbell unsubmitted"
-  pass "inbox: the ring submits its own stuck doorbell, skips other pending text, and retries a lost Enter once on both paths"
+  pass "inbox: $harness submits its own stuck doorbell, skips other pending text, and retries a lost Enter once on both paths"
 }
 
 test_agy_inbox_composer_proof_uses_visible_viewport() {
@@ -1220,7 +1229,8 @@ test_write_is_durable_and_exact
 test_doorbell_is_a_shell_noop
 test_doorbell_rejects_terminal_controls
 test_ring_skips_dead_agent
-test_ring_submits_its_own_stuck_doorbell
+test_ring_submits_its_own_stuck_doorbell claude
+test_ring_submits_its_own_stuck_doorbell agy
 test_agy_inbox_composer_proof_uses_visible_viewport
 test_idempotent_write_dedups_exact_body
 test_idempotent_write_follows_concurrent_ack
