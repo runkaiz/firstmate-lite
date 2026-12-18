@@ -527,8 +527,8 @@ Typed-plane text is typed once; only Enter is retried.
 When native `agent get` identity is Claude, the adapter types only into an empty composer.
 A Claude composer that already holds text, or cannot be read, before the send is refused with nothing typed.
 Before that Enter, the adapter continues only when the selected composer shows the typed payload, or only Claude paste placeholders with no literal remainder.
-Every herdr adapter composer read (`fm_backend_herdr_composer_state`, `fm_backend_herdr_composer_content`) captures the full visible viewport, never a bounded tail, while the shared inbox pending-line confirmation read (bin/fm-task-inbox-lib.sh) stays a bounded tail on every backend: an overlay Claude renders between the composer and the pane bottom - the slash-command popup is the verified shape - pushes the composer outside a tail window, and the composer is by definition inside the viewport.
-Dated measurement: docs/verification/runtime-backends.md "Claude exit behind the slash-command popup".
+Claude's slash-command popup can push the composer above a bounded tail, so composer proof uses the [full visible viewport](#capture-size).
+See the [live popup measurement](verification/runtime-backends.md#claude-exit-behind-the-slash-command-popup).
 
 That comparison ignores whitespace and U+2063, the invisible mark that starts operational inputs and ends the from-firstmate label.
 It ignores U+2063 because Claude's Herdr read-back never shows it.
@@ -582,8 +582,8 @@ A missed native transition falls through to the composer verdict rather than rep
 
 `pane read --lines N` can return empty output when N is below the viewport height.
 The capture owner requests at least 200 lines from Herdr and trims locally to the caller's bound.
-This generous floor is required for the small bounded reads that remain: peek and watch tails, the rendered busy-footer read, and the shared steering-inbox pending-line read.
-The adapter's own composer reads are exempt because they read the visible viewport instead, which takes no line count (see [Claude composer proof](#claude-composer-proof)).
+This floor covers peek and watch tails and the rendered busy-footer read.
+Composer state, selected content, and steering-inbox doorbell recovery use the full visible viewport, which takes no line count and excludes scrollback.
 
 ### Native idle state
 
@@ -601,6 +601,8 @@ It hands the visible pane's ANSI viewport plus Herdr's capability facts to the f
 - Bordered boxes.
 - Bare agent-glyph rows.
 - Identity-gated separator regions; `bin/fm-composer-lib.sh` owns the Pi and agy admission rules.
+
+An idle agy worker can also prove its composer empty with a context meter in the closing rule, as shown in the [agy composer verification record](verification/agy.md#labelled-closing-rule-and-hint-footer).
 
 ### Pi composer states
 

@@ -735,6 +735,141 @@ test_matrix_agy_separated_needs_identity() {
   pass "matrix: agy's separated composer needs identity + structure; a bare dead-shell \`>\` never proves it"
 }
 
+test_matrix_agy_labelled_rule_and_hint_footer() {
+  # Real agy 1.5.32 (captured live): the closing rule carries a right-aligned
+  # context label (`──── ctx 3% ──`), and after an Escape a transient hint row
+  # sits above the `? for shortcuts` status row.
+  local rule open close solid hint status agy_idle agy_done agy_working pi_idle
+  local idle typed old_hint short_close tail_label shell_below dialog_below
+  local activity_below two_hints invalid_close draft solid_draft copied_opener plain out
+  local printed_capture after_scroll typed_status typed_without_hint
+  rule='────────────────────────'
+  open="${ESC}[38;5;64m────────────${ESC}[38;5;98m────────────"
+  close="${ESC}[38;5;64m──────────────${ESC}[38;5;109m ctx ${ESC}[38;5;111m3%${ESC}[38;5;109m ${ESC}[38;5;98m──"
+  solid="${ESC}[38;5;64m${rule}"
+  hint="${ESC}[38;5;109m  press esc again to browse or rewind${ESC}[39m"
+  status="${ESC}[38;5;109m? for shortcuts${ESC}[39m      ${ESC}[38;5;214mauto${ESC}[38;5;109m · Claude Opus 5.5 · medium · ▄ 49%(26m)"
+  agy_idle=$(printf 'agy\tidle'); agy_done=$(printf 'agy\tdone')
+  agy_working=$(printf 'agy\tworking'); pi_idle=$(printf 'pi\tidle')
+  idle="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"$hint"$'\n'"$status"
+  typed="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m typed draft"$'\n'"$close"$'\n'"$hint"$'\n'"$status"
+
+  # The production shape: empty only behind a live idle/done agy identity.
+  assert_screen "labelled agy rule with hint footer, idle" empty "$CAPS_STYLED" "$idle" "$agy_idle"
+  assert_screen "labelled agy rule with hint footer, done" empty "$CAPS_STYLED" "$idle" "$agy_done"
+  assert_screen "labelled agy rule without hint" empty "$CAPS_STYLED" \
+    "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"$status" "$agy_idle"
+  [ "$(fm_composer_classify_screen "$CAPS_STYLED" "$idle")" = need-identity ] \
+    || fail "a labelled agy composer must request the lazy identity probe"
+  assert_screen "labelled agy rule while working" unknown "$CAPS_STYLED" "$idle" "$agy_working"
+  assert_screen "labelled agy rule with absent identity" unknown "$CAPS_STYLED" "$idle" probe-absent
+  assert_screen "labelled agy rule without identity capability" unknown "$CAPS_STYLED_NOID" "$idle"
+  assert_screen "labelled agy rule on a plain backend" unknown "$CAPS_PLAIN" \
+    "$(printf '%s\n' "$idle" | fm_composer_strip_ansi)"
+  # A labelled close is agy furniture: a pi identity never accepts it.
+  assert_screen "labelled rule under a pi identity" unknown "$CAPS_STYLED" "$idle" "$pi_idle"
+
+  # The older solid layout still reads empty with one status row.
+  assert_screen "solid agy rule with one status row" empty "$CAPS_STYLED" \
+    "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$solid"$'\n'"$status" "$agy_idle"
+  old_hint="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$solid"$'\n'"$hint"$'\n'"$status"
+  assert_screen "solid agy rule with hint footer" unknown "$CAPS_STYLED" "$old_hint" "$agy_idle"
+
+  # Typed input stays pending when styled and unknown when unstyled.
+  assert_screen "typed draft over a labelled rule" pending "$CAPS_STYLED" "$typed" "$agy_idle"
+  assert_screen "typed draft over a labelled rule while working" pending "$CAPS_STYLED" "$typed" "$agy_working"
+  typed_status='        auto · Gemini 4 Neon · high · ▁ 1%(1d)'
+  typed_without_hint=${typed%$'\n'*}
+  typed_without_hint=${typed_without_hint%$'\n'*}
+  assert_screen "typed agy draft with only the right-hand status" pending "$CAPS_STYLED" \
+    "$typed_without_hint"$'\n'"$typed_status" "$agy_idle"
+  assert_screen "typed agy draft with credits in the right-hand status" pending "$CAPS_STYLED" \
+    "$typed_without_hint"$'\n'"$typed_status · AI: 489 (/credits to add more)" "$agy_idle"
+  assert_screen "a right-hand status alone cannot prove an empty composer" unknown "$CAPS_STYLED" \
+    "$open"$'\n>\n'"$close"$'\n'"$typed_status" "$agy_idle"
+  assert_screen "the right-hand status cannot follow the hint" unknown "$CAPS_STYLED" \
+    "${typed%$'\n'*}"$'\n'"$typed_status" "$agy_idle"
+  assert_screen "a dialog in place of the typed status" unknown "$CAPS_STYLED" \
+    "$typed_without_hint"$'\nDo you want to allow this command?' "$agy_idle"
+  assert_screen "a shell prompt in place of the typed status" unknown "$CAPS_STYLED" \
+    "$typed_without_hint"$'\nuser@host:~$' "$agy_idle"
+  plain=$(printf '%s\n' "$typed" | fm_composer_strip_ansi)
+  assert_screen "unstyled typed draft over a labelled rule" unknown $'styled=0\nidentity=1' "$plain" "$agy_idle"
+  assert_screen "unstyled bare prompt over a labelled rule" empty $'styled=0\nidentity=1' \
+    "$(printf '%s\n' "$idle" | fm_composer_strip_ansi)" "$agy_idle"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$typed") \
+    || fail "content extraction must select the labelled agy composer"
+  [ "$out" = 'typed draft' ] || fail "labelled agy extraction expected 'typed draft', got '$out'"
+
+  draft="$open"$'\n>\n────────────── ctx 3% ──\nkeep this row\n'"$close"$'\n'"$hint"$'\n'"$status"
+  solid_draft="$open"$'\n>\n────────────── ctx 3% ──\nkeep this row\n'"$solid"$'\n'"$status"
+  assert_screen "agy draft containing a meter before its meter close" pending "$CAPS_STYLED" "$draft" "$agy_idle"
+  assert_screen "agy draft containing a meter before its solid close" pending "$CAPS_STYLED" "$solid_draft" "$agy_idle"
+  assert_screen "pi blockquote containing a meter before its solid close" pending "$CAPS_STYLED" "$solid_draft" "$pi_idle"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$draft") \
+    || fail "styled extraction must select the full agy draft containing a meter"
+  [ "$out" = '────────────── ctx 3% ── keep this row' ] || fail "styled extraction truncated the agy draft, got '$out'"
+  plain=$(printf '%s\n' "$draft" | fm_composer_strip_ansi)
+  out=$(LC_ALL=C fm_composer_extract_selected_content "$CAPS_PLAIN" "$plain") \
+    || fail "plain extraction must select the full agy draft containing a meter"
+  [ "$out" = '────────────── ctx 3% ── keep this row' ] || fail "plain extraction truncated the agy draft, got '$out'"
+
+  for copied_opener in \
+    "$open"$'\n> inspect this capture\n'"$solid"$'\n>\n'"$close"$'\n'"$hint"$'\n'"$status" \
+    "$open"$'\n> inspect this capture\n────────\n'"$solid"$'\n>\n'"$close"$'\n'"$status"; do
+    assert_screen "copied solid rule and bare prompt mask a draft" unknown "$CAPS_STYLED" "$copied_opener" "$agy_idle"
+    if fm_composer_extract_selected_content "$CAPS_STYLED" "$copied_opener" >/dev/null; then
+      fail "extraction accepted the ambiguous agy opener"
+    fi
+    plain=$(printf '%s\n' "$copied_opener" | fm_composer_strip_ansi)
+    assert_screen "copied solid rule and bare prompt on a plain capture" unknown $'styled=0\nidentity=1' "$plain" "$agy_idle"
+    if fm_composer_extract_selected_content "$CAPS_PLAIN" "$plain" >/dev/null; then
+      fail "plain extraction accepted the ambiguous agy opener"
+    fi
+  done
+  assert_screen "different-width transcript rule before an idle agy composer" empty "$CAPS_STYLED" \
+    $'────────\n> transcript\n'"$idle" "$agy_idle"
+  printed_capture=$(printf '%s\n' "${idle#*$'\n'}" | fm_composer_strip_ansi)
+  after_scroll=$'Capture review complete.\n'"${idle#*$'\n'}"
+  assert_screen "same-width composer printed above an idle agy composer" unknown "$CAPS_STYLED" \
+    "$printed_capture"$'\n'"$after_scroll" "$agy_idle"
+  assert_screen "idle agy composer after the printed copy scrolls away" empty "$CAPS_STYLED" "$after_scroll" "$agy_idle"
+
+  # The label must sit inside a rule of the opening rule's width, ending in a dash.
+  short_close="${ESC}[38;5;64m──────────${ESC}[38;5;109m ctx 3% ${ESC}[38;5;98m──"
+  tail_label="${ESC}[38;5;64m────────────────${ESC}[38;5;109m ctx 3% "
+  assert_screen "labelled rule narrower than its opener" unknown "$CAPS_STYLED" \
+    "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$short_close"$'\n'"$status" "$agy_idle"
+  assert_screen "label replacing the rule's tail" unknown "$CAPS_STYLED" \
+    "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$tail_label"$'\n'"$status" "$agy_idle"
+  for invalid_close in '────────────── draft! ──' '────────────── ctx x% ──'; do
+    assert_screen "invalid meter on a width-matched close: $invalid_close" unknown "$CAPS_STYLED" \
+      "$open"$'\n>\n'"$invalid_close"$'\n'"$status" "$agy_idle"
+  done
+  # Without a `>` row the labelled rule proves no agy pair.
+  assert_screen "labelled rule over a non-prompt row" unknown "$CAPS_STYLED" \
+    "transcript"$'\n'"$open"$'\n'"some transcript line"$'\n'"$close"$'\n'"$status" "$agy_idle"
+
+  # Anything but the declared hint above the status row refuses.
+  shell_below="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"$hint"$'\n'"user@host:~\$"
+  dialog_below="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"Do you want to allow this command?"$'\n'"$status"
+  activity_below="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"Working on request..."$'\n'"$status"
+  two_hints="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"$hint"$'\n'"$hint"$'\n'"$status"
+  assert_screen "shell prompt below the labelled rule" unknown "$CAPS_STYLED" "$shell_below" "$agy_idle"
+  assert_screen "shell prompt in place of the status row" unknown "$CAPS_STYLED" \
+    "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"user@host:~\$ " "$agy_idle"
+  assert_screen "dialog row above the status row" unknown "$CAPS_STYLED" "$dialog_below" "$agy_idle"
+  assert_screen "dialog row after the hint in place of the status row" unknown "$CAPS_STYLED" \
+    "${idle%$'\n'*}"$'\nDo you want to allow this command?' "$agy_idle"
+  assert_screen "dialog row in place of the only meter footer row" unknown "$CAPS_STYLED" \
+    "$open"$'\n>\n'"$close"$'\nDo you want to allow this command?' "$agy_idle"
+  assert_screen "activity row above the status row" unknown "$CAPS_STYLED" "$activity_below" "$agy_idle"
+  assert_screen "a third footer row" unknown "$CAPS_STYLED" "$two_hints" "$agy_idle"
+  assert_screen "dialog row below the solid rule" unknown "$CAPS_STYLED" \
+    "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$solid"$'\n'"Do you want to allow this command?"$'\n'"$status" "$agy_idle"
+  pass "matrix: agy's labelled closing rule and hint footer read empty only behind a live idle agy"
+}
+
 test_agy_separated_content_extraction() {
   local rule caps prompt body screen out want
   rule='────────────────────────'
@@ -1014,6 +1149,7 @@ test_matrix_codex_idle_starfield_furniture
 test_matrix_pi_separated_needs_identity
 test_matrix_pi_dollar_status_footer_is_empty
 test_matrix_agy_separated_needs_identity
+test_matrix_agy_labelled_rule_and_hint_footer
 test_agy_separated_content_extraction
 test_matrix_claude_titled_top_rule
 test_matrix_claude_reset_prefixed_glyph

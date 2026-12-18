@@ -61,10 +61,12 @@
 #                region between two transcript rules is otherwise exactly the
 #                strict rule's unidentifiable blank row.
 #                agy draws the same pair around a `>` row with its palette-8
-#                placeholder and one status row below the closing rule; that
-#                `>` is a SHELL glyph, so the shape is provable only with a
-#                live agy identity reporting idle/done, exactly as for pi
-#                (_fm_composer_classify_agy_rows).
+#                placeholder and its status row below the closing rule; newer
+#                agy embeds a numeric context meter in that closing rule
+#                (`──── ctx 3% ──`) and may draw one known hint row above the
+#                status row. Since `>` is also a shell glyph, proving the
+#                composer empty requires a live agy identity reporting
+#                idle/done (_fm_composer_classify_agy_rows).
 #                A separated pair that closes over a bare AGENT-GLYPH row is a
 #                different, self-proving thing: real claude 2.x draws exactly
 #                that (`─` rule, `❯`+NBSP, `─` rule), so the glyph inside the
@@ -548,11 +550,7 @@ fm_composer_strip_braille() {
   '
 }
 
-# The bounded row window for adapters that use tail-capture composer reads and
-# for the shared inbox confirmation read. One shared policy (previously three
-# per-backend variables that had drifted to 20/20/200) keeps stale scrollback
-# (startup banners, old transcript boxes) out of those candidate sets. Herdr
-# adapter composer reads use the visible viewport instead, and Herdr also uses this value as the minimum Ctrl+U clear budget after a refused proof.
+# Minimum Ctrl+U clear budget for Herdr after a refused composer proof.
 FM_COMPOSER_CAPTURE_LINES=${FM_COMPOSER_CAPTURE_LINES:-20}
 
 # Pi allows a multi-line composer between its horizontal separators. Bound the
@@ -765,8 +763,8 @@ _fm_composer_pi_separator_row() {  # <trimmed-row>
 #
 # This is deliberately NOT a relaxation of _fm_composer_pi_separator_row, and
 # the two must not be merged: that predicate also feeds the pi identity
-# conjunction, so it stays strictly dashes-only. This one has the single
-# consumer _fm_composer_bare_rule_sandwich.
+# conjunction, so it stays strictly dashes-only. Its single consumer is
+# _fm_composer_bare_rule_sandwich.
 #
 # The row must OPEN with the same 8-column dash run the strict separator
 # requires. Width is proven by comparing canonical space strings, never by
@@ -788,6 +786,22 @@ _fm_composer_titled_rule_row() {  # <trimmed-row> <plain-rule-spaces>
   [ "$spaces" = "$expected" ]
 }
 
+# _fm_composer_labelled_close_row: 0 when a trimmed row is agy's closing rule
+# with a numeric context meter embedded in it (agy 1.5.32 draws
+# `──────── ctx 3% ──` under its `>` row), proven to span exactly the width of
+# <plain-rule-spaces>, the opening separator mapped to spaces. The row must
+# also END in a dash, so the label sits inside the rule rather than replacing
+# its tail. The scan accepts it only as the CLOSE of a pair whose first
+# non-blank row leads with agy's `>`, and _fm_composer_pi_verdict accepts such
+# a pair only behind a live agy identity, so pi and claude keep their strict
+# dashes-only pairs.
+_fm_composer_labelled_close_row() {  # <trimmed-row> <plain-rule-spaces>
+  local meter_re='^────────(─)* ctx [0123456789]+% (─)+$' spaces
+  [[ "$1" =~ $meter_re ]] || return 1
+  spaces=${1//─/ }
+  [ "${spaces//?/ }" = "$2" ]
+}
+
 # Row-scan results are returned through FM_COMPOSER_SCAN_* globals (bash 3.2
 # has no nameref); they are internal to this owner.
 _fm_composer_scan_screen() {  # <plain-screen>
@@ -807,6 +821,10 @@ _fm_composer_scan_screen() {  # <plain-screen>
   FM_COMPOSER_SCAN_PI_PAIR_VALID=0
   FM_COMPOSER_SCAN_PI_OPEN=-1
   FM_COMPOSER_SCAN_PI_CLOSE=-1
+  FM_COMPOSER_SCAN_PI_OPEN_AMBIG=0
+  # 1 when the selected pair closed on agy's labelled rule rather than a solid
+  # one; only the agy reader may accept such a pair.
+  FM_COMPOSER_SCAN_PI_CLOSE_LABELLED=0
   FM_COMPOSER_SCAN_PI_LAST_SEPARATOR=-1
   # The glyph PROOF of each envelope: the first row strictly inside it whose
   # content leads with an agent prompt glyph once its side borders are
@@ -817,7 +835,8 @@ _fm_composer_scan_screen() {  # <plain-screen>
   FM_COMPOSER_SCAN_BOX_GLYPH=
   FM_COMPOSER_SCAN_PI_GLYPH_ROW=-1
   FM_COMPOSER_SCAN_PI_GLYPH=
-  local pi_open=-1 pi_lines=0 pi_max
+  local pi_open=-1 pi_lines=0 pi_max pi_open_spaces='' pi_first=''
+  local -a agy_opener_widths=()
   local probe row_glyph row_glyph_row
   local box_glyph_row=-1 box_glyph='' pi_glyph_row=-1 pi_glyph=''
   pi_max=$FM_COMPOSER_PI_MAX_LINES
@@ -866,6 +885,9 @@ _fm_composer_scan_screen() {  # <plain-screen>
     if _fm_composer_pi_separator_row "$trimmed"; then
       FM_COMPOSER_SCAN_PI_LAST_SEPARATOR=$row
       if [ "$pi_open" -ge 0 ]; then
+        if [ "$pi_first" = '>' ]; then
+          agy_opener_widths[${#pi_open_spaces}]=1
+        fi
         FM_COMPOSER_SCAN_PI_PAIR_FOUND=1
         FM_COMPOSER_SCAN_PI_OPEN=$pi_open
         FM_COMPOSER_SCAN_PI_CLOSE=$row
@@ -876,18 +898,41 @@ _fm_composer_scan_screen() {  # <plain-screen>
         fi
         FM_COMPOSER_SCAN_PI_GLYPH_ROW=$pi_glyph_row
         FM_COMPOSER_SCAN_PI_GLYPH=$pi_glyph
+        FM_COMPOSER_SCAN_PI_OPEN_AMBIG=0
+        FM_COMPOSER_SCAN_PI_CLOSE_LABELLED=0
       fi
       pi_open=$row
+      pi_open_spaces=${trimmed//─/ }
       pi_lines=0
+      pi_first=''
       pi_glyph_row=-1
       pi_glyph=''
-    else
-      if [ "$pi_open" -ge 0 ]; then
-        pi_lines=$((pi_lines + 1))
-        if [ "$pi_glyph_row" -lt 0 ] && [ "$row_glyph_row" -ge 0 ]; then
-          pi_glyph_row=$row_glyph_row
-          pi_glyph=$row_glyph
+    elif [ "$pi_open" -ge 0 ]; then
+      if [ "$pi_first" = '>' ] \
+         && _fm_composer_labelled_close_row "$trimmed" "$pi_open_spaces"; then
+        FM_COMPOSER_SCAN_PI_PAIR_FOUND=1
+        FM_COMPOSER_SCAN_PI_OPEN=$pi_open
+        FM_COMPOSER_SCAN_PI_CLOSE=$row
+        if [ "$pi_lines" -le "$pi_max" ]; then
+          FM_COMPOSER_SCAN_PI_PAIR_VALID=1
+        else
+          FM_COMPOSER_SCAN_PI_PAIR_VALID=0
         fi
+        FM_COMPOSER_SCAN_PI_GLYPH_ROW=$pi_glyph_row
+        FM_COMPOSER_SCAN_PI_GLYPH=$pi_glyph
+        FM_COMPOSER_SCAN_PI_OPEN_AMBIG=${agy_opener_widths[${#pi_open_spaces}]:-0}
+        FM_COMPOSER_SCAN_PI_CLOSE_LABELLED=1
+      fi
+      pi_lines=$((pi_lines + 1))
+      if [ -z "$pi_first" ] && [ -n "$trimmed" ]; then
+        case "$trimmed" in
+          '>'*) pi_first='>' ;;
+          *) pi_first=other ;;
+        esac
+      fi
+      if [ "$pi_glyph_row" -lt 0 ] && [ "$row_glyph_row" -ge 0 ]; then
+        pi_glyph_row=$row_glyph_row
+        pi_glyph=$row_glyph
       fi
     fi
     # Bare agent-glyph rows: the glyph itself is the container proof. Bare
@@ -1291,6 +1336,7 @@ _fm_composer_locate_footer_zone() {  # <plain>
     proof=$FM_COMPOSER_SCAN_BOX_GLYPH
   fi
   if [ "$FM_COMPOSER_SCAN_PI_PAIR_FOUND" = 1 ] \
+     && [ "$FM_COMPOSER_SCAN_PI_OPEN_AMBIG" = 0 ] \
      && [ "$FM_COMPOSER_SCAN_PI_CLOSE" -gt "$FM_COMPOSER_FOOTER_AFTER" ] \
      && [ "$FM_COMPOSER_SCAN_PI_GLYPH_ROW" -ge 0 ]; then
     FM_COMPOSER_FOOTER_AFTER=$FM_COMPOSER_SCAN_PI_CLOSE
@@ -1370,6 +1416,12 @@ _fm_composer_select_cursorless() {
     FM_COMPOSER_SELECTED_LAST=$bare
   fi
   if [ "$FM_COMPOSER_SCAN_INCOMPLETE_BOX_FROM" -gt "$generic" ]; then
+    FM_COMPOSER_SELECTED_KIND=
+    return 1
+  fi
+  # A same-width composer copy anywhere above the meter keeps the opener ambiguous.
+  if [ "$FM_COMPOSER_SCAN_PI_OPEN_AMBIG" = 1 ] \
+     && [ "$FM_COMPOSER_SCAN_PI_CLOSE" -gt "$generic" ]; then
     FM_COMPOSER_SELECTED_KIND=
     return 1
   fi
@@ -1689,30 +1741,56 @@ _fm_composer_classify_bare_pi_overlap() {  # <screen> <styled> <has-identity> <i
 # `unknown`. Text after the glyph, or on any wrapped row below it, is typed
 # input once ghost stripping has removed agy's palette-8 placeholder; without
 # styling that text may be the placeholder itself, so it reads `unknown`.
-# Below the closing rule agy draws its one status row and nothing else. When
-# agy exits, the shell prints its prompt in place of that row and the stale
-# rules and `>` stay on screen (verified live, agy 1.5.30), so a
-# second non-blank row there, or a row ending in a shell prompt glyph, refuses.
+# Below the closing rule agy draws its one status row, optionally preceded
+# under the meter rule by FM_COMPOSER_AGY_HINT_ROW (agy 1.5.32 shows
+# `press esc again to browse or rewind` after an Escape), and nothing else.
+# When agy exits, the shell prints its prompt in place of the status row and
+# the stale rules and `>` stay on screen (verified live, agy 1.5.30), so any
+# row ending in a shell prompt glyph refuses, as do extra rows and a meter
+# footer without its `? for shortcuts` status row. With typed input, agy
+# 1.5.32 hides `? for shortcuts` and shows only the right-hand status segment.
+# That single-row meter footer can prove pending input, never an empty composer.
 # Identity remains the proof; these checks only ever move the verdict toward
 # `unknown`, never toward `empty`.
+FM_COMPOSER_AGY_HINT_ROW='press esc again to browse or rewind'
 _fm_composer_classify_agy_rows() {  # <screen> <styled>
   local screen=$1 styled=$2 row raw content plain glyph_seen=0 below=0 line glyph
+  local previous='' typed_footer=0
+  local typed_status='^auto · [^·]+ · [^·]+ · (▁|▂|▃|▄|▅|▆|▇|█) [0-9]+%\([[:alnum:]]+\)( · AI: [0-9]+ \(/credits to add more\))?$'
   while IFS= read -r line; do
     fm_composer_normalize_trim_var line
     [ -n "$line" ] || continue
-    below=$((below + 1))
     while IFS= read -r glyph; do
       [ -n "$glyph" ] || continue
-      case "$line" in *"$glyph") below=2 ;; esac
+      case "$line" in *"$glyph") printf 'unknown'; return 0 ;; esac
     done <<EOF
 $FM_COMPOSER_SHELL_PROMPT_GLYPHS
 EOF
+    # Every row above the last must be a declared hint; the last is the status
+    # row. A row is judged as a hint only once a later row proves it non-final.
+    if [ "$below" -ge 1 ] \
+       && { [ "$FM_COMPOSER_SCAN_PI_CLOSE_LABELLED" != 1 ] \
+            || [ "$previous" != "$FM_COMPOSER_AGY_HINT_ROW" ] || [ "$below" -ge 2 ]; }; then
+      printf 'unknown'
+      return 0
+    fi
+    previous=$line
+    below=$((below + 1))
   done <<EOF
 $(printf '%s\n' "$screen" | sed -n "$((FM_COMPOSER_SCAN_PI_CLOSE + 2)),\$p" | fm_composer_strip_ansi)
 EOF
-  if [ "$below" -gt 1 ]; then
-    printf 'unknown'
-    return 0
+  if [ "$FM_COMPOSER_SCAN_PI_CLOSE_LABELLED" = 1 ]; then
+    case "$previous" in
+      '? for shortcuts'|'? for shortcuts '*) ;;
+      *)
+        if [ "$below" = 1 ] && [[ "$previous" =~ $typed_status ]]; then
+          typed_footer=1
+        else
+          printf 'unknown'
+          return 0
+        fi
+        ;;
+    esac
   fi
   row=$((FM_COMPOSER_SCAN_PI_OPEN + 1))
   while [ "$row" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; do
@@ -1737,7 +1815,7 @@ EOF
     fi
     row=$((row + 1))
   done
-  if [ "$glyph_seen" = 1 ]; then printf 'empty'; else printf 'unknown'; fi
+  if [ "$glyph_seen" = 1 ] && [ "$typed_footer" = 0 ]; then printf 'empty'; else printf 'unknown'; fi
 }
 
 # The separated-shape verdict for pi and agy: identity + structure conjunction
@@ -1771,7 +1849,14 @@ _fm_composer_pi_verdict() {  # <screen> <styled> <has_identity> <identity>
     return 0
   fi
   case "$agent" in
-    pi) state=$(_fm_composer_classify_pi_rows "$screen" "$styled") ;;
+    pi)
+      # A labelled closing rule is agy's furniture; pi's pair is solid only.
+      if [ "$FM_COMPOSER_SCAN_PI_CLOSE_LABELLED" = 1 ]; then
+        printf 'unknown'
+        return 0
+      fi
+      state=$(_fm_composer_classify_pi_rows "$screen" "$styled")
+      ;;
     agy) state=$(_fm_composer_classify_agy_rows "$screen" "$styled") ;;
     *) printf 'unknown'; return 0 ;;
   esac

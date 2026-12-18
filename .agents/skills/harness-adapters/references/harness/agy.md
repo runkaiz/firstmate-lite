@@ -22,6 +22,8 @@ Antigravity's `agy` TUI, verified end to end on 2026-09-10 with agy 1.2.0 on Lin
 | Effort | `--effort low\|medium\|high`; `xhigh` and `max` stay in task metadata under the record-and-omit contract. |
 | Composer | Identity-gated separated `>` composer; the [shared classifier contract](../../../../../bin/fm-composer-lib.sh) owns verdicts and the [agy composer record](../../../../../docs/verification/agy.md#composer-a-separated--composer-proven-by-live-identity) owns live evidence and delivery confirmation. |
 
+Automated cleanup refuses while a same-width copy of the composer box is visible above the live composer, and retrying after the copy scrolls out of view succeeds if the composer is still idle and empty.
+
 ## Trust, and where the decision persists
 
 Every task worktree is a path agy has never seen, so an unregistered launch stops on `Do you trust the contents of this project?` with the safe choice `Yes, I trust this folder` preselected, and an unanswered dialog sends the turn into agy's scratch directory instead of the worktree.
