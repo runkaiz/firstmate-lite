@@ -660,7 +660,7 @@ $WAIT_BLOCK$INBOX_SECTION
 
 # Definition of done
 Write your findings to \`$DATA/$ID/report.md\`.
-$(fm_report_summary_format)
+Use the report format in the current worker role contract.
 The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
 Before reporting done, read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the report and any visual review.
 When the report is complete, append \`done [at=<epoch>]: {one-line conclusion}\` to the status file and stop.
@@ -715,8 +715,7 @@ $SETUP_STEP1$SETUP2
 # Rules
 $RULE1
 2. Keep project edits inside this worktree and reserve \`$SCRATCH_DIR\` for reports, ledgers, logs and small evidence.
-   If the task asks for a report file, use this format.
-$(fm_report_summary_format | sed 's/^/   /')
+   Use the report format in the current worker role contract for any report you write.
    Put bulky regenerable output such as model weights, runtime copies, caches and build output in the task's temporary directory or a shared cache.
    Outside the worktree, write only that task material and the status and steering-inbox records authorized below.
    Leave the worktree clean before reporting done.

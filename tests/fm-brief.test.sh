@@ -884,9 +884,6 @@ test_scout_brief_asks_for_a_text_report() {
     || fail "scout scaffold failed"
   brief="$home/data/scout-text/brief.md"
   assert_grep "Write your findings to" "$brief" "scout brief lost its report instruction"
-  # shellcheck disable=SC2016 # Backticks are literal generated brief text.
-  assert_contains "$(cat "$brief")" 'fixed heading `## Summary` on its first line' "scout brief lost its opening report summary"
-  assert_contains "$(cat "$brief")" '15 lines or fewer' "scout brief lost its report summary limit"
   assert_no_grep "Lavish" "$brief" "scout brief still offers a Lavish review loop"
   assert_no_grep "lavish-axi" "$brief" "scout brief still names lavish-axi"
   pass "fm-brief.sh: a scout brief asks for a text report without a visual board loop"
@@ -990,6 +987,7 @@ test_worker_role_scope() {
     fi
     brief="$home/data/$kind/brief.md"
     assert_no_grep '# Current worker role contract' "$brief" "$kind scaffolded a second owner of the role scope fm-spawn.sh delivers"
+    assert_grep 'Use the report format in the current worker role contract' "$brief" "$kind scaffold lost the report format reference"
   done
   pass "fm-brief: scaffolds leave the worker role scope to the launch boundary"
 }

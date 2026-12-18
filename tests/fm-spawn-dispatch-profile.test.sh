@@ -1642,6 +1642,15 @@ test_launch_environment_inaccessible_config_refuses() {
   done
 }
 
+assert_worker_report_summary_contract() {
+  local prompt=$1 label=$2
+  [ "$(grep -Fc "fixed heading \`## Summary\` on its first line" "$prompt")" -eq 1 ] ||
+    fail "$label must deliver exactly one opening report summary requirement"
+  assert_grep '15 lines or fewer, including the heading' "$prompt" "$label lost the summary length limit"
+  assert_grep 'State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.' \
+    "$prompt" "$label lost the required summary fields"
+}
+
 test_worker_launch_delivers_role_scope() {
   local rec id out launch kind prompt envelope encoded brief_kind brief content first_line role_line task_line inbox
   for brief_kind in heading legacy scaffold; do
@@ -1707,6 +1716,7 @@ SH
     assert_grep 'brief for' "$prompt" "$kind command lost the task"
     [ "$(grep -c '^# Current worker role contract$' "$prompt")" -eq 1 ] ||
       fail "$brief_kind $kind duplicated the delivered worker contract"
+    assert_worker_report_summary_contract "$prompt" "$brief_kind $kind launch"
     if [ "$brief_kind" = heading ]; then
       assert_grep 'Follow the project instructions' "$prompt" "$kind command dropped the authored role section"
     fi
@@ -1716,6 +1726,12 @@ SH
       printf 'launch command executed with an argv-capture harness:\n%s\nreceived arguments and final prompt:\n' "$launch"
       cat "$prompt"
       printf 'authored brief remains byte-identical\n# evidence end\n'
+    fi
+    if [ "$brief_kind" = legacy ]; then
+      out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch)
+      expect_code 0 "$?" "$kind worker relaunch failed: $out"
+      assert_worker_report_summary_contract "$HOME_DIR/data/$id/launch-brief.md" "$kind relaunch from a legacy brief"
+      cmp -s "$CASE_DIR/brief-before" "$HOME_DIR/data/$id/brief.md" || fail "relaunch rewrote the authored brief"
     fi
   done
   done
