@@ -741,7 +741,7 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   # sits above the `? for shortcuts` status row.
   local rule open close solid hint status agy_idle agy_done agy_working pi_idle
   local idle typed old_hint short_close tail_label shell_below dialog_below
-  local activity_below two_hints plain out
+  local activity_below two_hints invalid_close draft solid_draft plain out
   rule='────────────────────────'
   open="${ESC}[38;5;64m────────────${ESC}[38;5;98m────────────"
   close="${ESC}[38;5;64m──────────────${ESC}[38;5;109m ctx ${ESC}[38;5;111m3%${ESC}[38;5;109m ${ESC}[38;5;98m──"
@@ -768,11 +768,11 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   # A labelled close is agy furniture: a pi identity never accepts it.
   assert_screen "labelled rule under a pi identity" unknown "$CAPS_STYLED" "$idle" "$pi_idle"
 
-  # The older solid layout still reads empty, with one status row or the hint.
+  # The older solid layout still reads empty with one status row.
   assert_screen "solid agy rule with one status row" empty "$CAPS_STYLED" \
     "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$solid"$'\n'"$status" "$agy_idle"
   old_hint="transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$solid"$'\n'"$hint"$'\n'"$status"
-  assert_screen "solid agy rule with hint footer" empty "$CAPS_STYLED" "$old_hint" "$agy_idle"
+  assert_screen "solid agy rule with hint footer" unknown "$CAPS_STYLED" "$old_hint" "$agy_idle"
 
   # Typed input stays pending when styled and unknown when unstyled.
   assert_screen "typed draft over a labelled rule" pending "$CAPS_STYLED" "$typed" "$agy_idle"
@@ -785,6 +785,19 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
     || fail "content extraction must select the labelled agy composer"
   [ "$out" = 'typed draft' ] || fail "labelled agy extraction expected 'typed draft', got '$out'"
 
+  draft="$open"$'\n>\n────────────── ctx 3% ──\nkeep this row\n'"$close"$'\n'"$hint"$'\n'"$status"
+  solid_draft="$open"$'\n>\n────────────── ctx 3% ──\nkeep this row\n'"$solid"$'\n'"$status"
+  assert_screen "agy draft containing a meter before its meter close" pending "$CAPS_STYLED" "$draft" "$agy_idle"
+  assert_screen "agy draft containing a meter before its solid close" pending "$CAPS_STYLED" "$solid_draft" "$agy_idle"
+  assert_screen "pi blockquote containing a meter before its solid close" pending "$CAPS_STYLED" "$solid_draft" "$pi_idle"
+  out=$(fm_composer_extract_selected_content "$CAPS_STYLED" "$draft") \
+    || fail "styled extraction must select the full agy draft containing a meter"
+  [ "$out" = '────────────── ctx 3% ── keep this row' ] || fail "styled extraction truncated the agy draft, got '$out'"
+  plain=$(printf '%s\n' "$draft" | fm_composer_strip_ansi)
+  out=$(LC_ALL=C fm_composer_extract_selected_content "$CAPS_PLAIN" "$plain") \
+    || fail "plain extraction must select the full agy draft containing a meter"
+  [ "$out" = '────────────── ctx 3% ── keep this row' ] || fail "plain extraction truncated the agy draft, got '$out'"
+
   # The label must sit inside a rule of the opening rule's width, ending in a dash.
   short_close="${ESC}[38;5;64m──────────${ESC}[38;5;109m ctx 3% ${ESC}[38;5;98m──"
   tail_label="${ESC}[38;5;64m────────────────${ESC}[38;5;109m ctx 3% "
@@ -792,6 +805,10 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
     "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$short_close"$'\n'"$status" "$agy_idle"
   assert_screen "label replacing the rule's tail" unknown "$CAPS_STYLED" \
     "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$tail_label"$'\n'"$status" "$agy_idle"
+  for invalid_close in '────────────── draft! ──' '────────────── ctx x% ──'; do
+    assert_screen "invalid meter on a width-matched close: $invalid_close" unknown "$CAPS_STYLED" \
+      "$open"$'\n>\n'"$invalid_close"$'\n'"$status" "$agy_idle"
+  done
   # Without a `>` row the labelled rule proves no agy pair.
   assert_screen "labelled rule over a non-prompt row" unknown "$CAPS_STYLED" \
     "transcript"$'\n'"$open"$'\n'"some transcript line"$'\n'"$close"$'\n'"$status" "$agy_idle"

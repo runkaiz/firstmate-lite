@@ -203,8 +203,11 @@ The closing rule now carries a right-aligned context label, and after an Escape 
 
 Both rules are drawn as colour segments (`38;5;64` through `38;5;98`) and span the same width.
 Before the change the shared classifier read every idle capture `unknown` behind an idle agy identity, which is the reported `/quit` exit refusal.
-The scan now closes an agy pair on a labelled rule only when the pair's first non-blank row leads with `>` and the rule matches its opener's width and ends in `─`; a pi identity never accepts such a pair.
-The agy reader accepts one declared hint row above the status row and refuses any other extra row or a row ending in a shell prompt glyph.
+The scan recognizes an embedded numeric `ctx <digits>%` meter as a candidate close when the rule matches its opener's width and the pair's first non-blank row leads with `>`.
+A later matching close can supersede a candidate meter copied into a draft.
+Pi identity requires a solid close.
+The meter layout accepts the declared hint above the status row, while the older solid layout allows at most one footer row.
+The agy reader refuses other extra footer rows and any footer row ending in a shell prompt glyph.
 The live captures, classified through `fm_composer_classify_screen` with `styled=1` and `identity=1`:
 
 ```
