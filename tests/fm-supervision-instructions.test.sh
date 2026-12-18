@@ -154,10 +154,29 @@ test_proactive_preference_and_instruction_delivery() {
   assert_contains "$out" 'PROACTIVE MODE: on' 'wake presentation lost mode'
   assert_contains "$out" '/.agents/skills/proactive/policy.md' 'wake presentation lost policy reference'
   assert_not_contains "$out" 'automatic merge authority' 'wake needlessly repeated the full policy'
+  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
+  assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'retry lost the unacknowledged wake'
+  assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'retry repeated unchanged mode context'
+  assert_contains "$(cat "$home/drain.err")" 'WAKE_ACK_REQUIRED:' 'retry lost acknowledgement instructions'
+  out=$(bash "$ROOT/bin/fm-wake-drain.sh" --full-context 2> "$home/drain.err")
+  assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'full context altered structured wake records'
+  assert_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE: on' 'startup lost mode context'
   assert_equals "$(bash "$command" off)" 'PROACTIVE MODE: off' 'explicit off failed'
   out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
   assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'off context altered structured wake records'
   assert_contains "$(cat "$home/drain.err")" 'any earlier proactive instruction is inactive' 'queued wake failed to revoke old context'
+  printf '1234\n' > "$home/state/.lock"
+  printf 'test-session\n' > "$home/state/.lock-session"
+  bash "$ROOT/bin/fm-wake-drain.sh" > /dev/null 2> "$home/drain.err"
+  assert_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE: off' 'new session lost its context'
+  local sequence generation
+  read -r sequence generation < <(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9]*\) --recovery-generation \(.*\)$/\1 \2/p' "$home/drain.err")
+  bash "$ROOT/bin/fm-wake-drain.sh" --ack-through "$sequence" --recovery-generation "$generation"
+  bash -c 'source "$1"; fm_wake_append heartbeat proactive-next "heartbeat: proactive-next"' _ \
+    "$ROOT/bin/fm-wake-lib.sh" || fail 'could not queue second wake'
+  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
+  assert_contains "$out" 'heartbeat: proactive-next' 'new generation lost its wake'
+  assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'same session repeated context in a new generation'
   assert_equals "$(bash "$RENDER" --harness codex)" "$baseline" 'off did not restore baseline instructions'
   assert_contains "$(bash "$command" instructions)" 'any earlier proactive instruction is inactive' 'off failed to revoke old context'
   assert_equals "$(bash "$command")" 'PROACTIVE MODE: on' 'toggle after off failed'

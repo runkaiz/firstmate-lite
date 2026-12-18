@@ -24,6 +24,8 @@ Present that task once, consolidating its questions and options; never fan one t
 Register or re-hold through `bin/fm-captain-hold.sh hold`, which is idempotent per task id.
 After inventorying the whole report and review surface, run `bin/fm-captain-hold.sh complete` with every captain-held task id, or with `--none` only when the reviewed surface leaves nothing waiting on the captain.
 A completed investigation and an ended visual review use this same owner and completion command; a visual tool never owns a parallel completion policy.
+For Lavish reviews, use `bin/fm-review-page.sh` to open, reply, or poll with concise output, and consult its `--help` for the invocation.
+Read each poll result in full and stop polling if it reports that the session ended, including when final feedback arrived with the end.
 Run the command in the originating work's authoritative `FM_HOME`; a question already held anywhere is never re-registered as a second row.
 Do not close a captain-held task merely because the originating investigation completed, its report was archived, its visual review ended, or its task was torn down.
 Holding the work item the question gates is safe for exactly that reason: cleanup keeps such a row open with the finished work's deliverable recorded and returns it to the queue, so it still reads as the captain's own call.
@@ -58,7 +60,7 @@ The absence of a routed work item is not a divergence and the guard never requir
 
 ## Operating sequence
 
-1. Read the complete investigation result and complete the visual review before declaring either complete.
+1. Use [scout completion's report-reading procedure](../scout-completion/SKILL.md) for investigation results and complete the visual review before declaring either complete.
 2. Inventory only genuine unresolved choices that require the captain, and find the task each one gates.
 3. Hold that task - or create one captain-held task for the review's open questions - with a concise reason carrying the question and options.
 4. Run `complete` with the full captain-held inventory for that review pass.

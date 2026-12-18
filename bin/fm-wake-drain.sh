@@ -5,8 +5,9 @@
 # informational status lines, latest unpresented captain-relevant task events
 # (STATUS OUTCOME BACKSTOP), OPEN DECISIONS, and captain-call record divergence,
 # then assert liveness.
-# Successful queued-wake presentations refresh the proactive preference on
-# stderr, keeping stdout records unchanged.
+# Successful queued-wake presentations show proactive context on stderr once
+# per session (or recovery generation without a session lock) and on changes.
+# --full-context preserves the startup digest's reminders.
 #
 # Stderr names the exact `handled` command for each presented captured process-event result.
 # Never acknowledge during the drain: an interrupted handling turn must remain
@@ -55,6 +56,7 @@ ACK_REMOVED=0
 PRESENTED_MAX=0
 ACK_FINGERPRINTS=
 ACK_NOTICE_FINGERPRINTS=
+FULL_CONTEXT=false
 PRESENTATION_LOCK_TIMEOUT=${FM_STATUS_PRESENTATION_LOCK_TIMEOUT:-10}
 case "$PRESENTATION_LOCK_TIMEOUT" in ''|*[!0-9]*|0) PRESENTATION_LOCK_TIMEOUT=10 ;; esac
 
@@ -186,6 +188,7 @@ presented_max_row() { # <rows-file>
 
 case "${1:-}" in
   '') ;;
+  --full-context) [ "$#" -eq 1 ] || exit 2; FULL_CONTEXT=true ;;
   --ack-through)
     ACK_THROUGH=${2:-}
     case "$ACK_THROUGH" in ''|*[!0-9]*) echo "wake drain: invalid acknowledgement sequence" >&2; exit 2 ;; esac
@@ -195,7 +198,7 @@ case "${1:-}" in
     case "$ACK_GENERATION" in ''|*[!A-Za-z0-9._-]*) echo "wake drain: invalid recovery generation" >&2; exit 2 ;; esac
     [ "$#" -eq 4 ] || { echo "wake drain: unexpected acknowledgement arguments" >&2; exit 2; }
     ;;
-  *) echo "usage: fm-wake-drain.sh [--ack-through SEQUENCE --recovery-generation GENERATION]" >&2; exit 2 ;;
+  *) echo "usage: fm-wake-drain.sh [--full-context | --ack-through SEQUENCE --recovery-generation GENERATION]" >&2; exit 2 ;;
 esac
 
 # Defense in depth for the supervision chain: this script runs at the top of
@@ -210,7 +213,9 @@ esac
 # Persistent-watcher models still require the live identity-matched watcher.
 # Never let a guard hiccup change the drain's exit status.
 assert_watcher_liveness() {
-  "$SCRIPT_DIR/fm-guard.sh" || true
+  local queue_presented=0
+  if [ "$FULL_CONTEXT" = false ] && [ -n "$RAW_ROWS" ]; then queue_presented=1; fi
+  FM_GUARD_QUEUE_PRESENTED="$queue_presented" "$SCRIPT_DIR/fm-guard.sh" || true
 }
 
 # Mark presentation-stage inactive terminal outcomes only after the handling
@@ -571,6 +576,20 @@ print_status_sections() {
   rm -f -- "$prepared"
 }
 
+# Only an advisory receipt, serialized by the status presentation lock.
+print_proactive_context() {
+  local context session receipt previous marker="$STATE/.wake-proactive-context"
+  context=$("$SCRIPT_DIR/fm-proactive.sh" context) || return 0
+  session=$(cat "$STATE/.lock" "$STATE/.lock-session" 2>/dev/null) || true
+  receipt=$(printf '%s\n%s' "${session:-${RECOVERY_MARKER_TOKEN##*:}}" "$context")
+  previous=$(cat "$marker" 2>/dev/null) || true
+  if [ "$FULL_CONTEXT" = true ] || [ "$receipt" != "$previous" ]; then
+    if printf '%s\n' "$context" >&2; then
+      printf '%s\n' "$receipt" 2>/dev/null > "$marker" || true
+    fi
+  fi
+}
+
 print_status_presentation() {  # [<deduped-raw-rows>]
   local rows=${1:-} lock="$STATE/.status-presentation-lock" snapshot annotation_manifest fully_presented='' rc=0
   local lock_rc holder_pid
@@ -602,10 +621,10 @@ print_status_presentation() {  # [<deduped-raw-rows>]
   if [ "$rc" -eq 0 ] && { [ -n "$rows" ] || [ "$RECOVERY_ACK_REQUIRED" = true ]; }; then
     commit_status_wake_snapshots "$rows" || rc=1
   fi
-  fm_lock_release "$lock"
   if [ "$rc" -eq 0 ] && [ -n "$rows" ]; then
-    "$SCRIPT_DIR/fm-proactive.sh" context >&2
+    print_proactive_context
   fi
+  fm_lock_release "$lock"
   return "$rc"
 }
 

@@ -8,7 +8,9 @@ metadata:
 
 # Scout outcome and promotion
 
-A completed scout must leave a self-contained report before its scratch worktree can be discarded; read and relay its findings, then use the task cleanup owner in [ship-landing](../ship-landing/SKILL.md) before recording completion and re-evaluating the queue.
+A completed scout must leave a self-contained report before its scratch worktree can be discarded.
+Read the report's opening `## Summary` first and read the body only as needed, including when an older report has no summary or the evidence is needed to resolve an open question.
+Relay the findings, then use the task cleanup owner in [ship-landing](../ship-landing/SKILL.md) before recording completion and re-evaluating the queue.
 A report may recommend implementation but does not authorize it.
 Before treating the investigation or any visual review as complete, load `captain-hold-lifecycle`; teardown enforces that shared completion gate.
 When a scout's deliverable is a visual artifact the captain will iterate on, keep the scout alive and relay the artifact's location and the scout's text summary; route the captain's feedback back through an ordinary steer.

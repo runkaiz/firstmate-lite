@@ -82,6 +82,15 @@
 # shellcheck source=bin/fm-brief-heading-lib.sh
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-brief-heading-lib.sh"
 
+fm_report_summary_format() {
+  cat <<'EOF'
+Start the report with the fixed heading `## Summary` on its first line.
+Keep the section to 15 lines or fewer, including the heading.
+State the verdict or result, decisions needed from the captain (or "none"), limits or unverified claims, and paths to any review artifacts.
+Put supporting detail under later headings.
+EOF
+}
+
 fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
   local root=$3 inbox="$1/$2.inbox"
   cat <<'EOF'
