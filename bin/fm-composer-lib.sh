@@ -1424,6 +1424,7 @@ _fm_composer_select_cursorless() {
     FM_COMPOSER_SELECTED_KIND=
     return 1
   fi
+  # A same-width composer copy anywhere above the meter keeps the opener ambiguous.
   if [ "$FM_COMPOSER_SCAN_PI_OPEN_AMBIG" = 1 ] \
      && [ "$FM_COMPOSER_SCAN_PI_CLOSE" -gt "$generic" ]; then
     FM_COMPOSER_SELECTED_KIND=

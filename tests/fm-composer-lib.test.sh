@@ -742,6 +742,7 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   local rule open close solid hint status agy_idle agy_done agy_working pi_idle
   local idle typed old_hint short_close tail_label shell_below dialog_below
   local activity_below two_hints invalid_close draft solid_draft copied_opener plain out
+  local printed_capture after_scroll
   rule='────────────────────────'
   open="${ESC}[38;5;64m────────────${ESC}[38;5;98m────────────"
   close="${ESC}[38;5;64m──────────────${ESC}[38;5;109m ctx ${ESC}[38;5;111m3%${ESC}[38;5;109m ${ESC}[38;5;98m──"
@@ -813,6 +814,11 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   done
   assert_screen "different-width transcript rule before an idle agy composer" empty "$CAPS_STYLED" \
     $'────────\n> transcript\n'"$idle" "$agy_idle"
+  printed_capture=$(printf '%s\n' "${idle#*$'\n'}" | fm_composer_strip_ansi)
+  after_scroll=$'Capture review complete.\n'"${idle#*$'\n'}"
+  assert_screen "same-width composer printed above an idle agy composer" unknown "$CAPS_STYLED" \
+    "$printed_capture"$'\n'"$after_scroll" "$agy_idle"
+  assert_screen "idle agy composer after the printed copy scrolls away" empty "$CAPS_STYLED" "$after_scroll" "$agy_idle"
 
   # The label must sit inside a rule of the opening rule's width, ending in a dash.
   short_close="${ESC}[38;5;64m──────────${ESC}[38;5;109m ctx 3% ${ESC}[38;5;98m──"
