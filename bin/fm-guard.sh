@@ -27,8 +27,8 @@
 # later guarded commands in the same episode print a one-line reminder instead.
 # Episode state lives only under state/.guard-watcher-stale-banner (volatile,
 # bounded). Independent alarms (queued wakes, worktree tangle) are never
-# suppressed by that dedup. FM_GUARD_QUEUE_PRESENTED=1 suppresses the standalone
-# queue warning when the caller just printed rows and their acknowledgement.
+# suppressed by that dedup. FM_GUARD_SUPPRESS_QUEUE_WARNING=1 omits the standalone
+# queue warning.
 # Normal wake handling (watcher briefly down between a
 # wake and the next supervision resume) stays inside the grace window and stays
 # silent. Always exits 0: the guard warns, it never blocks.
@@ -231,7 +231,7 @@ fi
 # Queued wakes are an independent hazard; warn whenever they are pending, even if
 # a watcher is alive. Kept after the banner so the no-watcher alarm reads first.
 # Dedup of the watcher-down banner never suppresses this warning.
-if "$queue_pending" && [ "${FM_GUARD_QUEUE_PRESENTED:-0}" != 1 ]; then
+if "$queue_pending" && [ "${FM_GUARD_SUPPRESS_QUEUE_WARNING:-0}" != 1 ]; then
   if [ "$READ_ONLY" -eq 1 ]; then
     echo "WARNING: queued wakes pending - left untouched because this session lacks verified fleet-lock ownership." >&2
   else
