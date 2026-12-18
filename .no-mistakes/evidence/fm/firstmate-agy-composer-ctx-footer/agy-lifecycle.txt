@@ -1,0 +1,66 @@
+Typed draft before automated exit:
+agy	idle
+Firstmate composer state: pending
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+> AGY_DRAFT_MUST_SURVIVE
+─────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+                      auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+error: task agytest's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'
+exit status: 1
+Firstmate composer state after refusal: pending
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+> AGY_DRAFT_MUST_SURVIVE
+─────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+                      auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+
+Retrying the stranded doorbell through the Firstmate inbox interface:
+Inbox retry status: 0
+agy	idle
+> For this lab, if a later prompt begins with ": Firstmate instruction waiting:", reply
+  exactly DOORBELL_RECEIVED. Never use tools for this test. Reply READY now.
+
+  READY
+
+────────────────────────────────────────────────────────────
+> : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'agytest.inbox'
+  steering inbox, read and act on each in numeric order, then mv each into its handled/.
+
+  DOORBELL_RECEIVED
+
+────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+? for shortcuts      auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+Submitted doorbell occurrences: 1
+Firstmate composer state after retry: empty
+
+One-pass teardown of a finished task with the rewind hint visible:
+agy	idle
+─────────────────────────────────────────────────────────────────────────────────────────────
+>
+─────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+  press esc again to browse or rewind
+? for shortcuts       auto · Gemini 4 Neon · high · ▁ 1%(1d) · AI: 489 (/credits to add more)
+Firstmate composer state: empty
+teardown: finished worker stopped through task control: stopped agy-clean harness=agy backend=herdr endpoint=fm-lab-agy-validation-2778086-3309:w3:p1 worktree=<lab scratch>/copies/agy-clean/worktree
+teardown agy-clean complete (window fm-lab-agy-validation-2778086-3309:w3:p1, worktree <lab scratch>/copies/agy-clean/worktree)
+Teardown status: 0
+"pane_not_found"
+Task metadata removed.
+Task worktree removed.
+
+Blank, shell-only viewport:
+Visible nonblank rows: 0
+Firstmate composer state: unknown
+
+Shell-only viewport displaying all five agy composer rows:
+─────────────────────────────────────────────────────────────────────────────────────────────
+>
+─────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+  press esc again to browse or rewind
+? for shortcuts       auto · Gemini 4 Neon · high · ▁ 1%(1d) · AI: 489 (/credits to add more)
+Firstmate composer state: unknown

@@ -1,0 +1,68 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antigravity CLI live validation</title>
+<style>
+body{margin:2rem auto;padding:0 1rem;max-width:74rem;font:16px system-ui;color:#182332;background:#f3f6fa}
+h1{font-size:1.65rem} h2{font-size:1.125rem;margin-top:2rem}
+pre{padding:1rem;background:#171b23;color:#e0e7fa;border-radius:.6rem;overflow:auto;font:14px/1.48 'DejaVu Sans Mono',monospace}
+</style><h1>Antigravity CLI live validation</h1>
+<p>ANSI screen captures from agy 1.5.32 in the isolated Herdr lab.</p>
+<h2>Idle context meter and rewind hint</h2><pre><span style="">
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+&gt;  
+─────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+  press esc again to browse or rewind
+? for shortcuts       auto · Gemini 4 Neon · high · </span><span style=""></span><span style="">▁ 1%(1d)</span><span style=""> · </span><span style=""></span><span style="">AI: 489 (/credits to add more)</span><span style=""></span></pre><h2>Draft preserved after exit refusal</h2><pre><span style="">
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+&gt; AGY_DRAFT_MUST_SURVIVE
+─────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+                      auto · Gemini 4 Neon · high · </span><span style=""></span><span style="">▁ 0%(1d)</span><span style=""> · </span><span style=""></span><span style="">AI: 489 (/credits to add more)</span><span style=""></span></pre><h2>Same-width copy still visible</h2><pre><span style="">───────────────────────────────────────────────────────────────────────────────────────────
+&gt;
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+? for shortcuts
+</span><span style=""></span><span style="">  reply exactly DOORBELL_RECEIVED without calling tools. For now, reply exactly LAB_READY.</span><span style="">
+
+▸ Thought for 5s, 520 tokens
+
+  LAB_READY
+
+───────────────────────────────────────────────────────────────────────────────────────────
+&gt; : Firstmate instruction waiting: list &quot;$FM_TASK_INBOX&quot;/*.msg in your &#x27;scrolltest.inbox&#x27;
+  steering inbox, read and act on each in numeric order, then mv each into its handled/.
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+                    auto · Gemini 4 Neon · high · </span><span style=""></span><span style="">▁ 0%(1d)</span><span style=""> · </span><span style=""></span><span style="">AI: 489 (/credits to add more)</span><span style=""></span></pre><h2>Doorbell pending with the copy in scrollback</h2><pre><span style="">  ~/.no-mistakes/worktrees/6b05071b95c8/01MA3CJCFQ73ZNVQFEPVW69Q85
+
+────────────────────────────────────────────────────────────
+</span><span style=""></span><span style="">&gt; In this disposable lab, do not use tools in any turn. If asked to read a steering inbox,</span><span style="">
+</span><span style=""></span><span style="">  reply exactly DOORBELL_RECEIVED without calling tools. For now, reply exactly LAB_READY.</span><span style="">
+
+▸ Thought for 5s, 520 tokens
+
+  LAB_READY
+
+───────────────────────────────────────────────────────────────────────────────────────────
+&gt; : Firstmate instruction waiting: list &quot;$FM_TASK_INBOX&quot;/*.msg in your &#x27;scrolltest.inbox&#x27;
+  steering inbox, read and act on each in numeric order, then mv each into its handled/.
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+                    auto · Gemini 4 Neon · high · </span><span style=""></span><span style="">▁ 0%(1d)</span><span style=""> · </span><span style=""></span><span style="">AI: 489 (/credits to add more)</span><span style=""></span></pre><h2>Doorbell waiting for Enter</h2><pre><span style="">
+  READY
+
+────────────────────────────────────────────────────────────────────────────────────────────
+&gt; : Firstmate instruction waiting: list &quot;$FM_TASK_INBOX&quot;/*.msg in your &#x27;agytest.inbox&#x27;
+  steering inbox, read and act on each in numeric order, then mv each into its handled/.
+────────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+                     auto · Gemini 4 Neon · high · </span><span style=""></span><span style="">▁ 0%(1d)</span><span style=""> · </span><span style=""></span><span style="">AI: 489 (/credits to add more)</span><span style=""></span></pre><h2>One doorbell in the submitted transcript</h2><pre><span style="">────────────────────────────────────────────────────────────
+</span><span style=""></span><span style="">&gt; : Firstmate instruction waiting: list &quot;$FM_TASK_INBOX&quot;/*.msg in your &#x27;scrolltest.inbox&#x27;</span><span style="">
+</span><span style=""></span><span style="">  steering inbox, read and act on each in numeric order, then mv each into its handled/.</span><span style="">
+
+  DOORBELL_RECEIVED
+❅  Working...
+───────────────────────────────────────────────────────────────────────────────────────────
+&gt;
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+esc to cancel       auto · Gemini 4 Neon · high · </span><span style=""></span><span style="">▁ 0%(1d)</span><span style=""> · </span><span style=""></span><span style="">AI: 489 (/credits to add more)</span><span style=""></span></pre></html>

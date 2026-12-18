@@ -1,0 +1,59 @@
+Same-width copy as lab transcript data while visible:
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+? for shortcuts
+agy	idle
+Firstmate composer state: unknown
+Exact doorbell proof status: 1
+
+Same-width copy after moving it into real Herdr scrollback:
+{"max_offset_from_bottom":9,"offset_from_bottom":0,"viewport_rows":15}
+Exact opener-rule occurrences in recent 20 rows: 2
+Exact opener-rule occurrences in visible viewport: 1
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+? for shortcuts
+
+────────────────────────────────────────────────────────────
+> In this disposable lab, do not use tools in any turn. If asked to read a steering inbox,
+  reply exactly DOORBELL_RECEIVED without calling tools. For now, reply exactly LAB_READY.
+
+▸ Thought for 5s, 520 tokens
+
+  LAB_READY
+
+───────────────────────────────────────────────────────────────────────────────────────────
+> : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'scrolltest.inbox'
+  steering inbox, read and act on each in numeric order, then mv each into its handled/.
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+                    auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+Firstmate composer state: pending
+Exact doorbell proof status: 0
+
+Retry with the copy still in recent history:
+Exact-content extraction using the previous recent-20 input: 1
+Inbox retry status: 0
+────────────────────────────────────────────────────────────
+> : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'scrolltest.inbox'
+  steering inbox, read and act on each in numeric order, then mv each into its handled/.
+
+  DOORBELL_RECEIVED
+❆  Working...
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+esc to cancel       auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+Submitted doorbell occurrences: 1
+Firstmate composer state after retry: unknown
+
+Cleanup with a same-width printed copy and an otherwise empty composer:
+Firstmate composer state while the copy is visible: unknown
+error: task agy-guard's composer state is 'unknown', not proven empty; refusing to type the /quit exit command because it could concatenate onto existing text. Clear the composer, then retry 'exit'
+Exit status with visible copy: 1
+agy	idle
+Firstmate composer state after the copy scrolls out of view: empty
+stopped agy-guard harness=agy backend=herdr endpoint=fm-lab-agy-validation-2778086-3309:w6:p1 worktree=<lab scratch>/fm-lab.c1XHcJ/copy
+Exit status after scroll: 0
+Endpoint state: dead

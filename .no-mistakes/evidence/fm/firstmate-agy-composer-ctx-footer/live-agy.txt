@@ -1,0 +1,64 @@
+Antigravity CLI 1.5.32
+Herdr native agent identity: {"agent":"agy","agent_status":"idle"}
+Firstmate composer verdict with meter, hint and shortcuts: empty
+
+After typing a real inbox doorbell without Enter:
+Firstmate composer verdict: unknown
+Inbox exact-content proof: yes
+Firstmate ring retry: rc=0
+Live Herdr transcript immediately after retry:
+> : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in your 'agy-gate.inbox' steering inbox, read and act
+  on each in numeric order, then mv each into its handled/.: Firstmate instruction waiting: list
+  "$FM_TASK_INBOX"/*.msg in your 'agy-gate.inbox' steering inbox, read and act on each in numeric order, then mv each
+  into its handled/.
+
+Task exit with a real unsent draft:
+error: task agy-gate's composer state is 'unknown', not proven empty; refusing to type the /quit exit command because it could concatenate onto existing text. Clear the composer, then retry 'exit'
+rc=1
+──────────────────────────────────────────────
+> AGY_GATE_UNSENT_DRAFT
+──────────────────────────────────── ctx 6% ──
+        auto · Gemini 4 Neon · high · ▁ 1%(1d)
+
+Base classifier against the same live idle meter and hint crop: unknown
+
+Clean one-pass teardown of a second finished scout:
+{"agent":"agy","agent_status":"idle"}
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── ctx 3% ──
+  press esc again to browse or rewind
+? for shortcuts                                 auto · Gemini 4 Neon · high · ▁ 1%(1d) · AI: 489 (/credits to add more)
+teardown: finished worker stopped through task control: stopped agy-clean harness=agy backend=herdr endpoint=<lab session>:w2:p1 worktree=<lab>/copies/agy-clean/worktree
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>/fm-lab.FpJdke
+teardown agy-clean complete (window <lab session>:w2:p1, worktree <lab>/copies/agy-clean/worktree)
+teardown rc=0
+The Herdr pane was closed.
+The task record was removed.
+The task copy was removed.
+The scout report was preserved.
+
+Blank terminal waiting for shell input:
+Visible nonblank rows=0
+Firstmate composer verdict: unknown
+
+A shell-only look-alike with all five composer rows visible:
+──────────────────────────────────────────────
+>
+──────────────────────────────────── ctx 6% ──
+  press esc again to browse or rewind
+? for shortcuts
+Firstmate composer verdict: unknown
+
+Pasting a copied composer into an unsent multiline draft (the TUI wraps the box):
+> Inspect this copied composer without submitting:
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ───
+  >
+  ───────────────────────────────────────────────────────────────────────────────────────────────────────────── ctx
+  3% ──
+  ? for shortcuts                                 auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add
+  more)
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── ctx 3% ──
+                                                auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+Firstmate composer verdict: unknown

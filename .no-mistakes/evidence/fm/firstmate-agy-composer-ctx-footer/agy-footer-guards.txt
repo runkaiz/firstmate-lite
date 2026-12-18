@@ -1,0 +1,40 @@
+
+invalid-status
+
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────── ctx 5% ──
+  press esc again to browse or rewind
+Do you want to allow this command?
+Classifier verdict on the captured viewport: unknown
+Firstmate backend verdict: unknown
+
+arbitrary-label
+
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────── draft!? ─
+  press esc again to browse or rewind
+? for shortcuts     auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+Classifier verdict on the captured viewport: unknown
+Firstmate backend verdict: unknown
+
+legacy-one-row
+  DOORBELL_RECEIVED
+
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts     auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+Classifier verdict on the captured viewport: empty
+Firstmate backend verdict: empty
+
+legacy-two-rows
+
+───────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────
+  press esc again to browse or rewind
+? for shortcuts     auto · Gemini 4 Neon · high · ▁ 0%(1d) · AI: 489 (/credits to add more)
+Classifier verdict on the captured viewport: unknown
+Firstmate backend verdict: unknown
