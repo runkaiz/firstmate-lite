@@ -137,10 +137,10 @@ The command, atomic persistence, home resolution, and malformed-file behavior ar
 The [conditional proactive policy](../.agents/skills/proactive/policy.md) owns repair, continuation, escalation, and automatic ordinary green-PR and validated local-only landing authority while on.
 Project yolo settings are not rewritten, and turning the mode off removes its additional authority before the next guarded proactive merge.
 
-Startup/re-emitted supervision instructions read the current preference and present the policy once; successful queued-wake presentations carry the current mode and a compact policy reference on stderr, loading the policy only if it is absent from context.
+Startup and re-emitted supervision instructions read the current preference and present its policy when enabled.
 Off instructions supersede earlier mode context.
-This shared path covers every primary harness without a second watcher.
-A resumed conversation that has not received a startup/wake refresh can use `/proactive status` to refresh immediately.
+Wake drains omit proactive reminders.
+Use `/proactive status` to refresh the current instructions in a resumed conversation.
 Install or reload the bundled skill using the harness's ordinary skill discovery; this is an agent-handled command.
 New no-mistakes briefs generated while on replace the implementation-complete/firstmate-invocation round trip with immediate same-worker validation, checking current mode again before proceeding and preserving explicit validation holds.
 Already-issued briefs retain their task-specific handoff until firstmate steers them; enabling mode does not silently rewrite workers' existing instructions.
