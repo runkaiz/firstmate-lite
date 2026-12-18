@@ -351,7 +351,7 @@ test_ring_submits_its_own_stuck_doorbell() {
 }
 
 test_agy_inbox_composer_proof_uses_visible_viewport() {
-  local dir state target rec doorbell rule meter visible recent
+  local dir state target rec doorbell rule meter visible recent fixture_path
   dir="$TMP_ROOT/agy-viewport"
   state="$dir/state"
   target=fm-test:wt1:p1
@@ -383,19 +383,19 @@ esac
 SH
   chmod +x "$dir/fakebin/.herdr-hook"
 
+  fixture_path="$dir/fakebin:$PATH"
   (
-    export PATH="$dir/fakebin:$PATH"
     export FM_TEST_VISIBLE_CAPTURE="$recent" FM_TEST_RECENT_CAPTURE="$recent"
-    [ "$(inbox_lib "$state" fm_backend_composer_state herdr "$target")" = unknown ] \
+    [ "$(PATH="$fixture_path" inbox_lib "$state" fm_backend_composer_state herdr "$target")" = unknown ] \
       || fail "a visible copy of the agy composer must make the pending check ambiguous"
-    if inbox_lib "$state" fm_task_inbox_composer_holds herdr "$target" "$doorbell"; then
+    if PATH="$fixture_path" inbox_lib "$state" fm_task_inbox_composer_holds herdr "$target" "$doorbell"; then
       fail "the inbox must refuse content proof while the same-width copy is visible"
     fi
 
     export FM_TEST_VISIBLE_CAPTURE="$visible"
-    [ "$(inbox_lib "$state" fm_backend_composer_state herdr "$target")" = pending ] \
+    [ "$(PATH="$fixture_path" inbox_lib "$state" fm_backend_composer_state herdr "$target")" = pending ] \
       || fail "the visible agy composer should show a pending doorbell after the copy scrolls offscreen"
-    inbox_lib "$state" fm_task_inbox_composer_holds herdr "$target" "$doorbell" \
+    PATH="$fixture_path" inbox_lib "$state" fm_task_inbox_composer_holds herdr "$target" "$doorbell" \
       || fail "a composer copy in scrollback must not block proof of the visible doorbell"
   ) || fail "agy viewport proof regression"
   pass "inbox: agy doorbell proof agrees with the pending check when a composer copy scrolls offscreen"
