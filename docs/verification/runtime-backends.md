@@ -639,7 +639,7 @@ The three retained harnesses in that run reached a proven `empty`, including Pi 
 Codex first parked on a vendor update-available modal that the strict classifier correctly refused until the guard's single non-submitting Escape dismissed it.
 The strict blank-row posture held live (a blank shell row deferred injection).
 Until a Herdr-hosted replacement exists, re-prove each matrix-covered harness after an upgrade by hand in an isolated lab session from `bin/fm-herdr-lab.sh` and update the versions above rather than trusting this table across releases.
-[The agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its separate 2026-12-12 live evidence on agy 1.5.30 and the manual refresh requirements following its guard's retirement.
+[The agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its separate live evidence (2026-12-12 on agy 1.5.30, and the labelled closing rule and hint footer on 2026-12-17 on agy 1.5.32) and the manual refresh requirements following its guard's retirement.
 
 ### 2026-09-20 claude 2.1.236 statusLine footer through Herdr
 

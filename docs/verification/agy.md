@@ -188,6 +188,35 @@ During a turn a cleared composer is `unknown`, while typed input remains `pendin
 agy renders the busy footer late for that confirm loop - about 1.5 s after Enter for a short steer and 4-5 s for a realistic longer brief, measured live on `agy 1.2.1` (2026-09-12) against the shared budget's 3 x 0.4 s - so `bin/fm-send.sh` gives agy typed targets a longer default submit-confirm budget (20 retries, about 8 s at the default cadence); an explicit `FM_SEND_RETRIES` still wins and every other harness keeps the shared 3-retry default.
 `tests/fm-send-agy-confirm.test.sh` pins the raised default and `tests/fm-agy-harness.test.sh` pins the Herdr transition path.
 
+### Labelled closing rule and hint footer
+
+Verified 2026-12-17 on agy 1.5.32, Linux, tmux 3.8, launched as `agy --model gemini-3.8-flash-low` in a trusted scratch directory on a private tmux socket (`tmux -L <socket> capture-pane -p -e`).
+The closing rule now carries a right-aligned context label, and after an Escape a hint row sits above the status row:
+
+```
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────── ctx 3% ──
+  press esc again to browse or rewind
+? for shortcuts                                  auto · Gemini 4 Neon · high · ▁ 1%(1d) · AI: 489 (/credits to add more)
+```
+
+Both rules are drawn as colour segments (`38;5;64` through `38;5;98`) and span the same width.
+Before the change the shared classifier read every idle capture `unknown` behind an idle agy identity, which is the reported `/quit` exit refusal.
+The scan now closes an agy pair on a labelled rule only when the pair's first non-blank row leads with `>` and the rule matches its opener's width and ends in `─`; a pi identity never accepts such a pair.
+The agy reader accepts one declared hint row above the status row and refuses any other extra row or a row ending in a shell prompt glyph.
+The live captures, classified through `fm_composer_classify_screen` with `styled=1` and `identity=1`:
+
+```
+after a turn, Escape hint shown:  agy idle=empty  agy working=unknown  probe-absent=unknown  no identity=unknown  pi idle=unknown  unstyled=empty
+after a turn, no hint:            agy idle=empty  agy working=unknown  probe-absent=unknown  no identity=unknown  pi idle=unknown  unstyled=empty
+typed draft:                      agy idle=pending  agy working=pending  probe-absent=unknown  no identity=unknown  pi idle=unknown  unstyled=unknown
+```
+
+The fresh-session placeholder now renders in `38;5;109` rather than palette index 8, so it survives ghost stripping and that pane reads `pending`, a refusal; a worker launched with `--prompt-interactive` shows a bare `>` once its first turn ends.
+On `/quit` 1.5.32 restored the shell screen, and the capture read `unknown`.
+`tests/fm-composer-lib.test.sh` pins the labelled rule, the hint footer, and their refusals.
+
 ## Supervised task: spawn, steer, relaunch, and exit through the new path
 
 A trivial scout ran end to end through `bin/fm-spawn.sh --harness agy` against the same isolated lab session: `spawned agy-e2e1 harness=agy kind=scout` with a treehouse-provisioned worktree, `--model gemini-3.8-flash-low`, and `--effort low` all recorded in task metadata.
