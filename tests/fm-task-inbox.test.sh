@@ -341,6 +341,57 @@ test_ring_submits_its_own_stuck_doorbell() {
   pass "inbox: the ring submits its own stuck doorbell, skips other pending text, and retries a lost Enter once on both paths"
 }
 
+test_agy_inbox_composer_proof_uses_visible_viewport() {
+  local dir state target rec doorbell rule meter visible recent
+  dir="$TMP_ROOT/agy-viewport"
+  state="$dir/state"
+  target=fm-test:wt1:p1
+  mkdir -p "$state" "$dir/fakebin"
+  fm_test_fake_herdr "$dir/fakebin"
+  fm_test_herdr_seed "$dir/fakebin" t1 agy
+  rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "please continue")
+  doorbell=$(inbox_lib "$state" fm_task_inbox_doorbell_line "$rec")
+  rule=$(printf '%64s' '' | sed 's/ /─/g')
+  meter="${rule%──────────} ctx 23% ─"
+  visible="$dir/visible"
+  recent="$dir/recent"
+  {
+    printf 'Transcript line %s\n' {1..8}
+    printf '%s\n' "$rule"
+    printf '%s\n' "$doorbell" | fold -w 60 | awk 'NR == 1 { print "> " $0; next } { print "  " $0 }'
+    printf '%s\n' "$meter" '? for shortcuts'
+  } > "$visible"
+  {
+    printf '%s\n' "$rule" '>' "$meter" '? for shortcuts'
+    cat "$visible"
+  } > "$recent"
+  cat > "$dir/fakebin/.herdr-hook" <<'SH'
+#!/usr/bin/env bash
+case "$1 ${2:-} ${5:-}" in
+  'pane read visible') cat "$FM_TEST_VISIBLE_CAPTURE" || exit 1; exit 200 ;;
+  'pane read recent') cat "$FM_TEST_RECENT_CAPTURE" || exit 1; exit 200 ;;
+esac
+SH
+  chmod +x "$dir/fakebin/.herdr-hook"
+
+  (
+    export PATH="$dir/fakebin:$PATH"
+    export FM_TEST_VISIBLE_CAPTURE="$recent" FM_TEST_RECENT_CAPTURE="$recent"
+    [ "$(inbox_lib "$state" fm_backend_composer_state herdr "$target")" = unknown ] \
+      || fail "a visible copy of the agy composer must make the pending check ambiguous"
+    if inbox_lib "$state" fm_task_inbox_composer_holds herdr "$target" "$doorbell"; then
+      fail "the inbox must refuse content proof while the same-width copy is visible"
+    fi
+
+    export FM_TEST_VISIBLE_CAPTURE="$visible"
+    [ "$(inbox_lib "$state" fm_backend_composer_state herdr "$target")" = pending ] \
+      || fail "the visible agy composer should show a pending doorbell after the copy scrolls offscreen"
+    inbox_lib "$state" fm_task_inbox_composer_holds herdr "$target" "$doorbell" \
+      || fail "a composer copy in scrollback must not block proof of the visible doorbell"
+  ) || fail "agy viewport proof regression"
+  pass "inbox: agy doorbell proof agrees with the pending check when a composer copy scrolls offscreen"
+}
+
 test_idempotent_write_dedups_exact_body() {
   local state r1 r2 r3 r4 count text
   state="$TMP_ROOT/idem/state"; mkdir -p "$state"
@@ -1170,6 +1221,7 @@ test_doorbell_is_a_shell_noop
 test_doorbell_rejects_terminal_controls
 test_ring_skips_dead_agent
 test_ring_submits_its_own_stuck_doorbell
+test_agy_inbox_composer_proof_uses_visible_viewport
 test_idempotent_write_dedups_exact_body
 test_idempotent_write_follows_concurrent_ack
 test_handled_mv_dedups_by_sequence
