@@ -734,6 +734,59 @@ test_watcher_waits_on_busy_pane() {
   pass "watcher: busy deferrals survive restart, escalate once at the bound, and never type"
 }
 
+send_watch_steer() {  # <case-dir> <capture> [env ...]
+  local dir=$1 capture=$2
+  shift 2
+  fm_test_in_herdr PATH="$dir/fakebin:$PATH" FM_HOME="$dir" FM_STATE_OVERRIDE="$dir/state" \
+    FM_SEND_LOG="$dir/send.log" FM_FAKE_PANE_AGENT=agy FM_FAKE_PANE_CAPTURE="$capture" \
+    "$@" "$ROOT/bin/fm-send.sh" t1 "please continue" > "$dir/send.out" 2>&1 \
+    || fail "could not enqueue the steer: $(cat "$dir/send.out")"
+}
+
+test_watcher_waits_after_confirmed_send() {
+  local dir rec capture
+  dir=$(setup_watch_case busy-after-send)
+  rec="$dir/state/t1.inbox/001.msg"
+  capture=$(idle_capture "$dir")
+  printf 'some output\nesc to cancel\n' > "$dir/busy.capture"
+  send_watch_steer "$dir" "$capture"
+  grep -qF 'Firstmate instruction waiting' "$dir/send.log" || fail "initial send never typed the doorbell"
+  [ -f "$rec" ] || fail "the steer should still await acknowledgement"
+  busy_steer_check "$dir"
+  busy_steer_check "$dir"
+  [ ! -s "$dir/state/.wake-queue" ] || fail "busy checks alerted after the initial doorbell: $(cat "$dir/state/.wake-queue")"
+  [ "$(wc -l < "$dir/send.log" | tr -d ' ')" = 1 ] || fail "the watcher typed into a busy pane"
+  [ -f "$rec" ] || fail "busy checks removed the unacknowledged steer"
+  pass "watcher: a confirmed initial ring followed by busy activity waits for acknowledgement"
+
+  send_watch_steer "$dir" "$dir/busy.capture" FM_FAKE_PANE_STATUS=working FM_FAKE_PANE_SEND_FAIL=1
+  grep -qF 'doorbell did not reach' "$dir/send.out" || fail "the later send did not exercise a failed doorbell"
+  rec="$dir/state/t1.inbox/002.msg"
+  [ -f "$rec" ] || fail "the failed doorbell lost the queued successor"
+  busy_steer_check "$dir"
+  [ ! -s "$dir/state/.wake-queue" ] || fail "the unconfirmed successor escalated early"
+  busy_steer_check "$dir"
+  grep -qF "$rec stays unhandled" "$dir/state/.wake-queue" \
+    || fail "a confirmed ring for the first steer masked a later failed doorbell"
+  busy_steer_check "$dir"
+  [ "$(wc -l < "$dir/state/.wake-queue" | tr -d ' ')" = 1 ] || fail "the later steer escalated more than once"
+  pass "watcher: a later failed doorbell still escalates during the earlier steer turn"
+}
+
+test_watcher_busy_before_send_still_escalates() {
+  local dir
+  dir=$(setup_watch_case busy-before-send)
+  printf 'some output\nesc to cancel\n' > "$dir/busy.capture"
+  send_watch_steer "$dir" "$(idle_capture "$dir")" FM_FAKE_PANE_STATUS=working
+  grep -qF 'Firstmate instruction waiting' "$dir/send.log" || fail "the busy send never typed the doorbell"
+  busy_steer_check "$dir"
+  [ ! -s "$dir/state/.wake-queue" ] || fail "the first busy deferral must wait"
+  busy_steer_check "$dir"
+  grep -qF 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
+    || fail "a doorbell sent into an already busy pane masked the unread steer"
+  pass "watcher: typing into an already busy pane does not prove the steer started the turn"
+}
+
 claude_busy_case() {  # <name>
   local dir
   dir=$(setup_watch_case "$1")
@@ -743,7 +796,7 @@ claude_busy_case() {  # <name>
   printf 'working on it\n' > "$dir/busy.capture"
   printf '%s' "$dir"
 }
-test_watcher_submitted_doorbell_still_spends_busy_budget() {
+test_watcher_unattributed_doorbell_event_spends_busy_budget() {
   local dir rec
   dir=$(claude_busy_case busy-submitted-doorbell)
   rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "please continue")
@@ -756,7 +809,7 @@ test_watcher_submitted_doorbell_still_spends_busy_budget() {
   busy_steer_check "$dir"
   grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
     || fail "the retained submission event masked an unread steer"
-  pass "watcher: even a recorded doorbell submission spends the unread busy budget"
+  pass "watcher: a doorbell event without per-record submission evidence spends the unread busy budget"
 }
 
 test_watcher_unrelated_busy_turn_spends_budget() {
@@ -1244,8 +1297,10 @@ test_fire_and_forget_retry_is_quiet_without_the_flag
 test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
+test_watcher_waits_after_confirmed_send
+test_watcher_busy_before_send_still_escalates
 test_watcher_busy_budget_resets_on_ring_and_ack
-test_watcher_submitted_doorbell_still_spends_busy_budget
+test_watcher_unattributed_doorbell_event_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget
 test_watcher_busy_bookkeeping_failure_surfaces
 test_watcher_successor_busy_reset_failure_surfaces idle
