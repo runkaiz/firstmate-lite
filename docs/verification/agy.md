@@ -202,14 +202,7 @@ The closing rule now carries a right-aligned context label, and after an Escape 
 ```
 
 Both rules are drawn as colour segments (`38;5;64` through `38;5;98`) and span the same width.
-Before the change the shared classifier read every idle capture `unknown` behind an idle agy identity, which is the reported `/quit` exit refusal.
-The scan recognizes an embedded numeric `ctx <digits>%` meter as a candidate close when the rule matches its opener's width and the pair's first non-blank row leads with `>`.
-A later matching close can supersede a candidate meter copied into a draft.
-An earlier same-width rule followed by a prompt makes the meter's opening rule ambiguous, so the shared selector refuses the range.
-Pi identity requires a solid close.
-The meter layout requires the `? for shortcuts` status row and accepts the declared hint above it.
-The older solid layout allows at most one footer row.
-The agy reader refuses other extra footer rows and any footer row ending in a shell prompt glyph.
+See the [shared classifier](../../bin/fm-composer-lib.sh) for the closing rule and footer contract and the [agy harness reference](../../.agents/skills/harness-adapters/references/harness/agy.md#operating-facts) for the cleanup limit around visible composer copies.
 The live captures, classified through `fm_composer_classify_screen` with `styled=1` and `identity=1`:
 
 ```
@@ -220,7 +213,9 @@ typed draft:                      agy idle=pending  agy working=pending  probe-a
 
 The fresh-session placeholder now renders in `38;5;109` rather than palette index 8, so it survives ghost stripping and that pane reads `pending`, a refusal; a worker launched with `--prompt-interactive` shows a bare `>` once its first turn ends.
 On `/quit` 1.5.32 restored the shell screen, and the capture read `unknown`.
-`tests/fm-composer-lib.test.sh` pins the labelled rule, the hint footer, and their refusals.
+Live testing with agy 1.5.32 also observed a single right-aligned `auto · <model> · <effort> · …` status row while a typed doorbell was waiting for Enter.
+[`tests/fm-composer-lib.test.sh`](../../tests/fm-composer-lib.test.sh) covers both footer layouts and their refusals, including the right-hand-only status as evidence for `pending` when the composer holds typed text.
+[`tests/fm-task-inbox.test.sh`](../../tests/fm-task-inbox.test.sh) covers submitting that doorbell once after a lost Enter and checks that a scrolled-off composer copy cannot block proof of visible text.
 
 ## Supervised task: spawn, steer, relaunch, and exit through the new path
 

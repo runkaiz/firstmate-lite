@@ -376,6 +376,8 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
 }
 
 # Whether the composer's content, ignoring line wrapping, is exactly <line>.
+# Use the same viewport as the pending check so scrollback cannot make the
+# visible composer ambiguous during a retry.
 fm_task_inbox_composer_holds() {  # <backend> <target> <line> [expected-label]
   local cap held
   fm_backend_source "$1" || return 1

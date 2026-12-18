@@ -639,7 +639,7 @@ The three retained harnesses in that run reached a proven `empty`, including Pi 
 Codex first parked on a vendor update-available modal that the strict classifier correctly refused until the guard's single non-submitting Escape dismissed it.
 The strict blank-row posture held live (a blank shell row deferred injection).
 Until a Herdr-hosted replacement exists, re-prove each matrix-covered harness after an upgrade by hand in an isolated lab session from `bin/fm-herdr-lab.sh` and update the versions above rather than trusting this table across releases.
-[The agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its separate live evidence (2026-12-12 on agy 1.5.30, and the labelled closing rule and hint footer on 2026-12-17 on agy 1.5.32) and the manual refresh requirements following its guard's retirement.
+[The agy record](agy.md#composer-a-separated--composer-proven-by-live-identity) owns its separate live evidence and the manual refresh requirements following its guard's retirement.
 
 ### 2026-09-20 claude 2.1.236 statusLine footer through Herdr
 
@@ -908,10 +908,10 @@ Typing `/exit` makes Claude Code render its command popup between the composer a
 The composer row lands outside a bounded 20-row tail of the pane, so the adapter's bounded composer reads reported the composer as empty while it actually held `/exit`.
 The pre-Enter payload proof then judged the typed command unsent, pressed Ctrl+U, and reported `send-failed` without ever pressing Enter, so `bin/fm-control.sh exit` never exited the worker.
 
-The fix captures the FULL VISIBLE VIEWPORT for every herdr adapter composer read (`pane read --source visible [--format ansi]`, `fm_backend_herdr_composer_state` and `fm_backend_herdr_composer_content`): the composer is by definition inside the viewport, and the viewport is the one bound that always contains it.
-The shared inbox pending-line confirmation read (`bin/fm-task-inbox-lib.sh`) stays a bounded tail on every backend, herdr included; its payloads are task lines, not slash commands, so the popup shape does not arise there.
+See [Herdr capture size](../herdr-backend.md#capture-size) for the current capture boundary.
 The popup rows sit below the composer's closing rule, which is a structural edge row, so the shared classifier still selects only the composer and the menu rows never read as typed text.
-Verified live in the lab: with the popup up the state read answers `pending` (previously `empty`) and the payload proof returns `/exit` (previously empty), the submit presses Enter, and the Claude process exits, leaving the shell prompt.
+With the popup up, the lab used `pane read --source visible [--format ansi]` for the state and payload reads.
+The state read answered `pending` and the payload proof returned `/exit`, so the submit pressed Enter and the Claude process exited to the shell prompt.
 Growing the window only adds rows above the composer, so the bottom-most-shape selection, the footer zone, and every previously passing verdict are unchanged.
 
 Portable regressions (they fail against the bounded-tail reads and pass against the viewport reads):

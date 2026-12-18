@@ -64,10 +64,9 @@
 #                placeholder and its status row below the closing rule; newer
 #                agy embeds a numeric context meter in that closing rule
 #                (`──── ctx 3% ──`) and may draw one known hint row above the
-#                status row. That
-#                `>` is a SHELL glyph, so the shape is provable only with a
-#                live agy identity reporting idle/done, exactly as for pi
-#                (_fm_composer_classify_agy_rows).
+#                status row. Since `>` is also a shell glyph, proving the
+#                composer empty requires a live agy identity reporting
+#                idle/done (_fm_composer_classify_agy_rows).
 #                A separated pair that closes over a bare AGENT-GLYPH row is a
 #                different, self-proving thing: real claude 2.x draws exactly
 #                that (`─` rule, `❯`+NBSP, `─` rule), so the glyph inside the
@@ -551,11 +550,7 @@ fm_composer_strip_braille() {
   '
 }
 
-# The bounded row window for adapters that use tail-capture composer reads and
-# for the shared inbox confirmation read. One shared policy (previously three
-# per-backend variables that had drifted to 20/20/200) keeps stale scrollback
-# (startup banners, old transcript boxes) out of those candidate sets. Herdr
-# adapter composer reads use the visible viewport instead, and Herdr also uses this value as the minimum Ctrl+U clear budget after a refused proof.
+# Minimum Ctrl+U clear budget for Herdr after a refused composer proof.
 FM_COMPOSER_CAPTURE_LINES=${FM_COMPOSER_CAPTURE_LINES:-20}
 
 # Pi allows a multi-line composer between its horizontal separators. Bound the
