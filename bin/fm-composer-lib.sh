@@ -826,6 +826,7 @@ _fm_composer_scan_screen() {  # <plain-screen>
   FM_COMPOSER_SCAN_PI_PAIR_VALID=0
   FM_COMPOSER_SCAN_PI_OPEN=-1
   FM_COMPOSER_SCAN_PI_CLOSE=-1
+  FM_COMPOSER_SCAN_PI_OPEN_AMBIG=0
   # 1 when the selected pair closed on agy's labelled rule rather than a solid
   # one; only the agy reader may accept such a pair.
   FM_COMPOSER_SCAN_PI_CLOSE_LABELLED=0
@@ -840,6 +841,7 @@ _fm_composer_scan_screen() {  # <plain-screen>
   FM_COMPOSER_SCAN_PI_GLYPH_ROW=-1
   FM_COMPOSER_SCAN_PI_GLYPH=
   local pi_open=-1 pi_lines=0 pi_max pi_open_spaces='' pi_first=''
+  local -a agy_opener_widths=()
   local probe row_glyph row_glyph_row
   local box_glyph_row=-1 box_glyph='' pi_glyph_row=-1 pi_glyph=''
   pi_max=$FM_COMPOSER_PI_MAX_LINES
@@ -888,6 +890,9 @@ _fm_composer_scan_screen() {  # <plain-screen>
     if _fm_composer_pi_separator_row "$trimmed"; then
       FM_COMPOSER_SCAN_PI_LAST_SEPARATOR=$row
       if [ "$pi_open" -ge 0 ]; then
+        if [ "$pi_first" = '>' ]; then
+          agy_opener_widths[${#pi_open_spaces}]=1
+        fi
         FM_COMPOSER_SCAN_PI_PAIR_FOUND=1
         FM_COMPOSER_SCAN_PI_OPEN=$pi_open
         FM_COMPOSER_SCAN_PI_CLOSE=$row
@@ -898,6 +903,7 @@ _fm_composer_scan_screen() {  # <plain-screen>
         fi
         FM_COMPOSER_SCAN_PI_GLYPH_ROW=$pi_glyph_row
         FM_COMPOSER_SCAN_PI_GLYPH=$pi_glyph
+        FM_COMPOSER_SCAN_PI_OPEN_AMBIG=0
         FM_COMPOSER_SCAN_PI_CLOSE_LABELLED=0
       fi
       pi_open=$row
@@ -919,6 +925,7 @@ _fm_composer_scan_screen() {  # <plain-screen>
         fi
         FM_COMPOSER_SCAN_PI_GLYPH_ROW=$pi_glyph_row
         FM_COMPOSER_SCAN_PI_GLYPH=$pi_glyph
+        FM_COMPOSER_SCAN_PI_OPEN_AMBIG=${agy_opener_widths[${#pi_open_spaces}]:-0}
         FM_COMPOSER_SCAN_PI_CLOSE_LABELLED=1
       fi
       pi_lines=$((pi_lines + 1))
@@ -1334,6 +1341,7 @@ _fm_composer_locate_footer_zone() {  # <plain>
     proof=$FM_COMPOSER_SCAN_BOX_GLYPH
   fi
   if [ "$FM_COMPOSER_SCAN_PI_PAIR_FOUND" = 1 ] \
+     && [ "$FM_COMPOSER_SCAN_PI_OPEN_AMBIG" = 0 ] \
      && [ "$FM_COMPOSER_SCAN_PI_CLOSE" -gt "$FM_COMPOSER_FOOTER_AFTER" ] \
      && [ "$FM_COMPOSER_SCAN_PI_GLYPH_ROW" -ge 0 ]; then
     FM_COMPOSER_FOOTER_AFTER=$FM_COMPOSER_SCAN_PI_CLOSE
@@ -1413,6 +1421,11 @@ _fm_composer_select_cursorless() {
     FM_COMPOSER_SELECTED_LAST=$bare
   fi
   if [ "$FM_COMPOSER_SCAN_INCOMPLETE_BOX_FROM" -gt "$generic" ]; then
+    FM_COMPOSER_SELECTED_KIND=
+    return 1
+  fi
+  if [ "$FM_COMPOSER_SCAN_PI_OPEN_AMBIG" = 1 ] \
+     && [ "$FM_COMPOSER_SCAN_PI_CLOSE" -gt "$generic" ]; then
     FM_COMPOSER_SELECTED_KIND=
     return 1
   fi
@@ -1737,9 +1750,8 @@ _fm_composer_classify_bare_pi_overlap() {  # <screen> <styled> <has-identity> <i
 # `press esc again to browse or rewind` after an Escape), and nothing else.
 # When agy exits, the shell prints its prompt in place of the status row and
 # the stale rules and `>` stay on screen (verified live, agy 1.5.30), so any
-# row ending in a shell prompt glyph refuses, as does a third non-blank row or
-# a non-final row that is not a declared hint: a dialog, menu, or transcript
-# activity there is never furniture.
+# row ending in a shell prompt glyph refuses, as do extra rows and a meter
+# footer without its `? for shortcuts` status row.
 # Identity remains the proof; these checks only ever move the verdict toward
 # `unknown`, never toward `empty`.
 FM_COMPOSER_AGY_HINT_ROW='press esc again to browse or rewind'
@@ -1768,6 +1780,12 @@ EOF
   done <<EOF
 $(printf '%s\n' "$screen" | sed -n "$((FM_COMPOSER_SCAN_PI_CLOSE + 2)),\$p" | fm_composer_strip_ansi)
 EOF
+  if [ "$FM_COMPOSER_SCAN_PI_CLOSE_LABELLED" = 1 ]; then
+    case "$previous" in
+      '? for shortcuts'|'? for shortcuts '*) ;;
+      *) printf 'unknown'; return 0 ;;
+    esac
+  fi
   row=$((FM_COMPOSER_SCAN_PI_OPEN + 1))
   while [ "$row" -lt "$FM_COMPOSER_SCAN_PI_CLOSE" ]; do
     raw=$(_fm_composer_screen_row "$row" "$screen")

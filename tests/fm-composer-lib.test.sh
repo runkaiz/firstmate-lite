@@ -741,7 +741,7 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   # sits above the `? for shortcuts` status row.
   local rule open close solid hint status agy_idle agy_done agy_working pi_idle
   local idle typed old_hint short_close tail_label shell_below dialog_below
-  local activity_below two_hints invalid_close draft solid_draft plain out
+  local activity_below two_hints invalid_close draft solid_draft copied_opener plain out
   rule='────────────────────────'
   open="${ESC}[38;5;64m────────────${ESC}[38;5;98m────────────"
   close="${ESC}[38;5;64m──────────────${ESC}[38;5;109m ctx ${ESC}[38;5;111m3%${ESC}[38;5;109m ${ESC}[38;5;98m──"
@@ -798,6 +798,22 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
     || fail "plain extraction must select the full agy draft containing a meter"
   [ "$out" = '────────────── ctx 3% ── keep this row' ] || fail "plain extraction truncated the agy draft, got '$out'"
 
+  for copied_opener in \
+    "$open"$'\n> inspect this capture\n'"$solid"$'\n>\n'"$close"$'\n'"$hint"$'\n'"$status" \
+    "$open"$'\n> inspect this capture\n────────\n'"$solid"$'\n>\n'"$close"$'\n'"$status"; do
+    assert_screen "copied solid rule and bare prompt mask a draft" unknown "$CAPS_STYLED" "$copied_opener" "$agy_idle"
+    if fm_composer_extract_selected_content "$CAPS_STYLED" "$copied_opener" >/dev/null; then
+      fail "extraction accepted the ambiguous agy opener"
+    fi
+    plain=$(printf '%s\n' "$copied_opener" | fm_composer_strip_ansi)
+    assert_screen "copied solid rule and bare prompt on a plain capture" unknown $'styled=0\nidentity=1' "$plain" "$agy_idle"
+    if fm_composer_extract_selected_content "$CAPS_PLAIN" "$plain" >/dev/null; then
+      fail "plain extraction accepted the ambiguous agy opener"
+    fi
+  done
+  assert_screen "different-width transcript rule before an idle agy composer" empty "$CAPS_STYLED" \
+    $'────────\n> transcript\n'"$idle" "$agy_idle"
+
   # The label must sit inside a rule of the opening rule's width, ending in a dash.
   short_close="${ESC}[38;5;64m──────────${ESC}[38;5;109m ctx 3% ${ESC}[38;5;98m──"
   tail_label="${ESC}[38;5;64m────────────────${ESC}[38;5;109m ctx 3% "
@@ -822,6 +838,10 @@ test_matrix_agy_labelled_rule_and_hint_footer() {
   assert_screen "shell prompt in place of the status row" unknown "$CAPS_STYLED" \
     "transcript"$'\n'"$open"$'\n'"${ESC}[38;5;111m>${ESC}[39m"$'\n'"$close"$'\n'"user@host:~\$ " "$agy_idle"
   assert_screen "dialog row above the status row" unknown "$CAPS_STYLED" "$dialog_below" "$agy_idle"
+  assert_screen "dialog row after the hint in place of the status row" unknown "$CAPS_STYLED" \
+    "${idle%$'\n'*}"$'\nDo you want to allow this command?' "$agy_idle"
+  assert_screen "dialog row in place of the only meter footer row" unknown "$CAPS_STYLED" \
+    "$open"$'\n>\n'"$close"$'\nDo you want to allow this command?' "$agy_idle"
   assert_screen "activity row above the status row" unknown "$CAPS_STYLED" "$activity_below" "$agy_idle"
   assert_screen "a third footer row" unknown "$CAPS_STYLED" "$two_hints" "$agy_idle"
   assert_screen "dialog row below the solid rule" unknown "$CAPS_STYLED" \
