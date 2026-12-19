@@ -404,19 +404,12 @@ fm_task_inbox_has_read_receipt() {  # <record-path>
   [ -f "${1%/*}/handled/${1##*/}.read" ]
 }
 
-fm_task_inbox_was_escalated() {  # <record-path>
-  [ "$(cat "${1%/*}/.escalated" 2>/dev/null || true)" = "${1##*/}" ]
-}
-
-# Oldest escalation-tracked unhandled record, or fail when none is pending.
-fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id> [unread]
-  local dir best='' best_n=0 f n filter=${3:-}
+# Oldest escalation-tracked unhandled record, or fail when none is due.
+fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id>
+  local dir best='' best_n=0 f n
   dir=$(fm_task_inbox_dir "$1" "$2")
   for f in "$dir"/*.msg; do
     [ -e "$f" ] || continue
-    if [ "$filter" = unread ] && fm_task_inbox_has_read_receipt "$f"; then
-      continue
-    fi
     fm_task_inbox_is_fire_and_forget "$f" && continue
     n=$(fm_task_inbox_seq_of "${f##*/}") || continue
     if [ -z "$best" ] || [ "$n" -lt "$best_n" ]; then
@@ -491,7 +484,7 @@ EOF
   fi
   case "$count" in ''|*[!0-9]*) count=0 ;; esac
   case "$last" in ''|*[!0-9]*) last=0 ;; esac
-  if fm_task_inbox_was_escalated "$oldest"; then
+  if [ "$(cat "$dir/.escalated" 2>/dev/null || true)" = "$base" ]; then
     printf 'quiet'
     return 0
   fi

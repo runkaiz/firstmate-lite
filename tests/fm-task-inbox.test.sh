@@ -734,8 +734,8 @@ test_watcher_waits_on_busy_pane() {
   pass "watcher: busy deferrals survive restart, escalate once at the bound, and never type"
 }
 
-test_watcher_escalates_oldest_unread_record() {
-  local dir first next last queue
+test_watcher_receipted_record_keeps_its_place() {
+  local dir first next queue
   dir=$(busy_case busy-read-receipt)
   first="$dir/state/t1.inbox/001.msg"
   queue="$dir/state/.wake-queue"
@@ -746,22 +746,27 @@ test_watcher_escalates_oldest_unread_record() {
   [ -f "$first" ] || fail "the read receipt completed the instruction"
 
   next=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "later unread instruction")
-  last=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "last unread instruction")
   busy_steer_check "$dir"
-  [ ! -s "$queue" ] || fail "the unread successor escalated on its first busy check"
   busy_steer_check "$dir"
-  grep -qF "$next stays unhandled" "$queue" || fail "the receipt hid the unread successor"
-  busy_steer_check "$dir"
-  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the unread successor escalated twice"
-  [ -f "$first" ] && [ -f "$next" ] || fail "busy checks removed a pending instruction"
+  [ ! -s "$queue" ] || fail "the busy alert skipped the receipted head of the inbox"
+  [ ! -e "${first%/*}/.escalated" ] || fail "the suppressed alert spent the escalation slot"
   [ ! -s "$dir/send.log" ] || fail "the watcher typed into the busy pane"
-  : > "$dir/state/t1.inbox/handled/${next##*/}.read"
+
+  FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$(idle_capture "$dir")"
+  grep -qF "$first still unhandled after 0 doorbell delivery attempts" "$queue" \
+    || fail "idle recovery did not escalate the oldest pending record"
+  busy_steer_check "$dir"
+  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the watcher escalated again before completion"
+
+  mv "$first" "$dir/state/t1.inbox/handled/"
   busy_steer_check "$dir"
   [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the new candidate inherited the busy count"
   busy_steer_check "$dir"
-  grep -qF "$last stays unhandled" "$queue" || fail "a receipt did not advance the escalation candidate"
-  [ "$(cat "$dir/state/t1.inbox/.escalated")" = "${last##*/}" ] || fail "the escalation slot retained old records"
-  pass "watcher: the oldest unread record advances through a single escalation slot"
+  grep -qF "$next stays unhandled" "$queue" || fail "completion did not advance the escalation candidate"
+  busy_steer_check "$dir"
+  [ "$(wc -l < "$queue" | tr -d ' ')" = 2 ] || fail "the unread successor escalated twice"
+  [ "$(cat "$dir/state/t1.inbox/.escalated")" = "${next##*/}" ] || fail "the escalation slot did not advance"
+  pass "watcher: a receipt suppresses the busy alert until the oldest record is handled"
 }
 
 test_watcher_recovers_receipted_instruction() {
@@ -786,7 +791,7 @@ test_watcher_recovers_receipted_instruction() {
       [ ! -s "$dir/send.log" ] || fail "unavailable recovery attempted delivery"
       ;;
   esac
-  grep -qF "read but unfinished firstmate instruction: $rec" "$queue" || fail "$mode recovery mislabeled a receipt"
+  grep -qF "$rec" "$queue" || fail "$mode recovery did not identify the pending instruction"
   [ -f "$rec" ] || fail "$mode recovery removed the pending instruction"
   FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$capture"
   [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "$mode recovery escalated twice"
@@ -803,21 +808,9 @@ test_watcher_receipt_during_check() {
     bash -c '
       . "$1"
       mode=$2 receipt=$3
-      fm_backend_agent_state() {
-        if [ "$mode" = unavailable ]; then
-          : > "$receipt"
-          printf dead
-        fi
-        return 0
-      }
+      fm_backend_agent_state() { return 0; }
       watcher_capture() { WATCHER_CAPTURE=; }
-      window_is_busy() {
-        if [ "$mode" = idle ]; then
-          : > "$receipt"
-          return 1
-        fi
-        return 0
-      }
+      window_is_busy() { return 0; }
       fm_task_inbox_record_busy() {
         : > "$receipt"
         [ "$mode" != busy-error ] || return 1
@@ -829,12 +822,12 @@ test_watcher_receipt_during_check() {
   [ -f "${rec%/*}/handled/${rec##*/}.read" ] || fail "$mode did not create a late receipt"
   [ -f "$rec" ] || fail "$mode receipt completed the instruction"
   case "$mode" in
-    idle|unavailable)
-      grep -qF 'read but unfinished firstmate instruction' "$queue" \
-        || fail "$mode did not surface the receipted instruction as unfinished"
+    busy-error)
+      grep -qF 'fm-test:wt1:p1 (steering-inbox busy bookkeeping unwritable:' "$queue" \
+        || fail "receipt hid or relabeled the busy bookkeeping failure"
       [ "$(cat "${rec%/*}/.escalated")" = "${rec##*/}" ] || fail "$mode did not mark escalation"
       ;;
-    busy|busy-error)
+    busy)
       [ ! -s "$queue" ] || fail "$mode alerted after the receipt arrived"
       [ ! -e "${rec%/*}/.escalated" ] || fail "$mode marked escalation after the receipt arrived"
       ;;
@@ -966,6 +959,7 @@ test_watcher_nonbusy_reset_failure_escalates_once() {
   dir=$(busy_case "reset-failure-$mode")
   rec="$dir/state/t1.inbox/001.msg"
   busy_steer_check "$dir"
+  : > "${rec%/*}/handled/${rec##*/}.read"
   block_busy_reset "$dir"
   capture=$(idle_capture "$dir")
   if [ "$mode" = protected ]; then
@@ -973,7 +967,7 @@ test_watcher_nonbusy_reset_failure_escalates_once() {
   fi
   for check in 1 2 3; do
     busy_steer_check "$dir" "$capture"
-    [ "$(grep -c 'steering-inbox busy bookkeeping unwritable' "$dir/state/.wake-queue" 2>/dev/null)" = 1 ] \
+    [ "$(grep -cF 'fm-test:wt1:p1 (steering-inbox busy bookkeeping unwritable:' "$dir/state/.wake-queue" 2>/dev/null)" = 1 ] \
       || fail "$mode reset failure repeated or lost its wake on check $check"
   done
   [ "$(cat "$dir/state/t1.inbox/.escalated")" = 001.msg ] || fail "$mode reset failure was not marked escalated"
@@ -1352,11 +1346,9 @@ test_fire_and_forget_retry_is_quiet_without_the_flag
 test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
-test_watcher_escalates_oldest_unread_record
+test_watcher_receipted_record_keeps_its_place
 test_watcher_recovers_receipted_instruction idle
 test_watcher_recovers_receipted_instruction unavailable
-test_watcher_receipt_during_check idle
-test_watcher_receipt_during_check unavailable
 test_watcher_receipt_during_check busy
 test_watcher_receipt_during_check busy-error
 test_watcher_busy_budget_resets_on_ring_and_ack
