@@ -704,6 +704,8 @@ test_relaunch_appends_the_progress_note_to_the_instructions() {
     "the Firstmate-worktree relaunch omitted the worker's exact steering inbox"
   assert_grep 'do not reject it as another home' "$launch_brief" \
     "the Firstmate-worktree relaunch did not distinguish its inbox from cross-home state"
+  assert_grep 'handled/NNN.msg.read' "$launch_brief" \
+    "the replacement worker did not get the read receipt rule"
   pass "fm-control relaunch: progress and the Firstmate-worktree worker identity reach the replacement"
 }
 
