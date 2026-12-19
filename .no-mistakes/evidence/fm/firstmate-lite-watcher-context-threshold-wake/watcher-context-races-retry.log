@@ -1,0 +1,15 @@
+Named Herdr lab fm-lab-context-threshol-3313238-25929. Pane frames and agent activity are controlled inputs.
+Replacement during batch: old pane w2:p2 was read, but no old-generation row was queued.
+pane read w2:p2
+pane read w2:p3
+stale: fm-lab-context-threshol-3313238-25929:w2:p4 (context 62% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+1797668392	1	stale	fm-lab-context-threshol-3313238-25929:w2:p4	stale: fm-lab-context-threshol-3313238-25929:w2:p4 (context 62% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+stale: fm-lab-context-threshol-3313238-25929:w2:p2 (context 55% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+The watcher returned alpha’s wake after 7s while beta’s capture was delayed for 15s.
+1797668398	2	stale	fm-lab-context-threshol-3313238-25929:w2:p2	stale: fm-lab-context-threshol-3313238-25929:w2:p2 (context 55% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+signal: /tmp/fm-lab.HHCGKc/state/alpha.status
+pane read w2:p2
+pane read w2:p3
+wake annotation: latest wake-EVENT observed at drain, not current state: alpha.status: done: finished during the next worker read
+alpha done: finished during the next worker read
+Completion replaced the buffered 55% wake.

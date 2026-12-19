@@ -1,0 +1,23 @@
+Named Herdr lab fm-lab-context-threshol-3255564-8697. Pane frames and agent activity are controlled inputs.
+Replacement during batch: old pane w2:p2 was read, but no old-generation row was queued.
+pane read w2:p2
+pane read w2:p3
+pane read w2:p3
+stale: fm-lab-context-threshol-3255564-8697:w2:p4 (context 62% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+1797668297	1	stale	fm-lab-context-threshol-3255564-8697:w2:p4	stale: fm-lab-context-threshol-3255564-8697:w2:p4 (context 62% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+stale: fm-lab-context-threshol-3255564-8697:w2:p2 (context 55% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+The watcher returned alpha’s wake after 7s while beta’s capture was delayed for 15s.
+1797668303	2	stale	fm-lab-context-threshol-3255564-8697:w2:p2	stale: fm-lab-context-threshol-3255564-8697:w2:p2 (context 55% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+signal: /tmp/fm-lab.RJsL1c/state/alpha.status
+pane read w2:p2
+pane read w2:p3
+wake annotation: latest wake-EVENT observed at drain, not current state: alpha.status: done: finished during the next worker read
+alpha done: finished during the next worker read
+Completion replaced the buffered 55% wake.
+Preparing worktree (detached HEAD 3bdc3ff)
+HEAD is now at 3bdc3ff Lab baseline
+Retirement marker before teardown: s1797668307.2.4 50
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /tmp/fm-lab.RJsL1c
+WARNING: watcher still down (same stale episode; last beat: 3s ago, grace 300s) - full banner already printed this episode.
+Driver stopped at line 266
+signal: /tmp/fm-lab.RJsL1c/state/alpha.status

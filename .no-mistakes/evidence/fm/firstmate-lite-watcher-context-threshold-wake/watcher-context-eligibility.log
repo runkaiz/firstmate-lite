@@ -1,0 +1,6 @@
+Named Herdr lab fm-lab-context-threshol-3263051-13881. Pane frames and agent activity are controlled inputs.
+fm-context-use.sh --busy alpha => unknown
+A working pane with an unreadable footer stayed quiet across the check interval.
+.context-guards.sh: line 158: kill: (3276574) - No such process
+Driver stopped at line 223
+signal: /tmp/fm-lab.JtoU4b/state/alpha.status

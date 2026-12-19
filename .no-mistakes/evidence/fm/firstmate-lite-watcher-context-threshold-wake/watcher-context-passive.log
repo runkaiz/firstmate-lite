@@ -1,0 +1,8 @@
+Named Herdr lab fm-lab-context-threshol-3280568-15595. Pane frames and agent activity are controlled inputs.
+fm-context-use.sh --busy alpha => 55%
+fm-context-use.sh --busy alpha => unknown
+guarded stop between capture and native activity read
+{
+  "name": "fm-lab-context-threshol-3280568-15595",
+  "running": false
+}

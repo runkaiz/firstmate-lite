@@ -1,0 +1,6 @@
+Named Herdr lab fm-lab-context-threshol-3286399-31063. Pane frames and agent activity are controlled inputs.
+fm-context-use.sh --busy alpha => unknown
+A working pane with an unreadable footer stayed quiet across the check interval.
+signal: /tmp/fm-lab.E0zEtw/state/alpha.status
+1797668357	2	signal	alpha.status	needs-decision: /tmp/fm-lab.E0zEtw/state/alpha.status
+With a captain-held status and a busy pane at 60%, the watcher skipped context capture.

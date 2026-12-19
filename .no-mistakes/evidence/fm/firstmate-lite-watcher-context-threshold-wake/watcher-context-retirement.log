@@ -1,0 +1,99 @@
+Named Herdr lab fm-lab-context-threshol-3292098-23184. Pane frames and agent activity are controlled inputs.
+Preparing worktree (detached HEAD 964c0fa)
+HEAD is now at 964c0fa Lab baseline
+Retirement marker before teardown: s1797668348.2.4 50
++ local state
+++ fm_backend_agent_state herdr fm-lab-context-threshol-3292098-23184:w2:p5
+++ local backend=herdr target=fm-lab-context-threshol-3292098-23184:w2:p5
+++ fm_backend_source herdr
+++ local name=herdr adapter rel sibling
+++ fm_backend_validate herdr
+++ local name=herdr
+++ fm_backend_list_contains 'tmux zellij cmux orca' herdr
+++ local 'list=tmux zellij cmux orca' name=herdr
+++ case "$name" in
+++ case " $list " in
+++ return 1
+++ fm_backend_is_known herdr
+++ fm_backend_list_contains herdr herdr
+++ local list=herdr name=herdr
+++ case "$name" in
+++ case " $list " in
+++ return 0
+++ return 0
+++ adapter=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/backends/herdr.sh
+++ case "$name" in
+++ set -- fm-composer-lib.sh fm-transition-lib.sh fm-agent-process-lib.sh fm-session-lock-lib.sh
+++ fm_backend_source_readable /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/backends/herdr.sh
+++ '[' -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/backends/herdr.sh ']'
+++ '[' -r /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/backends/herdr.sh ']'
+++ for rel in "$@"
+++ sibling=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-composer-lib.sh
+++ fm_backend_source_readable /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-composer-lib.sh
+++ '[' -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-composer-lib.sh ']'
+++ '[' -r /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-composer-lib.sh ']'
+++ for rel in "$@"
+++ sibling=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-transition-lib.sh
+++ fm_backend_source_readable /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-transition-lib.sh
+++ '[' -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-transition-lib.sh ']'
+++ '[' -r /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-transition-lib.sh ']'
+++ for rel in "$@"
+++ sibling=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-agent-process-lib.sh
+++ fm_backend_source_readable /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-agent-process-lib.sh
+++ '[' -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-agent-process-lib.sh ']'
+++ '[' -r /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-agent-process-lib.sh ']'
+++ for rel in "$@"
+++ sibling=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-session-lock-lib.sh
+++ fm_backend_source_readable /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-session-lock-lib.sh
+++ '[' -f /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-session-lock-lib.sh ']'
+++ '[' -r /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/bin/fm-session-lock-lib.sh ']'
+++ case "$name" in
+++ '[' -z 1 ']'
+++ case "$backend" in
+++ fm_backend_herdr_agent_state fm-lab-context-threshol-3292098-23184:w2:p5
+++ local target=fm-lab-context-threshol-3292098-23184:w2:p5 view= verdict
+++ fm_backend_herdr_parse_target fm-lab-context-threshol-3292098-23184:w2:p5
+++ local target=fm-lab-context-threshol-3292098-23184:w2:p5
+++ FM_BACKEND_HERDR_SESSION=fm-lab-context-threshol-3292098-23184
+++ FM_BACKEND_HERDR_PANE=w2:p5
+++ '[' -n fm-lab-context-threshol-3292098-23184 ']'
+++ '[' -n w2:p5 ']'
+++ '[' w2:p5 '!=' fm-lab-context-threshol-3292098-23184:w2:p5 ']'
++++ fm_backend_herdr_pane_agent_state fm-lab-context-threshol-3292098-23184 w2:p5 ''
++++ local session=fm-lab-context-threshol-3292098-23184 pane_id=w2:p5 view= out code presence status
+++++ fm_backend_herdr_pane_presence_state fm-lab-context-threshol-3292098-23184 w2:p5
+++++ local session=fm-lab-context-threshol-3292098-23184 pane_id=w2:p5 out code pid
++++++ fm_backend_herdr_cli fm-lab-context-threshol-3292098-23184 pane get w2:p5
+++++ out=$'+++++ local session=fm-lab-context-threshol-3292098-23184 rc=0 err failed_bin selected_bin client_bin=herdr\n+++++ shift\n+++++ runner=()\n+++++ local -a runner\n+++++ \'[\' pane \'!=\' notification \']\'\n+++++ \'[\' \'\' = fm-lab-context-threshol-3292098-23184 \']\'\n+++++ \'[\' pane = server \']\'\n+++++ failed_bin=herdr\n++++++ HERDR_SESSION=fm-lab-context-threshol-3292098-23184\n++++++ herdr pane get w2:p5 --session fm-lab-context-threshol-3292098-23184\n+++++ err=\'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\'\n+++++ rc=1\n+++++ \'[\' 1 -ne 0 \']\'\n+++++ case "$err" in\n+++++ \'[\' -z \'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\' \']\'\n+++++ printf \'%s\\n\' \'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\'\n{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\n+++++ return 1'
++++++ printf %s $'+++++ local session=fm-lab-context-threshol-3292098-23184 rc=0 err failed_bin selected_bin client_bin=herdr\n+++++ shift\n+++++ runner=()\n+++++ local -a runner\n+++++ \'[\' pane \'!=\' notification \']\'\n+++++ \'[\' \'\' = fm-lab-context-threshol-3292098-23184 \']\'\n+++++ \'[\' pane = server \']\'\n+++++ failed_bin=herdr\n++++++ HERDR_SESSION=fm-lab-context-threshol-3292098-23184\n++++++ herdr pane get w2:p5 --session fm-lab-context-threshol-3292098-23184\n+++++ err=\'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\'\n+++++ rc=1\n+++++ \'[\' 1 -ne 0 \']\'\n+++++ case "$err" in\n+++++ \'[\' -z \'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\' \']\'\n+++++ printf \'%s\\n\' \'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\'\n{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\n+++++ return 1'
++++++ jq -r '.error.code // empty'
+++++ code=
+++++ '[' -n '' ']'
++++++ printf %s $'+++++ local session=fm-lab-context-threshol-3292098-23184 rc=0 err failed_bin selected_bin client_bin=herdr\n+++++ shift\n+++++ runner=()\n+++++ local -a runner\n+++++ \'[\' pane \'!=\' notification \']\'\n+++++ \'[\' \'\' = fm-lab-context-threshol-3292098-23184 \']\'\n+++++ \'[\' pane = server \']\'\n+++++ failed_bin=herdr\n++++++ HERDR_SESSION=fm-lab-context-threshol-3292098-23184\n++++++ herdr pane get w2:p5 --session fm-lab-context-threshol-3292098-23184\n+++++ err=\'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\'\n+++++ rc=1\n+++++ \'[\' 1 -ne 0 \']\'\n+++++ case "$err" in\n+++++ \'[\' -z \'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\' \']\'\n+++++ printf \'%s\\n\' \'{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\'\n{"error":{"code":"pane_not_found","message":"pane w2:p5 not found"},"id":"cli:pane:get"}\n+++++ return 1'
++++++ jq -r '.result.pane.pane_id // empty'
+++++ pid=
+++++ '[' '' = w2:p5 ']'
+++++ printf unknown
++++ presence=unknown
++++ '[' unknown '!=' present ']'
++++ case "$presence" in
++++ printf %s unknown
++++ return 0
+++ verdict=unknown
+++ case "$verdict" in
+++ case "$(fm_backend_herdr_server_running_state "$FM_BACKEND_HERDR_SESSION")" in
++++ fm_backend_herdr_server_running_state fm-lab-context-threshol-3292098-23184
++++ local session=fm-lab-context-threshol-3292098-23184 status
++++ command -v jq
+++++ fm_backend_herdr_cli fm-lab-context-threshol-3292098-23184 status --json
++++ status='{"client":{"version":"0.9.5","channel":"stable","protocol":22,"endpoint_protocol_generation":1,"endpoint_capabilities":["surface_interest","presentation_effects_fence","health_check"],"remote_host_bridge":true,"remote_bridge_idle_timeout":true,"binary":"/var/home/runkai/.local/bin/herdr","session":"fm-lab-context-threshol-3292098-23184"},"server":{"status":"running","running":true,"version":"0.9.5","protocol":22,"capabilities":{"live_handoff":true,"detached_server_daemon":false,"endpoint_protocol_generation":1,"surface_interest":true,"health_check":true,"ssh_agent_registration":true},"compatible":true,"endpoint_compatible":true,"socket":"/home/runkai/.config/herdr/sessions/fm-lab-context-threshol-3292098-23184/herdr.sock","session":"fm-lab-context-threshol-3292098-23184","restart_needed":false,"server_binary_stale":false},"update":{"restart_needed":false,"server_binary_stale":false}}'
++++ printf %s '{"client":{"version":"0.9.5","channel":"stable","protocol":22,"endpoint_protocol_generation":1,"endpoint_capabilities":["surface_interest","presentation_effects_fence","health_check"],"remote_host_bridge":true,"remote_bridge_idle_timeout":true,"binary":"/var/home/runkai/.local/bin/herdr","session":"fm-lab-context-threshol-3292098-23184"},"server":{"status":"running","running":true,"version":"0.9.5","protocol":22,"capabilities":{"live_handoff":true,"detached_server_daemon":false,"endpoint_protocol_generation":1,"surface_interest":true,"health_check":true,"ssh_agent_registration":true},"compatible":true,"endpoint_compatible":true,"socket":"/home/runkai/.config/herdr/sessions/fm-lab-context-threshol-3292098-23184/herdr.sock","session":"fm-lab-context-threshol-3292098-23184","restart_needed":false,"server_binary_stale":false},"update":{"restart_needed":false,"server_binary_stale":false}}'
++++ jq -r $'\n    if .server.running == true then "running"\n    elif .server.running == false then "stopped"\n    else "unknown"\n    end\n  '
+++ printf unreadable
++ state=unreadable
++ case "$state" in
++ echo 'REFUSED: native copy has a live or unverified endpoint owner; stop it through task control first'
+REFUSED: native copy has a live or unverified endpoint owner; stop it through task control first
++ '[' -z '' ']'
++ return 1
++ exit 1

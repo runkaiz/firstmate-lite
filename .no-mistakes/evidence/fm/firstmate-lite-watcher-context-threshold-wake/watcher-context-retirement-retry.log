@@ -1,0 +1,15 @@
+Named Herdr lab fm-lab-context-threshol-3318056-30866. Pane frames and agent activity are controlled inputs.
+Preparing worktree (detached HEAD 158ab12)
+HEAD is now at 158ab12 Lab baseline
+Retirement marker before teardown: s1797668384.2.4 50
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /tmp/fm-lab.4L0ZD5
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  3 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+teardown retiring complete (window fm-lab-context-threshol-3318056-30866:w2:p5, worktree /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA6M6ESAT392X1V6TCE0E2YK/.context-live.5RSYUT/retired-copies/retiring/worktree)
+Backlog: retiring just finished (this home keeps no markdown backlog at /tmp/fm-lab.4L0ZD5/data/backlog.md). Update /tmp/fm-lab.4L0ZD5/data/backlog.md - move retiring to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+Teardown removed the retired task metadata, context marker, and disposable worktree.

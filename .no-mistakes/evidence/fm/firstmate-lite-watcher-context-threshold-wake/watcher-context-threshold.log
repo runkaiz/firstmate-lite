@@ -1,0 +1,41 @@
+Named Herdr lab fm-lab-context-threshol-3297475-8911. Pane frames and agent activity are controlled inputs.
+fm-context-use.sh --busy alpha => 49%
+At 49% the watcher continued polling with no context row queued.
+stale: fm-lab-context-threshol-3297475-8911:w2:p2 (context 50% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+1797668380	1	stale	fm-lab-context-threshol-3297475-8911:w2:p2	stale: fm-lab-context-threshol-3297475-8911:w2:p2 (context 50% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+At 71% after acknowledgment and re-arm, zero additional screen wakes.
+Replacement pane received a fresh sampling interval.
+stale: fm-lab-context-threshol-3297475-8911:w2:p4 (context 62% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+1797668398	2	stale	fm-lab-context-threshol-3297475-8911:w2:p4	stale: fm-lab-context-threshol-3297475-8911:w2:p4 (context 62% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+signal: /tmp/fm-lab.lQEEmn/state/alpha.status
+wake annotation: latest wake-EVENT observed at drain, not current state: alpha.status: working [at=1797668399]: context rotation at 63%
+alpha working [at=1797668399]: context rotation at 63%
+signal: /tmp/fm-lab.lQEEmn/state/alpha.status
+wake annotation: latest wake-EVENT observed at drain, not current state: alpha.status: working [at=1797668399]: context rotation ready
+alpha working [at=1797668399]: context rotation ready
+signal: /tmp/fm-lab.lQEEmn/state/alpha.status
+wake annotation: latest wake-EVENT observed at drain, not current state: alpha.status: working [at=1797668400]: context rotation at 71%
+alpha working [at=1797668400]: context rotation at 71%
+At 71% after a current-generation self-report, zero duplicate screen wakes.
+stale: fm-lab-context-threshol-3297475-8911:w2:p2 (context 71% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+1797668411	9	stale	fm-lab-context-threshol-3297475-8911:w2:p2	stale: fm-lab-context-threshol-3297475-8911:w2:p2 (context 71% used by alpha: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+1797668411	10	stale	fm-lab-context-threshol-3297475-8911:w2:p3	stale: fm-lab-context-threshol-3297475-8911:w2:p3 (context 57% used by beta: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)
+beta needs-decision: sibling has a pending question
+signal: /tmp/fm-lab.lQEEmn/state/beta.status
+1797668412	12	signal	beta.status	needs-decision: /tmp/fm-lab.lQEEmn/state/beta.status
+wake annotation: latest wake-EVENT observed at drain, not current state: beta.status: needs-decision: sibling has a pending question
+beta needs-decision: sibling has a pending question
+Busy eligibility and lifecycle guards
+fm-context-use.sh --busy alpha => unknown
+fm-context-use.sh --busy alpha => 55%
+fm-context-use.sh --busy alpha => unknown
+fm-context-use.sh --busy alpha => 55%
+signal: /tmp/fm-lab.lQEEmn/state/alpha.status
+beta needs-decision: sibling has a pending question
+At 55% with a paused declaration, no frame read and no context row.
+signal: /tmp/fm-lab.lQEEmn/state/alpha.status
+beta needs-decision: sibling has a pending question
+At 55% with a done declaration, no frame read and no context row.
+signal: /tmp/fm-lab.lQEEmn/state/alpha.status
+beta needs-decision: sibling has a pending question
+At 55% with a failed declaration, no frame read and no context row.
