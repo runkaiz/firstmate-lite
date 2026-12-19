@@ -1,0 +1,156 @@
+viewer attached to fm-lab-context-496788-31178 (pid 497232)
+Claude-format percentages are controlled input displayed in real Herdr panes.
+=== claude-49 ===
+Earlier output | ctx 99% | quoted historical reading
+────────────────────────
+❯
+────────────────────────
+Lab | ctx 49%
+$ fm-context-use.sh claude-49
+49%
+=== claude-50 ===
+Earlier output | ctx 99% | quoted historical reading
+────────────────────────
+❯
+────────────────────────
+Lab | ctx 50%
+$ fm-context-use.sh claude-50
+50%
+=== claude-missing ===
+Earlier output | ctx 99% | quoted historical reading
+────────────────────────
+❯
+────────────────────────
+Lab | no context available
+$ fm-context-use.sh claude-missing
+unknown
+=== pi ===
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+
+─────────────────────────────────────────────────────────────────────────────────────────────
+/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD (detached)
+$0.000 (sub) 0.0%/272k (auto)                                   (openai) gpt-6-astra • medium
+$ fm-context-use.sh pi
+0%
+=== codex ===
+  Folder access
+  /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD
+
+  Trust this folder? Codex can read, edit, and run files here, subject to your permission
+  settings. Folder settings can run code automatically, even without a model request.
+  Continue only if you trust these files. Your trust decision will be saved.
+
+› 1. Trust and continue
+  2. Back to Agent Command Center
+
+  enter continue · esc back
+$ fm-context-use.sh codex
+unknown
+Check that a direct context read leaves task state and the Herdr viewport intact
+50%
+Task metadata and screen checksums match before and after the read.
+$ fm-fleet-view.sh
+# Fleet View
+
+Schema: fm-fleet-snapshot.v1
+Home: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD/fm-lab.zrrVcU
+
+## Under Way
+| ID | Current | Kind | Repo/Project | Backend | Endpoint | Context | Artifact | Path | Watch |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| claude-49 | unknown / none | ship | - | herdr | present | 49% | - | /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD | bin/fm-peek.sh fm-claude-49 |
+| claude-50 | unknown / none | ship | - | herdr | present | **50% - ROTATE (>= 50%)** | - | /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD | bin/fm-peek.sh fm-claude-50 |
+| claude-missing | unknown / none | ship | - | herdr | present | unknown | - | /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD | bin/fm-peek.sh fm-claude-missing |
+| codex | blocked / pane | ship | - | herdr | present | unknown | - | /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD | bin/fm-peek.sh fm-codex |
+| pi | idle / pane | ship | - | herdr | present | 0% | - | /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD | bin/fm-peek.sh fm-pi |
+
+## Queued
+No queued backlog records found.
+
+## Done
+No done backlog records found.
+$ fm-fleet-view.sh --json (endpoint/context fields)
+{
+  "id": "claude-49",
+  "exists": true,
+  "context": {
+    "used_percent": 49,
+    "threshold_percent": 50,
+    "rotate": false
+  }
+}
+{
+  "id": "claude-50",
+  "exists": true,
+  "context": {
+    "used_percent": 50,
+    "threshold_percent": 50,
+    "rotate": true
+  }
+}
+{
+  "id": "claude-missing",
+  "exists": true,
+  "context": {
+    "used_percent": null,
+    "threshold_percent": 50,
+    "rotate": false
+  }
+}
+{
+  "id": "codex",
+  "exists": true,
+  "context": {
+    "used_percent": null,
+    "threshold_percent": 50,
+    "rotate": false
+  }
+}
+{
+  "id": "pi",
+  "exists": true,
+  "context": {
+    "used_percent": 0,
+    "threshold_percent": 50,
+    "rotate": false
+  }
+}
+Closing the isolated Codex pane and reading it again
+unknown
+{
+  "id": "codex",
+  "exists": false,
+  "context": {
+    "used_percent": null,
+    "threshold_percent": 50,
+    "rotate": false
+  }
+}
+
+Worker appends: working: context rotation at 50%
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD/fm-lab.zrrVcU/state/claude-50.status
+1797652224	2	signal	claude-50.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD/fm-lab.zrrVcU/state/claude-50.status
+wake annotation: unread wake-EVENT since last drain, not current state: claude-50.status: working [at=1797652223]: setup
+wake annotation: latest wake-EVENT observed at drain, not current state: claude-50.status: working [at=1797652223]: context rotation at 50%
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+claude-50 working [at=1797652223]: context rotation at 50%
+
+Worker appends: working: context rotation ready
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD/fm-lab.zrrVcU/state/claude-50.status
+1797652226	4	signal	claude-50.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA63S37YR1H60WVH91V0JATD/fm-lab.zrrVcU/state/claude-50.status
+wake annotation: latest wake-EVENT observed at drain, not current state: claude-50.status: working [at=1797652225]: context rotation ready
+STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):
+claude-50 working [at=1797652225]: context rotation ready
