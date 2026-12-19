@@ -341,9 +341,8 @@ The optional local, gitignored `config/wait-no-turns` presence flag opts this ho
 With it present, ship and scout briefs add the `# Waiting` section and tell workers to rely on the terminal notification for new instructions while waiting.
 The flag also selects foreground no-mistakes drive instructions for harnesses other than Claude Code.
 With the file absent, generated briefs omit the waiting section and the no-poll inbox line, and the drive instructions use background calls.
-The flag is a home-local preference; the shared [pause rules](../bin/fm-brief.sh) for silent long-command waits and timeout retries apply with or without it.
-Those rules also tell a Claude Code worker to use native background waits with or without the flag, including pipeline waits governed by the shared [no-mistakes driving block](../bin/fm-dod-lib.sh).
-They limit waiting on exit to jobs that finish on their own, so a worker waits on a long-lived service it must use (a server, runtime, or emulator) only until that service is ready, then stops it after use.
+With or without the flag, [rule 4](../bin/fm-brief.sh) governs non-pipeline waits, including Claude Code's separate readiness wake for long-lived services.
+The [no-mistakes Definition of done](../bin/fm-dod-lib.sh) governs pipeline drive calls and recovery in every harness.
 The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
 
 ## Worker context readings
