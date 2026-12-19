@@ -2919,6 +2919,14 @@ exclude_path() {
   grep -qxF "$rel" "$EXCL" 2>/dev/null || echo "$rel" >>"$EXCL"
 }
 if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
+  if ! (
+    # shellcheck source=bin/fm-task-inbox-lib.sh
+    . "$SCRIPT_DIR/fm-task-inbox-lib.sh"
+    fm_task_inbox_clear_pending_receipts "$STATE_REAL" "$ID"
+  ); then
+    echo "error: could not clear pending instruction receipts for task $ID; refusing to arm the replacement" >&2
+    exit 1
+  fi
   # Retire the previous incarnation's per-task harness wiring before arming the
   # new one. Without this, a harness switch would leave the old adapter's hook
   # files and turn-end token registry entries behind, and even a same-harness

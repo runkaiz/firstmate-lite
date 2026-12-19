@@ -409,6 +409,19 @@ fm_task_inbox_has_read_receipt() {  # <record-path>
   [ -f "${1%/*}/handled/${1##*/}.read" ]
 }
 
+fm_task_inbox_clear_pending_receipts() {  # <state-dir> <task-id>
+  local dir rec
+  dir=$(fm_task_inbox_dir "$1" "$2")
+  [ ! -L "$dir" ] && [ ! -L "$dir/handled" ] || return 1
+  [ -d "$dir/handled" ] || return 0
+  for rec in "$dir"/*.msg; do
+    [ -f "$rec" ] && [ ! -L "$rec" ] || continue
+    fm_task_inbox_seq_of "${rec##*/}" >/dev/null || continue
+    fm_task_inbox_has_read_receipt "$rec" || continue
+    rm -f -- "$dir/handled/${rec##*/}.read" || return 1
+  done
+}
+
 # Oldest escalation-tracked unhandled record, or fail when none is due.
 fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id>
   local dir best='' best_n=0 f n
