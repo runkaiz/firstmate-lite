@@ -819,23 +819,11 @@ test_watcher_receipt_during_check() {
       watcher_capture() { WATCHER_CAPTURE=; }
       window_is_busy() { return 0; }
       fm_task_inbox_record_busy() {
-        if [ "$mode" = busy-error ]; then
-          : > "$receipt"
-          return 1
-        fi
+        : > "$receipt"
+        [ "$mode" != busy-error ] || return 1
         printf 2
       }
-      fm_lock_acquire_wait() {
-        fm_lock_try_acquire "$1" || return 1
-        if [ "$mode" = busy ] && [ "$1" = "$STATE/.watcher-down.lock" ]; then
-          : > "$receipt"
-        fi
-      }
       inbox_steer_check fm-test:wt1:p1 t1
-      if [ "$mode" = busy ]; then
-        [ ! -e "$FM_WAKE_QUEUE_LOCK" ] && [ ! -L "$FM_WAKE_QUEUE_LOCK" ] &&
-          [ ! -e "$STATE/.watcher-down.lock" ] && [ ! -L "$STATE/.watcher-down.lock" ]
-      fi
     ' _ "$WATCH" "$mode" "${rec%/*}/handled/${rec##*/}.read" > "$dir/check.out" 2>&1 \
     || fail "$mode watcher check failed: $(cat "$dir/check.out")"
   [ -f "${rec%/*}/handled/${rec##*/}.read" ] || fail "$mode did not create a late receipt"

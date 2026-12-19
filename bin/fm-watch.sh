@@ -313,7 +313,7 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # Normal retries keep the watcher blocking rather than waking firstmate.
 inbox_steer_check() {  # <window> <task>
   local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
-  local stuck_busy=0 append_rc=0
+  local stuck_busy=0
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
   [ "$verb" != quiet ] || return 0
@@ -395,16 +395,10 @@ inbox_steer_check() {  # <window> <task>
         fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
         return 0
       fi
-      if [ "$stuck_busy" -eq 1 ]; then
-        fm_wake_append stale "$w" "$reason" fm_task_inbox_has_read_receipt "$rec" || append_rc=$?
-        case "$append_rc" in
-          0) ;;
-          3) return 0 ;;
-          *) exit 1 ;;
-        esac
-      else
-        fm_wake_append stale "$w" "$reason" || exit 1
+      if [ "$stuck_busy" -eq 1 ] && fm_task_inbox_has_read_receipt "$rec"; then
+        return 0
       fi
+      fm_wake_append stale "$w" "$reason" || exit 1
       if ! fm_task_inbox_record_escalated "$STATE" "$task" "$rec"; then
         echo "error: stale wake was queued for $task but its inbox escalation marker could not be written" >&2
         exit 1
