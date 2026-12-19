@@ -527,8 +527,8 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
       "$flag: rule 4 must govern drive waits and treat reattachment as a retry"
     assert_contains "$output" "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
       "$flag: elapsed waits must reattach without repeating a gate response"
-    assert_contains "$output" "apply the CI-only handoff below when it qualifies" \
-      "$flag: the drive lost the existing CI handoff"
+    assert_contains "$output" "run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each. If rule 7 confirms daemon failure, report it and stop. Otherwise apply the CI-only handoff below when it qualifies" \
+      "$flag: drive recovery must check daemon health before the CI handoff"
     assert_contains "$output" "A daemon failure confirmed by rule 7 takes precedence over reattachment and CI handoff." \
       "$flag: a confirmed daemon failure must stop both recovery paths"
     assert_contains "$output" "If arming fails, report the error to Firstmate. Stop driving if it names an existing or uncertain registration." \

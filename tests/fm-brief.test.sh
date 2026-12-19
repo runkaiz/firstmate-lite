@@ -516,8 +516,8 @@ test_no_mistakes_dod_green_detection() {
     "no-mistakes DOD must reattach the drive call after a bounded return"
   # A worker once reattached past its CI-only handoff, which the DOD listed
   # only after the reattach rule; the status check now comes first.
-  assert_grep "run \`no-mistakes axi status\` once and apply the CI-only handoff below when it qualifies; otherwise reattach at once" "$brief" \
-    "no-mistakes DOD must check the CI-only handoff before reattaching"
+  assert_grep "run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each. If rule 7 confirms daemon failure, report it and stop. Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once" "$brief" \
+    "no-mistakes DOD must check daemon health and CI-only eligibility before reattaching"
   assert_grep "once checks are green it returns \`checks-passed\` immediately" "$brief" \
     "no-mistakes DOD must say a reattach reports an already-green PR"
   assert_no_grep "poll \`no-mistakes axi status\` from a separate call" "$brief" \
