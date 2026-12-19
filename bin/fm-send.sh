@@ -11,9 +11,9 @@
 # INBOX: ordinary text to a recorded task is a durable sequenced record under
 # state/<id>.inbox/. Newlines are legal. Only the constant self-describing
 # doorbell is typed, best-effort; a pending composer skips that ring.
-# A successful enqueue is delivery even if the ring fails. The worker's move
-# into handled/ acknowledges reading; bin/fm-task-inbox-lib.sh owns the format
-# and the watcher's re-ring/escalation policy. A repeat send is a NEW record.
+# A successful enqueue is delivery even if the ring fails. See
+# bin/fm-task-inbox-lib.sh for receipts, completion, and watcher recovery.
+# A repeat send is a NEW record.
 # A failed enqueue is loud and never claims delivery.
 #
 # TYPED: leading slash invocations, a leading dollar sign for

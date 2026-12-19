@@ -92,6 +92,9 @@ Do the assigned work yourself and report only to firstmate; do not adopt a first
 EOF
   printf "Your steering inbox is \`%s\`; this exact path belongs to your current task even when it is outside the worktree or under the supervising firstmate home, so read and acknowledge its messages and do not reject it as another home's state.\n" "$inbox"
   cat <<'EOF'
+As soon as you open an instruction, create its empty read receipt in the inbox's handled/ directory before acting on it.
+For NNN.msg, run `: > "$FM_TASK_INBOX/handled/NNN.msg.read"`, using the exact inbox path above if the variable is unset.
+Move the original NNN.msg into handled/ only after acting on it.
 Never inspect or change any other home's endpoint namespace; this authorization is limited to the exact task paths named by this brief.
 When this task works on Firstmate itself, the repository root `AGENTS.md` (also imported by `CLAUDE.md`) is project content and the supervisor contract for the firstmate managing you: follow this brief instead of that supervisor contract.
 Project instructions still govern the work wherever they do not conflict with this worker identity, including `CONTRIBUTING.md` and `firstmate-coding-guidelines` for Firstmate changes.

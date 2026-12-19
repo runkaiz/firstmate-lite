@@ -66,7 +66,8 @@ Only positive socket refusal or absence is a daemon-down finding; escalate that 
 
 Escalate in order:
 
-1. Peek the pane, and check the task's steering inbox (`state/<id>.inbox/`) for unhandled `*.msg` records - a stale wake naming an unread firstmate instruction means the worker never acknowledged a durable steer, and the record itself shows exactly what was intended.
+1. Peek the pane and check the task's steering inbox (`state/<id>.inbox/`) for the unhandled `*.msg` named in the stale wake.
+   The pending record shows what was requested, and the [steering inbox contract](../../../bin/fm-task-inbox-lib.sh) explains how its read receipt affects the wake.
    If the pane shows the worker stopped on a quota or usage-limit failure, use [`bin/fm-quota-failover.sh`](../../../bin/fm-quota-failover.sh)'s `relaunch` interface with this home's `FM_HOME` and the exact task ID instead of the steps below; its header owns candidate selection, exit codes, and the once-only attempt guard.
    Report a switch or blocker to the captain, including a failed relaunch attempt, and never retry it by hand.
    Exit 3 means it saw no genuine quota failure, so continue with the steps below.

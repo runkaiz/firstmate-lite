@@ -313,6 +313,7 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # Normal retries keep the watcher blocking rather than waking firstmate.
 inbox_steer_check() {  # <window> <task>
   local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
+  local stuck_busy=0
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
   [ "$verb" != quiet ] || return 0
@@ -347,6 +348,7 @@ inbox_steer_check() {  # <window> <task>
       [ -f "$rec" ] || return 0
       reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory)"
     elif [ "$count" -ge "$(fm_task_inbox_busy_max)" ]; then
+      stuck_busy=1
       reason="stale: $w (unread firstmate instruction: stuck-busy after $count consecutive busy-deferred due doorbells; $rec stays unhandled and no doorbell was typed; inspect the worker)"
     else
       return 0
@@ -391,6 +393,9 @@ inbox_steer_check() {  # <window> <task>
       reason=${reason:-"stale: $w (unread firstmate instruction: $rec still unhandled after $count doorbell delivery attempts with an idle pane; inspect the worker)"}
       if [ ! -d "${rec%/*}" ] || [ ! -f "$rec" ]; then
         fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
+        return 0
+      fi
+      if [ "$stuck_busy" -eq 1 ] && fm_task_inbox_has_read_receipt "$rec"; then
         return 0
       fi
       fm_wake_append stale "$w" "$reason" || exit 1

@@ -704,7 +704,44 @@ test_relaunch_appends_the_progress_note_to_the_instructions() {
     "the Firstmate-worktree relaunch omitted the worker's exact steering inbox"
   assert_grep 'do not reject it as another home' "$launch_brief" \
     "the Firstmate-worktree relaunch did not distinguish its inbox from cross-home state"
+  assert_grep 'handled/NNN.msg.read' "$launch_brief" \
+    "the replacement worker did not get the read receipt rule"
+  assert_grep 'Follow the receipt and completion instructions in the Current worker role contract' "$brief" \
+    "the relaunch progress note did not refer the worker to its inbox procedure"
   pass "fm-control relaunch: progress and the Firstmate-worktree worker identity reach the replacement"
+}
+
+test_relaunch_clears_pending_instruction_receipts() {
+  local dir state pending out rc window
+  dir=$(new_case inbox-receipts rl2)
+  add_ship_task "$dir" rl2 claude
+  state="$dir/home/state"
+  pending=$(FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1"
+    completed=$(fm_task_inbox_write "$STATE" rl2 "completed instruction") || exit 1
+    handled=${completed%/*}/handled
+    : > "$handled/${completed##*/}.read" || exit 1
+    mv "$completed" "$handled/" || exit 1
+    pending=$(fm_task_inbox_write "$STATE" rl2 "pending instruction") || exit 1
+    : > "$handled/${pending##*/}.read" || exit 1
+    printf "%s\n" "$pending"
+  ' _ "$ROOT/bin/fm-task-inbox-lib.sh") || fail "could not prepare the steering inbox"
+
+  out=$(run_control "$dir" rl2 relaunch --note "continue after replacement"); rc=$?
+  expect_code 0 "$rc" "relaunch with a pending instruction should succeed"$'\n'"$out"
+  [ -f "$pending" ] || fail "relaunch removed the pending instruction"
+  [ ! -e "${pending%/*}/handled/${pending##*/}.read" ] || fail "relaunch kept the old pending receipt"
+  [ -f "$state/rl2.inbox/handled/001.msg" ] && [ -f "$state/rl2.inbox/handled/001.msg.read" ] \
+    || fail "relaunch changed the completed instruction or its receipt"
+
+  window=$(meta_field "$dir" rl2 window)
+  PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" FM_FAKE_DIR="$dir/fake" \
+    FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_BUSY_MAX=1 \
+    bash -c '. "$1" && inbox_steer_check "$2" rl2' _ "$ROOT/bin/fm-watch.sh" "$window" \
+    > "$dir/inbox-check.out" 2>&1 || fail "replacement inbox check failed: $(cat "$dir/inbox-check.out")"
+  assert_grep 'unread firstmate instruction: stuck-busy' "$state/.wake-queue" \
+    "the busy replacement must alert for the instruction it has not read"
+  pass "fm-control relaunch: only pending receipts expire and the replacement can alert"
 }
 
 test_relaunch_requires_a_note_for_a_ship_task() {
@@ -2157,6 +2194,7 @@ test_relaunch_preserves_durable_task_metadata
 test_relaunch_serializes_concurrent_durable_metadata_publication
 test_disabled_relaunch_clears_prior_trace_context
 test_relaunch_appends_the_progress_note_to_the_instructions
+test_relaunch_clears_pending_instruction_receipts
 test_relaunch_requires_a_note_for_a_ship_task
 test_harness_switch_moves_the_record_and_clears_prior_wiring
 test_harness_switch_does_not_carry_the_old_profile_axes

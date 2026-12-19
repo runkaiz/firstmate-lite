@@ -3,11 +3,10 @@
 # constant doorbell.
 #
 # ONE owner of the steering-inbox contract: the record format, sequence
-# allocation, the idempotent re-enqueue dedup, the handled/ acknowledgement,
+# allocation, the idempotent re-enqueue dedup, the read receipt and completion,
 # the self-describing doorbell line, and the watcher's re-ring ladder policy.
-# bin/fm-send.sh writes and rings, bin/fm-watch.sh polls and re-rings, and the brief
-# scaffold (bin/fm-brief.sh) tells the worker how to read and acknowledge;
-# none of them restates the format.
+# bin/fm-send.sh writes and rings, bin/fm-watch.sh polls and re-rings, and the
+# worker launch contract (bin/fm-dod-lib.sh) provides the worker procedure.
 #
 # Design (captain-adopted, data/fm-send-reliability-reframe-s1/report.md): the
 # payload moves to the filesystem, which is reliable; the terminal carries only
@@ -22,7 +21,8 @@
 #
 # Layout under <state-dir>:
 #   <task>.inbox/NNN.msg       one durable steer, numeric sequence, atomic rename
-#   <task>.inbox/handled/      the worker's `mv` here IS the acknowledgement
+#   <task>.inbox/handled/NNN.msg       completed steer, moved here by the worker
+#   <task>.inbox/handled/NNN.msg.read  empty read receipt, written before acting
 #   <task>.inbox/.seq.lock     serializes sequence allocation across writers
 #   <task>.inbox/.ring-state   watcher re-ring ladder: "<msg>\t<count>\t<epoch>"
 #   <task>.inbox/.busy-state   consecutive busy deferrals: "<msg>\t<count>"
@@ -47,12 +47,16 @@
 # Re-ring ladder (fm_task_inbox_due_action): an unhandled message older than
 # FM_TASK_INBOX_GRACE_SECS is due one delivery attempt per grace period; an
 # attempt may ring or be skipped to protect another draft in a proven pending
-# composer; an unsubmitted copy of this doorbell is retried. After
+# composer; an exact unsubmitted copy of this inbox's current or pre-upgrade
+# doorbell is eligible for retry. After
 # FM_TASK_INBOX_RING_MAX attempts without an acknowledgement it escalates. The
 # caller owns the busy and recovery-grade endpoint checks: due actions deferred
 # by a busy pane consume a separate durable consecutive-poll budget,
-# FM_TASK_INBOX_BUSY_MAX. At that bound the same escalation path surfaces a
-# stuck-busy reason without typing. A non-busy due check or acknowledgement
+# FM_TASK_INBOX_BUSY_MAX. At that bound the watcher checks for a read receipt
+# on the selected record immediately before requesting a stuck-busy wake.
+# A receipt present at that check skips that wake without advancing to a later
+# record or recording an escalation. Idle and unavailable recovery and
+# bookkeeping diagnostics still apply. A non-busy due check or completion
 # resets the budget. Fire-and-forget retries stay outside it. A positively
 # dead or missing endpoint escalates directly.
 # This library owns the schedule, durable budgets, and escalation marker.
@@ -62,6 +66,9 @@
 # writing the deduplication marker: normal polls surface a message once, while a
 # crash or marker failure may produce a rare duplicate rather than silently lose
 # a wake.
+# Before arming a replacement, fm-spawn.sh clears only the previous worker's
+# receipts for still-pending records so a previous read cannot suppress a
+# stuck-busy wake for the replacement.
 #
 # Retry ring for an existing fire-and-forget record bearing a retry mark:
 # while config/wait-no-turns is present, the due action after one grace period
@@ -310,7 +317,7 @@ fm_task_inbox_body() {  # <record-path>
 # bare shell) runs nothing; see the dead-pane note in the header. A
 # non-printable inbox name fails without output so terminal controls never
 # reach the pane's line discipline.
-fm_task_inbox_doorbell_line() {  # <record-path>
+fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
   local dir=${1%/*} abs name quoted LC_ALL=C
   abs=$(cd "$dir" 2>/dev/null && pwd) || abs=$dir
   abs=${abs%/handled}
@@ -319,8 +326,11 @@ fm_task_inbox_doorbell_line() {  # <record-path>
     ''|*[![:print:]]*) return 1 ;;
   esac
   quoted=$(printf '%s' "$name" | sed "s/'/'\\\\''/g")
-  printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox, read and act on each in numeric order, then mv each into its handled/." \
-    "$quoted"
+  if [ "${2:-}" = legacy ]; then
+    printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox, read and act on each in numeric order, then mv each into its handled/." "$quoted"
+  else
+    printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in inbox '%s'. Read in numeric order, touch \"\$FM_TASK_INBOX/handled/NNN.msg.read\" before acting, then mv NNN.msg into its handled/." "$quoted"
+  fi
 }
 
 # Ring the doorbell, best-effort: one endpoint-liveness pre-check, one advisory
@@ -330,7 +340,7 @@ fm_task_inbox_doorbell_line() {  # <record-path>
 # other than our own doorbell (the watcher re-rings later), 2 the backend send
 # failed, 3 skipped because the endpoint is positively dead or missing (nothing
 # typed; recovery owns the record). No return value is delivery proof; the
-# acknowledgement move is the only delivery signal.
+# worker's read receipt is independent of doorbell submission.
 # The skip is deliberately narrow: only an exact `pending` verdict can defer,
 # because there our Enter could submit someone's real half-typed content.
 # `pending-unproven` and `unknown` still ring - the worst outcome is a garbled
@@ -352,9 +362,11 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
   cstate=$(fm_backend_composer_state "$backend" "$target" "$label" 2>/dev/null) || cstate=unknown
   case "$cstate" in
     pending)
-      fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" \
-        && [ "$(fm_backend_busy_state "$backend" "$target" 2>/dev/null)" != busy ] \
-        || return 1
+      if ! fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label"; then
+        line=$(fm_task_inbox_doorbell_line "$rec" legacy) || return 2
+        fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 1
+      fi
+      [ "$(fm_backend_busy_state "$backend" "$target" 2>/dev/null)" != busy ] || return 1
       fm_backend_send_key "$backend" "$target" Enter "$label" >/dev/null 2>&1 || return 2
       sleep 0.3
       fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 0
@@ -397,6 +409,23 @@ fm_task_inbox_is_fire_and_forget() {  # <record-path>
     $0 == "delivery=fire-and-forget" { found=1 }
     END { exit(found ? 0 : 1) }
   ' "$rec"
+}
+
+fm_task_inbox_has_read_receipt() {  # <record-path>
+  [ -f "${1%/*}/handled/${1##*/}.read" ]
+}
+
+fm_task_inbox_clear_pending_receipts() {  # <state-dir> <task-id>
+  local dir rec
+  dir=$(fm_task_inbox_dir "$1" "$2")
+  [ ! -L "$dir" ] && [ ! -L "$dir/handled" ] || return 1
+  [ -d "$dir/handled" ] || return 0
+  for rec in "$dir"/*.msg; do
+    [ -f "$rec" ] && [ ! -L "$rec" ] || continue
+    fm_task_inbox_seq_of "${rec##*/}" >/dev/null || continue
+    fm_task_inbox_has_read_receipt "$rec" || continue
+    rm -f -- "$dir/handled/${rec##*/}.read" || return 1
+  done
 }
 
 # Oldest escalation-tracked unhandled record, or fail when none is due.

@@ -718,7 +718,7 @@ Refresh it by hand in an isolated lab session from `bin/fm-herdr-lab.sh`, and re
 
 ## Steering-inbox doorbell
 
-The steering channel's one behavioral assumption - a real worker agent follows the constant self-describing doorbell line (list the inbox, read and act on its records in numeric order, then `mv` each into `handled/`) - was verified on 2026-08-23 against every installed verified harness, on tmux 3.6a, macOS arm64, on an isolated private socket, driving the REAL `bin/fm-send.sh` end to end (durable record plus doorbell, with one mid-wait re-ring playing the watcher's role).
+On 2026-08-23, every installed verified harness followed the then-current doorbell on tmux 3.6a, macOS arm64, on an isolated private socket, driving `bin/fm-send.sh` end to end (durable record plus doorbell, with one mid-wait re-ring playing the watcher's role).
 
 That tmux-hosted doorbell guard was retired with the tmux backend.
 Observed output excerpt for retained harnesses:
@@ -731,13 +731,11 @@ ok - pi (0.84.1): the doorbell reached a real worker, which acted and acked with
 
 The three retained harnesses in that run honored the doorbell contract with real model turns: each listed the inbox named by the doorbell, read its record, executed the instruction inside it, and acknowledged with the atomic `mv`.
 The run also established the rationale for the advisory pre-check: a doorbell into an ambiguous composer is a recoverable constant line, while skipping on ambiguity would starve steering for any harness the classifier cannot positively identify.
-The current pending-composer ring contract is owned by `bin/fm-task-inbox-lib.sh`.
-The portable ladder and enqueue regressions in `tests/fm-task-inbox.test.sh` and `tests/fm-send-inbox.test.sh` cover the harness-independent path.
+The [current steering inbox contract](../../bin/fm-task-inbox-lib.sh) defines the doorbell and receipt behavior.
+The portable regressions in `tests/fm-task-inbox.test.sh`, `tests/fm-send-inbox.test.sh`, and `tests/fm-control-relaunch.test.sh` cover the harness-independent path.
 Until a Herdr-hosted replacement exists, re-prove the doorbell contract after any harness upgrade by hand in an isolated lab session from `bin/fm-herdr-lab.sh`.
+When refreshing the live evidence, verify that the worker writes the read receipt before acting and completes the instruction with the move into `handled/`.
 
-The doorbell no longer prints the inbox's absolute path, so its length no longer grows with the home's depth.
-It names the inbox as `"$FM_TASK_INBOX"`, which `bin/fm-spawn.sh` exports into every launch as the absolute `state/<task>.inbox` path, followed by the short `<task>.inbox` name; the brief's full path remains the fallback for a worker launched without that export.
-That current shape, with `FM_TASK_INBOX` exported and no brief, has not yet been recorded live here.
 The run below, on 2026-09-30 on tmux 3.6, Linux (WSL2), with the retired guard, covered the earlier brief-primed shape, whose doorbell named only the short `<task>.inbox` name and whose guard gave each worker the brief's steering-inbox sentence before the steer:
 
 ```text
@@ -1555,5 +1553,5 @@ Lab teardown completed with exit `0`, including the default-session tripwire.
 The zero grace accelerates only the experiment; the normal grace remains unchanged.
 Without Firstmate's hooks, Herdr reported the question panel as `blocked`, which did not classify as busy; that is a different path and does not establish this regression.
 
-This live proof covers the watcher and queue boundary.
+This live proof covers the watcher and queue boundary for an instruction the worker had yet to open.
 Repeat the hooked-worker check above before publication if watcher or task-inbox busy code changes; `bin/fm-test-run.sh tests/fm-task-inbox.test.sh` refreshes the portable ladder regressions.
