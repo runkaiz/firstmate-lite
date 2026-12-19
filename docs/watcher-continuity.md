@@ -146,7 +146,7 @@ So a finished, hung, or identity-mismatched claim cannot suppress that recovery 
 
 The recovery-episode contract below owns once-per-generation announcement.
 A handling successor does not re-announce.
-It enters its poll loop immediately and keeps scanning signals, stale panes, and checks.
+It enters its poll loop immediately and keeps scanning signals, stale panes, checks, and [worker context during unattended turns](architecture.md#event-driven-supervision).
 
 ### Manual recovery and other harnesses
 

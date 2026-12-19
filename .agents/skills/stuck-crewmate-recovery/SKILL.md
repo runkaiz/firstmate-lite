@@ -69,7 +69,7 @@ A worker whose context window is filling is healthy, and is replaced with a fres
 `bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`.
 A worker that can read its own use reports the crossing once through the status log, which wakes the supervisor.
 Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.
-During an unattended turn, a watcher `stale:` wake can report a worker's context use when the runtime shows a readable figure (see [event-driven supervision](../../../docs/architecture.md#event-driven-supervision)).
+See [event-driven supervision](../../../docs/architecture.md#event-driven-supervision) for when the watcher emits a context `stale:` wake.
 When a worker reads `unknown`, judge from how long it has run and how many rounds it has taken.
 
 Act on a worker's threshold report, a watcher context wake, or a reading at or above 50 percent.

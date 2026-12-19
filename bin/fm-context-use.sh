@@ -7,7 +7,8 @@
 # worker, starts a session server, or writes anything.
 # `unknown` with exit 0 means no reliable reading: the endpoint is gone, the
 # runtime is unrecognized, or its reading is absent. It is never a guess.
-# With --busy, a reading also requires positive semantic busy evidence.
+# With --busy, return a reading only for a Herdr worker with positive busy evidence.
+# Use the semantic busy record when present and passive Herdr activity when absent.
 #
 # This file owns the per-runtime parsing. docs/verification/runtime-backends.md
 # ("Worker context use") records the evidence behind each shape:
