@@ -928,6 +928,7 @@ test_workers_wait_without_spending_turns() {
     waiting="$home/waiting-$kind.md"
     sed -n '/^# Waiting$/,/^# Firstmate instruction inbox$/p' "$brief" > "$waiting"
     assert_grep "end your turn at once" "$waiting" "$kind: a decision wait must end the turn"
+    # shellcheck disable=SC2016 # Backticks are literal generated brief text.
     assert_grep 'use rule 4 to run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`' "$waiting" \
       "$kind: external wait examples must defer execution to rule 4"
     assert_no_grep "blocking shell command" "$waiting" "$kind: Waiting overrides Claude Code background waits"
