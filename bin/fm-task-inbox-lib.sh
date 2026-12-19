@@ -311,7 +311,7 @@ fm_task_inbox_body() {  # <record-path>
 # bare shell) runs nothing; see the dead-pane note in the header. A
 # non-printable inbox name fails without output so terminal controls never
 # reach the pane's line discipline.
-fm_task_inbox_doorbell_line() {  # <record-path>
+fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
   local dir=${1%/*} abs name quoted LC_ALL=C
   abs=$(cd "$dir" 2>/dev/null && pwd) || abs=$dir
   abs=${abs%/handled}
@@ -320,8 +320,11 @@ fm_task_inbox_doorbell_line() {  # <record-path>
     ''|*[![:print:]]*) return 1 ;;
   esac
   quoted=$(printf '%s' "$name" | sed "s/'/'\\\\''/g")
-  printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox. Read in numeric order, touch handled/NNN.msg.read before acting, then mv NNN.msg into handled/." \
-    "$quoted"
+  if [ "${2:-}" = legacy ]; then
+    printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox, read and act on each in numeric order, then mv each into its handled/." "$quoted"
+  else
+    printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox. Read in numeric order, touch \"\$FM_TASK_INBOX/handled/NNN.msg.read\" before acting, then mv NNN.msg into its handled/." "$quoted"
+  fi
 }
 
 # Ring the doorbell, best-effort: one endpoint-liveness pre-check, one advisory
@@ -353,9 +356,11 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
   cstate=$(fm_backend_composer_state "$backend" "$target" "$label" 2>/dev/null) || cstate=unknown
   case "$cstate" in
     pending)
-      fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" \
-        && [ "$(fm_backend_busy_state "$backend" "$target" 2>/dev/null)" != busy ] \
-        || return 1
+      if ! fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label"; then
+        line=$(fm_task_inbox_doorbell_line "$rec" legacy) || return 2
+        fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 1
+      fi
+      [ "$(fm_backend_busy_state "$backend" "$target" 2>/dev/null)" != busy ] || return 1
       fm_backend_send_key "$backend" "$target" Enter "$label" >/dev/null 2>&1 || return 2
       sleep 0.3
       fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 0

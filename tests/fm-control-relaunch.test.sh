@@ -706,6 +706,8 @@ test_relaunch_appends_the_progress_note_to_the_instructions() {
     "the Firstmate-worktree relaunch did not distinguish its inbox from cross-home state"
   assert_grep 'handled/NNN.msg.read' "$launch_brief" \
     "the replacement worker did not get the read receipt rule"
+  assert_grep 'Follow the receipt and completion instructions in the Current worker role contract' "$brief" \
+    "the relaunch progress note did not refer the worker to its inbox procedure"
   pass "fm-control relaunch: progress and the Firstmate-worktree worker identity reach the replacement"
 }
 

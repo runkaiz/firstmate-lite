@@ -125,7 +125,7 @@ test_write_is_durable_and_exact() {
   assert_contains "$doorbell" "list \"\$FM_TASK_INBOX\"/*.msg" "doorbell should list all unhandled records through FM_TASK_INBOX"
   assert_contains "$doorbell" "'t1.inbox' steering inbox" "doorbell should quote and name the inbox"
   assert_contains "$doorbell" "numeric order" "doorbell should require ordered processing"
-  assert_contains "$doorbell" "touch handled/NNN.msg.read before acting, then mv NNN.msg into handled/" \
+  assert_contains "$doorbell" 'touch "$FM_TASK_INBOX/handled/NNN.msg.read" before acting, then mv NNN.msg into its handled/' \
     "doorbell should distinguish reading from completing a steer"
   assert_contains "$doorbell" "Firstmate instruction waiting" "doorbell should be self-describing"
   case "$doorbell" in
@@ -305,7 +305,7 @@ SH
 # rings. Our own exact doorbell is submitted instead; any other pending text
 # still skips untouched; and a lost Enter after typing gets one retry.
 test_ring_submits_its_own_stuck_doorbell() {
-  local harness=$1 dir state rec doorbell log composer drops rc other
+  local harness=$1 dir state rec doorbell log composer drops rc other legacy
   dir="$TMP_ROOT/ring-stuck-$harness"
   state="$dir/state"
   mkdir -p "$state"
@@ -333,7 +333,14 @@ test_ring_submits_its_own_stuck_doorbell() {
     || fail "the retry Enter should submit the stuck doorbell once, not retype it:"$'\n'"$(cat "$log")"
   [ ! -s "$composer" ] || fail "a lost Enter left the stuck doorbell unsubmitted"
 
-  for other in 'a half-typed draft' "$doorbell and a draft"; do
+  legacy=": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your 't1.inbox' steering inbox, read and act on each in numeric order, then mv each into its handled/."
+  : > "$log"; printf '%s' "$legacy" > "$composer"; echo 1 > "$drops"
+  rc=0; ring || rc=$?
+  [ "$rc" = 0 ] || fail "a pending pre-upgrade doorbell should be submitted, got rc $rc"
+  [ "$(cat "$log")" = "SUBMIT: $legacy" ] || fail "the retry did not submit the pre-upgrade doorbell once"
+  [ ! -s "$composer" ] || fail "the pre-upgrade doorbell was left in the composer"
+
+  for other in 'a half-typed draft' "$doorbell and a draft" "${legacy/t1.inbox/t2.inbox}"; do
     : > "$log"; printf '%s' "$other" > "$composer"
     rc=0; ring || rc=$?
     [ "$rc" = 1 ] || fail "other pending text should skip the ring, got rc $rc for: $other"
@@ -812,11 +819,22 @@ test_watcher_receipt_during_check() {
       watcher_capture() { WATCHER_CAPTURE=; }
       window_is_busy() { return 0; }
       fm_task_inbox_record_busy() {
-        : > "$receipt"
-        [ "$mode" != busy-error ] || return 1
+        if [ "$mode" = busy-error ]; then
+          : > "$receipt"
+          return 1
+        fi
         printf 2
       }
+      fm_lock_acquire_wait() {
+        fm_lock_try_acquire "$1" || return 1
+        if [ "$mode" = busy ] && [ "$1" = "$FM_WAKE_QUEUE_LOCK" ]; then
+          : > "$receipt"
+        fi
+      }
       inbox_steer_check fm-test:wt1:p1 t1
+      if [ "$mode" = busy ]; then
+        [ ! -e "$FM_WAKE_QUEUE_LOCK" ] && [ ! -L "$FM_WAKE_QUEUE_LOCK" ]
+      fi
     ' _ "$WATCH" "$mode" "${rec%/*}/handled/${rec##*/}.read" > "$dir/check.out" 2>&1 \
     || fail "$mode watcher check failed: $(cat "$dir/check.out")"
   [ -f "${rec%/*}/handled/${rec##*/}.read" ] || fail "$mode did not create a late receipt"
