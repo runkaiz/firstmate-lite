@@ -1,0 +1,25 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51/data/receipt-unavailable/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51
+notice: receipt-unavailable ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 5f76189)
+HEAD is now at 5f76189 initial
+native allocation task=receipt-unavailable source_ref=refs/heads/main base=5f761891408c028e166d93c354e40fc175e473e6 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/copies/receipt-unavailable/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned receipt-unavailable harness=pi kind=ship mode=local-only yolo=on window=fm-lab-receipts-2093418-4228:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/copies/receipt-unavailable/worktree
+Real Pi worker registered as done in w2:p2.
+=== An instruction with a receipt still needs recovery when the worker exits ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51/state/receipt-unavailable.inbox/001.msg and the watcher will re-ring
+Lab worker pane w2:p2 was closed with 001.msg and its receipt still present.
+-rw-------. 1 runkai runkai 108 Dec 18 16:56 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51/state/receipt-unavailable.inbox/001.msg
+-rw-r--r--. 1 runkai runkai   0 Dec 18 16:56 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51/state/receipt-unavailable.inbox/handled/001.msg.read
+stale: fm-lab-receipts-2093418-4228:w2:p2 (unread firstmate instruction: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51/state/receipt-unavailable.inbox/001.msg is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker)
+1797641773	1	stale	fm-lab-receipts-2093418-4228:w2:p2	stale: fm-lab-receipts-2093418-4228:w2:p2 (unread firstmate instruction: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.5YqTlq/fm-lab.smsZ51/state/receipt-unavailable.inbox/001.msg is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker)

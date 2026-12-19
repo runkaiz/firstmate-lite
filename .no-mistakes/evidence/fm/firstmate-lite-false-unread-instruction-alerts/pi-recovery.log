@@ -1,0 +1,38 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/data/receipt-edges/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP
+notice: receipt-edges ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 092c13b)
+HEAD is now at 092c13b initial
+native allocation task=receipt-edges source_ref=refs/heads/main base=092c13be893473eb40743c0529c0f17e1a95d86a worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/copies/receipt-edges/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned receipt-edges harness=pi kind=ship mode=local-only yolo=on window=fm-lab-receipts-2021871-1403:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/copies/receipt-edges/worktree
+Real Pi worker registered as done in w2:p2.
+=== A pre-upgrade doorbell draft for another inbox stays unsubmitted ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.inbox/001.msg and the watcher will re-ring
+The foreign draft stayed pending and 001.msg was durably queued.
+=== A pre-upgrade draft for this inbox is submitted on a re-ring ===
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.turn-ended
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/commit-msg': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/applypatch-msg': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/pre-applypatch': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/post-applypatch': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/pre-commit': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/pre-merge-commit': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/prepare-commit-msg': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/post-commit': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/pre-rebase': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/post-checkout': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/post-merge': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/pre-push': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/post-rewrite': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/pre-auto-gc': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.sLRuPo/fm-lab.1a6avP/state/receipt-edges.git-hooks/sendemail-validate': Permission denied

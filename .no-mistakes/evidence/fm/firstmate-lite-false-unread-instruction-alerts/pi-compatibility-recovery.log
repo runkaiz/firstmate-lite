@@ -1,0 +1,23 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.dSu8F6/fm-lab.lQwxNq/data/receipt-edges/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.dSu8F6/fm-lab.lQwxNq
+notice: receipt-edges ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 3dac180)
+HEAD is now at 3dac180 initial
+native allocation task=receipt-edges source_ref=refs/heads/main base=3dac180f61efb7a5379f3cfdaf1d7a827691705b worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.dSu8F6/copies/receipt-edges/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned receipt-edges harness=pi kind=ship mode=local-only yolo=on window=fm-lab-receipts-2048782-8911:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.dSu8F6/copies/receipt-edges/worktree
+Real Pi worker registered as done in w2:p2.
+=== A pre-upgrade doorbell draft for another inbox stays unsubmitted ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.dSu8F6/fm-lab.lQwxNq
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.dSu8F6/fm-lab.lQwxNq/state/receipt-edges.inbox/001.msg and the watcher will re-ring
+The foreign draft stayed pending and 001.msg was durably queued.
+=== A pre-upgrade draft for this inbox is submitted on a re-ring ===
+stale: fm-lab-receipts-2048782-8911:w2:p2 (unread firstmate instruction: stuck-busy after 2 consecutive busy-deferred due doorbells; /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.dSu8F6/fm-lab.lQwxNq/state/receipt-edges.inbox/001.msg stays unhandled and no doorbell was typed; inspect the worker)

@@ -1,0 +1,39 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/data/receipt-replace/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu
+notice: receipt-replace ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 9717bea)
+HEAD is now at 9717bea initial
+native allocation task=receipt-replace source_ref=refs/heads/main base=9717bea9162c6330218934d396c218877f03cf21 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/copies/receipt-replace/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned receipt-replace harness=pi kind=ship mode=local-only yolo=on window=fm-lab-receipts-2065298-262:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/copies/receipt-replace/worktree
+Real Pi worker registered as done in w2:p2.
+=== Operator relaunches a worker that previously opened an instruction ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/001.msg and the watcher will re-ring
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/002.msg and the watcher will re-ring
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+notice: receipt-replace ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+relaunched receipt-replace harness=pi from=pi model=default effort=low backend=herdr endpoint=fm-lab-receipts-2065298-262:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/copies/receipt-replace/worktree
+Old read receipt for 002.msg is absent after replacement.
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/002.msg: OK
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/handled/001.msg: OK
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/handled/001.msg.read: OK
+First, check your instruction inbox: list /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/*.msg.
+Follow the receipt and completion instructions in the Current worker role contract
+for each message in numeric order. A steer sent before the relaunch survives there.
+v1 gen=g1797641707.2073123.16828 seq=4 state=busy source=pi-ext event=agent-start ts=1797641720.632389 started=1797641720.632389 jobs=-1
+stale: fm-lab-receipts-2065298-262:w2:p2 (unread firstmate instruction: stuck-busy after 2 consecutive busy-deferred due doorbells; /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/002.msg stays unhandled and no doorbell was typed; inspect the worker)
+1797641725	1	stale	fm-lab-receipts-2065298-262:w2:p2	stale: fm-lab-receipts-2065298-262:w2:p2 (unread firstmate instruction: stuck-busy after 2 consecutive busy-deferred due doorbells; /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.QJBE8S/fm-lab.f39Tdu/state/receipt-replace.inbox/002.msg stays unhandled and no doorbell was typed; inspect the worker)

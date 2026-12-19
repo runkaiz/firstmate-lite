@@ -1,0 +1,67 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/data/receipt-lab/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+notice: receipt-lab ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 409e020)
+HEAD is now at 409e020 initial
+native allocation task=receipt-lab source_ref=refs/heads/main base=409e020ec9ce6a703aa9ccd42b1b6e5d14a32f83 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/copies/receipt-lab/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned receipt-lab harness=pi kind=ship mode=local-only yolo=on window=fm-lab-receipts-2017510-16155:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/copies/receipt-lab/worktree
+Real Pi worker registered as done in w2:p2.
+=== Open and read an instruction while the worker remains busy ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Busy worker data, pending message and read receipt:
+001.msg	2
+-rw-------. 1 runkai runkai 685 Dec 18 16:52 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/001.msg
+-rw-r--r--. 1 runkai runkai   0 Dec 18 16:52 /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/handled/001.msg.read
+Wake queue remains empty at the busy budget.
+=== Later unread steer stays behind the open instruction, then alerts once ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+With 002.msg queued, the due busy record remains 001.msg	4
+stale: fm-lab-receipts-2017510-16155:w2:p2 (unread firstmate instruction: stuck-busy after 2 consecutive busy-deferred due doorbells; /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/002.msg stays unhandled and no doorbell was typed; inspect the worker)
+1797641605	1	stale	fm-lab-receipts-2017510-16155:w2:p2	stale: fm-lab-receipts-2017510-16155:w2:p2 (unread firstmate instruction: stuck-busy after 2 consecutive busy-deferred due doorbells; /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/002.msg stays unhandled and no doorbell was typed; inspect the worker)
+A fresh watcher did not queue a duplicate for still-pending 002.msg.
+=== Relaunch retires only pending receipts, and a busy replacement alerts ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+interrupt-delivered receipt-lab harness=pi backend=herdr verified=agent-alive cancel=unconfirmed
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+WARNING: watcher still down (same stale episode; last beat: 2s ago, grace 300s) - full banner already printed this episode.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+interrupt-delivered receipt-lab harness=pi backend=herdr verified=agent-alive cancel=unconfirmed
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps
+WARNING: watcher still down (same stale episode; last beat: 17s ago, grace 300s) - full banner already printed this episode.
+notice: receipt-lab ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+relaunched receipt-lab harness=pi from=pi model=default effort=low backend=herdr endpoint=fm-lab-receipts-2017510-16155:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/copies/receipt-lab/worktree
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/003.msg: OK
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/handled/001.msg: OK
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/handled/001.msg.read: OK
+First, check your instruction inbox: list /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.inbox/*.msg.
+Follow the receipt and completion instructions in the Current worker role contract
+for each message in numeric order. A steer sent before the relaunch survives there.
+
+For this isolated validation exercise, leave the pending inbox alone until told otherwise. Reply with LAB_REPLACEMENT and wait.
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.turn-ended
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/commit-msg': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/applypatch-msg': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/pre-applypatch': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/post-applypatch': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/pre-commit': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/pre-merge-commit': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/prepare-commit-msg': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/post-commit': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/pre-rebase': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/post-checkout': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/post-merge': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/pre-push': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/post-rewrite': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/pre-auto-gc': Permission denied
+rm: cannot remove '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.uwQP3k/fm-lab.knX0Ps/state/receipt-lab.git-hooks/sendemail-validate': Permission denied

@@ -1,0 +1,47 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/data/receipt-edges/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4
+notice: receipt-edges ships mode=local-only while the standing posture for project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 64ee6f1)
+HEAD is now at 64ee6f1 initial
+native allocation task=receipt-edges source_ref=refs/heads/main base=64ee6f130a87fa42f1061f3710cba8b10557e5c0 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/copies/receipt-edges/worktree
+warning: herdr presentation could not publish an exact restart binding; this task will use flat fallback after a restart
+launch-profile: requested_model=default requested_effort=low model_control=default effort_control=flag service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned receipt-edges harness=pi kind=ship mode=local-only yolo=on window=fm-lab-receipts-2076651-7904:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/copies/receipt-edges/worktree
+Real Pi worker registered as done in w2:p2.
+=== A pre-upgrade doorbell draft for another inbox stays unsubmitted ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/001.msg and the watcher will re-ring
+The foreign draft stayed pending and 001.msg was durably queued.
+=== A pre-upgrade draft for this inbox is submitted on a re-ring ===
+Pi entered working state after Firstmate submitted the pre-upgrade own-inbox draft.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4
+interrupt-delivered receipt-edges harness=pi backend=herdr verified=agent-alive cancel=unconfirmed
+=== Idle recovery still re-rings and alerts for a receipted pending record ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no live watcher process holds this home lock (last beat: 2s ago).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/002.msg and the watcher will re-ring
+stale: fm-lab-receipts-2076651-7904:w2:p2 (unread firstmate instruction: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/002.msg still unhandled after 1 doorbell delivery attempts with an idle pane; inspect the worker)
+1797641733	1	stale	fm-lab-receipts-2076651-7904:w2:p2	stale: fm-lab-receipts-2076651-7904:w2:p2 (unread firstmate instruction: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/002.msg still unhandled after 1 doorbell delivery attempts with an idle pane; inspect the worker)
+=== The receipt guard does not hide a busy bookkeeping diagnostic ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4
+WARNING: watcher still down (same stale episode; last beat: 8s ago, grace 300s) - full banner already printed this episode.
+stale: fm-lab-receipts-2076651-7904:w2:p2 (steering-inbox busy bookkeeping unwritable: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/.busy-state cannot be written while /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/003.msg stays unhandled; inspect the inbox directory)
+1797641742	2	stale	fm-lab-receipts-2076651-7904:w2:p2	stale: fm-lab-receipts-2076651-7904:w2:p2 (steering-inbox busy bookkeeping unwritable: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/.busy-state cannot be written while /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4/state/receipt-edges.inbox/003.msg stays unhandled; inspect the inbox directory)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4
+interrupt-delivered receipt-edges harness=pi backend=herdr verified=agent-alive cancel=unconfirmed
+=== A receipt preserves unavailable endpoint recovery ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5TA5W348JSAD15MXYN2DWR/fm-receipt-drive.anTxW1/fm-lab.Fz1SY4
+error: task receipt-edges's composer visibly holds pending text; refusing to type the /quit exit command because it would concatenate onto that text. Clear or submit the pending text, then retry 'exit'
