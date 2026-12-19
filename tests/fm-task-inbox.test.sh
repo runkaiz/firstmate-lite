@@ -827,13 +827,14 @@ test_watcher_receipt_during_check() {
       }
       fm_lock_acquire_wait() {
         fm_lock_try_acquire "$1" || return 1
-        if [ "$mode" = busy ] && [ "$1" = "$FM_WAKE_QUEUE_LOCK" ]; then
+        if [ "$mode" = busy ] && [ "$1" = "$STATE/.watcher-down.lock" ]; then
           : > "$receipt"
         fi
       }
       inbox_steer_check fm-test:wt1:p1 t1
       if [ "$mode" = busy ]; then
-        [ ! -e "$FM_WAKE_QUEUE_LOCK" ] && [ ! -L "$FM_WAKE_QUEUE_LOCK" ]
+        [ ! -e "$FM_WAKE_QUEUE_LOCK" ] && [ ! -L "$FM_WAKE_QUEUE_LOCK" ] &&
+          [ ! -e "$STATE/.watcher-down.lock" ] && [ ! -L "$STATE/.watcher-down.lock" ]
       fi
     ' _ "$WATCH" "$mode" "${rec%/*}/handled/${rec##*/}.read" > "$dir/check.out" 2>&1 \
     || fail "$mode watcher check failed: $(cat "$dir/check.out")"
@@ -847,6 +848,8 @@ test_watcher_receipt_during_check() {
       ;;
     busy)
       [ ! -s "$queue" ] || fail "$mode alerted after the receipt arrived"
+      [ ! -e "$queue.seq" ] || fail "suppression allocated a wake sequence"
+      [ ! -e "$dir/state/.watcher-down" ] || fail "suppression published a recovery marker"
       [ ! -e "${rec%/*}/.escalated" ] || fail "$mode marked escalation after the receipt arrived"
       ;;
   esac

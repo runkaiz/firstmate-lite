@@ -396,14 +396,12 @@ inbox_steer_check() {  # <window> <task>
         return 0
       fi
       if [ "$stuck_busy" -eq 1 ]; then
-        fm_lock_acquire_wait "$FM_WAKE_QUEUE_LOCK" || exit 1
-        if fm_task_inbox_has_read_receipt "$rec"; then
-          fm_lock_release "$FM_WAKE_QUEUE_LOCK"
-          return 0
-        fi
-        fm_wake_append_locked stale "$w" "$reason" || append_rc=$?
-        fm_lock_release "$FM_WAKE_QUEUE_LOCK"
-        [ "$append_rc" -eq 0 ] || exit 1
+        fm_wake_append stale "$w" "$reason" fm_task_inbox_has_read_receipt "$rec" || append_rc=$?
+        case "$append_rc" in
+          0) ;;
+          3) return 0 ;;
+          *) exit 1 ;;
+        esac
       else
         fm_wake_append stale "$w" "$reason" || exit 1
       fi
