@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Usage: fm-review-page.sh open <html-file> [lavish open flags]
 #        fm-review-page.sh poll <html-file> [lavish poll flags]
-# Open prints the page URL.
+# Open prints only the URL on success and refuses user-ended sessions unless reopened.
 # Poll stays attached and preserves prompts, artifact failures and session
 # status, including final feedback. Use raw lavish-axi when you need the DOM
-# snapshot. Failures retain Lavish diagnostics and its exit status.
+# snapshot. Diagnostics go to stderr and Lavish errors keep their exit status.
 set -u
 
 usage() {

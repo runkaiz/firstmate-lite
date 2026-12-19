@@ -228,9 +228,8 @@ else
   [ "$READ_ONLY" -eq 1 ] || fm_guard_clear_stale_banner
 fi
 
-# Queued wakes are an independent hazard; warn whenever they are pending, even if
-# a watcher is alive. Kept after the banner so the no-watcher alarm reads first.
-# Dedup of the watcher-down banner never suppresses this warning.
+# Keep the independent queue warning after the banner so the no-watcher alarm
+# reads first. The caller's queue-warning setting applies even when a watcher is alive.
 if "$queue_pending" && [ "${FM_GUARD_SUPPRESS_QUEUE_WARNING:-0}" != 1 ]; then
   if [ "$READ_ONLY" -eq 1 ]; then
     echo "WARNING: queued wakes pending - left untouched because this session lacks verified fleet-lock ownership." >&2
