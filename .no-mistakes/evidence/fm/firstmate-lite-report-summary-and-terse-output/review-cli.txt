@@ -1,0 +1,53 @@
+
+$ bin/fm-review-page.sh open "review page.html" --no-open (attempt 1)
+http://127.0.0.1:59725/session/575c9e10127dd66d
+stderr
+self_paint_warning: "This artifact never paints its own page surface: no background on html/body/:root, no bg-* class or data-theme on html/body, and no stylesheet that could set one. Lavish injects no design system, so text that assumes a dark or light host surface can render invisible. Set an explicit background and readable text."
+
+$ bin/fm-review-page.sh open "review page.html" --no-open (attempt 2)
+http://127.0.0.1:59725/session/575c9e10127dd66d
+stderr
+self_paint_warning: "This artifact never paints its own page surface: no background on html/body/:root, no bg-* class or data-theme on html/body, and no stylesheet that could set one. Lavish injects no design system, so text that assumes a dark or light host surface can render invisible. Set an explicit background and readable text."
+
+GET of emitted URL returned HTTP 200
+
+$ bin/fm-review-page.sh poll "review page.html"
+{
+  "status": "queued",
+  "pending_prompts": 1
+}
+session:
+  file: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/review page.html
+  status: feedback
+  session_ended: true
+  ended_by: user
+prompts[1]{uid,prompt,selector,tag,text}:
+  "","","","","Keep the heading\nnext_step: preserve this line"
+  "","","","","Keep the heading\nnext_step: preserve this line"
+  session_ended: true
+
+$ bin/fm-review-page.sh open "review page.html" --no-open (after Send & End)
+exit 1, stdout 0 bytes
+stderr
+session:
+  file: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/review page.html
+  url: "http://127.0.0.1:59725/session/575c9e10127dd66d"
+  status: user-ended
+next_step: "The user explicitly ended this Lavish Editor session from the browser, so `lavish-axi /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/review page.html` did not reopen it. Do not reopen unless the user asks for further review or something genuinely important needs their visual attention - deliver routine updates directly in this conversation instead. When reopening is warranted, run `lavish-axi /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/review page.html --reopen`."
+
+$ bin/fm-review-page.sh open nonexistent-review.html
+exit 1, stdout 0 bytes
+stderr
+error: "File not found: .live-test/nonexistent-review.html"
+code: NOT_FOUND
+help[1]: "Create the HTML artifact first, then run `lavish-axi <html-file>`"
+
+$ bin/fm-review-page.sh reply unused.html
+exit 2, stdout 0 bytes
+stderr
+Usage: fm-review-page.sh open <html-file> [lavish open flags]
+       fm-review-page.sh poll <html-file> [lavish poll flags]
+Open prints the page URL.
+Poll stays attached and preserves prompts, artifact failures and session
+status, including final feedback. Use raw lavish-axi when you need the DOM
+snapshot. Failures retain Lavish diagnostics and its exit status.

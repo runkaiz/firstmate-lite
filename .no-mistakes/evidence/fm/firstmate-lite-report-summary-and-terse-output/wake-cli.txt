@@ -1,0 +1,62 @@
+PROACTIVE MODE: on
+
+$ bin/fm-wake-drain.sh (first presentation)
+1797638282	1	heartbeat	first-notification	heartbeat: first-notification
+UNREAD STATUS (new since last drain, not re-printed after this presentation):
+notes note: review notes prepared
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+sample [key=budget] needs-decision: choose the budget
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+RECORD DIVERGENCE (answered in the status log, still held in the backlog - nothing was closed automatically):
+route-call [key=route-call] reads resolved in sample's status log but is still held for the captain: Choose a route
+RECORD DIVERGENCE: reconcile each one - record the captain's own words with bin/fm-captain-hold.sh answer <task> --decision-file <path>, or re-open the status decision when that resolution was not the captain's word.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 575591.1797638282.eyARtY
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  Pending work needs supervision, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+$ bin/fm-wake-drain.sh (retry before acknowledgement)
+1797638282	1	heartbeat	first-notification	heartbeat: first-notification
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+sample [key=budget] needs-decision: choose the budget
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+RECORD DIVERGENCE (answered in the status log, still held in the backlog - nothing was closed automatically):
+route-call [key=route-call] reads resolved in sample's status log but is still held for the captain: Choose a route
+RECORD DIVERGENCE: reconcile each one - record the captain's own words with bin/fm-captain-hold.sh answer <task> --decision-file <path>, or re-open the status decision when that resolution was not the captain's word.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 575591.1797638282.eyARtY
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+
+$ bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 575591.1797638282.eyARtY
+
+$ bin/fm-wake-drain.sh (after acknowledging first row, with a newer queued row)
+1797638283	2	heartbeat	second-notification	heartbeat: second-notification
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+sample [key=budget] needs-decision: choose the budget
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+RECORD DIVERGENCE (answered in the status log, still held in the backlog - nothing was closed automatically):
+route-call [key=route-call] reads resolved in sample's status log but is still held for the captain: Choose a route
+RECORD DIVERGENCE: reconcile each one - record the captain's own words with bin/fm-captain-hold.sh answer <task> --decision-file <path>, or re-open the status decision when that resolution was not the captain's word.
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 575591.1797638282.eyARtY
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+
+$ bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 575591.1797638282.eyARtY
+
+$ bin/fm-wake-drain.sh (after both acknowledgements)
+OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):
+sample [key=budget] needs-decision: choose the budget
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+RECORD DIVERGENCE (answered in the status log, still held in the backlog - nothing was closed automatically):
+route-call [key=route-call] reads resolved in sample's status log but is still held for the captain: Choose a route
+RECORD DIVERGENCE: reconcile each one - record the captain's own words with bin/fm-captain-hold.sh answer <task> --decision-file <path>, or re-open the status decision when that resolution was not the captain's word.
+
+$ bin/fm-supervision-instructions.sh --harness codex | grep "PROACTIVE MODE"
+PROACTIVE MODE: on
+
+$ bin/fm-wake-drain.sh --full-context
+exit 2, stdout 0 bytes
+stderr
+usage: fm-wake-drain.sh [--ack-through SEQUENCE --recovery-generation GENERATION]

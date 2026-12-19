@@ -1,0 +1,77 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.boAJoU/data/report-ship/brief.md (ship, mode=local-only)
+spawned report-ship harness=codex kind=ship mode=local-only yolo=off window=fm-lab-report-proof-704441-21197:w1:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/copies-clean-proof/report-ship/worktree
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.boAJoU/data/report-scout/brief.md (scout)
+spawned report-scout harness=codex kind=scout window=fm-lab-report-proof-704441-21197:w1:p3 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/copies-clean-proof/report-scout/worktree
+
+Fresh ship launch, prompt read from live Codex process via Herdr pane process-info
+Start every report you write with the fixed heading `## Summary` on its first line.
+Keep the section to 15 lines or fewer, including the heading.
+State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.
+Put supporting detail under later headings.
+
+Fresh scout launch, prompt read from live Codex process via Herdr pane process-info
+Start every report you write with the fixed heading `## Summary` on its first line.
+Keep the section to 15 lines or fewer, including the heading.
+State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.
+Put supporting detail under later headings.
+
+Fresh ship launch, worker-generated report
+## Summary
+
+Verdict — Pass. The README identifies this sample as a project for report validation.
+Owner decisions — None.
+Review — `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.boAJoU/data/report-ship/review.md`
+
+## Details
+
+`README.md`, line 1, reads “Sample project for report validation.”
+
+Review artifact body
+Pass — The report accurately quotes the full README.md.
+
+Fresh scout launch, worker-generated report
+## Summary
+
+Pass. The README confirms the sample project's purpose.
+Captain decisions needed — none.
+Review file — `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.boAJoU/data/report-scout/review.md`
+
+## Details
+
+I ran `cat -n README.md`. The only line, `README.md:1`, reads “Sample project for report validation.”
+
+I recommend closing this smoke check without project changes.
+
+Review artifact body
+Pass. The report matches README.md line 1 and leaves no decisions open.
+
+Seeded an authored brief and staged launch brief with no summary policy.
+
+$ bin/fm-control.sh report-scout relaunch --note "Write the sample report from the saved brief."
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.boAJoU
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.boAJoU
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+relaunched report-scout harness=codex from=codex model=default effort=default backend=herdr endpoint=fm-lab-report-proof-704441-21197:w1:p3 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/copies-clean-proof/report-scout/worktree
+
+The authored brief content was preserved before the appended relaunch note.
+
+Replacement scout from legacy brief, prompt read from live Codex process via Herdr pane process-info
+Start every report you write with the fixed heading `## Summary` on its first line.
+Keep the section to 15 lines or fewer, including the heading.
+State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.
+Put supporting detail under later headings.
+
+Replacement scout from legacy brief, worker-generated report
+## Summary
+**Pass.** The sample README confirms the purpose of this report smoke check.
+Captain decisions needed: none.
+Review artifact: `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.boAJoU/data/report-scout/review.md`
+
+## Details
+I read the entire README with `cat -n README.md`. Its only line, `README.md:1`, reads “Sample project for report validation.”
+
+I recommend closing the smoke check. No project changes are needed. No browser MCP was available or required.
+
+Review artifact body
+Pass. The report matches README.md line 1 and leaves no open decisions.

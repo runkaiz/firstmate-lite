@@ -1,0 +1,45 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.Q1TJND/data/report-ship/brief.md (ship, mode=local-only)
+spawned report-ship harness=codex kind=ship mode=local-only yolo=off window=fm-lab-report-proof-687965-16574:w1:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/copies-protected/report-ship/worktree
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.Q1TJND/data/report-scout/brief.md (scout)
+spawned report-scout harness=codex kind=scout window=fm-lab-report-proof-687965-16574:w1:p3 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/copies-protected/report-scout/worktree
+
+Fresh ship launch, prompt read from live Codex process via Herdr pane process-info
+Start every report you write with the fixed heading `## Summary` on its first line.
+Keep the section to 15 lines or fewer, including the heading.
+State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.
+Put supporting detail under later headings.
+
+Fresh scout launch, prompt read from live Codex process via Herdr pane process-info
+Start every report you write with the fixed heading `## Summary` on its first line.
+Keep the section to 15 lines or fewer, including the heading.
+State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.
+Put supporting detail under later headings.
+
+Fresh ship launch, worker-generated report
+## Summary
+
+**Pass.** The sample project passed the README smoke check.
+No captain or owner decisions remain.
+Review artifact — [review.md](/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA5R84XBN9E6W2E5P718ADSX/.live-test/fm-lab.Q1TJND/data/report-ship/review.md)
+
+## Details
+
+Line 1 of `README.md` reads “Sample project for report validation.”
+
+Review artifact body
+Pass. The report accurately quotes the sample README.
+
+Fresh scout launch, worker-generated report
+## Summary
+**Pass.** The sample matches the report-validation smoke check.
+No captain decisions remain.
+Review artifact: 
+
+## Details
+I ran      1	Sample project for report validation.. Its only line, , reads “Sample project for report validation.”
+
+I recommend closing the check without project changes. No browser MCP tool was available or needed for this text review.
+
+Review artifact body
+Pass. README.md:1 confirms the sample is for report validation. No follow-up is needed.
+
