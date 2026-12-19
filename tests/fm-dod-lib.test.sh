@@ -533,8 +533,8 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
       "$flag: drive recovery must check daemon health before the CI handoff"
     assert_contains "$output" "A daemon failure confirmed by rule 7 takes precedence over reattachment and CI handoff." \
       "$flag: a confirmed daemon failure must stop both recovery paths"
-    assert_contains "$output" "If arming fails, report the error to Firstmate. Stop driving if it names an existing or uncertain registration." \
-      "$flag: CI ownership failures must stop the drive and reach Firstmate"
+    assert_contains "$output" "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff." \
+      "$flag: an interrupted CI arm without an ownership result must stop the drive and reach Firstmate"
     if [ -n "$previous_native" ]; then
       assert_equals "$previous_native" "$native" "$flag: native wait guidance changed with the flag"
     fi

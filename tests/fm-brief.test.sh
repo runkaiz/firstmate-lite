@@ -1477,7 +1477,7 @@ test_scaffold_size_budgets() {
     [ "$size" -le "$budget" ] \
       || fail "$kind scaffold with $flags flags is $size bytes, over its $budget-byte budget"
   done <<'ROWS'
-no-mistakes all 14700
+no-mistakes all 15229
 no-mistakes none 13922
 direct-PR all 9900
 direct-PR none 9000

@@ -361,7 +361,7 @@ CI-only handoff (always enabled, independent of proactive mode or wait configura
 Then do not reattach; delegate the next drive return using \`$ci_command\`.
 On confirmed listener success, append one \`paused [at=<epoch>]: CI wait delegated for <the PR URL arming printed>; waiting for the bound no-mistakes gate or outcome\` status and END YOUR TURN.
 Run no other drive, forge watch, inbox poll, timer or background monitor while that registration owns the wait.
-If arming fails, report the error to Firstmate. Stop driving if it names an existing or uncertain registration. Otherwise keep driving. Never claim an unconfirmed handoff.
+If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff.
 When firstmate returns the captured result, read it and resume the original run through its AXI commands; the capture never proves pipeline success.
 
 Two firstmate rules are absolute:
