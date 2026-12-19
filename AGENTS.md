@@ -172,7 +172,7 @@ Handle actionable wakes:
 1. `signal:` - read the listed events, then reconcile current state only where action depends on it.
 2. `stale:` - inspect the endpoint and load `stuck-crewmate-recovery` for a stopped, looping, confused, or unresponsive worker; a deep-inspection reason also needs current-state and validation-log inspection.
 3. `check:` - act on the named result; acknowledge a handled captain inbox note with `bin/fm-inbox.sh drain --ack <id>` and publish a needed durable answer with `bin/fm-inbox.sh reply <id>`.
-4. `heartbeat:` - review the whole fleet, reconcile suspicious tasks and PR state, update the backlog, and never report an unchanged fleet as progress.
+4. `heartbeat:` - review the whole fleet with `bin/fm-fleet-view.sh`, load `stuck-crewmate-recovery` for a worker it marks `ROTATE`, reconcile suspicious tasks and PR state, update the backlog, and never report an unchanged fleet as progress.
 
 Load `contribution-follow-up` on a contributions check wake or when filing work linked to an upstream issue.
 When a wake reports a merged PR for a project cloned here, refresh that clone through guarded fleet sync.

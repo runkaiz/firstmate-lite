@@ -11,6 +11,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend), [harness support](#harness-support), and the [browser MCP pin](#browser-mcp-pin-configbrowser-mcp) |
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
+| When to replace a worker whose context is filling | [Worker context rotation](#worker-context-rotation-configcontext-rotation-percent) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -344,6 +345,16 @@ The flag is a home-local preference; the shared [pause rules](../bin/fm-brief.sh
 Those rules also tell a Claude Code worker to use native background waits with or without the flag, including pipeline waits governed by the shared [no-mistakes driving block](../bin/fm-dod-lib.sh).
 They limit waiting on exit to jobs that finish on their own, so a worker waits on a long-lived service it must use (a server, runtime, or emulator) only until that service is ready, then stops it after use.
 The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
+
+## Worker context rotation (config/context-rotation-percent)
+
+The optional local, gitignored `config/context-rotation-percent` file sets the context-window percentage at which the fleet review marks a worker for replacement with a fresh session.
+It holds one integer from 1 to 99; an absent file means 50, and an invalid one warns and also means 50.
+Keep it below the roughly 70 percent ceiling in the [rotation policy](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation), which owns what happens at the threshold.
+Nothing is replaced automatically.
+
+A Claude worker's use is readable only when your own Claude Code status line prints a `ctx <N>%` cell from `.context_window.used_percentage`, either alone or separated from other cells by `|`; without one it reads `unknown`.
+The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each runtime is read.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)
 

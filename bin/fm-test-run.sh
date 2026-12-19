@@ -367,7 +367,7 @@ family_for_basename() {
     fm-review-diff.test.sh|fm-teardown.test.sh)
       printf '%s\n' pr-forge
       ;;
-    fm-bearings-snapshot.test.sh|fm-contributions.test.sh|\
+    fm-bearings-snapshot.test.sh|fm-context-use.test.sh|fm-contributions.test.sh|\
     fm-fleet-snapshot-view.test.sh)
       printf '%s\n' snapshot-bearings
       ;;

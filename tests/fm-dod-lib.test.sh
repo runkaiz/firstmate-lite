@@ -473,6 +473,8 @@ test_worker_role_requires_full_sources_and_conflict_escalation() {
   role=$(fm_brief_worker_role "$TMP_ROOT/state" source-rule "$ROOT")
   assert_contains "$role" 'Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.' \
     'worker contract permits coding from a summary or excerpt alone'
+  assert_contains "$role" 'when it first reaches 50%, then continue' \
+    'worker contract does not ask for a context-use status line at the threshold'
   assert_contains "$role" "Its requirements are authoritative over the instructions' summary" \
     'worker contract lost source authority'
   # shellcheck disable=SC2016 # Assert the literal protocol name in emitted instructions.

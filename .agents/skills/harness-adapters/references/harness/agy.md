@@ -12,6 +12,7 @@ Antigravity's `agy` TUI, verified end to end on 2026-09-10 with agy 1.2.0 on Lin
 | Busy state | Workers have no hook or plugin writer, so nothing is armed and no record is seeded; on Herdr the native `working` status classifies busy, and everywhere else the `agy-regex` rendered-tail fallback in `../../../../../bin/fm-busy-lib.sh` does. |
 | Rendered tail | Busy status row carries `esc to cancel` on the left; the idle row shows `? for shortcuts` instead. The `Generating...` word beside the braille spinner is free-floating output and is not a signal. |
 | Turn end | For workers, completion arrives through the worker status protocol and, on Herdr, the native return to `idle`. |
+| Context use | `ctx N%` label on the composer's closing rule; `../../../../../bin/fm-context-use.sh` owns the parsing. |
 | Exit | `/quit`, one Enter; the process exits. |
 | Interrupt | Single `Escape`, which prints the Interrupted row and leaves an idle composer with no repollution, so no clear key follows. |
 | Skill | No verified slash-skill form; use natural language. |

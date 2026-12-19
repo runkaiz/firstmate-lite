@@ -83,7 +83,8 @@
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-brief-heading-lib.sh"
 
 fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
-  local root=$3 inbox="$1/$2.inbox"
+  local root=$3 inbox="$1/$2.inbox" context_threshold
+  context_threshold=$("$(dirname "${BASH_SOURCE[0]}")/fm-context-use.sh" --threshold)
   cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
@@ -100,6 +101,9 @@ When this task works on Firstmate itself, the repository root `AGENTS.md` (also 
 Project instructions still govern the work wherever they do not conflict with this worker identity, including `CONTRIBUTING.md` and `firstmate-coding-guidelines` for Firstmate changes.
 Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.
 Its requirements are authoritative over the instructions' summary; if they conflict, stop and raise `needs-decision` through the task's status protocol rather than silently choosing either version.
+EOF
+  printf "If you can see your own context-window use, append one \`working\` status line giving the percentage when it first reaches %s%%, then continue; firstmate arranges a fresh session at a clean boundary.\n" "$context_threshold"
+  cat <<'EOF'
 
 Start every report you write with the fixed heading `## Summary` on its first line.
 Keep the section to 15 lines or fewer, including the heading.
