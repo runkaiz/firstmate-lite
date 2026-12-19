@@ -352,7 +352,11 @@ inbox_steer_check() {  # <window> <task>
   tail40=$WATCHER_CAPTURE
   if window_is_busy "$w" "$tail40"; then
     [ "$verb" != retry ] || return 0
-    fm_task_inbox_has_read_receipt "$rec" && return 0
+    if fm_task_inbox_has_read_receipt "$rec"; then
+      rec=$(fm_task_inbox_oldest_unhandled "$STATE" "$task" unread) || return 0
+      [ "$(fm_path_age "$rec")" -ge "$(fm_task_inbox_grace_secs)" ] || return 0
+      fm_task_inbox_was_escalated "$rec" && return 0
+    fi
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
       reason="steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory"
     elif [ "$count" -ge "$(fm_task_inbox_busy_max)" ]; then

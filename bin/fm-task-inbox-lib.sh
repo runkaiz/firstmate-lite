@@ -45,7 +45,7 @@
 # lifetime even if every doorbell is duplicated. Concurrent writers serialize
 # on .seq.lock; the worst racing outcome is ordering, never loss.
 #
-# Re-ring ladder (fm_task_inbox_due_action): an unread pending message older than
+# Re-ring ladder (fm_task_inbox_due_action): an unhandled message older than
 # FM_TASK_INBOX_GRACE_SECS is due one delivery attempt per grace period; an
 # attempt may ring or be skipped to protect another draft in a proven pending
 # composer; an unsubmitted copy of this doorbell is retried. After
@@ -404,13 +404,19 @@ fm_task_inbox_has_read_receipt() {  # <record-path>
   [ -f "${1%/*}/handled/${1##*/}.read" ]
 }
 
-# Oldest unread escalation-tracked record, or fail when none is pending.
-fm_task_inbox_oldest_unread() {  # <state-dir> <task-id>
-  local dir best='' best_n=0 f n
+fm_task_inbox_was_escalated() {  # <record-path>
+  [ "$(cat "${1%/*}/.escalated" 2>/dev/null || true)" = "${1##*/}" ]
+}
+
+# Oldest escalation-tracked unhandled record, or fail when none is pending.
+fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id> [unread]
+  local dir best='' best_n=0 f n filter=${3:-}
   dir=$(fm_task_inbox_dir "$1" "$2")
   for f in "$dir"/*.msg; do
     [ -e "$f" ] || continue
-    fm_task_inbox_has_read_receipt "$f" && continue
+    if [ "$filter" = unread ] && fm_task_inbox_has_read_receipt "$f"; then
+      continue
+    fi
     fm_task_inbox_is_fire_and_forget "$f" && continue
     n=$(fm_task_inbox_seq_of "${f##*/}") || continue
     if [ -z "$best" ] || [ "$n" -lt "$best_n" ]; then
@@ -446,11 +452,12 @@ fm_task_inbox_clear_retry() {  # <state-dir> <task-id> <record-path>
 #   ring <record-path>        one doorbell re-ring is due
 #   escalate <record-path> <count>   attempt budget spent; surface as stale
 #   retry <record-path>       a fire-and-forget record's one retry ring is due
-# With no unread tracked record, the ladder bookkeeping resets.
+# An empty inbox also resets the ladder bookkeeping so the next message starts
+# a fresh ladder.
 fm_task_inbox_due_action() {  # <state-dir> <task-id>
   local dir oldest base now grace max ladder rec_base count last
   dir=$(fm_task_inbox_dir "$1" "$2")
-  if ! oldest=$(fm_task_inbox_oldest_unread "$1" "$2"); then
+  if ! oldest=$(fm_task_inbox_oldest_unhandled "$1" "$2"); then
     rm -f "$dir/.ring-state" "$dir/.escalated" "$dir/.busy-state" 2>/dev/null || true
     # The one retry ring exists only while config/wait-no-turns is present.
     # Absent, a mark is left untouched and the inbox stays quiet, as before.
@@ -484,7 +491,7 @@ EOF
   fi
   case "$count" in ''|*[!0-9]*) count=0 ;; esac
   case "$last" in ''|*[!0-9]*) last=0 ;; esac
-  if [ "$(cat "$dir/.escalated" 2>/dev/null || true)" = "$base" ]; then
+  if fm_task_inbox_was_escalated "$oldest"; then
     printf 'quiet'
     return 0
   fi

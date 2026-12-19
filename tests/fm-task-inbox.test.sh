@@ -467,17 +467,17 @@ test_handled_mv_dedups_by_sequence() {
   r1=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "first")
   r2=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "second")
   [ "$r2" = "$state/t1.inbox/002.msg" ] || fail "second record should be 002.msg, got $r2"
-  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unread "$state" t1)
+  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unhandled "$state" t1)
   [ "$oldest" = "$r1" ] || fail "oldest unhandled should be 001, got $oldest"
   mv "$r1" "$state/t1.inbox/handled/"
-  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unread "$state" t1)
+  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unhandled "$state" t1)
   [ "$oldest" = "$r2" ] || fail "after the ack mv the oldest should advance to 002, got $oldest"
   # Re-acking the same message is a no-op: the record is already retired and
   # nothing re-lists it as unhandled.
   mv "$state/t1.inbox/001.msg" "$state/t1.inbox/handled/" 2>/dev/null \
     && fail "a second mv of an acked record should find nothing to move"
   mv "$r2" "$state/t1.inbox/handled/"
-  if inbox_lib "$state" fm_task_inbox_oldest_unread "$state" t1 >/dev/null; then
+  if inbox_lib "$state" fm_task_inbox_oldest_unhandled "$state" t1 >/dev/null; then
     fail "a fully handled inbox should report no unhandled record"
   fi
   # An acknowledged sequence is never reissued, so a message is processed at
@@ -755,9 +755,6 @@ test_watcher_escalates_oldest_unread_record() {
   [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the unread successor escalated twice"
   [ -f "$first" ] && [ -f "$next" ] || fail "busy checks removed a pending instruction"
   [ ! -s "$dir/send.log" ] || fail "the watcher typed into the busy pane"
-  FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$(idle_capture "$dir")"
-  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "idle check changed the escalation candidate"
-
   : > "$dir/state/t1.inbox/handled/${next##*/}.read"
   busy_steer_check "$dir"
   [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the new candidate inherited the busy count"
@@ -765,6 +762,35 @@ test_watcher_escalates_oldest_unread_record() {
   grep -qF "$last stays unhandled" "$queue" || fail "a receipt did not advance the escalation candidate"
   [ "$(cat "$dir/state/t1.inbox/.escalated")" = "${last##*/}" ] || fail "the escalation slot retained old records"
   pass "watcher: the oldest unread record advances through a single escalation slot"
+}
+
+test_watcher_recovers_receipted_instruction() {
+  local mode=$1 dir rec capture queue
+  dir=$(busy_case "receipted-recovery-$mode")
+  rec="$dir/state/t1.inbox/001.msg"
+  queue="$dir/state/.wake-queue"
+  capture=$(idle_capture "$dir")
+  : > "${rec%/*}/handled/${rec##*/}.read"
+  case "$mode" in
+    idle)
+      FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
+      grep -qF 'Firstmate instruction waiting' "$dir/send.log" || fail "a receipt prevented the idle re-ring"
+      [ ! -s "$queue" ] || fail "idle recovery alerted before spending the ring budget"
+      FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
+      grep -qF 'after 1 doorbell delivery attempts with an idle pane' "$queue" \
+        || fail "a receipt prevented idle escalation after the re-ring"
+      ;;
+    unavailable)
+      FM_FAKE_PANE_AGENT=zsh busy_steer_check "$dir" "$capture"
+      grep -qF 'agent has exited' "$queue" || fail "a receipt prevented unavailable-worker recovery"
+      [ ! -s "$dir/send.log" ] || fail "unavailable recovery attempted delivery"
+      ;;
+  esac
+  grep -qF "read but unfinished firstmate instruction: $rec" "$queue" || fail "$mode recovery mislabeled a receipt"
+  [ -f "$rec" ] || fail "$mode recovery removed the pending instruction"
+  FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$capture"
+  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "$mode recovery escalated twice"
+  pass "watcher: $mode recovery still acts on a receipted pending instruction"
 }
 
 test_watcher_receipt_during_check() {
@@ -1327,6 +1353,8 @@ test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
 test_watcher_escalates_oldest_unread_record
+test_watcher_recovers_receipted_instruction idle
+test_watcher_recovers_receipted_instruction unavailable
 test_watcher_receipt_during_check idle
 test_watcher_receipt_during_check unavailable
 test_watcher_receipt_during_check busy
