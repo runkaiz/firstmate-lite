@@ -162,12 +162,12 @@ PAUSED_VERB=${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}
 # and the Definition of done add only their own cases to it.
 IFS= read -r -d '' CREWMATE_PAUSE_INSTRUCTIONS <<EOF || true
    Use \`$PAUSED_VERB: {why}\` - distinct from \`blocked:\`, which means you are stuck and need help - when deliberately waiting for something expected to clear on its own, including your own validation round.
-   Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append \`$PAUSED_VERB [at=<epoch>]: {job and completion condition}\` once, not per poll or retry; add \`until <YYYY-MM-DDTHH:MMZ>\` (UTC) when you know it.
+   Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append \`$PAUSED_VERB [at=<epoch>]: {job and completion condition}\` once per hold, not per poll or retry; add \`until <YYYY-MM-DDTHH:MMZ>\` (UTC) when you know it.
    Do not declare active implementation or reasoning as a wait. Firstmate may still raise one first-sight alert.
-   For any command that may outlast one tool call (a locked run, suite, build, pipeline drive or lock wait):
-   - In Claude Code, start it with the Bash tool's \`run_in_background\`, declare the wait, and end your turn; its exit wakes you, so never poll it or re-issue a blocking wait meanwhile.
+   For jobs that finish on their own and may outlast one tool call:
+   - In Claude Code, use the Bash tool's \`run_in_background\`, declare the wait, and end your turn for the exit wake. Never poll or re-issue the wait.
    - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. For timed-out no-mistakes drives, follow the Definition of done. Otherwise repeat the identical wait at once, with no intervening text, status append, or check.
-   - A long-lived service (a server, runtime or emulator) never exits: background its launcher, wait only until it is ready, use it, stop it, and verify its resources are released.
+   For a long-lived service, background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check's exit wake. After use, stop the service and verify its resources are released.
 EOF
 
 resolve_directory_input() {

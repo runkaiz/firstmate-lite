@@ -335,8 +335,7 @@ fm_nm_driving_block() {  # <forge> <task-id>
     drive_block="Drive the run with ONE foreground \`no-mistakes axi run\`, its \`--wait\` (default 8m) a little under your command limit.
 Never background a wait or arm a timer to stand in for one."
   else
-    drive_block="One drive call routinely outlives what your harness lets a single command run.
-So background the drive call, including reattachments, and read its return when it finishes."
+    drive_block="Always background the drive call, including reattachments, and read its return when it finishes."
   fi
   cat <<EOF
 You drive no-mistakes by responding to its gates, not by implementing fixes: do not hand-edit, commit, or fix findings yourself while a run is active.
@@ -347,7 +346,7 @@ This replaces the no-mistakes skill's advice to enrich \`--intent\`.
 The \`--intent\` string you pass must be self-sufficient: with the codebase, it must let a reader reconstruct roughly the same specification.
 Where it refers to a report, decision, or PR, write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer.
 
-Declare each drive wait by rule 4.
+Use rule 4 for drive waits. Reattaching to the same hold is a retry.
 In Claude Code, start every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls.
 For harnesses other than Claude Code:
 $drive_block

@@ -843,14 +843,16 @@ test_ship_and_scout_teach_validation_round_pause() {
       "$kind brief did not limit the declaration to actual waits"
     assert_grep 'with one blocking tool call at the longest timeout your shell tool allows' "$brief" \
       "$kind brief did not require a single long blocking wait"
-    assert_grep '{job and completion condition}` once, not per poll or retry' "$brief" \
+    assert_grep '{job and completion condition}` once per hold, not per poll or retry' "$brief" \
       "$kind brief did not limit the declaration to one per wait"
     assert_grep 'For timed-out no-mistakes drives, follow the Definition of done. Otherwise repeat the identical wait at once, with no intervening text, status append, or check.' "$brief" \
       "$kind brief did not scope silent timeout retries to non-pipeline waits"
-    assert_grep "In Claude Code, start it with the Bash tool's \`run_in_background\`, declare the wait, and end your turn; its exit wakes you, so never poll it or re-issue a blocking wait meanwhile" "$brief" \
-      "$kind brief did not teach Claude Code workers to background long jobs and wait for the exit wake"
-    assert_grep "never exits: background its launcher, wait only until it is ready, use it, stop it, and verify its resources are released" "$brief" \
-      "$kind brief did not teach workers to wait for a long-lived service's readiness rather than its exit"
+    assert_grep "For jobs that finish on their own and may outlast one tool call:" "$brief" \
+      "$kind brief did not scope job exit wakes to jobs that finish"
+    assert_grep "In Claude Code, use the Bash tool's \`run_in_background\`, declare the wait, and end your turn for the exit wake. Never poll or re-issue the wait." "$brief" \
+      "$kind brief did not teach Claude Code workers to background jobs that finish and wait for the exit wake"
+    assert_grep "background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check's exit wake." "$brief" \
+      "$kind brief did not give Claude Code a readiness wake separate from the launcher's exit"
     assert_no_grep "though the Definition of done still owns how you drive the no-mistakes pipeline" "$brief" \
       "$kind brief's Claude Code background rule still exempted the no-mistakes drive"
   done
@@ -966,7 +968,7 @@ test_wait_no_turns_absent_keeps_the_previous_brief() {
     "an absent flag dropped the no-mistakes Claude Code native-wait exception"
   assert_no_grep "Drive the run with ONE foreground" "$brief" \
     "an absent flag still asked for a foreground drive"
-  assert_grep "In Claude Code, start it with the Bash tool's \`run_in_background\`" "$brief" \
+  assert_grep "In Claude Code, use the Bash tool's \`run_in_background\`" "$brief" \
     "an absent flag dropped the Claude Code background-wait rule"
   pass "fm-brief: without config/wait-no-turns the brief and drive text stay as they were"
 }
