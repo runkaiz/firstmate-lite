@@ -97,6 +97,11 @@ When this task works on Firstmate itself, the repository root `AGENTS.md` (also 
 Project instructions still govern the work wherever they do not conflict with this worker identity, including `CONTRIBUTING.md` and `firstmate-coding-guidelines` for Firstmate changes.
 Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.
 Its requirements are authoritative over the instructions' summary; if they conflict, stop and raise `needs-decision` through the task's status protocol rather than silently choosing either version.
+
+Start every report you write with the fixed heading `## Summary` on its first line.
+Keep the section to 15 lines or fewer, including the heading.
+State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.
+Put supporting detail under later headings.
 EOF
   printf "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`%s/.agents/skills/firstmate-coding-guidelines/SKILL.md\` instead.\n" "$root"
 }

@@ -5,8 +5,6 @@
 # informational status lines, latest unpresented captain-relevant task events
 # (STATUS OUTCOME BACKSTOP), OPEN DECISIONS, and captain-call record divergence,
 # then assert liveness.
-# Successful queued-wake presentations refresh the proactive preference on
-# stderr, keeping stdout records unchanged.
 #
 # Stderr names the exact `handled` command for each presented captured process-event result.
 # Never acknowledge during the drain: an interrupted handling turn must remain
@@ -210,7 +208,7 @@ esac
 # Persistent-watcher models still require the live identity-matched watcher.
 # Never let a guard hiccup change the drain's exit status.
 assert_watcher_liveness() {
-  "$SCRIPT_DIR/fm-guard.sh" || true
+  FM_GUARD_SUPPRESS_QUEUE_WARNING=1 "$SCRIPT_DIR/fm-guard.sh" || true
 }
 
 # Mark presentation-stage inactive terminal outcomes only after the handling
@@ -603,9 +601,6 @@ print_status_presentation() {  # [<deduped-raw-rows>]
     commit_status_wake_snapshots "$rows" || rc=1
   fi
   fm_lock_release "$lock"
-  if [ "$rc" -eq 0 ] && [ -n "$rows" ]; then
-    "$SCRIPT_DIR/fm-proactive.sh" context >&2
-  fi
   return "$rc"
 }
 

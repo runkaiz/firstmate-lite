@@ -1401,8 +1401,10 @@ test_live_presentation_holder_is_deadlined_without_weakening_ack() {
   # The queued wake needs supervision even while status presentation is blocked.
   grep -F 'WATCHER DOWN' "$first_err" >/dev/null \
     || { kill "$presentation_holder" 2>/dev/null || true; fail "presentation deadline hid the watcher-down alarm"; }
-  grep -F 'WARNING: queued wakes pending' "$first_err" >/dev/null \
-    || { kill "$presentation_holder" 2>/dev/null || true; fail "presentation deadline hid the pending-wake warning"; }
+  grep -F 'WAKE_ACK_REQUIRED:' "$first_err" >/dev/null \
+    || { kill "$presentation_holder" 2>/dev/null || true; fail "presentation deadline hid acknowledgement instructions"; }
+  ! grep -F 'WARNING: queued wakes pending' "$first_err" >/dev/null \
+    || { kill "$presentation_holder" 2>/dev/null || true; fail "drain repeated the queue warning after presenting actionable rows"; }
   grep "$(printf '\tsignal\t')" "$first_out" >/dev/null \
     || { kill "$presentation_holder" 2>/dev/null || true; fail "bounded presentation dropped the durable wake row"; }
   if grep -F 'task.status: needs-decision [key=fixture]' "$first_out" >/dev/null; then

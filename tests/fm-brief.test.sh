@@ -987,6 +987,7 @@ test_worker_role_scope() {
     fi
     brief="$home/data/$kind/brief.md"
     assert_no_grep '# Current worker role contract' "$brief" "$kind scaffolded a second owner of the role scope fm-spawn.sh delivers"
+    assert_grep 'Use the report format in the current worker role contract' "$brief" "$kind scaffold lost the report format reference"
   done
   pass "fm-brief: scaffolds leave the worker role scope to the launch boundary"
 }

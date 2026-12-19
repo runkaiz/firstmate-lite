@@ -1642,8 +1642,26 @@ test_launch_environment_inaccessible_config_refuses() {
   done
 }
 
+assert_worker_report_summary_contract() {
+  local prompt=$1 label=$2
+  [ "$(grep -Fc "fixed heading \`## Summary\` on its first line" "$prompt")" -eq 1 ] ||
+    fail "$label must deliver exactly one opening report summary requirement"
+  assert_grep '15 lines or fewer, including the heading' "$prompt" "$label lost the summary length limit"
+  assert_grep 'State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.' \
+    "$prompt" "$label lost the required summary fields"
+}
+
+capture_worker_role_prompt() {
+  local launch=$1 fakebin=$2 prompt=$3 envelope="$3.argv"
+  FM_ROLE_PROMPT="$envelope" PATH="$fakebin:$PATH" bash -c "$launch" ||
+    fail "could not consume worker launch command"
+  sed -n '/FIRSTMATE_OP: v1 launch-brief:/,$p' "$envelope" |
+    "$ROOT/bin/fm-operational-input.sh" body > "$prompt" ||
+    fail "could not decode worker launch-brief envelope"
+}
+
 test_worker_launch_delivers_role_scope() {
-  local rec id out launch kind prompt envelope encoded brief_kind brief content first_line role_line task_line inbox
+  local rec id out launch kind prompt brief_kind brief content first_line role_line task_line inbox
   for brief_kind in heading legacy scaffold; do
   for kind in no-mistakes direct-PR local-only scout; do
     [ "$brief_kind" = heading ] && [ "$kind" != no-mistakes ] && continue
@@ -1680,13 +1698,8 @@ SH
     fi
     expect_code 0 "$?" "$kind worker spawn failed: $out"
     launch=$(cat "$LAUNCH_LOG")
-    envelope="$CASE_DIR/prompt-envelope"
-    encoded="$CASE_DIR/encoded-prompt"
     prompt="$CASE_DIR/prompt"
-    FM_ROLE_PROMPT="$envelope" PATH="$FAKEBIN_DIR:$PATH" bash -c "$launch" || fail "could not consume $kind launch command"
-    sed -n '/FIRSTMATE_OP: v1 launch-brief:/,$p' "$envelope" > "$encoded"
-    "$ROOT/bin/fm-operational-input.sh" body < "$encoded" > "$prompt" ||
-      fail "could not decode $kind launch-brief envelope"
+    capture_worker_role_prompt "$launch" "$FAKEBIN_DIR" "$prompt"
     # The final prompt delivered to the harness is the generated interface.
     # The current identity must precede the authored task, because a Firstmate
     # worktree's own AGENTS.md assigns the unrelated supervisor identity.
@@ -1707,6 +1720,7 @@ SH
     assert_grep 'brief for' "$prompt" "$kind command lost the task"
     [ "$(grep -c '^# Current worker role contract$' "$prompt")" -eq 1 ] ||
       fail "$brief_kind $kind duplicated the delivered worker contract"
+    assert_worker_report_summary_contract "$prompt" "$brief_kind $kind launch"
     if [ "$brief_kind" = heading ]; then
       assert_grep 'Follow the project instructions' "$prompt" "$kind command dropped the authored role section"
     fi
@@ -1716,6 +1730,18 @@ SH
       printf 'launch command executed with an argv-capture harness:\n%s\nreceived arguments and final prompt:\n' "$launch"
       cat "$prompt"
       printf 'authored brief remains byte-identical\n# evidence end\n'
+    fi
+    if [ "$brief_kind" = legacy ]; then
+      {
+        printf '# Current worker role contract\nYou are a crewmate: an autonomous worker agent managed by firstmate.\n\n'
+        cat "$CASE_DIR/brief-before"
+      } > "$HOME_DIR/data/$id/launch-brief.md"
+      out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch)
+      expect_code 0 "$?" "$kind worker relaunch failed: $out"
+      prompt="$CASE_DIR/relaunch-prompt"
+      capture_worker_role_prompt "$(cat "$LAUNCH_LOG")" "$FAKEBIN_DIR" "$prompt"
+      assert_worker_report_summary_contract "$prompt" "$kind relaunch from a legacy brief"
+      cmp -s "$CASE_DIR/brief-before" "$HOME_DIR/data/$id/brief.md" || fail "relaunch rewrote the authored brief"
     fi
   done
   done

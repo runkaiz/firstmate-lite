@@ -18,7 +18,8 @@ bash bin/fm-test-run.sh tests/fm-task-delivery.test.sh
 
 Both commands passed with `failed=0 skipped_gate=0`.
 The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, omp, agy, and unknown fallback.
-The shared wake presentation carries the current mode and compact policy reference.
+The fixture checks that empty and queued wake drains omit proactive reminders and that queued wakes still carry acknowledgement instructions.
+See [proactive preference](../configuration.md#proactive-preference-configproactive) for how supervisors refresh the current policy.
 The delivery fixture reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` and verifies that new proactive no-mistakes briefs omit the intermediate done/invocation exchange, retain the current-mode recheck and explicit holds, and restore the baseline when off.
 Merge fixtures prove ordinary green reviewed PRs can use the proactive path with yolo off, while off/malformed/revoked mode, unresolved/unreadable reviews, red/missing checks, holds, queues, and waivers refuse before the forge merge.
 The mode is re-read under the toggle's lock before that synchronous action.

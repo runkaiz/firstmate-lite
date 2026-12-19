@@ -3,7 +3,7 @@
 # Usage: fm-proactive.sh [toggle|on|off|status|instructions|context]
 # No argument toggles. status reads without writing; instructions prints the
 # current mode plus its policy when on. context prints only the current mode
-# and a policy reference for wake tails. Only exact on/off (with an optional
+# and a policy reference. Only exact on/off (with an optional
 # final newline) are accepted. Missing means off; malformed/unreadable means
 # off with a diagnostic, and toggle refuses to overwrite it (explicit on/off
 # repairs it). Writes replace the preference atomically; failure is nonzero.
