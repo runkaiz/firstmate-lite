@@ -115,8 +115,9 @@ The guard covers the primary home, exempts child crewmate/scout worktrees, is lo
 
 The watcher uses `bin/fm-classify-lib.sh` for captain-relevant status verbs, declared-wait vocabulary (a `paused:` external wait and a verified `captain-held` transfer alike, through one combined predicate), and status-scan primitives.
 Terminal verbs remain captain-relevant, while a nonterminal progress verb cannot become terminal merely because its prose contains a legacy free-text token such as `merged`; bare legacy free-text lines remain compatible.
-Context rotation reports are actionable `working:` events classified by `bin/fm-classify-lib.sh` and handled through the [context rotation procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation).
-The watcher also reads each working worker's context at the slow-check cadence and wakes once per spawn generation when a reading reaches 50 percent or more, so a worker that cannot see its own use is covered during one long turn when its runtime shows a readable figure.
+The watcher samples each provably busy worker at the slow-check cadence and completes all due reads before surfacing a context wake or scanning for status signals.
+A screen reading or a worker's `working:` crossing report at 50 percent or more can trigger one [context rotation wake](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation) per spawn generation.
+The rotation-ready report is independently actionable.
 The shared latest-event read takes the most recent line that leads with a recognized verb, a legacy token, or an unrecognized status prefix, so a bad declaration stays visible as itself while continuation prose and trailing blank lines after a multi-line record cannot hide a declared wait.
 The watcher decides a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.
 The watcher classifies the status bytes appended since it last classified that log, never its last line alone, and records every actionable event before committing that position.

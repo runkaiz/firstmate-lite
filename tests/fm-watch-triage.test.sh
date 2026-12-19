@@ -776,8 +776,18 @@ case "$1 $2" in
     printf 'working\n' > "$FM_STATE_OVERRIDE/native-agent"
     ;;
   'pane read')
-    [ -f "$FM_STATE_OVERRIDE/native-screen" ] || exit 1
-    cat "$FM_STATE_OVERRIDE/native-screen"
+    screen="$FM_STATE_OVERRIDE/native-screen"
+    if [ "$3" = w1:p2 ]; then
+      screen="$FM_STATE_OVERRIDE/second-screen"
+    elif [ -f "$FM_STATE_OVERRIDE/native-relaunch" ]; then
+      mv "$FM_STATE_OVERRIDE/native-relaunch" "$FM_STATE_OVERRIDE/native.meta"
+    fi
+    if [ -p "$screen" ]; then
+      printf '%s\n' "$$" > "$screen.reader"
+    else
+      [ -f "$screen" ] || exit 1
+    fi
+    exec cat "$screen"
     ;;
   'agent get')
     status=$(cat "$FM_STATE_OVERRIDE/native-agent")
@@ -1764,9 +1774,10 @@ context_case() {  # <name> - sets the caller's dir, state, fakebin and out
   context_meta "$state" s1.1.1
 }
 
-context_meta() {  # <state> <spawn-generation>
-  fm_write_meta "$1/native.meta" "window=test:w1:p1" "backend=herdr" "endpoint_task_id=native" \
-    "herdr_session=test" "herdr_workspace_id=w1" "herdr_tab_id=w1:t1" "herdr_pane_id=w1:p1" \
+context_meta() {  # <state> <spawn-generation> [task] [pane]
+  local task=${3:-native} pane=${4:-w1:p1}
+  fm_write_meta "$1/$task.meta" "window=test:$pane" "backend=herdr" "endpoint_task_id=$task" \
+    "herdr_session=test" "herdr_workspace_id=w1" "herdr_tab_id=w1:t1" "herdr_pane_id=$pane" \
     "worktree=$1" "harness=claude" "kind=ship" "spawn_gen=$2"
 }
 
@@ -1775,17 +1786,17 @@ context_status() {  # <state> <line>
   prime_status_seen "$1" "$1/native.status" || fail "could not prime the context test status"
 }
 
-context_screen() {  # <state> <cell>
+context_screen() {  # <state> <cell> [screen]
   local rule='────────────────────────'
-  printf '%s\n' "$rule" '❯' "$rule" "  Opus | $2 | 7d 17%" > "$1/native-screen"
+  printf '%s\n' "$rule" '❯' "$rule" "  Opus | $2 | 7d 17%" > "$1/${3:-native-screen}"
 }
 
-expect_context_wake() {  # <state> <fakebin> <out> <percent> <message>
+expect_context_wake() {  # <state> <fakebin> <out> <percent> <message> [pane]
   local pid
   watch_bg "$1" "$2" "$3" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
   pid=$!
   wait_for_exit "$pid" 100 || fail "$5: no wake"
-  grep -F "stale: test:w1:p1 (context $4% used by native:" "$3" | grep -F 'stuck-crewmate-recovery' >/dev/null \
+  grep -F "stale: test:${6:-w1:p1} (context $4% used by native:" "$3" | grep -F 'stuck-crewmate-recovery' >/dev/null \
     || fail "$5: unexpected wake: $(cat "$3")"
   [ "$(grep -c "context $4% used" "$1/.wake-queue")" -eq 1 ] || fail "$5: not queued exactly once"
   ack_stopped_cycle "$1" || fail "$5: could not acknowledge the wake"
@@ -1820,20 +1831,28 @@ test_watcher_context_threshold() {
   context_status "$state" 'done: PR https://github.com/example/test/pull/7 checks green'
   expect_context_silent "$state" "$fakebin" "$out" "finished worker"
   context_status "$state" 'working: compiling'
+  printf 'idle\n' > "$state/native-agent"
+  expect_context_silent "$state" "$fakebin" "$out" "idle worker with a working status"
+  printf 'working\n' > "$state/native-agent"
   expect_context_wake "$state" "$fakebin" "$out" 50 "first crossing"
+  printf 'working: context rotation at 51%%\n' >> "$state/native.status"
+  printf 'idle\n' > "$state/native-agent"
+  expect_context_silent "$state" "$fakebin" "$out" "self-report after the screen wake"
+  printf 'working\n' > "$state/native-agent"
   context_screen "$state" 'ctx 69%'
   expect_context_silent "$state" "$fakebin" "$out" "staying above the threshold"
   context_screen "$state" 'ctx 71%'
   expect_context_silent "$state" "$fakebin" "$out" "context rising further after the wake"
   context_meta "$state" s2.1.1
-  expect_context_wake "$state" "$fakebin" "$out" 71 "relaunched worker first sampled above the threshold"
+  context_screen "$state" 'ctx 62%'
+  expect_context_wake "$state" "$fakebin" "$out" 62 "relaunched worker first sampled above the threshold"
   pass "the watcher wakes once per worker session at or above the context threshold and is silent without a reading"
 }
 
 # A read that never returns is cut off, so the poll keeps running.
 test_watcher_context_hung_read_is_bounded() {
   command -v jq >/dev/null 2>&1 || { pass "hung context read test skipped without jq"; return; }
-  local dir state fakebin out pid
+  local dir state fakebin out pid reader reader_state
   context_case watcher-context-hung
   printf 's1.1.1 0\n' > "$state/native.context-rotation"
   set_mtime "$(( $(date +%s) - 7200 ))" "$state/native.context-rotation"
@@ -1842,11 +1861,89 @@ test_watcher_context_hung_read_is_bounded() {
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=3600
   pid=$!
   wait_poll_cycle "$state" "$pid" 200 || { reap "$pid"; fail "a hung context read stalled the poll"; }
+  reader=$(cat "$state/native-screen.reader") || { reap "$pid"; fail "the blocking pane read was never entered"; }
+  reader_state=$(ps -p "$reader" -o stat= 2>/dev/null) || reader_state=''
   reap "$pid"
-  [ "$(( $(date +%s) - $(file_mtime "$state/native.context-rotation") ))" -lt 3600 ] \
-    || fail "the hung context read was never attempted"
+  case "$reader_state" in ''|Z*) ;; *) fail "the blocking pane read was still running after the poll" ;; esac
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail "a hung context read woke the supervisor"
   pass "a hung context read is bounded and silent"
+}
+
+test_watcher_context_self_report() {
+  command -v jq >/dev/null 2>&1 || { pass "context self-report test skipped without jq"; return; }
+  local dir state fakebin out pid notice
+  context_case watcher-context-self-report
+  for notice in 'context rotation at 50%' 'context rotation ready'; do
+    printf 'working: %s\n' "$notice" >> "$state/native.status"
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "no signal wake for $notice"; }
+    assert_grep "signal: $state/native.status" "$out" "unexpected wake for $notice"
+    ack_stopped_cycle "$state" || fail "could not acknowledge $notice"
+    context_screen "$state" 'ctx 57%'
+    expect_context_silent "$state" "$fakebin" "$out" "screen reading after $notice"
+  done
+  pass "a self-report counts as the crossing and the rotation-ready signal still wakes"
+}
+
+test_watcher_context_heartbeat_report() {
+  command -v jq >/dev/null 2>&1 || { pass "context heartbeat test skipped without jq"; return; }
+  local dir state fakebin out pid
+  context_case watcher-context-heartbeat
+  context_status "$state" 'working: context rotation at 54%'
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_HEARTBEAT=1
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the heartbeat missed the self-report'; }
+  grep -Fx heartbeat "$out" >/dev/null || fail 'the self-report did not surface through the heartbeat'
+  ack_stopped_cycle "$state" || fail 'could not acknowledge the heartbeat'
+  context_screen "$state" 'ctx 60%'
+  expect_context_silent "$state" "$fakebin" "$out" 'screen reading after heartbeat surfaced the self-report'
+  pass "a self-report surfaced by heartbeat counts as the crossing"
+}
+
+test_watcher_context_samples_before_wake() {
+  command -v jq >/dev/null 2>&1 || { pass "context sampling order test skipped without jq"; return; }
+  local dir state fakebin out pid
+  context_case watcher-context-batch
+  context_meta "$state" s1.1.1 second w1:p2
+  printf 's1.1.1 0\n' > "$state/native.context-rotation"
+  printf 's1.1.1 0\n' > "$state/second.context-rotation"
+  context_screen "$state" 'ctx 51%'
+  context_screen "$state" 'ctx 57%' second-screen
+  printf 'needs-decision: pending sibling signal\n' > "$state/second.status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "no wake for the context batch"; }
+  assert_grep 'stale: test:w1:p1 (context 51% used by native:' "$out" 'the sibling signal preempted the context wake'
+  assert_grep 'context 51% used by native:' "$state/.wake-queue" 'the first pane crossing was not queued'
+  assert_grep 'context 57% used by second:' "$state/.wake-queue" 'the first pane crossing preempted the second read'
+  ack_stopped_cycle "$state" || fail 'could not acknowledge the context batch'
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the pending sibling signal was lost'; }
+  assert_grep "signal: $state/second.status" "$out" 'the sibling signal did not surface after re-arm'
+  pass "every due context reading runs before either a context or a status wake ends the poll"
+}
+
+test_watcher_context_discards_raced_generation() {
+  command -v jq >/dev/null 2>&1 || { pass "context relaunch race test skipped without jq"; return; }
+  local dir state fakebin out pid
+  context_case watcher-context-race
+  context_meta "$state" s2.1.1 native w1:p2
+  mv "$state/native.meta" "$state/native-relaunch"
+  context_meta "$state" s1.1.1
+  context_screen "$state" 'ctx 55%'
+  context_screen "$state" 'ctx 62%' second-screen
+  printf 's1.1.1 0\n' > "$state/native.context-rotation"
+  set_mtime "$(( $(date +%s) - 7200 ))" "$state/native.context-rotation"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=3600
+  pid=$!
+  wait_poll_cycle "$state" "$pid" 100 || { reap "$pid"; fail 'the raced reading woke the supervisor'; }
+  reap "$pid"
+  [ ! -e "$state/native-relaunch" ] || fail 'the pane read never raced a relaunch'
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail 'the old generation reading was published'
+  expect_context_wake "$state" "$fakebin" "$out" 62 'replacement reading' w1:p2
+  pass "a relaunch during capture discards the raced reading and samples the replacement"
 }
 
 # A status log only grows: a long-lived task's status log can pass a megabyte
@@ -3044,6 +3141,10 @@ test_context_rotation_wakes_once threshold 'context rotation at 50%'
 test_context_rotation_wakes_once handoff 'context rotation ready'
 test_watcher_context_threshold
 test_watcher_context_hung_read_is_bounded
+test_watcher_context_self_report
+test_watcher_context_heartbeat_report
+test_watcher_context_samples_before_wake
+test_watcher_context_discards_raced_generation
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append
 test_routine_appends_after_a_classified_event_stay_absorbed

@@ -279,6 +279,14 @@ status_is_terminal_verb() {
   esac
 }
 
+status_is_context_rotation_crossing() {
+  local verb unstamped rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
+  status_line_verb "$1" verb
+  [ "$verb" = working ] || return 1
+  _fm_status_unstamped "$1" unstamped
+  [[ "${unstamped#*:}" =~ $rotation_re ]] && (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT ))
+}
+
 # 0 if the given status line is captain-relevant. Rotation threshold and
 # readiness notices are structured working events independent of FM_CAPTAIN_RE.
 # Verb-aware by default: terminal verbs always match; nonterminal progress verbs
@@ -298,9 +306,7 @@ status_is_captain_relevant() {
       _fm_status_unstamped "$line" unstamped
       local ready_re="^[[:space:]]*${FM_CONTEXT_ROTATION_READY}[[:space:]]*$"
       [[ "${unstamped#*:}" =~ $ready_re ]] && return 0
-      local rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
-      [[ "${unstamped#*:}" =~ $rotation_re ]] &&
-        (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT ))
+      status_is_context_rotation_crossing "$line"
       return
       ;;
     resolved|captain-held|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}")
