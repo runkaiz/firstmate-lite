@@ -218,8 +218,8 @@ test_ship_modes_generate_clean_briefs() {
     assert_grep "Put bulky regenerable output such as model weights, runtime copies, caches and build output in the task's temporary directory or a shared cache" "$brief" \
       "$id: brief did not route bulky output outside task data"
     assert_grep 'never a bare number such as "PR 108"' "$brief" "$id: brief missing the full-PR-URL rule"
-    assert_grep "mid-task \`working:\` line (including setup complete) is nonterminal" "$brief" \
-      "$id: brief missing nonterminal working:/setup-complete gate protection"
+    assert_grep "A mid-task \`working:\` line (including setup complete) is nonterminal: it never ends the turn by itself; keep going until a defined \`done:\` gate or a wait, stop or handoff this brief tells you to end the turn for." "$brief" \
+      "$id: a working update must still allow the brief's other end-of-turn instructions"
     assert_no_grep "EOF" "$brief" "$id: brief leaked a heredoc EOF marker (unterminated heredoc)"
   done
   pass "fm-brief.sh: no-mistakes/direct-PR/local-only briefs generate cleanly"
@@ -1361,6 +1361,8 @@ test_crewmate_scaffolds_forbid_pool_administration() {
   # shellcheck disable=SC2016 # Literal backticks and braces must remain unexpanded.
   assert_grep 'blocked [at=<epoch>]: {the daemon error}' "$brief" \
     "scout brief lost the daemon-error reporting instruction"
+  assert_grep 'Otherwise, if the run is still running or fixing, reattach and keep going as directed by the Definition of done.' "$brief" \
+    "scout brief must treat reattachment as the fallback after the daemon failure check"
 
   pass "fm-brief.sh: every crewmate scaffold forbids administering shared task copies"
 }

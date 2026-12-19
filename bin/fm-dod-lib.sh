@@ -352,9 +352,9 @@ For harnesses other than Claude Code:
 $drive_block
 
 Only a drive call's return reports the green PR: \`no-mistakes axi status\` never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
+A daemon failure confirmed by rule 7 takes precedence over reattachment and CI handoff.
 When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - run \`no-mistakes axi status\` once and apply the CI-only handoff below when it qualifies; otherwise reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`, which could answer the next gate unread.
 Reattached, once checks are green it returns \`checks-passed\` immediately; if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`.
-Rule 7 decides when a pipeline block is real.
 
 CI-only handoff (always enabled, independent of proactive mode or wait configuration): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
 Then do not reattach; delegate the next drive return using \`$ci_command\`.

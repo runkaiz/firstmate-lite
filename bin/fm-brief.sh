@@ -578,7 +578,7 @@ IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
    - The `no-mistakes` daemon: stopping, restarting, or updating it kills other lanes' runs, so only firstmate manages it.
      Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status`.
      If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing.
-     If the run is still running or fixing, follow the Definition of done for recovery. A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
+     Otherwise, if the run is still running or fixing, reattach and keep going as directed by the Definition of done. A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
    - The task-copy root your worktree came from, and the repository every worktree shares.
      Never create, remove, prune, move, or reassign a worktree, even one that looks unused or your own, and never write into a sibling worktree's directory.
      The act is the rule; `git worktree add|remove|move|prune` and the equivalent runtime-backend operations are only examples.
@@ -707,7 +707,7 @@ $SCRATCH_RULE
    Leave the worktree clean before reporting done.
 $TOOLS_RULE
 $STATUS_RULE
-   A mid-task \`working:\` line (including setup complete) is nonterminal: continue the same turn until a defined \`done:\` gate under Definition of done.
+   A mid-task \`working:\` line (including setup complete) is nonterminal: it never ends the turn by itself; keep going until a defined \`done:\` gate or a wait, stop or handoff this brief tells you to end the turn for.
 $CREWMATE_PAUSE_INSTRUCTIONS
 5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why}\` and stop; firstmate will help.
 6. If a decision belongs above the implementation worker (product choices, destructive actions),
