@@ -93,23 +93,29 @@ parse_codex() {
     }'
 }
 
+context_probe_busy() {  # <task-id> <backend> <target> <harness> <visible-screen>
+  local record
+  [ "$2" = herdr ] && [ -n "$5" ] || return 1
+  if record=$(fm_busy_record_read "$STATE" "$1"); then
+    fm_busy_is_busy '' "$3" "$4" "$1" "$STATE" "$5"
+  elif [ "$record" = missing ]; then
+    fm_backend_source herdr && [ "$(fm_backend_herdr_agent_state "$3" activity)" = working ]
+  else
+    return 1
+  fi
+}
+
 context_use() {  # <task-id>
   local meta="$STATE/$1.meta" harness family backend target screen value=''
   harness=$(fm_meta_get "$meta" harness)
   family=$(fm_control_harness_family "$harness") || family=
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
-  if [ "$busy_only" -eq 1 ]; then
-    [ "$backend" = herdr ] && fm_backend_source herdr \
-      && fm_backend_herdr_target_observable "$target" \
-      && fm_backend_target_exists "$backend" "$target" \
-      && fm_busy_is_busy "$backend" "$target" "$harness" "$1" "$STATE" \
-      || { printf 'unknown\n'; return; }
-  fi
   if [ -n "$target" ]; then
     case "$family" in
       codex|claude|agy|pi|omp)
-        if screen=$(fm_backend_visible_capture "$backend" "$target" "fm-$1" 2>/dev/null); then
+        if screen=$(fm_backend_visible_capture "$backend" "$target" "fm-$1" 2>/dev/null) \
+          && { [ "$busy_only" -eq 0 ] || context_probe_busy "$1" "$backend" "$target" "$harness" "$screen"; }; then
           case "$family" in
             codex) value=$(printf '%s\n' "$screen" | parse_codex) ;;
             claude) value=$(printf '%s\n' "$screen" | parse_claude) ;;

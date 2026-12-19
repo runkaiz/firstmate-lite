@@ -1970,7 +1970,7 @@ rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
   "$STATE/$ID.pi-ext.ts" "$STATE/$ID.omp-ext.ts" \
   "$STATE/$ID.control-relaunch" "$STATE/$ID.control-relaunch.meta-prior" \
   "$STATE/$ID.control-relaunch.brief-prior" "$STATE/$ID.control-relaunch.note" \
-  "$STATE/$ID.reconcile-nudged" "$STATE/$ID.context-rotation" \
+  "$STATE/$ID.reconcile-nudged" \
   "$STATE/$ID.claude-settings.json"
 # The steering inbox (bin/fm-task-inbox-lib.sh) is runtime state for the
 # retired endpoint; its removal follows the retirement proofs above and does
@@ -2000,6 +2000,7 @@ if [ "$BACKLOG_CLOSED" = 1 ]; then
   BACKLOG_CLOSE_MARKER=$(fm_backlog_close_marker_path "$STATE" "$ID") || exit 1
   if ! fm_backlog_atomic_transition "$BACKLOG_TRANSITION" "$STATE/$ID.meta" "$BACKLOG_CLOSE_MARKER" \
       "$DATA" "$ID" "$STATE" "${BACKLOG_DONE_ARGS[@]+"${BACKLOG_DONE_ARGS[@]}"}"; then
+    [ -e "$META" ] || [ -L "$META" ] || rm -f "$STATE/$ID.context-rotation" || true
     fm_lock_release "$META_LOCK"
     META_LOCK_HELD=0
     if [ "$BACKLOG_TRANSITION" = retain ]; then
@@ -2024,6 +2025,7 @@ else
     exit 1
   fi
 fi
+rm -f "$STATE/$ID.context-rotation"
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
   fm_backlog_close_marker_clear "$STATE" "$ID" || exit 1
 fi

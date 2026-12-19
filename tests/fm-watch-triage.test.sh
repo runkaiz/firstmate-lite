@@ -749,6 +749,9 @@ n=${#args[@]}
 [ "$n" -ge 2 ] && [ "${args[$((n-2))]}" = --session ] && [ "${args[$((n-1))]}" = test ] || exit 1
 case "$1 $2" in
   'pane get')
+    if [ -f "$FM_STATE_OVERRIDE/stop-after-pane-get" ]; then
+      mv "$FM_STATE_OVERRIDE/stop-after-pane-get" "$FM_STATE_OVERRIDE/server-stopped"
+    fi
     case "$(cat "$FM_STATE_OVERRIDE/native-presence")" in
       missing) printf '{"error":{"code":"pane_not_found"}}\n' ;;
       *) printf '{"result":{"pane":{"pane_id":"%s"}}}\n' "$3" ;;
@@ -764,7 +767,18 @@ case "$1 $2" in
     esac
     printf '{"result":{"type":"pane_process_info","process_info":{"pane_id":"%s","shell_pid":%s,"foreground_processes":%s}}}\n' "$4" "$$" "$processes"
     ;;
-  'status --json') printf '{"server":{"running":true}}\n' ;;
+  'status --json')
+    if [ -f "$FM_STATE_OVERRIDE/server-stopped" ]; then
+      printf '{"server":{"running":false}}\n'
+    else
+      printf '{"server":{"running":true}}\n'
+    fi
+    ;;
+  'server --session')
+    state="$(dirname "$0")/../state"
+    touch "$state/server-start-attempt"
+    rm -f "$state/server-stopped"
+    ;;
   'pane send-text')
     [ -n "${FM_TEST_BUSY_EVENT:-}" ] || exit 1
     printf '%s' "$4" > "$FM_STATE_OVERRIDE/typed-prompt"
@@ -779,6 +793,10 @@ case "$1 $2" in
     screen="$FM_STATE_OVERRIDE/native-screen"
     if [ "$3" = w1:p2 ]; then
       screen="$FM_STATE_OVERRIDE/second-screen"
+      if [ -f "$FM_STATE_OVERRIDE/finish-on-second-read" ]; then
+        cat "$FM_STATE_OVERRIDE/finish-on-second-read" >> "$FM_STATE_OVERRIDE/native.status"
+        rm -f "$FM_STATE_OVERRIDE/finish-on-second-read"
+      fi
     elif [ -f "$FM_STATE_OVERRIDE/native-relaunch" ]; then
       mv "$FM_STATE_OVERRIDE/native-relaunch" "$FM_STATE_OVERRIDE/native.meta"
     fi
@@ -790,6 +808,7 @@ case "$1 $2" in
     exec cat "$screen"
     ;;
   'agent get')
+    [ ! -f "$FM_STATE_OVERRIDE/server-stopped" ] || exit 1
     status=$(cat "$FM_STATE_OVERRIDE/native-agent")
     [ "$status" != unreadable ] || exit 1
     printf '{"result":{"agent":{"agent_status":"%s"}}}\n' "$status"
@@ -1933,6 +1952,47 @@ test_watcher_context_discards_raced_generation() {
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail 'the old generation reading was published'
   expect_context_wake "$state" "$fakebin" "$out" 62 'replacement reading' w1:p2
   pass "a relaunch during capture discards the raced reading and samples the replacement"
+}
+
+test_watcher_context_discards_finished_worker() {
+  command -v jq >/dev/null 2>&1 || { pass "context lifecycle test skipped without jq"; return; }
+  local dir state fakebin out pid
+  context_case watcher-context-finished-in-batch
+  context_meta "$state" s1.1.1 second w1:p2
+  printf 's1.1.1 0\n' > "$state/native.context-rotation"
+  printf 's1.1.1 0\n' > "$state/second.context-rotation"
+  context_screen "$state" 'ctx 55%'
+  context_screen "$state" 'ctx 49%' second-screen
+  printf 'done: work finished while the sibling was sampled\n' > "$state/finish-on-second-read"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the completion did not wake the supervisor'; }
+  assert_grep "signal: $state/native.status" "$out" 'a stale context reading preempted the completion signal'
+  assert_no_grep 'context 55% used by native:' "$state/.wake-queue" 'a finished worker received a context wake'
+  pass 'a worker finishing during the batch surfaces its completion'
+}
+
+test_context_busy_probe_is_passive() {
+  command -v jq >/dev/null 2>&1 || { pass "passive context test skipped without jq"; return; }
+  local dir state fakebin out
+  context_case context-passive-probe
+  context_screen "$state" 'ctx 55%'
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_arm "$state" native
+  claude_turn_start "$state" native
+  out=$(PATH="$fakebin:$PATH" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-context-use.sh" --busy native)
+  [ "$out" = '55%' ] || fail "native idle overrode a semantic busy record: $out"
+  claude_turn_stop "$state" native
+  printf 'working\n' > "$state/native-agent"
+  out=$(PATH="$fakebin:$PATH" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-context-use.sh" --busy native)
+  [ "$out" = unknown ] || fail "native working overrode a semantic idle record: $out"
+  rm -f "$state/native.busy-state"
+  touch "$state/stop-after-pane-get"
+  out=$(PATH="$fakebin:$PATH" FM_STATE_OVERRIDE="$state" "$ROOT/bin/fm-context-use.sh" --busy native)
+  [ -f "$state/server-stopped" ] && [ ! -e "$state/server-start-attempt" ] \
+    || fail 'the busy probe did not leave the stopped server alone'
+  [ "$out" = unknown ] || fail "a stopped server appeared busy: $out"
+  pass 'the context busy probe honors semantic records and never starts a stopped Herdr server'
 }
 
 # A status log only grows: a long-lived task's status log can pass a megabyte
@@ -3133,6 +3193,8 @@ test_watcher_context_hung_read_is_bounded
 test_watcher_context_self_report
 test_watcher_context_samples_before_wake
 test_watcher_context_discards_raced_generation
+test_watcher_context_discards_finished_worker
+test_context_busy_probe_is_passive
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append
 test_routine_appends_after_a_classified_event_stay_absorbed

@@ -115,7 +115,7 @@ The guard covers the primary home, exempts child crewmate/scout worktrees, is lo
 
 The watcher uses `bin/fm-classify-lib.sh` for captain-relevant status verbs, declared-wait vocabulary (a `paused:` external wait and a verified `captain-held` transfer alike, through one combined predicate), and status-scan primitives.
 Terminal verbs remain captain-relevant, while a nonterminal progress verb cannot become terminal merely because its prose contains a legacy free-text token such as `merged`; bare legacy free-text lines remain compatible.
-The watcher samples each provably busy worker at the slow-check cadence and completes all due reads before surfacing a context wake or scanning for status signals.
+The watcher checks context at the slow-check cadence, accepts readings only for provably busy workers, and completes all due reads before surfacing a context wake or scanning for status signals.
 A screen reading of 50 percent or more can trigger one [context rotation wake](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation) per spawn generation.
 The watcher skips that wake if the status log already contains a qualifying crossing report stamped at or after the generation's spawn epoch.
 Worker crossing reports still surface through ordinary status handling, including reports that arrive after a screen wake.

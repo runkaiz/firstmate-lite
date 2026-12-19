@@ -687,8 +687,14 @@ context_rotation_reported() {  # <task> <generation>
   [ "$seen" -ge "$FM_CONTEXT_ROTATION_PERCENT" ]
 }
 
-context_rotation_mark_reported() {  # <task> <generation>
-  printf '%s %s\n' "$2" "$FM_CONTEXT_ROTATION_PERCENT" > "$STATE/$1.context-rotation"
+context_rotation_write_marker() {  # <task> <generation> <threshold-or-zero>
+  [ -f "$STATE/$1.meta" ] || return 1
+  printf '%s %s\n' "$2" "$3" > "$STATE/$1.context-rotation"
+}
+
+context_rotation_status_allows_sample() {  # <status-file>
+  case "$(status_line_verb "$(last_status_line "$1")")" in done|failed) return 1 ;; esac
+  ! status_is_paused_or_captain_held "$(status_declared_wait_line "$1")"
 }
 
 context_rotation_read() {  # <meta>
@@ -699,16 +705,15 @@ context_rotation_read() {  # <meta>
   context_rotation_reported "$task" "$gen" && return 0
   { read -r seen_gen _ < "$mark"; } 2>/dev/null || true
   if [ "${seen_gen:-}" != "$gen" ]; then
-    { printf '%s 0\n' "$gen" > "$mark"; } 2>/dev/null || true
+    context_rotation_write_marker "$task" "$gen" 0 2>/dev/null || true
     return 0
   fi
   [ "$(age_of "$mark")" -ge "$CHECK_INTERVAL" ] || return 0
-  case "$(status_line_verb "$(last_status_line "$STATE/$task.status")")" in done|failed) return 0 ;; esac
-  status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")" && return 0
+  context_rotation_status_allows_sample "$STATE/$task.status" || return 0
   fm_procevent_ci_waiting "$STATE" "$task" "$FM_ROOT" && return 0
   win=$(fm_backend_target_of_meta "$meta")
   [ -n "$win" ] || return 0
-  { printf '%s 0\n' "$gen" > "$mark"; } 2>/dev/null || return 0
+  context_rotation_write_marker "$task" "$gen" 0 2>/dev/null || return 0
   FM_STATE_OVERRIDE=$STATE CHECK_TIMEOUT=$CONTEXT_READ_TIMEOUT \
     run_check_capture "$SCRIPT_DIR/fm-context-use.sh" --busy "$task" || return 0
   used=${FM_CHECK_RESULT%\%}
@@ -738,13 +743,15 @@ context_rotation_check() {  # <task> <generation> <window> <percent>
   if ! context_rotation_self_reported "$STATE/$task.status" "$gen"; then
     reason="stale: $win (context $used% used by $task: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)"
   fi
+  context_rotation_status_allows_sample "$STATE/$task.status" || return 0
   [ "$(fm_backend_target_of_meta "$meta")" = "$win" ] \
     && [ "$(context_rotation_generation "$meta")" = "$gen" ] || return 0
   if [ -n "$reason" ]; then
     fm_wake_append stale "$win" "$reason" || exit 1
     first_wake=${first_wake:-$reason}
   fi
-  context_rotation_mark_reported "$task" "$gen" || exit 1
+  context_rotation_write_marker "$task" "$gen" "$FM_CONTEXT_ROTATION_PERCENT" \
+    || { [ ! -f "$meta" ] || exit 1; }
 }
 
 context_rotation_scan() {
