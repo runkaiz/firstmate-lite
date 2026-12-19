@@ -752,10 +752,9 @@ test_context_use_is_shown_and_flagged_at_threshold() {
   write_fixture "$home"
   fakebin=$(make_fakebin "$home")
   screen="$home/screen"
-  printf '95\n' > "$home/config/context-rotation-percent"
   printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 50% | 7d 17%' > "$screen"
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$VIEW")
-  assert_contains "$view" "| present | **50% - ROTATE (>= 50%)** |" "a legacy override must not delay rotation at 50%"
+  assert_contains "$view" "| present | **50% - ROTATE (>= 50%)** |" "a worker at 50% must be flagged"
   assert_contains "$view" "| cmux-task | unknown / none | ship | alpha | cmux | absent | - |" \
     "a worker without a live endpoint must show no reading"
   printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 49% | 7d 17%' > "$screen"

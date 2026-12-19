@@ -84,6 +84,21 @@ test_codex_session_file() {
   pass "codex reads the last token count of the worker's current session"
 }
 
+test_codex_uses_the_supervisor_store() {
+  local worker_store="$TMP_ROOT/worker-codex" supervisor_store="$TMP_ROOT/supervisor-codex" SESSIONS
+  use_harness codex
+  SESSIONS="$worker_store/sessions/2026/12/19"
+  mkdir -p "$SESSIONS"
+  rollout 2026-12-19T04 '"cli"' 2026-12-19T04:00:00.000Z 650
+  [ "$(CODEX_HOME="$worker_store" read_use)" = 65% ] || fail "the worker rollout must provide a reading when visible"
+  [ "$(CODEX_HOME="$supervisor_store" read_use)" = unknown ] || fail "a missing supervisor store must read unknown"
+  SESSIONS="$supervisor_store/sessions/2026/12/17"
+  mkdir -p "$SESSIONS"
+  rollout 2026-12-17T02 '"cli"' 2026-12-17T02:00:00.000Z 910
+  [ "$(CODEX_HOME="$supervisor_store" read_use)" = unknown ] || fail "a different store with only a pre-launch rollout must read unknown"
+  pass "Codex reads unknown when the supervisor cannot see the worker rollout"
+}
+
 test_gone_endpoint_and_read_only() {
   local before after
   expect_screen claude 56% "live endpoint" "$RULE" '  Opus 5.5 | ctx 56%'
@@ -105,4 +120,5 @@ test_gone_endpoint_and_read_only() {
 
 test_screen_runtimes
 test_codex_session_file
+test_codex_uses_the_supervisor_store
 test_gone_endpoint_and_read_only
