@@ -2000,6 +2000,7 @@ if [ "$BACKLOG_CLOSED" = 1 ]; then
   BACKLOG_CLOSE_MARKER=$(fm_backlog_close_marker_path "$STATE" "$ID") || exit 1
   if ! fm_backlog_atomic_transition "$BACKLOG_TRANSITION" "$STATE/$ID.meta" "$BACKLOG_CLOSE_MARKER" \
       "$DATA" "$ID" "$STATE" "${BACKLOG_DONE_ARGS[@]+"${BACKLOG_DONE_ARGS[@]}"}"; then
+    [ -e "$META" ] || [ -L "$META" ] || rm -f "$STATE/$ID.context-rotation" || true
     fm_lock_release "$META_LOCK"
     META_LOCK_HELD=0
     if [ "$BACKLOG_TRANSITION" = retain ]; then
@@ -2024,6 +2025,7 @@ else
     exit 1
   fi
 fi
+rm -f "$STATE/$ID.context-rotation"
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
   fm_backlog_close_marker_clear "$STATE" "$ID" || exit 1
 fi

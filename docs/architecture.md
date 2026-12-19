@@ -108,14 +108,24 @@ A pull-based guard (`bin/fm-guard.sh`) warns through supervision tool output if 
 The drain calls the guard with its [standalone queue warning suppressed](../bin/fm-guard.sh) and leaves presented records durable until [post-handling acknowledgement](watcher-continuity.md#wake-queue-drain-and-acknowledgement).
 Teardown also prunes a torn-down task's own pending rows under the queue lock - stale wakes for its target window, status and turn-ended signals, its check wakes, merge notifications, and inactive presentation fallbacks - so a finished task cannot re-wake the fleet.
 `bin/fm-wake-lib.sh` owns task-specific pruning, preserving other tasks and unrelated new evidence.
-It retires the task's own watcher markers with them - the `.seen-*` signatures for its status and turn-ended files and its `.hb-surfaced-*` heartbeat marker - and each locked drain rotates away the scratch files a drain that died mid-write left under the queue lock, so a long-lived home does not accumulate dead markers that slow every session start and drain.
+Teardown also retires the `.seen-*` signatures for the task's status and turn-ended files and its `.hb-surfaced-*` heartbeat marker, then removes its `.context-rotation` marker after removing the task metadata.
+Each locked drain rotates away the scratch files a drain that died mid-write left under the queue lock, so a long-lived home does not accumulate dead markers that slow every session start and drain.
 It leads with a prominent bordered tangle banner, while `bin/fm-guard.sh` owns the watcher-down banner and reminder policy so repeated guarded commands stay noisy without reprinting the full banner in the same episode.
 On every verified primary harness, tracked hook integration gives the primary session a push-based backstop: when the shared [supervision-need predicate](turnend-guard.md#supervision-need) requires supervision and no supervision owner provably holds this home with a fresh beacon, blocking-capable Stop hooks block and nonblocking turn-end integrations force one bounded follow-up.
 The guard covers the primary home, exempts child crewmate/scout worktrees, is loop-safe per harness, and is documented in [turnend-guard.md](turnend-guard.md).
 
 The watcher uses `bin/fm-classify-lib.sh` for captain-relevant status verbs, declared-wait vocabulary (a `paused:` external wait and a verified `captain-held` transfer alike, through one combined predicate), and status-scan primitives.
 Terminal verbs remain captain-relevant, while a nonterminal progress verb cannot become terminal merely because its prose contains a legacy free-text token such as `merged`; bare legacy free-text lines remain compatible.
-Context rotation reports are actionable `working:` events classified by `bin/fm-classify-lib.sh` and handled through the [context rotation procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation).
+
+The watcher starts the [context-read interval](configuration.md#environment-variables) when it first observes a Herdr worker's spawn generation so it does not immediately read a stale frame after relaunch.
+Each due probe passively reads the worker's screen and requires positive busy evidence, skipping tasks that are done, failed, paused, captain-held, or handed off to CI-only waiting.
+The watcher completes all due probes in that poll before publishing context wakes or scanning for new status signals.
+Before publishing a reading, it rechecks the worker's generation, pane, and declared lifecycle status.
+A screen reading at or above the rotation threshold can trigger one screen-derived `stale:` wake per spawn generation, handled through the [context rotation procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation).
+The watcher skips that wake if the status log already contains a qualifying crossing report stamped at or after the generation's spawn epoch.
+Worker crossing reports still surface through ordinary status handling, including reports that arrive after a screen wake.
+The rotation-ready report is independently actionable.
+
 The shared latest-event read takes the most recent line that leads with a recognized verb, a legacy token, or an unrecognized status prefix, so a bad declaration stays visible as itself while continuation prose and trailing blank lines after a multi-line record cannot hide a declared wait.
 The watcher decides a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.
 The watcher classifies the status bytes appended since it last classified that log, never its last line alone, and records every actionable event before committing that position.

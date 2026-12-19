@@ -28,6 +28,9 @@
 #   stale: <window> (steering-inbox busy bookkeeping unwritable: ...)
 #                          steering-inbox recovery; bin/fm-task-inbox-lib.sh owns
 #                          delivery-attempt, busy-deferral, and unavailable-endpoint policy
+#   stale: <window> (context <N>% used by <task>: ...)
+#                          a live worker's context reading reached a rotation
+#                          threshold (context_rotation_check)
 #   check: <script>: <out> authenticated check output, always actionable
 #   check: process-event result captured: <keys>
 #                          a durably captured process-to-event result is queued
@@ -185,7 +188,8 @@ HEARTBEAT=${FM_HEARTBEAT:-600}        # base seconds between heartbeat scans
 HEARTBEAT_MAX=${FM_HEARTBEAT_MAX:-7200}  # heartbeat backoff cap
 CHECK_INTERVAL=${FM_CHECK_INTERVAL:-300}  # seconds between *.check.sh sweeps
 CHECK_TIMEOUT=${FM_CHECK_TIMEOUT:-30}     # seconds allowed per *.check.sh
-SIGNAL_GRACE=${FM_SIGNAL_GRACE:-30}   # seconds to linger after a signal so trailing
+CONTEXT_READ_TIMEOUT=5                # seconds allowed per worker context read
+SIGNAL_GRACE=${FM_SIGNAL_GRACE:-30}  # seconds to linger after a signal so trailing
                                       # signals (a status write, then the same turn's
                                       # turn-end hook) coalesce into one wake
 CLEANUP_LOCK_BOUND=${FM_WATCHER_CLEANUP_LOCK_BOUND:-2}  # seconds EXIT cleanup may
@@ -662,6 +666,108 @@ handle_background_wait_stale() {  # <window> <task>
   fm_wake_append stale "$win" "$reason" || exit 1
   clear_background_wait "$task"
   wake "$reason"
+}
+
+# Report a worker's context use once at the rotation threshold
+# (bin/fm-classify-lib.sh) per spawn generation. state/<task>.context-rotation
+# holds "<generation> <threshold reported or 0>", and its mtime bounds reads
+# to once per CHECK_INTERVAL. A new generation only starts that interval, so
+# a relaunch does not immediately read a possibly stale frame.
+context_rotation_generation() {  # <meta>
+  local gen
+  _fm_meta_get_to gen "$1" spawn_gen
+  printf '%s' "${gen:-legacy}"
+}
+
+context_rotation_reported() {  # <task> <generation>
+  local seen_gen seen
+  { read -r seen_gen seen < "$STATE/$1.context-rotation"; } 2>/dev/null || return 1
+  [ "$seen_gen" = "$2" ] || return 1
+  case "$seen" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$seen" -ge "$FM_CONTEXT_ROTATION_PERCENT" ]
+}
+
+context_rotation_write_marker() {  # <task> <generation> <threshold-or-zero>
+  [ -f "$STATE/$1.meta" ] || return 1
+  printf '%s %s\n' "$2" "$3" > "$STATE/$1.context-rotation"
+}
+
+context_rotation_status_allows_sample() {  # <status-file>
+  case "$(status_line_verb "$(last_status_line "$1")")" in done|failed) return 1 ;; esac
+  ! status_is_paused_or_captain_held "$(status_declared_wait_line "$1")"
+}
+
+context_rotation_read() {  # <meta>
+  local meta=$1 task mark gen seen_gen='' win used
+  task=${meta##*/}; task=${task%.meta}
+  mark="$STATE/$task.context-rotation"
+  gen=$(context_rotation_generation "$meta")
+  context_rotation_reported "$task" "$gen" && return 0
+  { read -r seen_gen _ < "$mark"; } 2>/dev/null || true
+  if [ "${seen_gen:-}" != "$gen" ]; then
+    context_rotation_write_marker "$task" "$gen" 0 2>/dev/null || true
+    return 0
+  fi
+  [ "$(age_of "$mark")" -ge "$CHECK_INTERVAL" ] || return 0
+  context_rotation_status_allows_sample "$STATE/$task.status" || return 0
+  fm_procevent_ci_waiting "$STATE" "$task" "$FM_ROOT" && return 0
+  win=$(fm_backend_target_of_meta "$meta")
+  [ -n "$win" ] || return 0
+  context_rotation_write_marker "$task" "$gen" 0 2>/dev/null || return 0
+  FM_STATE_OVERRIDE=$STATE CHECK_TIMEOUT=$CONTEXT_READ_TIMEOUT \
+    run_check_capture "$SCRIPT_DIR/fm-context-use.sh" --busy "$task" || return 0
+  used=${FM_CHECK_RESULT%\%}
+  case "$used" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$used" -ge "$FM_CONTEXT_ROTATION_PERCENT" ] || return 0
+  CONTEXT_ROTATION_READINGS+="$task $gen $win $used"$'\n'
+}
+
+context_rotation_self_reported() {  # <status-file> <generation>
+  local file=$1 gen=$2 spawn_epoch report_epoch line verb
+  local generation_re='^s([0-9]{1,12})\.[0-9]+\.[0-9]+$'
+  [[ "$gen" =~ $generation_re ]] || return 1
+  spawn_epoch=${BASH_REMATCH[1]}
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  while IFS= read -r line; do
+    _fm_status_at_epoch "$line" report_epoch || continue
+    [ "$report_epoch" -ge "$spawn_epoch" ] || continue
+    status_line_verb "$line" verb
+    if [ "$verb" != working ] || ! status_is_captain_relevant "$line"; then
+      continue
+    fi
+    case "$(status_line_note "$line")" in "$FM_CONTEXT_ROTATION_NOTE "*) return 0 ;; esac
+  done < <(grep -F -- "$FM_CONTEXT_ROTATION_NOTE " "$file" 2>/dev/null)
+  return 1
+}
+
+context_rotation_check() {  # <task> <generation> <window> <percent>
+  local task=$1 gen=$2 win=$3 used=$4 meta="$STATE/$1.meta" reason=''
+  if ! context_rotation_self_reported "$STATE/$task.status" "$gen"; then
+    reason="stale: $win (context $used% used by $task: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)"
+  fi
+  context_rotation_status_allows_sample "$STATE/$task.status" || return 0
+  [ "$(fm_backend_target_of_meta "$meta")" = "$win" ] \
+    && [ "$(context_rotation_generation "$meta")" = "$gen" ] || return 0
+  if [ -n "$reason" ]; then
+    fm_wake_append stale "$win" "$reason" || exit 1
+    first_wake=${first_wake:-$reason}
+  fi
+  context_rotation_write_marker "$task" "$gen" "$FM_CONTEXT_ROTATION_PERCENT" \
+    || { [ ! -f "$meta" ] || exit 1; }
+}
+
+context_rotation_scan() {
+  local meta task gen win used first_wake='' CONTEXT_ROTATION_READINGS=''
+  for meta in "$STATE"/*.meta; do
+    fm_meta_is_worker "$meta" || continue
+    [ "$(fm_backend_of_meta "$meta")" = herdr ] || continue
+    context_rotation_read "$meta"
+  done
+  while read -r task gen win used; do
+    [ -n "$task" ] || continue
+    context_rotation_check "$task" "$gen" "$win" "$used"
+  done <<< "$CONTEXT_ROTATION_READINGS"
+  [ -z "$first_wake" ] || wake "$first_wake"
 }
 
 # Check and heartbeat cadence must survive actionable exits and restarts: the
@@ -1447,6 +1553,8 @@ while :; do
   procevent_surface_queued
   resurface_after_downtime
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
+
+  context_rotation_scan
 
   # The existing poll loop also owns the bounded inactive-outcome cadence.
   # This is mechanical and silent unless a durable terminal-outcome obligation

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Print how much of its context window a live worker has used.
 # Usage:
-#   fm-context-use.sh <task-id>     `<N>%` (rounded down) or `unknown`
+#   fm-context-use.sh [--busy] <task-id>     `<N>%` (rounded down) or `unknown`
 #
 # Read-only: it reads the recorded endpoint's screen and never types into a
 # worker, starts a session server, or writes anything.
 # `unknown` with exit 0 means no reliable reading: the endpoint is gone, the
 # runtime is unrecognized, or its reading is absent. It is never a guess.
+# With --busy, return a reading only for a Herdr worker with positive busy evidence.
+# Use the semantic busy record when present and passive Herdr activity when absent.
 #
 # This file owns the per-runtime parsing. docs/verification/runtime-backends.md
 # ("Worker context use") records the evidence behind each shape:
@@ -27,6 +29,8 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 . "$SCRIPT_DIR/fm-backend.sh"
 # shellcheck source=bin/fm-control-lib.sh
 . "$SCRIPT_DIR/fm-control-lib.sh"
+# shellcheck source=bin/fm-busy-lib.sh
+. "$SCRIPT_DIR/fm-busy-lib.sh"
 
 usage() {
   sed -n '2,4{s/^# \{0,1\}//;p;}' "$0"
@@ -90,16 +94,30 @@ parse_codex() {
     }'
 }
 
+context_probe_busy() {  # <task-id> <backend> <target> <harness> <visible-screen>
+  local record
+  [ "$2" = herdr ] && [ -n "$5" ] || return 1
+  if record=$(fm_busy_record_read "$STATE" "$1"); then
+    fm_busy_is_busy '' "$3" "$4" "$1" "$STATE" "$5"
+  elif [ "$record" = missing ]; then
+    fm_backend_source herdr && [ "$(fm_backend_herdr_agent_state "$3" activity)" = working ]
+  else
+    return 1
+  fi
+}
+
 context_use() {  # <task-id>
-  local meta="$STATE/$1.meta" harness backend target screen value=''
-  harness=$(fm_control_harness_family "$(fm_meta_get "$meta" harness)") || harness=
+  local meta="$STATE/$1.meta" harness family backend target screen value=''
+  harness=$(fm_meta_get "$meta" harness)
+  family=$(fm_control_harness_family "$harness") || family=
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
   if [ -n "$target" ]; then
-    case "$harness" in
+    case "$family" in
       codex|claude|agy|pi|omp)
-        if screen=$(fm_backend_visible_capture "$backend" "$target" "fm-$1" 2>/dev/null); then
-          case "$harness" in
+        if screen=$(fm_backend_visible_capture "$backend" "$target" "fm-$1" 2>/dev/null) \
+          && { [ "$busy_only" -eq 0 ] || context_probe_busy "$1" "$backend" "$target" "$harness" "$screen"; }; then
+          case "$family" in
             codex) value=$(printf '%s\n' "$screen" | parse_codex) ;;
             claude) value=$(printf '%s\n' "$screen" | parse_claude) ;;
             agy) value=$(printf '%s\n' "$screen" | parse_agy) ;;
@@ -112,6 +130,11 @@ context_use() {  # <task-id>
   if [ -n "$value" ]; then printf '%s%%\n' "$value"; else printf 'unknown\n'; fi
 }
 
+busy_only=0
+if [ "${1-}" = --busy ]; then
+  busy_only=1
+  shift
+fi
 [ "$#" -eq 1 ] || { usage >&2; exit 2; }
 case "$1" in
   -h|--help) usage ;;
