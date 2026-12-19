@@ -3,20 +3,18 @@
 # Usage:
 #   fm-context-use.sh <task-id>     `<N>%` (rounded down) or `unknown`
 #
-# Read-only: it reads the recorded endpoint's screen or the runtime's own
-# session file and never types into a worker, starts a session server, or
-# writes anything.
+# Read-only: it reads the recorded endpoint's screen and never types into a
+# worker, starts a session server, or writes anything.
 # `unknown` with exit 0 means no reliable reading: the endpoint is gone, the
 # runtime is unrecognized, or its reading is absent. It is never a guess.
 #
 # This file owns the per-runtime parsing. docs/verification/runtime-backends.md
-# ("Worker context use") owns the dated evidence behind each shape:
+# ("Worker context use") records the evidence behind each shape:
 #   claude   `ctx N%` cell in the row below the composer, which the user's own
 #            Claude status line must print; without such a status line, unknown
 #   agy      `ctx N%` label on the composer's closing rule
 #   pi, omp  `N%/<window>` cell in the status row
-#   codex    last token_count event in the session file of the newest
-#            interactive session started in the task's worktree since its launch
+#   codex    context percentage in the worker's visible footer
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -51,31 +49,26 @@ parse_pi_omp() {
   footer_rows | sed -nE 's/^(.*[[:space:]])?([0-9]+)(\.[0-9]+)?%\/[0-9.]+[kKM]([[:space:]].*)?$/\2/p' | tail -n 1
 }
 
-# Session files sort by start time, so the first match walking backwards is the
-# newest. Requiring a start no earlier than the recorded launch keeps a
-# relaunched worker from reporting its predecessor's session.
-read_codex() {  # <meta-file>
-  local worktree physical launched sessions file
-  command -v jq >/dev/null 2>&1 || return 0
-  worktree=$(fm_meta_get "$1" worktree)
-  [ -n "$worktree" ] || return 0
-  physical=$(cd "$worktree" 2>/dev/null && pwd -P) || physical=$worktree
-  launched=$(fm_meta_get "$1" spawn_gen)
-  launched=${launched#s}
-  launched=${launched%%.*}
-  case "$launched" in ''|*[!0-9]*) return 0 ;; esac
-  sessions="${CODEX_HOME:-${HOME:-}/.codex}/sessions"
-  [ -d "$sessions" ] || return 0
-  file=$(find "$sessions" -type f -name 'rollout-*.jsonl' | sort -r | while IFS= read -r file; do
-    head -n 1 "$file" | jq -e --arg a "$worktree" --arg b "$physical" --argjson launched "$launched" '
-      .payload | .source == "cli" and (.cwd == $a or .cwd == $b)
-        and ((.timestamp | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) >= $launched)' \
-      >/dev/null 2>&1 && { printf '%s' "$file"; break; }
-  done)
-  [ -n "$file" ] || return 0
-  grep '"type":"token_count"' "$file" | jq -rR 'fromjson? | .payload.info
-    | select((.model_context_window // 0) > 0 and .last_token_usage.total_tokens != null)
-    | 100 * .last_token_usage.total_tokens / .model_context_window | floor' 2>/dev/null | tail -n 1
+parse_codex() {
+  awk '
+    NF { footer = $0 }
+    END {
+      count = split(footer, cells, /[[:blank:]]+·[[:blank:]]+|[[:blank:]][[:blank:]]+/)
+      for (i = 1; i <= count; i++) {
+        cell = cells[i]
+        sub(/^[[:blank:]]+/, "", cell)
+        sub(/[[:blank:]]+$/, "", cell)
+        if (cell ~ /^Context (100|[1-9]?[0-9])% used$/) {
+          print substr(cell, 9) + 0
+          exit
+        }
+        if (cell ~ /^Context (100|[1-9]?[0-9])% left$/)
+          remaining = substr(cell, 9) + 0
+        if (cell ~ /^[1-9]?[0-9]% context left$/)
+          remaining = cell + 0
+      }
+      if (remaining != "") print 100 - remaining
+    }'
 }
 
 context_use() {  # <task-id>
@@ -86,7 +79,11 @@ context_use() {  # <task-id>
   # Prove the endpoint first: a capture of a stopped session would start it.
   if [ -n "$target" ] && fm_backend_target_exists "$backend" "$target" >/dev/null 2>&1; then
     case "$harness" in
-      codex) value=$(read_codex "$meta") ;;
+      codex)
+        if screen=$(fm_backend_visible_capture "$backend" "$target" "fm-$1" 2>/dev/null); then
+          value=$(printf '%s\n' "$screen" | parse_codex)
+        fi
+        ;;
       claude|agy|pi|omp)
         screen=$(fm_backend_capture "$backend" "$target" 40 "fm-$1" 2>/dev/null) || screen=''
         case "$harness" in

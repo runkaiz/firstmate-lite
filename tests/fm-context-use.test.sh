@@ -15,10 +15,8 @@ HOME_DIR="$TMP_ROOT/home"
 WORKTREE="$TMP_ROOT/worktree"
 SCREEN="$TMP_ROOT/screen"
 LOG="$TMP_ROOT/herdr.log"
-export CODEX_HOME="$TMP_ROOT/codex"
-SESSIONS="$CODEX_HOME/sessions/2026/12/18"
 RULE='────────────────────────'
-mkdir -p "$HOME_DIR/state" "$HOME_DIR/config" "$WORKTREE" "$SESSIONS"
+mkdir -p "$HOME_DIR/state" "$HOME_DIR/config" "$WORKTREE"
 FAKEBIN=$(fm_fakebin "$TMP_ROOT")
 fm_test_fake_herdr "$FAKEBIN"
 
@@ -63,55 +61,40 @@ test_screen_runtimes() {
   pass "screen runtimes report their footer reading or unknown"
 }
 
-rollout() {  # <name> <source-json> <timestamp> <tokens>
-  jq -cn --arg cwd "$WORKTREE" --arg ts "$3" --argjson source "$2" \
-    '{type:"session_meta",payload:{cwd:$cwd,source:$source,timestamp:$ts}}' > "$SESSIONS/rollout-$1.jsonl"
-  jq -cn --argjson n "$4" '{type:"event_msg",payload:{type:"token_count",info:{
-    total_token_usage:{total_tokens:99999999},last_token_usage:{total_tokens:$n},model_context_window:1000}}}' \
-    >> "$SESSIONS/rollout-$1.jsonl"
-  printf '%s\n' '{"type":"event_msg","payload":{"type":"token_count","info":null}}' >> "$SESSIONS/rollout-$1.jsonl"
-}
-
-test_codex_session_file() {
-  use_harness codex
-  [ "$(read_use)" = unknown ] || fail "codex without a session must read unknown"
-  rollout 2026-12-17T01 '"cli"' 2026-12-17T01:00:00.000Z 900
-  [ "$(read_use)" = unknown ] || fail "a session older than the launch must not be reported"
-  rollout 2026-12-19T01 '"cli"' 2026-12-19T01:00:00.000Z 267
-  rollout 2026-12-19T02 '"exec"' 2026-12-19T02:00:00.000Z 800
-  rollout 2026-12-19T03 '{"subagent":"review"}' 2026-12-19T03:00:00.000Z 850
-  [ "$(read_use)" = 26% ] || fail "codex must read its own interactive session, got $(read_use)"
-  pass "codex reads the last token count of the worker's current session"
-}
-
-test_codex_uses_the_supervisor_store() {
-  local worker_store="$TMP_ROOT/worker-codex" supervisor_store="$TMP_ROOT/supervisor-codex" SESSIONS
-  use_harness codex
-  SESSIONS="$worker_store/sessions/2026/12/19"
-  mkdir -p "$SESSIONS"
-  rollout 2026-12-19T04 '"cli"' 2026-12-19T04:00:00.000Z 650
-  [ "$(CODEX_HOME="$worker_store" read_use)" = 65% ] || fail "the worker rollout must provide a reading when visible"
-  [ "$(CODEX_HOME="$supervisor_store" read_use)" = unknown ] || fail "a missing supervisor store must read unknown"
-  SESSIONS="$supervisor_store/sessions/2026/12/17"
-  mkdir -p "$SESSIONS"
-  rollout 2026-12-17T02 '"cli"' 2026-12-17T02:00:00.000Z 910
-  [ "$(CODEX_HOME="$supervisor_store" read_use)" = unknown ] || fail "a different store with only a pre-launch rollout must read unknown"
-  pass "Codex reads unknown when the supervisor cannot see the worker rollout"
+test_codex_context_comes_from_the_worker_footer() {
+  local codex_home="$TMP_ROOT/supervisor-codex" sessions
+  sessions="$codex_home/sessions/2026/12/19"
+  mkdir -p "$sessions"
+  jq -cn --arg cwd "$WORKTREE" '
+    {type:"session_meta",payload:{cwd:$cwd,source:"cli",timestamp:"2026-12-19T04:00:00.000Z"}},
+    {type:"event_msg",payload:{type:"token_count",info:{
+      last_token_usage:{total_tokens:260},model_context_window:1000}}}' \
+    > "$sessions/rollout-2026-12-19T04.jsonl"
+  CODEX_HOME="$codex_home" expect_screen codex 65% "Codex uses its own footer even with a matching supervisor rollout" \
+    '›' '  gpt-5.5 xhigh · Context 35% left · /work' ''
+  CODEX_HOME="$codex_home" expect_screen codex unknown "Codex with no footer reading ignores the matching supervisor rollout" \
+    '  gpt-5.5 xhigh · Context 26% used' '›' '  gpt-5.5 xhigh · /work'
+  expect_screen codex 50% "Codex reports the used percentage" '›' '  Context 50% used'
+  expect_screen codex 100% "Codex inverts zero remaining" '›' '  Context 0% left'
+  expect_screen codex 65% "Codex reads the default footer with a percentage" '›' '  ? for shortcuts     35% context left'
+  expect_screen codex unknown "Codex default footer has no unambiguous reading at 100% left" '›' '  ? for shortcuts     100% context left'
+  expect_screen codex unknown "Codex rejects an out-of-range percentage" '›' '  gpt-5.5 xhigh · Context 101% left'
+  pass "Codex context comes from the worker's visible footer"
 }
 
 test_gone_endpoint_and_read_only() {
   local before after
   expect_screen claude 56% "live endpoint" "$RULE" '  Opus 5.5 | ctx 56%'
-  before=$(cd "$TMP_ROOT" && find home codex worktree -type f -exec cksum {} + | sort)
+  before=$(cd "$TMP_ROOT" && find home worktree -type f -exec cksum {} + | sort)
   : > "$LOG"
   read_use >/dev/null
-  after=$(cd "$TMP_ROOT" && find home codex worktree -type f -exec cksum {} + | sort)
+  after=$(cd "$TMP_ROOT" && find home worktree -type f -exec cksum {} + | sort)
   [ "$before" = "$after" ] || fail "the helper changed home files"
   if tr '\037' ' ' < "$LOG" | grep -Eq 'send-|pane run|create|close|server'; then
     fail "the helper issued a mutating endpoint call: $(tr '\037' ' ' < "$LOG")"
   fi
   [ "$(FM_FAKE_HERDR_PANE_GONE=1 read_use)" = unknown ] || fail "a gone endpoint must read unknown"
-  use_harness codex
+  expect_screen codex 65% "live Codex endpoint" '›' '  Context 65% used'
   [ "$(FM_FAKE_HERDR_PANE_GONE=1 read_use)" = unknown ] || fail "a gone codex worker must read unknown"
   PATH="$FAKEBIN:$PATH" FM_HOME="$HOME_DIR" "$HELPER" missing >/dev/null 2>&1 \
     && fail "an unrecorded task must be refused"
@@ -119,6 +102,5 @@ test_gone_endpoint_and_read_only() {
 }
 
 test_screen_runtimes
-test_codex_session_file
-test_codex_uses_the_supervisor_store
+test_codex_context_comes_from_the_worker_footer
 test_gone_endpoint_and_read_only
