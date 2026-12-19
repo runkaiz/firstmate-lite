@@ -1697,8 +1697,10 @@ case "${1:-} ${2:-}" in
       cat "$D/herdr-pane-response"
       exit 1
     fi
-    if [ "${3:-}" = "$(cat "$D/herdr-pane")" ]; then
-      printf '{"result":{"pane":{"pane_id":"%s","foreground_cwd":"%s"}}}\n' \
+    if [ "${3:-}" = '%9' ] && [ -f "$D/herdr-replacement-pane" ]; then
+      printf '{"result":{"pane":{"pane_id":"%%9","tab_id":"tabnew","workspace_id":"ws1","foreground_cwd":"%s"}}}\n' "$(cat "$D/cwd")"
+    elif [ "${3:-}" = "$(cat "$D/herdr-pane")" ]; then
+      printf '{"result":{"pane":{"pane_id":"%s","tab_id":"tab1","workspace_id":"ws1","foreground_cwd":"%s"}}}\n' \
         "${3:-}" "$(cat "$D/cwd")"
     else
       # Only the pane this case says survived can be read back. Any other pane
@@ -1707,9 +1709,19 @@ case "${1:-} ${2:-}" in
     fi
     exit 0 ;;
   'pane close')
+    if [ "${3:-}" = '%9' ] && [ -f "$D/herdr-replacement-pane" ]; then
+      rm -f "$D/herdr-replacement-pane"
+      exit 0
+    fi
     [ "${3:-}" = "$(cat "$D/herdr-pane")" ] || exit 1
     [ ! -f "$D/herdr-pane-close-fails" ] || exit 1
-    printf '%s' '%none' > "$D/herdr-pane"
+    if [ -f "$D/herdr-replacement-pane" ]; then
+      printf '%s' '%9' > "$D/herdr-pane"
+      rm -f "$D/herdr-replacement-pane"
+    else
+      printf '%s' '%none' > "$D/herdr-pane"
+    fi
+    : > "$D/herdr-retired-pane"
     rm -f "$D/herdr-agent-registration"
     exit 0 ;;
   'session list')
@@ -1756,6 +1768,11 @@ case "${1:-} ${2:-}" in
     exit 0 ;;
   'workspace list')
     [ ! -f "$D/herdr-workspace-list-fails" ] || exit 1
+    if [ -f "$D/herdr-workspace-list-fails-after-close" ]; then
+      [ ! -f "$D/herdr-retired-pane" ] || exit 1
+      printf '{"result":{"workspaces":[{"workspace_id":"ws1","label":"firstmate"}]}}\n'
+      exit 0
+    fi
     if [ -f "$D/herdr-workspace-list-response" ]; then
       cat "$D/herdr-workspace-list-response"
       exit 0
@@ -1770,15 +1787,29 @@ case "${1:-} ${2:-}" in
     printf '{"result":{"workspace":{"workspace_id":"wsnew"},"tab":{"tab_id":"seedtab"}}}\n'
     exit 0 ;;
   'tab list')
+    if [ -f "$D/herdr-workspace-list-fails-after-close" ] && [ "$(cat "$D/herdr-pane")" = '%7' ]; then
+      printf '{"result":{"tabs":[{"tab_id":"tab1","label":"fm-rotate-pi"}]}}\n'
+      exit 0
+    fi
     printf '{"result":{"tabs":[]}}\n'
+    exit 0 ;;
+  'pane list')
+    if [ -f "$D/herdr-workspace-list-fails-after-close" ]; then
+      printf '{"result":{"panes":[{"tab_id":"tab1","pane_id":"%%7"}]}}\n'
+      exit 0
+    fi
+    printf '{"result":{"panes":[]}}\n'
     exit 0 ;;
   'tab create')
     # The re-created endpoint. Recording it lets a case prove the pane the
     # record ends up naming is the one this call minted.
     printf '%s\n' "$*" >> "$D/herdr-created-tabs"
     printf '{"result":{"tab":{"tab_id":"tabnew"},"root_pane":{"pane_id":"%%9"}}}\n'
-    # From here on the new pane is the one that reads back.
-    printf '%s' '%9' > "$D/herdr-pane"
+    if [ -f "$D/herdr-agent-registration" ] && [ "$(cat "$D/herdr-pane")" = '%7' ]; then
+      : > "$D/herdr-replacement-pane"
+    else
+      printf '%s' '%9' > "$D/herdr-pane"
+    fi
     exit 0 ;;
 esac
 exit 0
@@ -1901,18 +1932,23 @@ test_herdr_rotation_replaces_the_bound_pi_pane() {
       > "$dir/fake/herdr-agent-registration"
     if [ "$id" = rotate-pi-close-fails ]; then
       : > "$dir/fake/herdr-pane-close-fails"
+    else
+      : > "$dir/fake/herdr-workspace-list-fails-after-close"
     fi
     rc=0
     out=$(run_control "$dir" "$id" relaunch --fresh-session --note "Resume from the rotation notes") || rc=$?
     if [ "$id" = rotate-pi ]; then
       expect_code 0 "$rc" "Pi context rotation should complete"$'\n'"$out"
       [ "$(meta_field "$dir" "$id" herdr_pane_id)" = '%9' ] || fail "rotation did not rebind to the new pane"
+      [ "$(meta_field "$dir" "$id" herdr_workspace_id)" = ws1 ] || fail "rotation lost the workspace resolved before closing"
+      assert_not_contains "$(cat "$dir/fake/herdr-log")" "workspace create" "rotation fell back to a new workspace"
       [ "$(meta_field "$dir" "$id" worktree)" = "$(cd "$dir/wt" && pwd -P)" ] || fail "rotation changed the worktree"
       assert_not_contains "$(cat "$dir/fake/launched-command")" "--session " "rotation resumed the retired Pi conversation"
     else
       expect_code 1 "$rc" "Pi rotation must refuse when the old pane remains"$'\n'"$out"
       [ "$(meta_field "$dir" "$id" herdr_pane_id)" = '%7' ] || fail "failed rotation re-bound the task"
-      [ ! -e "$dir/fake/herdr-created-tabs" ] || fail "failed rotation opened a replacement pane"
+      [ ! -e "$dir/fake/herdr-replacement-pane" ] || fail "failed rotation left a replacement pane"
+      [ ! -e "$dir/fake/launched-command" ] || fail "failed rotation launched a replacement worker"
     fi
   done
   pass "Pi context rotation starts fresh after proving the old pane is gone"

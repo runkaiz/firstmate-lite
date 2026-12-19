@@ -1978,11 +1978,11 @@ fm_backend_herdr_workspace_existing() {  # <session> [strict] -> workspace id, 2
   printf '%s' "$wsid"
 }
 
-fm_backend_herdr_workspace_ensure() {  # <session> <cwd>
+fm_backend_herdr_workspace_ensure() {  # <session> <cwd> [strict]
   local session=$1 cwd=$2 wsid out label status=0
   FM_BACKEND_HERDR_WS_ID=""
   FM_BACKEND_HERDR_WS_SEEDED_TAB_ID=""
-  wsid=$(fm_backend_herdr_workspace_existing "$session") || status=$?
+  wsid=$(fm_backend_herdr_workspace_existing "$session" "${3:-}") || status=$?
   case "$status" in
     0) FM_BACKEND_HERDR_WS_ID=$wsid; printf '%s' "$wsid"; return 0 ;;
     2) ;;
@@ -2021,12 +2021,12 @@ fm_backend_herdr_workspace_ensure() {  # <session> <cwd>
 # fm_backend_herdr_launcher_identity compares the launcher's own ambient session
 # against this one, and shadowing would make that half of its cross-session
 # guard compare the pinned value with itself and pass vacuously.
-fm_backend_herdr_container_ensure() {  # <cwd-for-a-fresh-workspace> [<session>]
+fm_backend_herdr_container_ensure() {  # <cwd-for-a-fresh-workspace> [<session>] [strict]
   local cwd=${1:-$PWD} session=${2:-} label status
   fm_backend_herdr_version_check || return 1
   [ -n "$session" ] || session=$(fm_backend_herdr_session)
   fm_backend_herdr_server_ensure "$session" || return 1
-  fm_backend_herdr_workspace_ensure "$session" "$cwd" >/dev/null && status=0 || status=$?
+  fm_backend_herdr_workspace_ensure "$session" "$cwd" "${3:-}" >/dev/null && status=0 || status=$?
   # A 3 already reported the exact placement it refused to guess at; adding the
   # generic message here would bury it.
   [ "$status" -ne 3 ] || return 1
@@ -2509,8 +2509,9 @@ fm_backend_herdr_agent_alive() {  # <target>
 # the safety argument). An ADOPTED workspace's caller always passes an empty
 # 4th arg, so this function never even queries for a prune candidate in that
 # case. Echoes "<tab_id> <pane_id>" on success.
-fm_backend_herdr_create_task() {  # <container> <label> <cwd> <seeded_default_tab_id>
+fm_backend_herdr_create_task() {  # <container> <label> <cwd> <seeded_default_tab_id> [retiring-pane]
   local container=$1 label=$2 cwd=$3 seeded_tab_id=${4:-} session wsid list dup_tabs dup dup_pane dup_tab_ids out tab_id pane_id remaining_dup_tabs
+  local retiring_pane=${5:-} retiring_tab=
   session=${container%%:*}
   wsid=${container#*:}
   list=$(fm_backend_herdr_cli "$session" tab list --workspace "$wsid" 2>/dev/null) || return 1
@@ -2518,10 +2519,17 @@ fm_backend_herdr_create_task() {  # <container> <label> <cwd> <seeded_default_ta
     echo "error: could not parse herdr tab list output for workspace $wsid (session $session)" >&2
     return 1
   }
+  if [ -n "$dup_tabs" ] && [ -n "$retiring_pane" ]; then
+    out=$(fm_backend_herdr_cli "$session" pane list --workspace "$wsid" 2>/dev/null) || return 1
+    retiring_tab=$(printf '%s' "$out" | jq -r --arg pane "$retiring_pane" '
+      .result.panes as $panes | $panes[] | select(.pane_id == $pane) | .tab_id as $tab
+      | if ([$panes[] | select(.tab_id == $tab)] | length) == 1
+        then $tab else error("the retiring Pi pane shares its tab") end') || return 1
+  fi
   dup_tab_ids=""
   if [ -n "$dup_tabs" ]; then
     while IFS= read -r dup; do
-      [ -n "$dup" ] || continue
+      [ -n "$dup" ] && [ "$dup" != "$retiring_tab" ] || continue
       dup_pane=$(fm_backend_herdr_pane_for_tab "$session" "$wsid" "$dup")
       if [ -z "$dup_pane" ] || ! fm_backend_herdr_tab_is_husk "$session" "$dup_pane"; then
         echo "error: herdr tab '$label' already exists in workspace $wsid (session $session)" >&2
@@ -2555,8 +2563,8 @@ EOF
       echo "error: could not parse herdr tab list output for workspace $wsid (session $session)" >&2
       return 1
     fi
-    remaining_dup_tabs=$(printf '%s' "$list" | jq -r --arg want "$label" --arg replacement "$tab_id" \
-      '.result.tabs[]? | select(.label == $want and .tab_id != $replacement) | .tab_id' 2>/dev/null)
+    remaining_dup_tabs=$(printf '%s' "$list" | jq -r --arg want "$label" --arg replacement "$tab_id" --arg retiring "$retiring_tab" \
+      '.result.tabs[]? | select(.label == $want and .tab_id != $replacement and ($retiring == "" or .tab_id != $retiring)) | .tab_id' 2>/dev/null)
     remaining_dup_tabs=${remaining_dup_tabs//$'\n'/ }
     if [ -n "$remaining_dup_tabs" ]; then
       echo "error: failed to remove preexisting herdr tab(s) $remaining_dup_tabs for label '$label' in workspace $wsid (session $session)" >&2
