@@ -732,7 +732,9 @@ context_rotation_self_reported() {  # <status-file> <generation>
     _fm_status_at_epoch "$line" report_epoch || continue
     [ "$report_epoch" -ge "$spawn_epoch" ] || continue
     status_line_verb "$line" verb
-    [ "$verb" = working ] && status_is_captain_relevant "$line" || continue
+    if [ "$verb" != working ] || ! status_is_captain_relevant "$line"; then
+      continue
+    fi
     case "$(status_line_note "$line")" in "$FM_CONTEXT_ROTATION_NOTE "*) return 0 ;; esac
   done < <(grep -F -- "$FM_CONTEXT_ROTATION_NOTE " "$file" 2>/dev/null)
   return 1
