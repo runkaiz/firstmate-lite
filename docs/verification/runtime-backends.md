@@ -760,8 +760,8 @@ The portable regressions in `tests/fm-watch-triage.test.sh` pin each signal alon
 
 ## Waiting-worker command ceilings
 
-The `# Waiting` section of the ship and scout briefs (`bin/fm-brief.sh`) bounds worker-owned blocking waits by what the harness lets one command run; the [CI-only handoff](../configuration.md#ci-only-worker-waits) is the exception.
-That section is generated only when `config/wait-no-turns` is present.
+The `# Waiting` section of the ship and scout briefs records harness command ceilings and refers workers to rule 4 for how to wait.
+See [waiting-worker configuration](../configuration.md#waiting-worker-spends-no-turns-configwait-no-turns) for how the flag affects generated briefs.
 Those bounds were read from the installed vendor code on 2026-09-11, macOS arm64, with Pi 0.85.1, codex-cli 0.154.0, and Claude Code 2.1.268.
 
 ```sh

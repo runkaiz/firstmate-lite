@@ -521,26 +521,26 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
     ')
     assert_contains "$native" "every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls" \
       "$flag: Claude must start both drive commands natively"
-    assert_contains "$native" "status-reporting rule once, then end your turn; Claude Code wakes you when the command exits" \
-      "$flag: Claude must pause once and end its turn"
-    assert_contains "$native" "Do not poll the background task or re-issue a blocking wait while it runs" \
-      "$flag: Claude must wait for the native wake"
-    assert_contains "$native" "On wake, read the returned output and handle its gate or outcome using the rules below" \
-      "$flag: Claude must handle the actual drive return"
-    assert_contains "$native" "reattach with \`no-mistakes axi run\` without flags using \`run_in_background\` again, never resend the same \`respond\`" \
-      "$flag: elapsed waits must reattach natively without repeating a gate response"
-    assert_contains "$native" "apply the CI-only handoff below when it qualifies" \
-      "$flag: Claude lost the existing CI handoff"
+    assert_contains "$native" "End your turn and read its return on the exit wake." \
+      "$flag: Claude must wait for the native wake before handling the drive return"
+    assert_contains "$native" "Do not poll the background task, re-issue a blocking wait, or start another drive while it runs." \
+      "$flag: Claude must leave its active background drive alone until the exit wake"
+    assert_contains "$output" "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
+      "$flag: rule 4 must govern drive waits and treat reattachment as a retry"
+    assert_contains "$output" "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
+      "$flag: elapsed waits must reattach without repeating a gate response"
+    assert_contains "$output" "run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each. If rule 7 confirms daemon failure, report it and stop. Otherwise apply the CI-only handoff below when it qualifies" \
+      "$flag: drive recovery must check daemon health before the CI handoff"
+    assert_contains "$output" "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff." \
+      "$flag: an interrupted CI arm without an ownership result must stop the drive and reach Firstmate"
     if [ -n "$previous_native" ]; then
       assert_equals "$previous_native" "$native" "$flag: native wait guidance changed with the flag"
     fi
     previous_native=$native
     if [ "$flag" = present ]; then
-      assert_contains "$other" "Drive the run with ONE foreground" "$flag: other harnesses lost foreground driving"
-      assert_contains "$other" "issue the same foreground call again" "$flag: other harnesses lost foreground reattachment"
+      assert_contains "$other" "Use one foreground drive call at a time" "$flag: other harnesses lost foreground driving"
     else
-      assert_contains "$other" "So background the drive call" "$flag: other harnesses lost background driving"
-      assert_contains "$other" "backgrounded the same way" "$flag: other harnesses lost background reattachment"
+      assert_contains "$other" "Always background the drive call, including reattachments" "$flag: other harnesses lost background driving or reattachment"
     fi
     assert_contains "$output" "When the decision comes back, feed it to the gate with \`no-mistakes axi respond\`" \
       "$flag: native waits changed gate decision handling"
