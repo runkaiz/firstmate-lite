@@ -125,8 +125,8 @@ test_write_is_durable_and_exact() {
   assert_contains "$doorbell" "list \"\$FM_TASK_INBOX\"/*.msg" "doorbell should list all unhandled records through FM_TASK_INBOX"
   assert_contains "$doorbell" "'t1.inbox' steering inbox" "doorbell should quote and name the inbox"
   assert_contains "$doorbell" "numeric order" "doorbell should require ordered processing"
-  assert_contains "$doorbell" "read and act on each in numeric order, then mv each into its handled/" \
-    "doorbell should acknowledge a steer after acting on it"
+  assert_contains "$doorbell" "touch handled/NNN.msg.read before acting, then mv NNN.msg into handled/" \
+    "doorbell should distinguish reading from completing a steer"
   assert_contains "$doorbell" "Firstmate instruction waiting" "doorbell should be self-describing"
   case "$doorbell" in
     *$'\n'*) fail "the doorbell must be a single line" ;;
@@ -767,6 +767,55 @@ test_watcher_escalates_oldest_unread_record() {
   pass "watcher: the oldest unread record advances through a single escalation slot"
 }
 
+test_watcher_receipt_during_check() {
+  local mode=$1 dir rec queue
+  dir=$(busy_case "late-receipt-$mode")
+  rec="$dir/state/t1.inbox/001.msg"
+  queue="$dir/state/.wake-queue"
+  PATH="$dir/fakebin:$PATH" FM_STATE_OVERRIDE="$dir/state" FM_SEND_LOG="$dir/send.log" \
+    FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_RING_MAX=0 FM_TASK_INBOX_BUSY_MAX=2 \
+    bash -c '
+      . "$1"
+      mode=$2 receipt=$3
+      fm_backend_agent_state() {
+        if [ "$mode" = unavailable ]; then
+          : > "$receipt"
+          printf dead
+        fi
+        return 0
+      }
+      watcher_capture() { WATCHER_CAPTURE=; }
+      window_is_busy() {
+        if [ "$mode" = idle ]; then
+          : > "$receipt"
+          return 1
+        fi
+        return 0
+      }
+      fm_task_inbox_record_busy() {
+        : > "$receipt"
+        [ "$mode" != busy-error ] || return 1
+        printf 2
+      }
+      inbox_steer_check fm-test:wt1:p1 t1
+    ' _ "$WATCH" "$mode" "${rec%/*}/handled/${rec##*/}.read" > "$dir/check.out" 2>&1 \
+    || fail "$mode watcher check failed: $(cat "$dir/check.out")"
+  [ -f "${rec%/*}/handled/${rec##*/}.read" ] || fail "$mode did not create a late receipt"
+  [ -f "$rec" ] || fail "$mode receipt completed the instruction"
+  case "$mode" in
+    idle|unavailable)
+      grep -qF 'read but unfinished firstmate instruction' "$queue" \
+        || fail "$mode did not surface the receipted instruction as unfinished"
+      [ "$(cat "${rec%/*}/.escalated")" = "${rec##*/}" ] || fail "$mode did not mark escalation"
+      ;;
+    busy|busy-error)
+      [ ! -s "$queue" ] || fail "$mode alerted after the receipt arrived"
+      [ ! -e "${rec%/*}/.escalated" ] || fail "$mode marked escalation after the receipt arrived"
+      ;;
+  esac
+  pass "watcher: $mode accounts for a receipt written after candidate selection"
+}
+
 claude_busy_case() {  # <name>
   local dir
   dir=$(setup_watch_case "$1")
@@ -1278,6 +1327,10 @@ test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
 test_watcher_escalates_oldest_unread_record
+test_watcher_receipt_during_check idle
+test_watcher_receipt_during_check unavailable
+test_watcher_receipt_during_check busy
+test_watcher_receipt_during_check busy-error
 test_watcher_busy_budget_resets_on_ring_and_ack
 test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget

@@ -291,13 +291,17 @@ window_key() {  # <window>
   printf '%s' "${key//./_}"
 }
 
-inbox_steer_escalate_unavailable() {  # <window> <task> <record>
-  local w=$1 task=$2 rec=$3 reason
-  reason="stale: $w (unread firstmate instruction: $rec is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker)"
+inbox_steer_escalate() {  # <window> <task> <record> <detail> [busy]
+  local w=$1 task=$2 rec=$3 detail=$4 label='unread firstmate instruction' reason
   if [ ! -d "${rec%/*}" ] || [ ! -f "$rec" ]; then
     fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
     return 0
   fi
+  if fm_task_inbox_has_read_receipt "$rec"; then
+    [ "${5:-}" != busy ] || return 0
+    label='read but unfinished firstmate instruction'
+  fi
+  reason="stale: $w ($label: $detail)"
   fm_wake_append stale "$w" "$reason" || exit 1
   if ! fm_task_inbox_record_escalated "$STATE" "$task" "$rec"; then
     echo "error: stale wake was queued for $task but its inbox escalation marker could not be written" >&2
@@ -306,13 +310,18 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
   wake "$reason"
 }
 
+inbox_steer_escalate_unavailable() {  # <window> <task> <record>
+  inbox_steer_escalate "$1" "$2" "$3" \
+    "$3 is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker"
+}
+
 # Steering-inbox loss detection, one cheap check per recorded window per poll.
 # bin/fm-task-inbox-lib.sh owns delivery, busy-deferral, retry, and escalation policy.
 # Endpoint and busy checks precede delivery so recovery never types into a busy,
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
 inbox_steer_check() {  # <window> <task>
-  local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
+  local w=$1 task=$2 action verb rec count tail40 reason ring_rc backend agent_state
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
   [ "$verb" != quiet ] || return 0
@@ -345,18 +354,18 @@ inbox_steer_check() {  # <window> <task>
     [ "$verb" != retry ] || return 0
     fm_task_inbox_has_read_receipt "$rec" && return 0
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
-      [ -f "$rec" ] || return 0
-      reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory)"
+      reason="steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory"
     elif [ "$count" -ge "$(fm_task_inbox_busy_max)" ]; then
-      fm_task_inbox_has_read_receipt "$rec" && return 0
-      reason="stale: $w (unread firstmate instruction: stuck-busy after $count consecutive busy-deferred due doorbells; $rec stays unhandled without a read receipt; inspect the worker)"
+      reason="stuck-busy after $count consecutive busy-deferred due doorbells; $rec stays unhandled without a read receipt; inspect the worker"
     else
       return 0
     fi
-    verb=escalate
+    inbox_steer_escalate "$w" "$task" "$rec" "$reason" busy
+    return 0
   elif [ "$verb" != retry ] && ! fm_task_inbox_clear_busy "$STATE" "$task"; then
-    reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be reset after a non-busy check; inspect the inbox directory)"
-    verb=escalate
+    inbox_steer_escalate "$w" "$task" "$rec" \
+      "steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be reset after a non-busy check; inspect the inbox directory"
+    return 0
   fi
   case "$verb" in
     ring)
@@ -390,17 +399,8 @@ inbox_steer_check() {  # <window> <task>
       triage_log "steer-inbox retry ring: $task ${rec##*/} result=$ring_rc"
       ;;
     escalate)
-      reason=${reason:-"stale: $w (unread firstmate instruction: $rec still unhandled after $count doorbell delivery attempts with an idle pane; inspect the worker)"}
-      if [ ! -d "${rec%/*}" ] || [ ! -f "$rec" ]; then
-        fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
-        return 0
-      fi
-      fm_wake_append stale "$w" "$reason" || exit 1
-      if ! fm_task_inbox_record_escalated "$STATE" "$task" "$rec"; then
-        echo "error: stale wake was queued for $task but its inbox escalation marker could not be written" >&2
-        exit 1
-      fi
-      wake "$reason"
+      inbox_steer_escalate "$w" "$task" "$rec" \
+        "$rec still unhandled after $count doorbell delivery attempts with an idle pane; inspect the worker"
       ;;
   esac
 }
