@@ -521,16 +521,12 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
     ')
     assert_contains "$native" "every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls" \
       "$flag: Claude must start both drive commands natively"
-    assert_contains "$native" "status-reporting rule once, then end your turn; Claude Code wakes you when the command exits" \
-      "$flag: Claude must pause once and end its turn"
-    assert_contains "$native" "Do not poll the background task or re-issue a blocking wait while it runs" \
-      "$flag: Claude must wait for the native wake"
-    assert_contains "$native" "On wake, read the returned output and handle its gate or outcome using the rules below" \
-      "$flag: Claude must handle the actual drive return"
-    assert_contains "$native" "reattach with \`no-mistakes axi run\` without flags using \`run_in_background\` again, never resend the same \`respond\`" \
-      "$flag: elapsed waits must reattach natively without repeating a gate response"
-    assert_contains "$native" "apply the CI-only handoff below when it qualifies" \
-      "$flag: Claude lost the existing CI handoff"
+    assert_contains "$output" "Declare each drive wait by rule 4." \
+      "$flag: the drive must defer its declaration and turn end to rule 4"
+    assert_contains "$output" "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
+      "$flag: elapsed waits must reattach without repeating a gate response"
+    assert_contains "$output" "apply the CI-only handoff below when it qualifies" \
+      "$flag: the drive lost the existing CI handoff"
     if [ -n "$previous_native" ]; then
       assert_equals "$previous_native" "$native" "$flag: native wait guidance changed with the flag"
     fi

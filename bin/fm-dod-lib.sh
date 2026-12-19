@@ -41,7 +41,8 @@
 # Author the subsection body and later relays as the actual words, without
 # adding speaker labels or direct address: the heading supplies provenance and
 # is not part of --intent. A legacy mixed Task instead marks each captain line
-# with `[captain] `; the selector returns its words, not that metadata prefix.
+# with `[captain] `; the selector returns its words, not that metadata prefix,
+# and fm_brief_intent_overlay delivers them, so the rendered block omits that case.
 # That selector skips fenced blocks and indented examples like the heading
 # reader, so a quoted `Captain:` sample is never authorized intent.
 # Previously stored speaker labels remain readable for compatibility only.
@@ -87,10 +88,10 @@ fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
   cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
-This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions.
+This section supersedes any conflicting role identity in the project or task instructions below.
 Do the assigned work yourself and report only to firstmate; do not adopt a firstmate supervisor identity, delegate the task, run fleet supervision, or address the captain.
 EOF
-  printf "Your steering inbox is \`%s\`; this exact path belongs to your current task even when it is outside the worktree or under the supervising firstmate home, so read and acknowledge its messages and do not reject it as another home's state.\n" "$inbox"
+  printf "Your steering inbox is \`%s\`; it belongs to your task even though it is outside the worktree, so read and acknowledge its messages and do not reject it as another home's state.\n" "$inbox"
   cat <<'EOF'
 As soon as you open an instruction, create its empty read receipt in the inbox's handled/ directory before acting on it.
 For NNN.msg, run `: > "$FM_TASK_INBOX/handled/NNN.msg.read"`, using the exact inbox path above if the variable is unset.
@@ -243,10 +244,8 @@ fm_brief_intent_overlay() {  # <captain-intent>
 
 # Current no-mistakes intent contract
 This section supersedes every earlier brief instruction about constructing `--intent`, but not later clarifications actually supplied by the captain.
-Use everything under `## Captain intent authorized for --intent` through the end of this brief, including any nested subheadings but excluding that heading, plus any later words the captain actually supplied as `--intent`; never include Firstmate specification or other mixed Task content.
-Preserve those words without adding speaker labels or direct address.
-Firstmate-authored constraints, acceptance criteria, implementation details, decisions, and tradeoffs are specification, not captain intent.
-The Definition of done's rule that `--intent` must be self-sufficient still governs the string you pass: resolve any report, decision, or PR the intent below refers to into its substance rather than passing the pointer.
+Use as `--intent` everything under the heading below through the end of this brief, including nested subheadings, plus any later words the captain actually supplied, without speaker labels or direct address; never include Firstmate specification, constraints, decisions, or other mixed Task content.
+The Definition of done's rule that `--intent` must be self-sufficient still governs the string you pass.
 
 ## Captain intent authorized for --intent
 EOF
@@ -286,7 +285,7 @@ fm_brief_intent_address_line() {  # <file>
 fm_ask_user_escalation_block() {  # <data-dir> <task-id>
   local data=$1 id=$2
   cat <<EOF
-   For a no-mistakes ask-user gate specifically, escalate all ask-user findings as one event plus one snapshot file, using that same shape even when the gate holds only a single ask-user finding: write only the ask-user findings, verbatim and unparaphrased (id, severity, file, line, description, authority), to \`$data/$id/nm-<run>-findings.txt\`, then report the gate with
+   For a no-mistakes ask-user gate, escalate all ask-user findings as one event plus one snapshot file, using that same shape even when the gate holds only a single ask-user finding: write only the ask-user findings, verbatim and unparaphrased (id, severity, file, line, description, authority), to \`$data/$id/nm-<run>-findings.txt\`, then report the gate with
    \`needs-decision [at=<epoch>] [key=nm-<run>-<step>]: ask-user findings=<id1>,<id2>,... file=$data/$id/nm-<run>-findings.txt\`
    naming every ask-user finding id from that gate. The status line only points at the file; it never restates or summarizes a finding's content.
 EOF
@@ -327,66 +326,48 @@ fm_ask_user_live_surface_only() {  # <status-file> <key>
 }
 
 fm_nm_driving_block() {  # <forge> <task-id>
-  local pr_return_line='' pr_reattach_clause=';' drive_block wait_cfg ci_command
+  local drive_block wait_cfg ci_command
   printf -v ci_command 'FM_HOME=%q FM_STATE_OVERRIDE=%q %q arm %q' "${FM_HOME:-${FM_ROOT:-}}" "${STATE:-${FM_HOME:-${FM_ROOT:-}}/state}" "${BASH_SOURCE[0]%/*}/fm-procevent-ci.sh" "${2:-}"
-    pr_return_line="Only a drive call's return reports the green PR: \`no-mistakes axi status\` shows progress but never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
-"
-    pr_reattach_clause="; once checks are green it returns \`checks-passed\` immediately, and"
   # config/wait-no-turns selects the foreground drive for non-Claude harnesses.
   # Absent, those harnesses keep the backgrounded drive from before that flag.
   wait_cfg=${CONFIG:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-}/config}}
   if [ -e "$wait_cfg/wait-no-turns" ]; then
-    drive_block="Drive the run with ONE foreground \`no-mistakes axi run\` and let it block.
-It bounds its own hold for you: \`--wait\` (default 8m) exists precisely so a harness with a ten-minute command cap gets a structured return instead of being killed mid-hold.
-Declare that wait using the brief's status-reporting rule before the foreground drive call.
-Never background a wait, and never arm a timer to stand in for one: a backgrounded call returns in milliseconds, so it does not wait at all, and every timer left behind fires later as a paid wake for nothing.
-${pr_return_line}Whenever a drive call returns without a gate or an outcome - its own wait elapsed, or it was killed or timed out - that is not a failure: run \`no-mistakes axi status\` once and apply the CI-only handoff below when it qualifies; otherwise reattach at once by re-running \`no-mistakes axi run\` without flags, and issue the same foreground call again, one at a time, until a gate or outcome comes back${pr_reattach_clause} if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`."
+    drive_block="Drive the run with ONE foreground \`no-mistakes axi run\`, its \`--wait\` (default 8m) a little under your command limit; to reattach, issue the same foreground call again.
+Never background a wait or arm a timer to stand in for one."
   else
-    drive_block="One drive call blocks until the next gate or outcome, which routinely outlives what your harness lets a single command run: Claude Code kills a command at ten minutes maximum, while one fix round is capped around thirty minutes and up to three rounds chain.
-So background the drive call instead of sitting in one blocking hold your harness will kill, and read its return when it finishes.
-Declare that wait using the brief's status-reporting rule before waiting on the backgrounded drive call.
-Where a harness's own command limit is not established, assume it bounds commands and use that same backgrounded shape.
-${pr_return_line}Whenever a drive call returns without a gate or an outcome - its own wait elapsed, or it was killed or timed out - run \`no-mistakes axi status\` once and apply the CI-only handoff below when it qualifies; otherwise reattach at once by re-running \`no-mistakes axi run\` without flags, backgrounded the same way${pr_reattach_clause} if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`."
+    drive_block="One drive call routinely outlives what your harness lets a single command run.
+So background the drive call, read its return when it finishes, and reattach backgrounded the same way."
   fi
   cat <<EOF
-You drive no-mistakes by responding to its gates, not by implementing fixes.
-Follow the guidance no-mistakes itself provides for the mechanics: it loads when you invoke /no-mistakes, and \`no-mistakes axi run --help\` plus the \`help\` lines in each \`axi\` response are authoritative and version-matched to the installed binary.
-When starting no-mistakes, pass \`--intent\` as only this brief's \`## Captain's intent\` subsection body, not its heading, plus any later words the captain actually said.
-Preserve the actual words without adding speaker labels or direct address; the subsection heading supplies provenance outside the pipeline input.
-For a legacy brief with no such subsection, include only words on lines marked \`[captain] \`, excluding that metadata prefix; never copy its mixed \`# Task\` wholesale.
-If it has no provenance-marked captain words, stop and ask firstmate instead of starting no-mistakes.
-Do not include \`## Firstmate spec\`, later Firstmate build constraints, or your own decisions and tradeoffs.
-The \`--intent\` string you pass must be self-sufficient: that string plus the codebase must let a reader reconstruct roughly the same specification, without depending on a separate report, a PR, or context that lives only in this conversation.
-When the captain's intent refers to a report, decision, or PR ("do items 1, 2, 3, and 7 of the report"), write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer; that substance is the captain's ask by reference, while Firstmate's build instructions and your own decisions still stay out.
-This replaces the no-mistakes skill's advice to enrich \`--intent\` with decisions and tradeoffs; that advice does not apply to Firstmate-dispatched work.
-Do not hand-edit, commit, or fix findings yourself while a run is active - the pipeline applies every fix.
+You drive no-mistakes by responding to its gates, not by implementing fixes: do not hand-edit, commit, or fix findings yourself while a run is active.
+Follow the guidance no-mistakes itself provides for the mechanics: /no-mistakes, \`no-mistakes axi run --help\`, and the \`help\` lines in each \`axi\` response.
+When starting no-mistakes, pass \`--intent\` as only this brief's \`## Captain's intent\` subsection body, plus any later words the captain actually said, without adding speaker labels or direct address.
+Do not include \`## Firstmate spec\`, later Firstmate constraints, or your own decisions and tradeoffs.
+This replaces the no-mistakes skill's advice to enrich \`--intent\`.
+The \`--intent\` string you pass must be self-sufficient: with the codebase, it must let a reader reconstruct roughly the same specification.
+Where it refers to a report, decision, or PR, write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer.
 
+Declare each drive wait by rule 4.
 In Claude Code, start every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls.
-Declare that wait using the brief's status-reporting rule once, then end your turn; Claude Code wakes you when the command exits.
-Do not poll the background task or re-issue a blocking wait while it runs.
-On wake, read the returned output and handle its gate or outcome using the rules below.
-${pr_return_line}If the call returned without a gate or outcome because its wait elapsed, or it was killed or timed out, run \`no-mistakes axi status\` once and apply the CI-only handoff below when it qualifies; otherwise reattach with \`no-mistakes axi run\` without flags using \`run_in_background\` again, never resend the same \`respond\`, and end your turn until its exit wake${pr_reattach_clause} if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`.
-
 For harnesses other than Claude Code:
 $drive_block
+
+Only a drive call's return reports the green PR: \`no-mistakes axi status\` never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
+When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - run \`no-mistakes axi status\` once and apply the CI-only handoff below when it qualifies; otherwise reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`, which could answer the next gate unread.
+Reattached, once checks are green it returns \`checks-passed\` immediately; if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`.
+Rule 7 decides when a pipeline block is real.
 
 CI-only handoff (always enabled, independent of proactive mode or wait configuration): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
 Then do not reattach; delegate the next drive return using \`$ci_command\`.
 On confirmed listener success, append one \`paused [at=<epoch>]: CI wait delegated for <the PR URL arming printed>; waiting for the bound no-mistakes gate or outcome\` status and END YOUR TURN.
-Do not run another drive, forge watch, inbox poll, timer or background monitor while that registration owns the wait.
-The existing runner handles pending holds without model turns and wakes firstmate only for action or a broken monitor.
-If arming refuses before registration or confirms retirement, retain drive ownership and report the refusal.
-If it names an existing or uncertain registration, stop driving and report the ownership issue to firstmate instead of starting a parallel drive.
-Never claim an unconfirmed handoff.
-When firstmate returns the captured result, read it and resume the original run through its supported AXI drive/gate commands; the capture never independently proves pipeline success.
+Run no other drive, forge watch, inbox poll, timer or background monitor while that registration owns the wait.
+If arming fails, report its error and keep driving, unless it names an existing or uncertain registration: then stop driving. Never claim an unconfirmed handoff.
+When firstmate returns the captured result, read it and resume the original run through its AXI commands; the capture never proves pipeline success.
 
-A killed or timed-out call is never evidence the daemon died: the daemon accepts your response immediately and runs the round in the background, so the call was only ever waiting for a read while the run kept working.
-Reattach and keep going rather than reporting the pipeline blocked; rule 7 owns the checks that decide when a pipeline block is real.
-
-Two firstmate-specific rules layer on top of that guidance:
+Two firstmate rules are absolute:
 - ask-user findings are never yours to answer: escalate to firstmate using rule 6's ask-user format and stop.
   Firstmate applies \`ask-user-authority\` and obtains any required captain decision.
-  When the decision comes back, feed it to the gate with \`no-mistakes axi respond\` and let the pipeline apply it - do not route the question to "the user" or implement the fix yourself.
+  When the decision comes back, feed it to the gate with \`no-mistakes axi respond\` and let the pipeline apply it.
 - NEVER pass \`--yes\` (or \`-y\`) to \`no-mistakes axi run\` or \`no-mistakes axi respond\`. It is banned fleet-wide.
   It auto-resolves every gate including ask-user findings with no escalation, and answering your own ask-user finding is a hard rule violation.
 EOF
@@ -442,7 +423,6 @@ $delivery_record_instruction
 The task is complete only when committed on your branch.
 When it is implemented and committed, push your branch and open a PR with \`$forge_cli\` that is ready for review, not a draft$pr_base.
 Before you report done, read the PR back from the forge and confirm it is not a draft $draft_check
-A draft cannot be merged, so a done report on one leaves the merge unasked.
 Then append \`done [at=<epoch>]: PR {url}\` to the status file and stop.
 That \`done:\` is accepted only when this copy's HEAD - your latest commit - is pushed to your PR branch; the check tests that commit, not merely that a branch moved.
 If you deliberately keep the PR a draft, append \`paused [at=<epoch>]: {why the draft is held}\` instead of done.
@@ -473,8 +453,8 @@ That first `done:` is the handoff that starts the pipeline, which owns the push;
         printf -v proactive_check 'FM_CONFIG_OVERRIDE=%q bash %q status' \
           "$proactive_config" "$proactive_script"
         handoff="When implementation is committed and ready for validation, run \`$proactive_check\` once.
-If it reports \`PROACTIVE MODE: on\`, invoke /no-mistakes immediately on this same worker, without an intermediate done declaration or waiting for another firstmate invocation.
-Explicit validation stops, holds, unmet dependencies, and task-specific constraints still win.
+If it reports \`PROACTIVE MODE: on\`, invoke /no-mistakes immediately on this same worker, without an intermediate done declaration.
+Explicit validation stops, holds, unmet dependencies, and task constraints still win.
 If mode is off or unreadable, append \`done [at=<epoch>]: {summary}\` to the status file and stop; firstmate will instruct you to run /no-mistakes.
 The selected full pipeline owns the push in either case."
       fi
@@ -489,10 +469,9 @@ EOF
       fm_nm_driving_block "$forge" "$id"
       cat <<EOF
 
-After /no-mistakes reports CI green (the CI-ready return point - do not wait for it to keep monitoring in the background until merge), read the PR back from the forge and confirm it is not a draft $draft_check
-A draft cannot be merged, so a done report on one leaves the merge unasked.
-Then append \`done [at=<epoch>]: PR {url} checks green\` and stop. You are finished.
-That CI-ready \`done:\` is accepted only when this copy's HEAD - your latest commit - is one the /no-mistakes run pushed, so commit nothing after the run; the check tests that commit, not merely that a branch moved.
+After /no-mistakes reports CI green (do not wait for it to monitor until merge), read the PR back from the forge and confirm it is not a draft $draft_check
+Then append \`done [at=<epoch>]: PR {url} checks green\` and stop.
+That \`done:\` is accepted only when this copy's HEAD is a commit the /no-mistakes run pushed, so commit nothing after the run.
 If you deliberately keep the PR a draft, append \`paused [at=<epoch>]: {why the draft is held}\` instead of done.
 EOF
       ;;
