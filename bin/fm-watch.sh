@@ -691,7 +691,7 @@ context_rotation_mark_reported() {  # <task> <generation>
   printf '%s %s\n' "$2" "$FM_CONTEXT_ROTATION_PERCENT" > "$STATE/$1.context-rotation"
 }
 
-context_rotation_check() {  # <meta>
+context_rotation_read() {  # <meta>
   local meta=$1 task mark gen seen_gen='' win used
   task=${meta##*/}; task=${task%.meta}
   mark="$STATE/$task.context-rotation"
@@ -717,22 +717,46 @@ context_rotation_check() {  # <meta>
   CONTEXT_ROTATION_READINGS+="$task $gen $win $used"$'\n'
 }
 
+context_rotation_self_reported() {  # <status-file> <generation>
+  local file=$1 gen=$2 spawn_epoch report_epoch line verb
+  local generation_re='^s([0-9]{1,12})\.[0-9]+\.[0-9]+$'
+  [[ "$gen" =~ $generation_re ]] || return 1
+  spawn_epoch=${BASH_REMATCH[1]}
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  while IFS= read -r line; do
+    _fm_status_at_epoch "$line" report_epoch || continue
+    [ "$report_epoch" -ge "$spawn_epoch" ] || continue
+    status_line_verb "$line" verb
+    [ "$verb" = working ] && status_is_captain_relevant "$line" || continue
+    case "$(status_line_note "$line")" in "$FM_CONTEXT_ROTATION_NOTE "*) return 0 ;; esac
+  done < <(grep -F -- "$FM_CONTEXT_ROTATION_NOTE " "$file" 2>/dev/null)
+  return 1
+}
+
+context_rotation_check() {  # <task> <generation> <window> <percent>
+  local task=$1 gen=$2 win=$3 used=$4 meta="$STATE/$1.meta" reason=''
+  if ! context_rotation_self_reported "$STATE/$task.status" "$gen"; then
+    reason="stale: $win (context $used% used by $task: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)"
+  fi
+  [ "$(fm_backend_target_of_meta "$meta")" = "$win" ] \
+    && [ "$(context_rotation_generation "$meta")" = "$gen" ] || return 0
+  if [ -n "$reason" ]; then
+    fm_wake_append stale "$win" "$reason" || exit 1
+    first_wake=${first_wake:-$reason}
+  fi
+  context_rotation_mark_reported "$task" "$gen" || exit 1
+}
+
 context_rotation_scan() {
-  local meta task gen win used reason first_wake='' CONTEXT_ROTATION_READINGS=''
+  local meta task gen win used first_wake='' CONTEXT_ROTATION_READINGS=''
   for meta in "$STATE"/*.meta; do
     fm_meta_is_worker "$meta" || continue
     [ "$(fm_backend_of_meta "$meta")" = herdr ] || continue
-    context_rotation_check "$meta"
+    context_rotation_read "$meta"
   done
   while read -r task gen win used; do
     [ -n "$task" ] || continue
-    meta="$STATE/$task.meta"
-    [ "$(fm_backend_target_of_meta "$meta")" = "$win" ] \
-      && [ "$(context_rotation_generation "$meta")" = "$gen" ] || continue
-    reason="stale: $win (context $used% used by $task: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)"
-    fm_wake_append stale "$win" "$reason" || exit 1
-    context_rotation_mark_reported "$task" "$gen" || exit 1
-    first_wake=${first_wake:-$reason}
+    context_rotation_check "$task" "$gen" "$win" "$used"
   done <<< "$CONTEXT_ROTATION_READINGS"
   [ -z "$first_wake" ] || wake "$first_wake"
 }
@@ -1052,38 +1076,6 @@ EOF
   esac
 }
 
-watch_status_span() {  # <task> <path> <offset> <record-var> <decision-var> <events-var>
-  local rotation_task=$1 rotation_gen span_events line crossing=0 other=0 span_rc
-  rotation_gen=$(context_rotation_generation "$STATE/$rotation_task.meta")
-  status_span_first_actionable_record "$2" "$3" "$4" "$5" span_events
-  span_rc=$?
-  printf -v "$6" '%s' "$span_events"
-  [ "$span_rc" -eq 0 ] || return "$span_rc"
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    if status_is_context_rotation_crossing "$line"; then
-      crossing=1
-    else
-      other=1
-    fi
-  done <<< "$span_events"
-  [ "$crossing" -eq 1 ] || return 0
-  if context_rotation_reported "$rotation_task" "$rotation_gen"; then
-    [ "$other" -eq 1 ] || return 3
-  else
-    FM_STATUS_ROTATION_REPORTS+="$rotation_task $rotation_gen"$'\n'
-  fi
-}
-
-mark_status_rotation_reports() {
-  local task gen
-  while read -r task gen; do
-    [ -n "$task" ] || continue
-    [ "$(context_rotation_generation "$STATE/$task.meta")" = "$gen" ] || continue
-    context_rotation_mark_reported "$task" "$gen" || return 1
-  done <<< "$FM_STATUS_ROTATION_REPORTS"
-}
-
 # 0 when any signaled status file carries a captain-relevant event in the bytes
 # appended since this watcher last classified it. The start offset is the
 # classified-position field in that file's .seen-* marker, and fm-classify-lib.sh's
@@ -1103,16 +1095,14 @@ mark_status_rotation_reports() {
 signal_files_actionable() {  # <status-file> ...
   local f task record rest endpoint ident needs_decision notification_events rc found=1
   FM_STATUS_NOTIFICATIONS=''
-  FM_STATUS_ROTATION_REPORTS=''
   FM_SIGNAL_SURFACE_ENDPOINTS=''
   FM_SIGNAL_NEEDS_DECISION_FILES=''
-  FM_SIGNAL_DUPLICATE_ROTATION_FILES=''
   for f in "$@"; do
     case "$f" in *.status) ;; *) continue ;; esac
     [ -e "$f" ] || [ -L "$f" ] || continue
     task=$(basename "$f"); task="${task%.status}"
     record=''; needs_decision=0
-    watch_status_span "$task" "$f" \
+    status_span_first_actionable_record "$f" \
       "$(fm_wake_signal_seen_size "$STATE" "$f")" record needs_decision notification_events
     rc=$?
     [ "$rc" -eq 1 ] && [ -z "$record" ] && continue
@@ -1126,10 +1116,6 @@ signal_files_actionable() {  # <status-file> ...
     fi
     endpoint=${record%%$'\t'*}; rest=${record#*$'\t'}; ident=${rest%%$'\t'*}
     FM_SIGNAL_SURFACE_ENDPOINTS="${FM_SIGNAL_SURFACE_ENDPOINTS}${f}"$'\t'"${endpoint}"$'\t'"${ident}"$'\n'
-    if [ "$rc" -eq 3 ]; then
-      FM_SIGNAL_DUPLICATE_ROTATION_FILES+=" $f"
-      continue
-    fi
     if [ "$needs_decision" -eq 1 ]; then
       FM_SIGNAL_NEEDS_DECISION_FILES="${FM_SIGNAL_NEEDS_DECISION_FILES} ${f}"
     fi
@@ -1174,14 +1160,13 @@ EOF
 heartbeat_scan_finds_actionable() {
   local f task record rest endpoint ident notification_events rc found=1 sig marker
   FM_STATUS_NOTIFICATIONS=''
-  FM_STATUS_ROTATION_REPORTS=''
   FM_HEARTBEAT_SURFACE_ENDPOINTS=''
   for f in "$STATE"/*.status; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     fm_meta_is_worker "${f%.status}.meta" || continue
     task=$(basename "$f"); task="${task%.status}"
     record=''
-    watch_status_span "$task" "$f" "$(hb_surfaced_offset "$task")" record '' notification_events
+    status_span_first_actionable_record "$f" "$(hb_surfaced_offset "$task")" record '' notification_events
     rc=$?
     [ "$rc" -eq 1 ] && [ -z "$record" ] && continue
     if [ "$rc" -eq 2 ]; then
@@ -1711,6 +1696,7 @@ EOF
     done <<EOF
 $pending
 EOF
+    reason="signal:$files"
     # See docs/architecture.md for signal absorption. Check the whole new status
     # span first so an actionable event wins even if later lines look routine.
     # The || ordering also avoids gathering per-task evidence, including a
@@ -1720,13 +1706,6 @@ EOF
     # shellcheck disable=SC2086  # $files is a space-separated status-path list (ids carry no spaces)
     signal_files_actionable $files
     signal_actionable=$?
-    signal_files=''
-    # shellcheck disable=SC2086  # $files is a space-separated status-path list
-    for f in $files; do
-      case " $FM_SIGNAL_DUPLICATE_ROTATION_FILES " in *" $f "*) continue ;; esac
-      signal_files+=" $f"
-    done
-    reason="signal:$signal_files"
     # A decision-owned file's queued row payload is marked "needs-decision:"
     # instead of the ordinary "signal:" below (other files in the same batch
     # keep the ordinary payload). The wake reason line itself, and every
@@ -1734,17 +1713,15 @@ EOF
     # only the per-row payload changes.
     # shellcheck disable=SC2086  # same space-separated status-path list
     if [ "$signal_actionable" -eq 0 ] \
-      || { [ -n "$signal_files" ] && ! signal_crew_absorbable $signal_files; }; then
+      || ! signal_crew_absorbable $files; then
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
-        case " $FM_SIGNAL_DUPLICATE_ROTATION_FILES " in *" $f "*) continue ;; esac
         file_reason="$reason"
-        case " $FM_SIGNAL_NEEDS_DECISION_FILES " in *" $f "*) file_reason="needs-decision:$signal_files" ;; esac
+        case " $FM_SIGNAL_NEEDS_DECISION_FILES " in *" $f "*) file_reason="needs-decision:$files" ;; esac
         fm_wake_append signal "$(basename "$f")" "$file_reason" || exit 1
       done <<EOF
 $pending
 EOF
-      mark_status_rotation_reports || exit 1
       # The wake signature advances for every file in this batch, including one
       # whose span could not be classified: it has now been reported, and this is
       # what bounds an unreadable log to one report per distinct file state. Only
@@ -1794,12 +1771,11 @@ EOF
       if [ "$signal_commit_error" -ne 0 ]; then
         while IFS=$(printf '\t') read -r sf sig f; do
           [ -n "$sf" ] || continue
-          case " $FM_SIGNAL_DUPLICATE_ROTATION_FILES " in *" $f "*) continue ;; esac
           fm_wake_append signal "$(basename "$f")" "$reason" || exit 1
         done <<EOF
 $pending
 EOF
-        [ -z "$signal_files" ] || wake "$reason"
+        wake "$reason"
       fi
       [ -z "$FM_SIGNAL_BACKGROUND_WAIT_TASKS" ] \
         || triage_log "background wait (idle worker still running background work): $FM_SIGNAL_BACKGROUND_WAIT_TASKS"
@@ -1866,7 +1842,6 @@ EOF
       # next heartbeat does not re-fire it (enqueue-before-suppress preserved);
       # this wake sends firstmate to the whole fleet, so every log is read.
       fm_wake_append heartbeat heartbeat heartbeat || exit 1
-      mark_status_rotation_reports || exit 1
       touch "$STATE/.last-heartbeat"
       mark_all_captain_relevant_surfaced || true
       send_status_notifications

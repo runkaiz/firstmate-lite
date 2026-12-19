@@ -1835,10 +1835,6 @@ test_watcher_context_threshold() {
   expect_context_silent "$state" "$fakebin" "$out" "idle worker with a working status"
   printf 'working\n' > "$state/native-agent"
   expect_context_wake "$state" "$fakebin" "$out" 50 "first crossing"
-  printf 'working: context rotation at 51%%\n' >> "$state/native.status"
-  printf 'idle\n' > "$state/native-agent"
-  expect_context_silent "$state" "$fakebin" "$out" "self-report after the screen wake"
-  printf 'working\n' > "$state/native-agent"
   context_screen "$state" 'ctx 69%'
   expect_context_silent "$state" "$fakebin" "$out" "staying above the threshold"
   context_screen "$state" 'ctx 71%'
@@ -1871,34 +1867,27 @@ test_watcher_context_hung_read_is_bounded() {
 
 test_watcher_context_self_report() {
   command -v jq >/dev/null 2>&1 || { pass "context self-report test skipped without jq"; return; }
-  local dir state fakebin out pid notice
-  context_case watcher-context-self-report
-  for notice in 'context rotation at 50%' 'context rotation ready'; do
-    printf 'working: %s\n' "$notice" >> "$state/native.status"
-    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
-    pid=$!
-    wait_for_exit "$pid" 100 || { reap "$pid"; fail "no signal wake for $notice"; }
-    assert_grep "signal: $state/native.status" "$out" "unexpected wake for $notice"
-    ack_stopped_cycle "$state" || fail "could not acknowledge $notice"
-    context_screen "$state" 'ctx 57%'
-    expect_context_silent "$state" "$fakebin" "$out" "screen reading after $notice"
-  done
-  pass "a self-report counts as the crossing and the rotation-ready signal still wakes"
-}
-
-test_watcher_context_heartbeat_report() {
-  command -v jq >/dev/null 2>&1 || { pass "context heartbeat test skipped without jq"; return; }
   local dir state fakebin out pid
-  context_case watcher-context-heartbeat
-  context_status "$state" 'working: context rotation at 54%'
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_HEARTBEAT=1
+  context_case watcher-context-self-report
+  context_meta "$state" s1740000000.1.1
+  printf '%s\n' 'working [at=1740000000]: context rotation at 50%' 'working: still compiling' >> "$state/native.status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
   pid=$!
-  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the heartbeat missed the self-report'; }
-  grep -Fx heartbeat "$out" >/dev/null || fail 'the self-report did not surface through the heartbeat'
-  ack_stopped_cycle "$state" || fail 'could not acknowledge the heartbeat'
-  context_screen "$state" 'ctx 60%'
-  expect_context_silent "$state" "$fakebin" "$out" 'screen reading after heartbeat surfaced the self-report'
-  pass "a self-report surfaced by heartbeat counts as the crossing"
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the self-report did not wake through the status path'; }
+  assert_grep "signal: $state/native.status" "$out" 'unexpected self-report wake'
+  ack_stopped_cycle "$state" || fail 'could not acknowledge the self-report'
+  context_screen "$state" 'ctx 57%'
+  expect_context_silent "$state" "$fakebin" "$out" 'screen reading after a current-session report'
+  grep -Fx 's1740000000.1.1 50' "$state/native.context-rotation" >/dev/null || fail 'the qualifying reading did not record that the session was reported'
+  context_meta "$state" s1740000001.1.1
+  context_screen "$state" 'ctx 62%'
+  expect_context_wake "$state" "$fakebin" "$out" 62 'replacement reading with the old report retained'
+  printf '%s\n' 'working [at=1740000001]: context rotation at 63%' >> "$state/native.status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the later self-report did not wake through the status path'; }
+  assert_grep "signal: $state/native.status" "$out" 'unexpected wake for the later self-report'
+  pass "only a prior current-session self-report suppresses the screen wake"
 }
 
 test_watcher_context_samples_before_wake() {
@@ -3142,7 +3131,6 @@ test_context_rotation_wakes_once handoff 'context rotation ready'
 test_watcher_context_threshold
 test_watcher_context_hung_read_is_bounded
 test_watcher_context_self_report
-test_watcher_context_heartbeat_report
 test_watcher_context_samples_before_wake
 test_watcher_context_discards_raced_generation
 test_keyed_decision_signal_reads_only_the_new_span
