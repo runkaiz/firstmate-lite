@@ -4,6 +4,9 @@
 # This command intentionally does not parse fleet state itself.
 # It shells out to fm-fleet-snapshot.sh --json and renders that stable
 # structured contract for humans.
+# The Context column shows used percent, marks ROTATE at the snapshot's
+# threshold, shows unknown for an unreadable present endpoint, and shows
+# a dash without a confirmed endpoint.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,6 +37,11 @@ printf '%s\n' "$SNAPSHOT" | jq -r '
     if $t.endpoint.exists == null then "unknown"
     elif $t.endpoint.exists then "present"
     else "absent" end;
+  def context_use($t):
+    if $t.endpoint.exists != true then "-"
+    elif $t.context.used_percent == null then "unknown"
+    elif $t.context.rotate then "**\($t.context.used_percent)% - ROTATE (>= \($t.context.threshold_percent)%)**"
+    else "\($t.context.used_percent)%" end;
   def artifact($t):
     if $t.pr.url != null then $t.pr.url
     elif $t.paths.report.present then $t.paths.report.path
@@ -43,7 +51,7 @@ printf '%s\n' "$SNAPSHOT" | jq -r '
     elif $t.paths.worktree.path != null then $t.paths.worktree.path + " (absent)"
     else "-" end;
   def task_row($t):
-    "| \($t.id) | \($t.current_state.state) / \($t.current_state.source) | \($t.kind) | \(dash($t.backlog.repo // $t.project)) | \($t.backend) | \(endpoint_exists($t)) | \(artifact($t)) | \(path_of($t)) | \($t.actions.watch) |";
+    "| \($t.id) | \($t.current_state.state) / \($t.current_state.source) | \($t.kind) | \(dash($t.backlog.repo // $t.project)) | \($t.backend) | \(endpoint_exists($t)) | \(context_use($t)) | \(artifact($t)) | \(path_of($t)) | \($t.actions.watch) |";
   def blocker($r):
     if ($r.blocked_by // "") == "" then "-"
     elif ($r.blocked_reason // "") == "" then $r.blocked_by
@@ -60,8 +68,8 @@ printf '%s\n' "$SNAPSHOT" | jq -r '
   (if (.tasks | length) == 0 then
     "No live task metadata found."
    else
-    "| ID | Current | Kind | Repo/Project | Backend | Endpoint | Artifact | Path | Watch |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| ID | Current | Kind | Repo/Project | Backend | Endpoint | Context | Artifact | Path | Watch |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     (.tasks[] | task_row(.))
    end),
   "",

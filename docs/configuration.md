@@ -11,6 +11,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend), [harness support](#harness-support), and the [browser MCP pin](#browser-mcp-pin-configbrowser-mcp) |
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
+| Displaying Claude Code context usage | [Worker context readings](#worker-context-readings) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -344,6 +345,11 @@ The flag is a home-local preference; the shared [pause rules](../bin/fm-brief.sh
 Those rules also tell a Claude Code worker to use native background waits with or without the flag, including pipeline waits governed by the shared [no-mistakes driving block](../bin/fm-dod-lib.sh).
 They limit waiting on exit to jobs that finish on their own, so a worker waits on a long-lived service it must use (a server, runtime, or emulator) only until that service is ready, then stops it after use.
 The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
+
+## Worker context readings
+
+Configure your Claude Code status line to print `.context_window.used_percentage` rounded down as a whole-number `ctx <N>%` cell, either alone or separated from other cells by `|`.
+The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each runtime is read.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)
 
@@ -1425,7 +1431,7 @@ FM_WATCHER_STALE_GRACE=300   # defaults to FM_GUARD_GRACE if set, else the poll-
 FM_WATCHER_STALL_BOUND=       # live-holder stall bound; default and arm/re-arm behavior: docs/turnend-guard.md "Guard grace and the poll cadence"
 FM_SIGNAL_GRACE=30      # seconds to coalesce signals and allow a worker to resume after background-wait evidence first disappears
 FM_WATCHER_CLEANUP_LOCK_BOUND=   # optional watcher EXIT marker-lock wait; default and validation: docs/watcher-continuity.md
-FM_CAPTAIN_RE='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'   # captain-relevant status regex; nonterminal progress verbs remain excluded even when their prose matches
+FM_CAPTAIN_RE='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'   # override for terminal and legacy status matching; bin/fm-classify-lib.sh handles structured working events separately
 FM_CLASSIFY_PAUSED_VERB=paused     # leading declared-wait status verb; bin/fm-classify-lib.sh owns its meaning and legacy external-wait label; excluded from FM_CAPTAIN_RE and distinct from blocked
 FM_PAUSE_RESURFACE_SECS=14400      # four hours between reminders for a declared external wait, verified captain-held transfer, or continuing background wait; a structured until time can advance the first external-wait reminder
 FM_WATCH_TRIAGE_LOG_MAX_BYTES=262144   # size cap for the watcher's absorbed-wake debug log

@@ -627,7 +627,7 @@ EOF
       and .paths.report.present == true
   ' >/dev/null || fail "bold task did not join to override-backed backlog and report"
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_DATA_OVERRIDE="$data" FM_PROJECTS_OVERRIDE="$projects" "$VIEW")
-  assert_contains "$view" "| bold-task | done / status-log | scout | alpha | herdr | present | $data/bold-task/report.md" \
+  assert_contains "$view" "| bold-task | done / status-log | scout | alpha | herdr | present | unknown | $data/bold-task/report.md" \
     "view should render bold in-flight row from snapshot"
   assert_contains "$view" "| blocked-reason | Blocked Reason | beta | ship | queued-comma - waits on queued-comma | - |" \
     "view should render blocked reason without title metadata"
@@ -736,7 +736,7 @@ test_view_renders_snapshot() {
   write_fixture "$home"
   fakebin=$(make_fakebin "$home")
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$VIEW")
-  assert_contains "$view" "| ship-task | working / pane | ship | alpha | herdr | present | https://github.com/kunchenguid/firstmate/pull/9" \
+  assert_contains "$view" "| ship-task | working / pane | ship | alpha | herdr | present | unknown | https://github.com/kunchenguid/firstmate/pull/9" \
     "view should render ship row from snapshot"
   assert_contains "$view" "| queued-task | Queued Task | alpha | ship | ship-task | -" \
     "view should render queued backlog row"
@@ -744,6 +744,28 @@ test_view_renders_snapshot() {
     "view should render done backlog row"
   assert_not_contains "$view" "| legacy-task |" "a record that is neither ship nor scout must not appear as a worker"
   pass "fleet view renders the snapshot and omits records that are neither ship nor scout"
+}
+
+test_context_use_is_shown_and_flagged_at_threshold() {
+  local home fakebin out view screen
+  home=$(make_home context)
+  write_fixture "$home"
+  fakebin=$(make_fakebin "$home")
+  screen="$home/screen"
+  printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 50% | 7d 17%' > "$screen"
+  view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$VIEW")
+  assert_contains "$view" "| present | **50% - ROTATE (>= 50%)** |" "a worker at 50% must be flagged"
+  assert_contains "$view" "| cmux-task | unknown / none | ship | alpha | cmux | absent | - |" \
+    "a worker without a live endpoint must show no reading"
+  printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 49% | 7d 17%' > "$screen"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)
+  printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context
+    == {used_percent:49,threshold_percent:50,rotate:false}' >/dev/null \
+    || fail "a worker below 50% must not be flagged: $out"
+  printf '%s' "$out" | jq -e '.tasks[] | select(.id == "scout-task").context
+    | .used_percent == null and .rotate == false' >/dev/null \
+    || fail "an unknown reading must stay null and unflagged: $out"
+  pass "fleet review shows context use and flags workers at the threshold"
 }
 
 # A still-open decision must survive a LATER, UNRELATED terminal event on the same
@@ -953,3 +975,4 @@ test_parked_scout_decision_stays_pending
 test_scout_reports_include_teardown_reports
 test_backlog_tasks_axi_forms_and_overrides
 test_view_renders_snapshot
+test_context_use_is_shown_and_flagged_at_threshold

@@ -367,7 +367,7 @@ family_for_basename() {
     fm-review-diff.test.sh|fm-teardown.test.sh)
       printf '%s\n' pr-forge
       ;;
-    fm-bearings-snapshot.test.sh|fm-contributions.test.sh|\
+    fm-bearings-snapshot.test.sh|fm-context-use.test.sh|fm-contributions.test.sh|\
     fm-fleet-snapshot-view.test.sh)
       printf '%s\n' snapshot-bearings
       ;;
@@ -633,6 +633,7 @@ tests/fm-claude-stop-autoarm.test.sh 61189
 tests/fm-claude-trust.test.sh 12010
 tests/fm-codex-continuity-live-e2e.test.sh 108
 tests/fm-codex-hook-layer-live-e2e.test.sh 108
+tests/fm-context-use.test.sh 1488
 tests/fm-contributions.test.sh 140911
 tests/fm-control-relaunch.test.sh 114115
 tests/fm-control.test.sh 72794

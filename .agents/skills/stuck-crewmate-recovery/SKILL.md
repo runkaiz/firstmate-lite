@@ -1,8 +1,9 @@
 ---
 name: stuck-crewmate-recovery
 description: >-
-  Agent-only playbook for stuck or missing ordinary Firstmate direct reports.
+  Agent-only playbook for stuck, missing, or context-heavy ordinary Firstmate direct reports.
   Use when the session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window, or after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
+  Also use when the fleet review or a worker status line shows a worker at its context threshold, on a rotation handoff, or before sending a worker a follow-up instruction.
   Also use on the inverse case: a live crewmate reporting the no-mistakes pipeline dead, unreachable, or timed out.
   Reconciles recorded work before escalating from targeted inspection through safe relaunch or failure.
 user-invocable: false
@@ -62,6 +63,30 @@ Never restart, stop, or update the shared daemon on a crewmate's claim.
 It is one instance serving every lane and home, so a restart kills other lanes' in-flight runs.
 Only positive socket refusal or absence is a daemon-down finding; escalate that finding, or a failed run record that names a daemon error, to the captain.
 
+## Context rotation
+
+A worker whose context window is filling is healthy, and is replaced with a fresh session at a clean boundary well before the window is nearly full.
+`bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`.
+A worker that can read its own use reports the crossing once through the status log, which wakes the supervisor.
+Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.
+Those checks leave a single very long unattended turn uncovered for a worker that cannot report its own use.
+When a worker reads `unknown`, judge from how long it has run and how many rounds it has taken.
+
+Act on a worker's threshold report or a reading at or above 50 percent.
+
+1. Check the task's steering inbox and its `handled/` directory before sending, and reuse any rotation handoff still in progress when a threshold report or fleet review flags the worker again.
+   For a new handoff, send a rotation steer with a distinct notes path and use that path to identify the exact `NNN.msg`.
+   Tell the worker to create its read receipt on opening the instruction, finish only its current step, commit, and write resume notes at that path in its report or task data directory.
+   Have it move the original message into `handled/`, then append `working [at=<epoch>]: context rotation ready` and end its turn.
+   Send it no new work.
+2. When it reports readiness, confirm the notes, `handled/NNN.msg.read`, and `handled/NNN.msg` exist and that `NNN.msg` is absent from the inbox root.
+   Use `bin/fm-control.sh <task-id> relaunch --note '<where the resume notes are and the next step>'` when the existing relaunch opens a fresh conversation.
+   If recovery would resume the bound conversation, as it can for Pi on Herdr, keep the worker at the handoff and report that it needs a fresh session.
+   If the task records a raw command name such as `claude-latest`, explicitly choose its verified adapter with `--harness claude` or the corresponding adapter for that command.
+
+Never push a worker past roughly 70 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
+A worker driving an active validation run reaches its boundary at that run's next gate or outcome, and its replacement reattaches to the same run.
+
 ## Live-endpoint escalation
 
 Escalate in order:
@@ -76,6 +101,6 @@ Escalate in order:
 4. If the crewmate is genuinely wedged after redirection, relaunch it with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> relaunch --note '<progress so far>'`, which stops the agent, carries the brief plus that note into a replacement in the same local copy, and restores the prior record if the replacement cannot start.
    Pass `--harness`, `--model`, or `--effort` on that same command when the worker should come back on a different runtime.
    Genuine wedging means looping, unresponsive, repeating the same obstacle, or truly dead.
-   A low context reading is not wedging; modern harnesses auto-compact and keep going.
+   A high context reading is not wedging; rotate that worker through [Context rotation](#context-rotation) instead.
    The worktree and commits persist, so relaunch is cheap.
 5. If a second relaunch fails too, write `failed` to the backlog and tell the captain the plain failure, preserved work, and consequence using `AGENTS.md` section 9; do not mention metadata, harness, window, or worktree unless the path itself is needed for action.

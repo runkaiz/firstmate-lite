@@ -62,6 +62,9 @@
 #     endpoint.exists is the cheap local backend endpoint-presence read.
 #     endpoint.agent_alive is not probed: it reads "not_checked", or "unknown"
 #     when the task generation changed during the snapshot.
+#     context is {used_percent,threshold_percent,rotate}: the worker's context
+#     use from bin/fm-context-use.sh, null when unknown, and whether it has
+#     reached the shared threshold in bin/fm-classify-lib.sh.
 #   scout_reports[]: present data/<id>/report.md pointers.
 #   main_inventory: {valid,reason,orphan_in_flight[],unstructured_current_count} -
 #     main-home current-inventory checks
@@ -535,6 +538,7 @@ prefetch_task_observations() {  # <meta> <id>
   local meta=$1 id=$2 current_file endpoint_file current_pid='' current_rc=0
   local status_log status_capture report_path report_capture
   local backend target endpoint_exists=null agent_alive=not_checked generation_current=1
+  local context_used=null
   current_file="$SNAPSHOT_TASK_DIR/$id.json"
   endpoint_file="$SNAPSHOT_TASK_DIR/$id.endpoint"
   status_log="$STATE/$id.status"
@@ -556,6 +560,8 @@ prefetch_task_observations() {  # <meta> <id>
     if [ -n "$target" ]; then
       if fm_backend_target_exists "$backend" "$target" "fm-$id" >/dev/null 2>&1; then
         endpoint_exists=true
+        context_used=$("$SCRIPT_DIR/fm-context-use.sh" "$id" 2>/dev/null) || context_used=
+        case "$context_used" in [0-9]*%) context_used=${context_used%\%} ;; *) context_used=null ;; esac
       else
         endpoint_exists=false
       fi
@@ -575,8 +581,9 @@ prefetch_task_observations() {  # <meta> <id>
       > "$current_file" || current_rc=1
     endpoint_exists=null
     agent_alive=unknown
+    context_used=null
   fi
-  printf 'endpoint_exists=%s\nagent_alive=%s\n' "$endpoint_exists" "$agent_alive" > "$endpoint_file" || current_rc=1
+  printf 'endpoint_exists=%s\nagent_alive=%s\ncontext_used=%s\n' "$endpoint_exists" "$agent_alive" "$context_used" > "$endpoint_file" || current_rc=1
   return "$current_rc"
 }
 
@@ -645,7 +652,7 @@ task_json_lines() {
   local current_file endpoint_file observation_line index=0
   local pr pr_source event_json current_json endpoint_exists agent_alive meta_json status_json report_json worktree_json
   local last_event_raw current_state current_source pending_decision blocked_event report_present=0 pr_from_status
-  local open_decisions_tsv open_decisions_json
+  local open_decisions_tsv open_decisions_json context_used
 
   while [ "$index" -lt "$SNAPSHOT_TASK_META_COUNT" ]; do
     meta=${SNAPSHOT_TASK_METAS[index]}
@@ -716,11 +723,13 @@ task_json_lines() {
 
     endpoint_exists=null
     agent_alive=not_checked
+    context_used=null
     endpoint_file="$SNAPSHOT_TASK_DIR/$id.endpoint"
     while IFS= read -r observation_line || [ -n "$observation_line" ]; do
       case "$observation_line" in
         endpoint_exists=*) endpoint_exists=${observation_line#*=} ;;
         agent_alive=*) agent_alive=${observation_line#*=} ;;
+        context_used=*) context_used=${observation_line#*=} ;;
       esac
     done < "$endpoint_file" || {
       snapshot_task_cleanup
@@ -756,6 +765,8 @@ task_json_lines() {
       --argjson report "$report_json" \
       --argjson worktree_path "$worktree_json" \
       --argjson endpoint_exists "$endpoint_exists" \
+      --argjson context_used "$context_used" \
+      --argjson context_threshold "$FM_CONTEXT_ROTATION_PERCENT" \
       --argjson open_decisions "$open_decisions_json" \
       --argjson pending_decision "$(bool_json "$pending_decision")" \
       --argjson blocked_event "$(bool_json "$blocked_event")" \
@@ -782,6 +793,8 @@ task_json_lines() {
                   elif $agent_alive == "alive" or $agent_alive == "dead" then $agent_alive
                   else "unknown" end),
           observed_at:$observed_at,freshness:"fresh"},
+        context:{used_percent:$context_used,threshold_percent:$context_threshold,
+          rotate:($context_used != null and $context_used >= $context_threshold)},
         pr:{url:($pr | if . == "" then null else . end),source:$pr_source,head:($pr_head | if . == "" then null else . end)},
         hints:{
           pending_decision:$pending_decision,

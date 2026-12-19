@@ -28,7 +28,7 @@ After successful outcome publication, the watcher immediately delivers the emitt
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
 A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task cleanup.
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns synchronous acknowledgement, poll publication, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
-No-verb wakes, such as `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence.
+Signals without an actionable event, such as routine `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence.
 `bin/fm-crew-state.sh` supplies three forms of evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
 A Claude Code ship or scout can also supply evidence from its normal Stop hook, which writes the idle record before touching the turn-end marker.
@@ -45,7 +45,7 @@ The watcher rechecks active background waits each poll and clears the wait when 
 When background evidence disappears, the watcher gives Claude the existing signal-grace window to receive the completion notification before waking if the worker stays idle.
 Confirmed endpoint death still wakes immediately.
 A continuing wait uses the declared-wait cadence for reminders.
-[`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers paused, background-wait, and trailing-`done:` signals, rechecks, and recovery suppression for deliberately stopped workers.
+[`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers context rotation, paused, background-wait, and trailing-`done:` signals, as well as rechecks and recovery suppression for deliberately stopped workers.
 No-change heartbeats are also benign.
 Separately from heartbeat backoff, the watcher poll runs `bin/fm-inactive-reconcile.sh` on its own bounded cadence, while locked session start sends the same bounded local scan through `bin/fm-startup-network.sh`'s deferred worker so current-state reads never block the digest.
 In each home the scan considers only that home's long-inactive direct ordinary crewmates, excludes captain-held work, and accepts only `done` or `failed` from `bin/fm-crew-state.sh`.
@@ -89,7 +89,7 @@ Published-contribution records, PR verdict freshness against the observed curren
 GitHub PRs and issues are observed; unsupported forges remain disclosed as unmeasured coverage rather than fleet work.
 The [Ahoy skill](../.agents/skills/ahoy/SKILL.md) owns its catch-up presentation, while [contribution-follow-up](../.agents/skills/contribution-follow-up/SKILL.md) owns supervisor triage through existing captain holds and durable check wakes.
 
-For whole-fleet review, `bin/fm-fleet-snapshot.sh --json` emits schema `fm-fleet-snapshot.v1` from the backlog, task metadata, local current crew state, supervision-owned endpoint evidence, PR/report pointers, scout reports.
+For whole-fleet review, `bin/fm-fleet-snapshot.sh --json` emits schema `fm-fleet-snapshot.v1` from the backlog, task metadata, local current crew state, supervision-owned endpoint evidence, worker context readings, PR/report pointers, and scout reports.
 `bin/fm-fleet-view.sh` renders that snapshot as Markdown for humans, while `bin/fm-bearings-snapshot.sh` provides the bounded Ahoy projection, so both views consume one structured contract instead of reparsing raw fleet files.
 The script header owns the exact JSON schema.
 
@@ -115,6 +115,7 @@ The guard covers the primary home, exempts child crewmate/scout worktrees, is lo
 
 The watcher uses `bin/fm-classify-lib.sh` for captain-relevant status verbs, declared-wait vocabulary (a `paused:` external wait and a verified `captain-held` transfer alike, through one combined predicate), and status-scan primitives.
 Terminal verbs remain captain-relevant, while a nonterminal progress verb cannot become terminal merely because its prose contains a legacy free-text token such as `merged`; bare legacy free-text lines remain compatible.
+Context rotation reports are actionable `working:` events classified by `bin/fm-classify-lib.sh` and handled through the [context rotation procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation).
 The shared latest-event read takes the most recent line that leads with a recognized verb, a legacy token, or an unrecognized status prefix, so a bad declaration stays visible as itself while continuation prose and trailing blank lines after a multi-line record cannot hide a declared wait.
 The watcher decides a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.
 The watcher classifies the status bytes appended since it last classified that log, never its last line alone, and records every actionable event before committing that position.

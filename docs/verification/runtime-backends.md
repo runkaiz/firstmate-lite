@@ -1555,3 +1555,22 @@ Without Firstmate's hooks, Herdr reported the question panel as `blocked`, which
 
 This live proof covers the watcher and queue boundary for an instruction the worker had yet to open.
 Repeat the hooked-worker check above before publication if watcher or task-inbox busy code changes; `bin/fm-test-run.sh tests/fm-task-inbox.test.sh` refreshes the portable ladder regressions.
+
+## Worker context use
+
+The following footer formats were observed on 2026-12-18 on Linux.
+The omp and agy screens came from a private tmux server, and the claude and pi rows came from live Herdr workers through `bin/fm-peek.sh`.
+
+| Harness | Version | Source | Observed |
+| --- | --- | --- | --- |
+| claude | 2.1.353 | Row below the composer, from a user status line reading `.context_window.used_percentage` | `  Opus 5.5 \| ctx 56% \| 7d 17%` |
+| codex | 0.173.0 | Live idle screen, status row followed by a hint row below the composer | ` Context 100% left · weekly 34% left · GPT-6.2-Sol medium` then ` ← for agents · ? for shortcuts` |
+| pi | 1.10.0 | Status row | `↑6.5M ↓1.3M R401M CH98.5% $2.948 92.7%/1.0M (auto)` |
+| omp | 19.8.2 | Status row | `◫ 2.3%/524K ⟲` |
+| agy | 1.6.0 | Composer closing rule | `──── ctx 0% ──` |
+
+Claude's session transcript records token counts but not the window size, so it cannot supply a percentage without a status line.
+Codex's [configured status-line renderer](https://github.com/openai/codex/blob/main/codex-rs/tui/src/chatwidget/status_surfaces.rs#L3744-L3754) emits `Context N% used` or `Context N% left`.
+Its [default footer renderer](https://github.com/openai/codex/blob/main/codex-rs/tui/src/bottom_pane/footer.rs#L3868-L3897) emits `N% context left` and also prints `100% context left` when no measurement is available.
+Refresh after a runtime upgrade by comparing `bin/fm-context-use.sh <id>` with the footer in the live worker's visible pane.
+Run the captured-screen fixtures through the context reader with `bin/fm-test-run.sh tests/fm-context-use.test.sh`.
