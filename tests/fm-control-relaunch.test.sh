@@ -1913,6 +1913,37 @@ test_herdr_rotation_replaces_the_bound_pi_pane() {
   pass "Pi context rotation starts fresh after proving the old pane is gone"
 }
 
+test_herdr_rotation_refuses_another_launcher_session() {
+  local id=rotate-pi-other-session dir out rc=0
+  herdr_case_or_skip "$id" "$id" || return 0
+  dir=$HERDR_CASE_DIR
+  rm -f "$dir/fake/herdr-stopped"
+  sed -i 's/^harness=claude$/harness=pi/' "$dir/home/state/$id.meta"
+  : > "$dir/fake/herdr-agent-live"
+  mkdir -p "$dir/user-home"
+  out=$(PATH="$dir/fakebin:$PATH" HOME="$dir/user-home" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+    HERDR_ENV=1 HERDR_SESSION=other HERDR_PANE_ID=%2 HERDR_SOCKET_PATH="$dir/other.sock" \
+    FM_SPAWN_NO_GUARD=1 "$CONTROL" "$id" relaunch --fresh-session --note "Resume from notes" 2>&1) || rc=$?
+  expect_code 1 "$rc" "Pi rotation from a different session must refuse before stop"$'\n'"$out"
+  assert_contains "$out" "cross-session parent identity" "control must report the placement refusal"
+  assert_not_contains "$(cat "$dir/fake/herdr-log")" "agent get %7" "control started stopping the old agent"
+  [ ! -e "$dir/home/state/$id.control-relaunch" ] || fail "control opened a rotation transaction on placement refusal"
+
+  rm -f "$dir/fake/herdr-agent-live"
+  printf '%s\n' '{"result":{"agent":{"agent":"pi","agent_status":"idle","agent_session":{"kind":"path","value":"/tmp/pi-bound-session.jsonl"}}}}' \
+    > "$dir/fake/herdr-agent-registration"
+  rc=0
+  out=$(PATH="$dir/fakebin:$PATH" HOME="$dir/user-home" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
+    HERDR_ENV=1 HERDR_SESSION=other HERDR_PANE_ID=%2 HERDR_SOCKET_PATH="$dir/other.sock" \
+    FM_SPAWN_NO_GUARD=1 "$SPAWN" "$id" --relaunch --fresh-session --harness pi 2>&1) || rc=$?
+  expect_code 1 "$rc" "direct Pi relaunch from a different session must refuse before pane close"$'\n'"$out"
+  assert_contains "$out" "cross-session parent identity" "spawn must report the placement refusal"
+  assert_not_contains "$(cat "$dir/fake/herdr-log")" "pane close %7" "spawn retired the old pane on placement refusal"
+  [ "$(cat "$dir/fake/herdr-pane")" = '%7' ] || fail "the recorded pane did not survive the placement refusal"
+  [ ! -e "$dir/fake/herdr-created-tabs" ] || fail "placement refusal created a replacement pane"
+  pass "Pi rotation checks placement before stopping or retiring the old endpoint"
+}
+
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server() {
   local dir out rc=0 log stray
   herdr_case_or_skip gone-herdr rl68 || {
@@ -2275,6 +2306,7 @@ test_spawn_relaunch_refuses_a_pane_outside_the_worktree
 test_reclaim_refuses_an_unreadable_endpoint
 test_herdr_relaunch_resumes_only_the_registered_pi_session
 test_herdr_rotation_replaces_the_bound_pi_pane
+test_herdr_rotation_refuses_another_launcher_session
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server
 test_herdr_rebind_stays_in_the_recorded_session

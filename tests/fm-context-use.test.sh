@@ -48,6 +48,9 @@ test_screen_runtimes() {
   local pi_row='↑6.5M ↓1.3M R401M CH98.5% $2.948 92.7%/1.0M (auto)      (opencode-go) model • max'
   expect_screen claude 56% "claude status line" \
     'notes | ctx 99% | quoted' "$RULE" '❯' "$RULE" '  Opus 5.5 | ctx 56% | 7d 17%' '  ⏵⏵ bypass permissions on'
+  expect_screen claude-latest 65% "raw Claude launcher uses the Claude parser" \
+    "$RULE" '❯' "$RULE" '  Opus 5.5 | ctx 65% | 7d 17%'
+  expect_screen codex-custom 65% "raw Codex launcher uses the Codex parser" '›' '  Context 35% left'
   expect_screen claude unknown "claude without a context cell" \
     '  Opus 5 | ctx 88%' "$RULE" '❯' "$RULE" '  ⏵⏵ bypass permissions on'
   expect_screen claude unknown "claude transcript with no composer" '  Opus 5 | ctx 88%'
@@ -57,6 +60,7 @@ test_screen_runtimes() {
   expect_screen omp unknown "omp ignores quoted status above a footer without a reading" \
     ' π · ◒ Model · ◫ 92.3%/524K ⟲' '❯' ' π · ◒ Model'
   expect_screen agy 0% "agy four-character closing rule" "$RULE" '>' '──── ctx 0% ──' '? for shortcuts    auto · Model · ▁ 1%(1d)'
+  expect_screen agy 65% "agy busy status row" "$RULE" '>' '──── ctx 65% ──' 'esc to cancel'
   expect_screen agy unknown "agy without a label ignores a quoted rule" \
     "$RULE ctx 92% ──" "$RULE" '>' "$RULE" '? for shortcuts    auto · Model · ▁ 1%(1d)'
   expect_screen other unknown "unrecognized runtime" '  Opus 5.5 | ctx 56% | 7d 17%' "$pi_row"

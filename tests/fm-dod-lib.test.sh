@@ -490,7 +490,7 @@ test_worker_role_context_rotation_notice() {
   [ -n "$notice" ] || fail 'worker contract does not ask for one context notice at 50%'
   notice=${notice//<epoch>/1740000000}
   status_is_captain_relevant "${notice//<N>/50}" || fail 'the emitted notice format must wake firstmate'
-  ready=$(printf '%s\n' "$role" | sed -n 's/.*resume notes, append `\(working [^`]*\)`.*/\1/p')
+  ready=$(printf '%s\n' "$role" | sed -n 's/.*append `\(working [^`]*\)` and end your turn\..*/\1/p')
   status_is_captain_relevant "${ready//<epoch>/1740000001}" || fail 'the emitted handoff format must wake firstmate'
   pass 'worker role emits the actionable context notice at 50%'
 }

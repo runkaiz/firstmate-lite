@@ -1937,15 +1937,12 @@ fm_backend_herdr_workspace_prune_seeded_default_tab() {  # <session> <workspace_
 #
 # Returns 0 on success, 3 for a refusal whose exact reason is already on
 # stderr, and 1 for a failed or unparseable herdr call.
-fm_backend_herdr_workspace_ensure() {  # <session> <cwd>
-  local session=$1 cwd=$2 wsid out label matches count status
-  FM_BACKEND_HERDR_WS_ID=""
-  FM_BACKEND_HERDR_WS_SEEDED_TAB_ID=""
+fm_backend_herdr_workspace_existing() {  # <session> -> workspace id, 2 if none
+  local session=$1 wsid label matches count status
   fm_backend_herdr_launcher_identity "$session" && status=0 || status=$?
   case "$status" in
     0)
-      FM_BACKEND_HERDR_WS_ID=$FM_BACKEND_HERDR_LAUNCHER_WORKSPACE_ID
-      printf '%s' "$FM_BACKEND_HERDR_WS_ID"
+      printf '%s' "$FM_BACKEND_HERDR_LAUNCHER_WORKSPACE_ID"
       return 0
       ;;
     2) ;;
@@ -1959,11 +1956,21 @@ fm_backend_herdr_workspace_ensure() {  # <session> <cwd>
     return 3
   fi
   wsid=${matches%%$'\n'*}
-  if [ -n "$wsid" ]; then
-    FM_BACKEND_HERDR_WS_ID=$wsid
-    printf '%s' "$wsid"
-    return 0
-  fi
+  [ -n "$wsid" ] || return 2
+  printf '%s' "$wsid"
+}
+
+fm_backend_herdr_workspace_ensure() {  # <session> <cwd>
+  local session=$1 cwd=$2 wsid out label status=0
+  FM_BACKEND_HERDR_WS_ID=""
+  FM_BACKEND_HERDR_WS_SEEDED_TAB_ID=""
+  wsid=$(fm_backend_herdr_workspace_existing "$session") || status=$?
+  case "$status" in
+    0) FM_BACKEND_HERDR_WS_ID=$wsid; printf '%s' "$wsid"; return 0 ;;
+    2) ;;
+    *) return "$status" ;;
+  esac
+  label=$(fm_backend_herdr_workspace_label)
   out=$(fm_backend_herdr_cli "$session" workspace create --cwd "$cwd" --label "$label" --no-focus 2>/dev/null) || return 1
   wsid=$(printf '%s' "$out" | jq -r '.result.workspace.workspace_id // empty' 2>/dev/null)
   [ -n "$wsid" ] || return 1

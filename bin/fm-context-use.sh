@@ -24,6 +24,8 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 
 # shellcheck source=bin/fm-backend.sh
 . "$SCRIPT_DIR/fm-backend.sh"
+# shellcheck source=bin/fm-control-lib.sh
+. "$SCRIPT_DIR/fm-control-lib.sh"
 
 usage() {
   sed -n '2,4{s/^# \{0,1\}//;p;}' "$0"
@@ -53,7 +55,7 @@ parse_agy() {
       if (below++ && status !~ /^[[:blank:]]*press esc again to browse or rewind[[:blank:]]*$/) rule = ""
       status = $0
     }
-    END { if (status ~ /^[[:blank:]]*(\? for shortcuts|auto ·)/) print rule }' \
+    END { if (status ~ /^[[:blank:]]*(\? for shortcuts|esc to cancel|auto ·)/) print rule }' \
     | sed -nE 's/^[[:blank:]]*────(─)* ctx ([0-9]+)% ─(─)*[[:blank:]]*$/\2/p'
 }
 
@@ -89,7 +91,7 @@ parse_codex() {
 
 context_use() {  # <task-id>
   local meta="$STATE/$1.meta" harness backend target screen value=''
-  harness=$(fm_meta_get "$meta" harness)
+  harness=$(fm_control_harness_family "$(fm_meta_get "$meta" harness)") || harness=
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
   if [ -n "$target" ]; then

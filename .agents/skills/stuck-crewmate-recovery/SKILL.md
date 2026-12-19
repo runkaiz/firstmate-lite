@@ -74,9 +74,13 @@ When a worker reads `unknown`, judge from how long it has run and how many round
 
 Act on a worker's threshold report or a reading at or above the threshold.
 
-1. Steer the worker to finish only its current step, commit, write resume notes at a path you name in its report or task data directory, append `working [at=<epoch>]: context rotation ready`, and end its turn.
+1. Send a rotation steer through the task's inbox with a distinct notes path for this handoff, and use that path to identify the exact `NNN.msg`.
+   Tell the worker to create its read receipt on opening the instruction, finish only its current step, commit, and write resume notes at that path in its report or task data directory.
+   Have it move the original message into `handled/`, then append `working [at=<epoch>]: context rotation ready` and end its turn.
    Send it no new work.
-2. When it reports readiness, confirm the notes exist, then replace it with `bin/fm-control.sh <task-id> relaunch --fresh-session --note '<where the resume notes are and the next step>'`.
+2. When it reports readiness, confirm the notes, `handled/NNN.msg.read`, and `handled/NNN.msg` exist and that `NNN.msg` is absent from the inbox root.
+   Then replace it with `bin/fm-control.sh <task-id> relaunch --fresh-session --note '<where the resume notes are and the next step>'`.
+   If the task records a raw command name such as `claude-latest`, explicitly choose its verified adapter with `--harness claude` or the corresponding adapter for that command.
 
 Never push a worker past roughly 70 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
 A worker driving an active validation run reaches its boundary at that run's next gate or outcome, and its replacement reattaches to the same run.

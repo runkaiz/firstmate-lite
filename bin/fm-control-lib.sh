@@ -288,6 +288,17 @@ fm_control_endpoint_absence_verdict() {  # <backend> <target>
   esac
 }
 
+fm_control_fresh_pi_placement() {  # <validated-herdr-target>
+  local target=$1 session=${1%%:*} status=0
+  fm_backend_source herdr || return 1
+  fm_backend_herdr_workspace_existing "$session" >/dev/null || status=$?
+  case "$status" in 0|2) ;; *) return 1 ;; esac
+  if [ "$target" = "$session:${FM_BACKEND_HERDR_LAUNCHER_PANE_ID:-}" ]; then
+    echo "error: run Pi context rotation from outside the pane it must retire" >&2
+    return 1
+  fi
+}
+
 # The per-task wiring artifacts a harness leaves behind, so a relaunch that
 # changes harness (or re-arms the same one with a fresh busy generation) can
 # clear the previous incarnation's wiring instead of leaving a stale hook

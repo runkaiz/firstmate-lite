@@ -103,7 +103,8 @@ Its requirements are authoritative over the instructions' summary; if they confl
 EOF
   printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$FM_CONTEXT_ROTATION_PERCENT"
   printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
-  printf 'When firstmate asks you to stop for context rotation, write the requested resume notes, append `working [at=<epoch>]: %s`, and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
+  printf 'When firstmate asks you to stop for context rotation, create the read receipt as usual and finish the requested work and resume notes.\n'
+  printf 'Move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
   cat <<'EOF'
 
 Start every report you write with the fixed heading `## Summary` on its first line.

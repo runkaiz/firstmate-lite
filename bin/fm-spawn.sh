@@ -2431,6 +2431,9 @@ if [ "$RELAUNCH" -eq 1 ]; then
   # uncommitted changes are exactly as the previous agent left them, and nothing
   # below may touch them.
   WT=$RELAUNCH_WT
+  if [ "$FRESH_SESSION" -eq 1 ] && [ "$HARNESS" = pi ]; then
+    HERDR_PANE_ID="$RELAUNCH_LAUNCHER_PANE_ID" fm_control_fresh_pi_placement "$RELAUNCH_TARGET" || exit 1
+  fi
   if [ "$FRESH_SESSION" -eq 1 ] && [ "$HARNESS" = pi ] && [ "$RELAUNCH_REBIND" -eq 0 ]; then
     if [ "$(fm_backend_agent_state "$BACKEND" "$RELAUNCH_TARGET")" != dead ] ||
        ! fm_backend_kill "$BACKEND" "$RELAUNCH_TARGET"; then

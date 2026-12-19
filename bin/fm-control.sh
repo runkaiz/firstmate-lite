@@ -956,6 +956,9 @@ do_relaunch() {
 
   require_state_verified_backend relaunch
   resolve_relaunch_profile
+  if [ "$FRESH_SESSION" -eq 1 ] && [ "$TARGET_HARNESS" = pi ]; then
+    fm_control_fresh_pi_placement "$T" || die "cannot place a replacement for $ID's fresh Pi session"
+  fi
 
   case "$KIND" in
     ship|scout)
