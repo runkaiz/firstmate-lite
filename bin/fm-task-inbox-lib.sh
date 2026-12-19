@@ -329,7 +329,7 @@ fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
   if [ "${2:-}" = legacy ]; then
     printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox, read and act on each in numeric order, then mv each into its handled/." "$quoted"
   else
-    printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in your '%s' steering inbox. Read in numeric order, touch \"\$FM_TASK_INBOX/handled/NNN.msg.read\" before acting, then mv NNN.msg into its handled/." "$quoted"
+    printf ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg in inbox '%s'. Read in numeric order, touch \"\$FM_TASK_INBOX/handled/NNN.msg.read\" before acting, then mv NNN.msg into its handled/." "$quoted"
   fi
 }
 
