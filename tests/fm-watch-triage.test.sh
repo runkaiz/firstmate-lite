@@ -1803,8 +1803,8 @@ expect_context_silent() {  # <state> <fakebin> <out> <message>
 }
 
 # The watcher reads a live worker's context itself, through the real reader
-# against a fake Herdr screen: one wake per threshold per spawn generation.
-test_watcher_context_thresholds() {
+# against a fake Herdr screen: one threshold wake per spawn generation.
+test_watcher_context_threshold() {
   command -v jq >/dev/null 2>&1 || { pass "watcher context test skipped without jq"; return; }
   local dir state fakebin out
   context_case watcher-context
@@ -1824,13 +1824,10 @@ test_watcher_context_thresholds() {
   context_screen "$state" 'ctx 69%'
   expect_context_silent "$state" "$fakebin" "$out" "staying above the threshold"
   context_screen "$state" 'ctx 71%'
-  expect_context_wake "$state" "$fakebin" "$out" 71 "crossing 70"
-  context_screen "$state" 'ctx 90%'
-  expect_context_silent "$state" "$fakebin" "$out" "staying above 70"
+  expect_context_silent "$state" "$fakebin" "$out" "context rising further after the wake"
   context_meta "$state" s2.1.1
-  context_screen "$state" 'ctx 55%'
-  expect_context_wake "$state" "$fakebin" "$out" 55 "relaunched worker"
-  pass "the watcher wakes once per context threshold per worker session and is silent without a reading"
+  expect_context_wake "$state" "$fakebin" "$out" 71 "relaunched worker first sampled above the threshold"
+  pass "the watcher wakes once per worker session at or above the context threshold and is silent without a reading"
 }
 
 # A read that never returns is cut off, so the poll keeps running.
@@ -3045,7 +3042,7 @@ test_routine_signal_payload_not_marked_needs_decision
 test_actionable_signal_survives_a_later_routine_append
 test_context_rotation_wakes_once threshold 'context rotation at 50%'
 test_context_rotation_wakes_once handoff 'context rotation ready'
-test_watcher_context_thresholds
+test_watcher_context_threshold
 test_watcher_context_hung_read_is_bounded
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append

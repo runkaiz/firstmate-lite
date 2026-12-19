@@ -668,14 +668,14 @@ handle_background_wait_stale() {  # <window> <task>
   wake "$reason"
 }
 
-# Report a worker's context use once at each rotation threshold
+# Report a worker's context use once at the rotation threshold
 # (bin/fm-classify-lib.sh) per spawn generation. state/<task>.context-rotation
-# holds "<generation> <highest threshold reported>", and its mtime is the last
+# holds "<generation> <threshold reported or 0>", and its mtime is the last
 # read, so each worker's screen is read at most once per CHECK_INTERVAL. A new
 # generation only starts that interval, so a relaunch never reads its
 # predecessor's last frame. An unreadable or unknown context stays silent.
 context_rotation_check() {  # <window> <task>
-  local win=$1 task=$2 mark="$STATE/$2.context-rotation" gen seen_gen='' seen=0 used level reason
+  local win=$1 task=$2 mark="$STATE/$2.context-rotation" gen seen_gen='' seen=0 used reason
   case "$(status_line_verb "$(last_status_line "$STATE/$task.status")")" in "done"|failed) return 0 ;; esac
   gen=$(fm_meta_get "$STATE/$task.meta" spawn_gen)
   gen=${gen:-legacy}
@@ -685,7 +685,7 @@ context_rotation_check() {  # <window> <task>
     { printf '%s 0\n' "$gen" > "$mark"; } 2>/dev/null || true
     return 0
   fi
-  [ "$seen" -lt "$FM_CONTEXT_ROTATION_LIMIT_PERCENT" ] || return 0
+  [ "$seen" -lt "$FM_CONTEXT_ROTATION_PERCENT" ] || return 0
   [ "$(age_of "$mark")" -ge "$CHECK_INTERVAL" ] || return 0
   # Proves the mark is writable before anything can be reported.
   { printf '%s %s\n' "$gen" "$seen" > "$mark"; } 2>/dev/null || return 0
@@ -693,17 +693,10 @@ context_rotation_check() {  # <window> <task>
     run_check_capture "$SCRIPT_DIR/fm-context-use.sh" "$task" || return 0
   used=${FM_CHECK_RESULT%\%}
   case "$used" in ''|*[!0-9]*) return 0 ;; esac
-  if [ "$used" -ge "$FM_CONTEXT_ROTATION_LIMIT_PERCENT" ]; then
-    level=$FM_CONTEXT_ROTATION_LIMIT_PERCENT
-  elif [ "$used" -ge "$FM_CONTEXT_ROTATION_PERCENT" ]; then
-    level=$FM_CONTEXT_ROTATION_PERCENT
-  else
-    return 0
-  fi
-  [ "$level" -gt "$seen" ] || return 0
+  [ "$used" -ge "$FM_CONTEXT_ROTATION_PERCENT" ] || return 0
   reason="stale: $win (context $used% used by $task: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)"
   fm_wake_append stale "$win" "$reason" || exit 1
-  printf '%s %s\n' "$gen" "$level" > "$mark" || exit 1
+  printf '%s %s\n' "$gen" "$FM_CONTEXT_ROTATION_PERCENT" > "$mark" || exit 1
   wake "$reason"
 }
 

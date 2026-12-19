@@ -83,8 +83,6 @@ unset _fm_classify_nounset
 # classification below.
 FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'
 FM_CONTEXT_ROTATION_PERCENT=50
-# shellcheck disable=SC2034 # Read by bin/fm-watch.sh.
-FM_CONTEXT_ROTATION_LIMIT_PERCENT=70
 FM_CONTEXT_ROTATION_NOTE='context rotation at'
 FM_CONTEXT_ROTATION_READY='context rotation ready'
 
