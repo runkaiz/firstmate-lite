@@ -521,7 +521,9 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
     ')
     assert_contains "$native" "every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls" \
       "$flag: Claude must start both drive commands natively"
-    assert_contains "$output" "Use rule 4 for drive waits. Reattaching to the same hold is a retry." \
+    assert_contains "$native" "End your turn and read its return on the exit wake." \
+      "$flag: Claude must wait for the native wake before handling the drive return"
+    assert_contains "$output" "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
       "$flag: rule 4 must govern drive waits and treat reattachment as a retry"
     assert_contains "$output" "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
       "$flag: elapsed waits must reattach without repeating a gate response"
@@ -534,7 +536,7 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
     fi
     previous_native=$native
     if [ "$flag" = present ]; then
-      assert_contains "$other" "Drive the run with ONE foreground" "$flag: other harnesses lost foreground driving"
+      assert_contains "$other" "Use one foreground drive call at a time" "$flag: other harnesses lost foreground driving"
     else
       assert_contains "$other" "Always background the drive call, including reattachments" "$flag: other harnesses lost background driving or reattachment"
     fi

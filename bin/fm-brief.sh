@@ -164,9 +164,10 @@ IFS= read -r -d '' CREWMATE_PAUSE_INSTRUCTIONS <<EOF || true
    Use \`$PAUSED_VERB: {why}\` - distinct from \`blocked:\`, which means you are stuck and need help - when deliberately waiting for something expected to clear on its own, including your own validation round.
    Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append \`$PAUSED_VERB [at=<epoch>]: {job and completion condition}\` once per hold, not per poll or retry; add \`until <YYYY-MM-DDTHH:MMZ>\` (UTC) when you know it.
    Do not declare active implementation or reasoning as a wait. Firstmate may still raise one first-sight alert.
-   For jobs that finish on their own and may outlast one tool call:
-   - In Claude Code, use the Bash tool's \`run_in_background\`, declare the wait, and end your turn for the exit wake. Never poll or re-issue the wait.
-   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. For timed-out no-mistakes drives, follow the Definition of done. Otherwise repeat the identical wait at once, with no intervening text, status append, or check.
+   Follow the Definition of done for no-mistakes drive calls and their recovery.
+   For other jobs that finish on their own and may outlast one tool call:
+   - In Claude Code, use the Bash tool's \`run_in_background\`, declare the wait, and end your turn for the exit wake. While it runs, never poll or re-issue the wait.
+   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check.
    For a long-lived service, background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check's exit wake. After use, stop the service and verify its resources are released.
 EOF
 
@@ -514,17 +515,16 @@ fi
 INBOX_SECTION=${INBOX_SECTION%$'\n'}
 
 # How a crewmate or scout waits. Every model turn resends the whole context, so
-# a wait must cost no turns: a decision wait ends the turn, and an external
-# wait sleeps in one bounded blocking shell command sized to the harness.
+# a wait must cost no turns.
 # Emitted only when config/wait-no-turns is present. Rule 4 owns the per-harness
 # wait itself, and the no-mistakes Definition of done owns the pipeline drive.
 IFS= read -r -d '' WAIT_SECTION <<'EOF' || true
 # Waiting
 Every turn you take resends your whole context, so a wait must cost no turns.
 After you append `needs-decision:` or `blocked:`, end your turn at once and check nothing: the answer arrives as a terminal message that starts your next turn.
-Hold other external waits as rule 4 says, with ONE blocking shell command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`.
+For external conditions, use rule 4 to run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`.
 Never spend turns on `sleep` followed by a status check, and never background a command in order to poll it.
-Set the command's limit: in Pi a `timeout` of at most 2700 seconds (it sets none by default); in Claude Code's foreground its maximum `timeout` of 600000 ms; in Codex empty `write_stdin` polls of up to 300000 ms; elsewhere assume at most 10 minutes.
+For foreground waits, Pi needs a `timeout` of at most 2700 seconds and Claude Code allows a `timeout` of up to 600000 ms. If Codex yields a session, block on empty `write_stdin` polls of up to 300000 ms. Elsewhere assume at most 10 minutes.
 EOF
 WAIT_SECTION=${WAIT_SECTION%$'\n'}
 WAIT_BLOCK=
@@ -578,7 +578,7 @@ IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
    - The `no-mistakes` daemon: stopping, restarting, or updating it kills other lanes' runs, so only firstmate manages it.
      Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status`.
      If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing.
-     Otherwise, if the run is still running or fixing, reattach and keep going: a drive-call error, timeout, slow read, or generic unreachability is NOT a daemon error, because the daemon keeps working in the background.
+     If the run is still running or fixing, follow the Definition of done for recovery. A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
    - The task-copy root your worktree came from, and the repository every worktree shares.
      Never create, remove, prune, move, or reassign a worktree, even one that looks unused or your own, and never write into a sibling worktree's directory.
      The act is the rule; `git worktree add|remove|move|prune` and the equivalent runtime-backend operations are only examples.

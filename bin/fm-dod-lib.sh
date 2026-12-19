@@ -332,8 +332,8 @@ fm_nm_driving_block() {  # <forge> <task-id>
   # Absent, those harnesses keep the backgrounded drive from before that flag.
   wait_cfg=${CONFIG:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-}/config}}
   if [ -e "$wait_cfg/wait-no-turns" ]; then
-    drive_block="Drive the run with ONE foreground \`no-mistakes axi run\`, its \`--wait\` (default 8m) a little under your command limit.
-Never background a wait or arm a timer to stand in for one."
+    drive_block="Use one foreground drive call at a time. When starting \`no-mistakes axi run\`, set \`--wait\` (default 8m) below your command limit.
+Do not substitute a timer for the drive."
   else
     drive_block="Always background the drive call, including reattachments, and read its return when it finishes."
   fi
@@ -346,8 +346,8 @@ This replaces the no-mistakes skill's advice to enrich \`--intent\`.
 The \`--intent\` string you pass must be self-sufficient: with the codebase, it must let a reader reconstruct roughly the same specification.
 Where it refers to a report, decision, or PR, write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer.
 
-Use rule 4 for drive waits. Reattaching to the same hold is a retry.
-In Claude Code, start every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls.
+Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.
+In Claude Code, start every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls. End your turn and read its return on the exit wake.
 For harnesses other than Claude Code:
 $drive_block
 
