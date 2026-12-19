@@ -348,6 +348,7 @@ Where it refers to a report, decision, or PR, write the substance of the referen
 
 Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.
 In Claude Code, start every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls. End your turn and read its return on the exit wake.
+Do not poll the background task, re-issue a blocking wait, or start another drive while it runs.
 For harnesses other than Claude Code:
 $drive_block
 

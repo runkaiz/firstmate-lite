@@ -523,6 +523,8 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
       "$flag: Claude must start both drive commands natively"
     assert_contains "$native" "End your turn and read its return on the exit wake." \
       "$flag: Claude must wait for the native wake before handling the drive return"
+    assert_contains "$native" "Do not poll the background task, re-issue a blocking wait, or start another drive while it runs." \
+      "$flag: Claude must leave its active background drive alone until the exit wake"
     assert_contains "$output" "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
       "$flag: rule 4 must govern drive waits and treat reattachment as a retry"
     assert_contains "$output" "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
