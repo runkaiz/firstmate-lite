@@ -1697,35 +1697,14 @@ case "${1:-} ${2:-}" in
       cat "$D/herdr-pane-response"
       exit 1
     fi
-    if [ "${3:-}" = '%9' ] && [ -f "$D/herdr-replacement-pane" ]; then
-      printf '{"result":{"pane":{"pane_id":"%%9","tab_id":"tabnew","workspace_id":"ws1","foreground_cwd":"%s"}}}\n' "$(cat "$D/cwd")"
-    elif [ "${3:-}" = "$(cat "$D/herdr-pane")" ]; then
-      printf '{"result":{"pane":{"pane_id":"%s","tab_id":"tab1","workspace_id":"ws1","foreground_cwd":"%s"}}}\n' \
+    if [ "${3:-}" = "$(cat "$D/herdr-pane")" ]; then
+      printf '{"result":{"pane":{"pane_id":"%s","foreground_cwd":"%s"}}}\n' \
         "${3:-}" "$(cat "$D/cwd")"
     else
       # Only the pane this case says survived can be read back. Any other pane
       # id is structurally gone, which is herdr's `pane_not_found`.
       printf '{"error":{"code":"pane_not_found"}}\n'
     fi
-    exit 0 ;;
-  'pane close')
-    if [ "${3:-}" = '%9' ] && [ -f "$D/herdr-replacement-pane" ]; then
-      rm -f "$D/herdr-replacement-pane"
-      exit 0
-    fi
-    [ "${3:-}" = "$(cat "$D/herdr-pane")" ] || exit 1
-    [ ! -f "$D/herdr-pane-close-fails" ] || exit 1
-    if [ -f "$D/herdr-replacement-pane" ]; then
-      printf '%s' '%9' > "$D/herdr-pane"
-      rm -f "$D/herdr-replacement-pane"
-    else
-      printf '%s' '%none' > "$D/herdr-pane"
-    fi
-    : > "$D/herdr-retired-pane"
-    rm -f "$D/herdr-agent-registration"
-    exit 0 ;;
-  'session list')
-    printf '{"sessions":[{"name":"%s","running":true,"socket_path":"%s/herdr.sock"}]}\n' "${5:-fmlab}" "$D"
     exit 0 ;;
   'agent get')
     if [ -f "$D/herdr-agent-registration" ]; then
@@ -1767,16 +1746,6 @@ case "${1:-} ${2:-}" in
     esac
     exit 0 ;;
   'workspace list')
-    [ ! -f "$D/herdr-workspace-list-fails" ] || exit 1
-    if [ -f "$D/herdr-workspace-list-fails-after-close" ]; then
-      [ ! -f "$D/herdr-retired-pane" ] || exit 1
-      printf '{"result":{"workspaces":[{"workspace_id":"ws1","label":"firstmate"}]}}\n'
-      exit 0
-    fi
-    if [ -f "$D/herdr-workspace-list-response" ]; then
-      cat "$D/herdr-workspace-list-response"
-      exit 0
-    fi
     printf '{"result":{"workspaces":[]}}\n'
     exit 0 ;;
   'workspace create')
@@ -1787,29 +1756,15 @@ case "${1:-} ${2:-}" in
     printf '{"result":{"workspace":{"workspace_id":"wsnew"},"tab":{"tab_id":"seedtab"}}}\n'
     exit 0 ;;
   'tab list')
-    if [ -f "$D/herdr-workspace-list-fails-after-close" ] && [ "$(cat "$D/herdr-pane")" = '%7' ]; then
-      printf '{"result":{"tabs":[{"tab_id":"tab1","label":"fm-rotate-pi"}]}}\n'
-      exit 0
-    fi
     printf '{"result":{"tabs":[]}}\n'
-    exit 0 ;;
-  'pane list')
-    if [ -f "$D/herdr-workspace-list-fails-after-close" ]; then
-      printf '{"result":{"panes":[{"tab_id":"tab1","pane_id":"%%7"}]}}\n'
-      exit 0
-    fi
-    printf '{"result":{"panes":[]}}\n'
     exit 0 ;;
   'tab create')
     # The re-created endpoint. Recording it lets a case prove the pane the
     # record ends up naming is the one this call minted.
     printf '%s\n' "$*" >> "$D/herdr-created-tabs"
     printf '{"result":{"tab":{"tab_id":"tabnew"},"root_pane":{"pane_id":"%%9"}}}\n'
-    if [ -f "$D/herdr-agent-registration" ] && [ "$(cat "$D/herdr-pane")" = '%7' ]; then
-      : > "$D/herdr-replacement-pane"
-    else
-      printf '%s' '%9' > "$D/herdr-pane"
-    fi
+    # From here on the new pane is the one that reads back.
+    printf '%s' '%9' > "$D/herdr-pane"
     exit 0 ;;
 esac
 exit 0
@@ -1919,105 +1874,6 @@ test_herdr_relaunch_resumes_only_the_registered_pi_session() {
     rc=0
   done
   pass "fm-spawn --relaunch: resumes the bound Pi session only for a Pi registration"
-}
-
-test_herdr_rotation_replaces_the_bound_pi_pane() {
-  local dir out rc=0 id
-  for id in rotate-pi rotate-pi-close-fails; do
-    herdr_case_or_skip "$id" "$id" || return 0
-    dir=$HERDR_CASE_DIR
-    rm -f "$dir/fake/herdr-stopped"
-    sed -i 's/^harness=claude$/harness=pi/' "$dir/home/state/$id.meta"
-    printf '%s\n' '{"result":{"agent":{"agent":"pi","agent_status":"idle","agent_session":{"kind":"path","value":"/tmp/pi-bound-session.jsonl"}}}}' \
-      > "$dir/fake/herdr-agent-registration"
-    if [ "$id" = rotate-pi-close-fails ]; then
-      : > "$dir/fake/herdr-pane-close-fails"
-    else
-      : > "$dir/fake/herdr-workspace-list-fails-after-close"
-    fi
-    rc=0
-    out=$(run_control "$dir" "$id" relaunch --fresh-session --note "Resume from the rotation notes") || rc=$?
-    if [ "$id" = rotate-pi ]; then
-      expect_code 0 "$rc" "Pi context rotation should complete"$'\n'"$out"
-      [ "$(meta_field "$dir" "$id" herdr_pane_id)" = '%9' ] || fail "rotation did not rebind to the new pane"
-      [ "$(meta_field "$dir" "$id" herdr_workspace_id)" = ws1 ] || fail "rotation lost the workspace resolved before closing"
-      assert_not_contains "$(cat "$dir/fake/herdr-log")" "workspace create" "rotation fell back to a new workspace"
-      [ "$(meta_field "$dir" "$id" worktree)" = "$(cd "$dir/wt" && pwd -P)" ] || fail "rotation changed the worktree"
-      assert_not_contains "$(cat "$dir/fake/launched-command")" "--session " "rotation resumed the retired Pi conversation"
-    else
-      expect_code 1 "$rc" "Pi rotation must refuse when the old pane remains"$'\n'"$out"
-      [ "$(meta_field "$dir" "$id" herdr_pane_id)" = '%7' ] || fail "failed rotation re-bound the task"
-      [ ! -e "$dir/fake/herdr-replacement-pane" ] || fail "failed rotation left a replacement pane"
-      [ ! -e "$dir/fake/launched-command" ] || fail "failed rotation launched a replacement worker"
-    fi
-  done
-  pass "Pi context rotation starts fresh after proving the old pane is gone"
-}
-
-test_herdr_rotation_refuses_another_launcher_session() {
-  local id=rotate-pi-other-session dir out rc=0
-  herdr_case_or_skip "$id" "$id" || return 0
-  dir=$HERDR_CASE_DIR
-  rm -f "$dir/fake/herdr-stopped"
-  sed -i 's/^harness=claude$/harness=pi/' "$dir/home/state/$id.meta"
-  : > "$dir/fake/herdr-agent-live"
-  mkdir -p "$dir/user-home"
-  out=$(PATH="$dir/fakebin:$PATH" HOME="$dir/user-home" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-    HERDR_ENV=1 HERDR_SESSION=other HERDR_PANE_ID=%2 HERDR_SOCKET_PATH="$dir/other.sock" \
-    FM_SPAWN_NO_GUARD=1 "$CONTROL" "$id" relaunch --fresh-session --note "Resume from notes" 2>&1) || rc=$?
-  expect_code 1 "$rc" "Pi rotation from a different session must refuse before stop"$'\n'"$out"
-  assert_contains "$out" "cross-session parent identity" "control must report the placement refusal"
-  assert_not_contains "$(cat "$dir/fake/herdr-log")" "agent get %7" "control started stopping the old agent"
-  [ ! -e "$dir/home/state/$id.control-relaunch" ] || fail "control opened a rotation transaction on placement refusal"
-
-  rm -f "$dir/fake/herdr-agent-live"
-  printf '%s\n' '{"result":{"agent":{"agent":"pi","agent_status":"idle","agent_session":{"kind":"path","value":"/tmp/pi-bound-session.jsonl"}}}}' \
-    > "$dir/fake/herdr-agent-registration"
-  rc=0
-  out=$(PATH="$dir/fakebin:$PATH" HOME="$dir/user-home" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
-    HERDR_ENV=1 HERDR_SESSION=other HERDR_PANE_ID=%2 HERDR_SOCKET_PATH="$dir/other.sock" \
-    FM_SPAWN_NO_GUARD=1 "$SPAWN" "$id" --relaunch --fresh-session --harness pi 2>&1) || rc=$?
-  expect_code 1 "$rc" "direct Pi relaunch from a different session must refuse before pane close"$'\n'"$out"
-  assert_contains "$out" "cross-session parent identity" "spawn must report the placement refusal"
-  assert_not_contains "$(cat "$dir/fake/herdr-log")" "pane close %7" "spawn retired the old pane on placement refusal"
-  [ "$(cat "$dir/fake/herdr-pane")" = '%7' ] || fail "the recorded pane did not survive the placement refusal"
-  [ ! -e "$dir/fake/herdr-created-tabs" ] || fail "placement refusal created a replacement pane"
-  pass "Pi rotation checks placement before stopping or retiring the old endpoint"
-}
-
-test_herdr_rotation_requires_a_valid_workspace_list() {
-  local scenario id dir out rc
-  for scenario in unavailable malformed missing; do
-    id="rotate-pi-list-$scenario"
-    herdr_case_or_skip "$id" "$id" || return 0
-    dir=$HERDR_CASE_DIR
-    rm -f "$dir/fake/herdr-stopped"
-    sed -i 's/^harness=claude$/harness=pi/' "$dir/home/state/$id.meta"
-    case "$scenario" in
-      unavailable) : > "$dir/fake/herdr-workspace-list-fails" ;;
-      malformed) printf '{\n' > "$dir/fake/herdr-workspace-list-response" ;;
-      missing) printf '{"result":{}}\n' > "$dir/fake/herdr-workspace-list-response" ;;
-    esac
-    : > "$dir/fake/herdr-agent-live"
-    rc=0
-    out=$(run_control "$dir" "$id" relaunch --fresh-session --note "Resume from notes") || rc=$?
-    expect_code 1 "$rc" "Pi rotation must refuse a $scenario workspace list before stop"$'\n'"$out"
-    assert_contains "$out" "could not read the workspace list" "control must report the listing failure"
-    [ ! -e "$dir/home/state/$id.control-relaunch" ] || fail "control opened a rotation transaction"
-    assert_not_contains "$(cat "$dir/fake/herdr-log")" "agent get %7" "control started stopping the old agent"
-
-    rm -f "$dir/fake/herdr-agent-live"
-    printf '%s\n' '{"result":{"agent":{"agent":"pi","agent_status":"idle","agent_session":{"kind":"path","value":"/tmp/pi-bound-session.jsonl"}}}}' \
-      > "$dir/fake/herdr-agent-registration"
-    rc=0
-    out=$(run_spawn "$dir" "$id" --relaunch --fresh-session --harness pi) || rc=$?
-    expect_code 1 "$rc" "direct Pi relaunch must refuse a $scenario workspace list before pane close"$'\n'"$out"
-    assert_contains "$out" "could not read the workspace list" "spawn must report the listing failure"
-    assert_not_contains "$(cat "$dir/fake/herdr-log")" "pane close %7" "spawn retired the old pane"
-    [ "$(cat "$dir/fake/herdr-pane")" = '%7' ] || fail "workspace listing failure removed the recorded pane"
-    [ ! -e "$dir/fake/herdr-created-tabs" ] || fail "workspace listing failure opened a replacement pane"
-  done
-  pass "Pi rotation requires a valid workspace list before stopping or retiring the old endpoint"
 }
 
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server() {
@@ -2381,9 +2237,6 @@ test_spawn_relaunch_refuses_an_unrecorded_task
 test_spawn_relaunch_refuses_a_pane_outside_the_worktree
 test_reclaim_refuses_an_unreadable_endpoint
 test_herdr_relaunch_resumes_only_the_registered_pi_session
-test_herdr_rotation_replaces_the_bound_pi_pane
-test_herdr_rotation_refuses_another_launcher_session
-test_herdr_rotation_requires_a_valid_workspace_list
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server
 test_herdr_rebind_stays_in_the_recorded_session

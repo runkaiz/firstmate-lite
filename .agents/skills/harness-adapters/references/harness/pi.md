@@ -10,7 +10,7 @@ Pi is verified as a worker runtime adapter only; primary-supervisor Pi extension
 | Busy state | The Firstmate-owned extension's `agent_start` marks busy and `agent_settled`, confirmed by `ctx.isIdle()`, marks idle; this covers retries, compaction, tool loops, and queued continuations. |
 | Context use | `N%/<window>` in the status row; `?%` right after compaction reads unknown; `../../../../../bin/fm-context-use.sh` owns the parsing. |
 | Exit command | `/quit`. |
-| Resume | `--session <path-or-id>` resumes that exact session, and creates it at that path when the file is gone. Ordinary recovery preserves the Herdr pane's session binding, and `relaunch --fresh-session` replaces the stopped pane for context rotation. See [Agent status authority and relaunch](../../../../../docs/herdr-backend.md#agent-status-authority-and-relaunch). |
+| Resume | `--session <path-or-id>` resumes that exact session, and creates it at that path when the file is gone. `../../../bin/fm-spawn.sh` passes it on a relaunch so a Herdr pane's already-bound status authority keeps applying (`../../../bin/fm-control-lib.sh`'s `fm_control_relaunch_resume_flag`; `../../../docs/herdr-backend.md` "Agent status authority and relaunch"). There is still no `resume` control verb. |
 | Interrupt | Single Escape. |
 | Skill invocation | No separate verified form beyond normal command behavior; use natural language when the exact command is uncertain. |
 | Model flag | `--model <model>`; under a home's worker account pin the model must be `<provider>/<id>` and Firstmate also passes `--provider <provider>` (`../../../docs/configuration.md` "Worker account pin"). |

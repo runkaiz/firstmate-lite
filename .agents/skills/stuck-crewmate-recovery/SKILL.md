@@ -80,7 +80,8 @@ Act on a worker's threshold report or a reading at or above the threshold.
    Have it move the original message into `handled/`, then append `working [at=<epoch>]: context rotation ready` and end its turn.
    Send it no new work.
 2. When it reports readiness, confirm the notes, `handled/NNN.msg.read`, and `handled/NNN.msg` exist and that `NNN.msg` is absent from the inbox root.
-   Then replace it with `bin/fm-control.sh <task-id> relaunch --fresh-session --note '<where the resume notes are and the next step>'`.
+   Use `bin/fm-control.sh <task-id> relaunch --note '<where the resume notes are and the next step>'` when the existing relaunch opens a fresh conversation.
+   If recovery would resume the bound conversation, as it can for Pi on Herdr, keep the worker at the handoff and report that it needs a fresh session.
    If the task records a raw command name such as `claude-latest`, explicitly choose its verified adapter with `--harness claude` or the corresponding adapter for that command.
 
 Never push a worker past roughly 70 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
