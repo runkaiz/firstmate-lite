@@ -74,7 +74,8 @@ When a worker reads `unknown`, judge from how long it has run and how many round
 
 Act on a worker's threshold report or a reading at or above the threshold.
 
-1. Send a rotation steer through the task's inbox with a distinct notes path for this handoff, and use that path to identify the exact `NNN.msg`.
+1. Check the task's steering inbox and its `handled/` directory before sending, and reuse any rotation handoff still in progress when a threshold report or fleet review flags the worker again.
+   For a new handoff, send a rotation steer with a distinct notes path and use that path to identify the exact `NNN.msg`.
    Tell the worker to create its read receipt on opening the instruction, finish only its current step, commit, and write resume notes at that path in its report or task data directory.
    Have it move the original message into `handled/`, then append `working [at=<epoch>]: context rotation ready` and end its turn.
    Send it no new work.

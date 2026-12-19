@@ -1755,6 +1755,11 @@ case "${1:-} ${2:-}" in
     esac
     exit 0 ;;
   'workspace list')
+    [ ! -f "$D/herdr-workspace-list-fails" ] || exit 1
+    if [ -f "$D/herdr-workspace-list-response" ]; then
+      cat "$D/herdr-workspace-list-response"
+      exit 0
+    fi
     printf '{"result":{"workspaces":[]}}\n'
     exit 0 ;;
   'workspace create')
@@ -1942,6 +1947,41 @@ test_herdr_rotation_refuses_another_launcher_session() {
   [ "$(cat "$dir/fake/herdr-pane")" = '%7' ] || fail "the recorded pane did not survive the placement refusal"
   [ ! -e "$dir/fake/herdr-created-tabs" ] || fail "placement refusal created a replacement pane"
   pass "Pi rotation checks placement before stopping or retiring the old endpoint"
+}
+
+test_herdr_rotation_requires_a_valid_workspace_list() {
+  local scenario id dir out rc
+  for scenario in unavailable malformed missing; do
+    id="rotate-pi-list-$scenario"
+    herdr_case_or_skip "$id" "$id" || return 0
+    dir=$HERDR_CASE_DIR
+    rm -f "$dir/fake/herdr-stopped"
+    sed -i 's/^harness=claude$/harness=pi/' "$dir/home/state/$id.meta"
+    case "$scenario" in
+      unavailable) : > "$dir/fake/herdr-workspace-list-fails" ;;
+      malformed) printf '{\n' > "$dir/fake/herdr-workspace-list-response" ;;
+      missing) printf '{"result":{}}\n' > "$dir/fake/herdr-workspace-list-response" ;;
+    esac
+    : > "$dir/fake/herdr-agent-live"
+    rc=0
+    out=$(run_control "$dir" "$id" relaunch --fresh-session --note "Resume from notes") || rc=$?
+    expect_code 1 "$rc" "Pi rotation must refuse a $scenario workspace list before stop"$'\n'"$out"
+    assert_contains "$out" "could not read the workspace list" "control must report the listing failure"
+    [ ! -e "$dir/home/state/$id.control-relaunch" ] || fail "control opened a rotation transaction"
+    assert_not_contains "$(cat "$dir/fake/herdr-log")" "agent get %7" "control started stopping the old agent"
+
+    rm -f "$dir/fake/herdr-agent-live"
+    printf '%s\n' '{"result":{"agent":{"agent":"pi","agent_status":"idle","agent_session":{"kind":"path","value":"/tmp/pi-bound-session.jsonl"}}}}' \
+      > "$dir/fake/herdr-agent-registration"
+    rc=0
+    out=$(run_spawn "$dir" "$id" --relaunch --fresh-session --harness pi) || rc=$?
+    expect_code 1 "$rc" "direct Pi relaunch must refuse a $scenario workspace list before pane close"$'\n'"$out"
+    assert_contains "$out" "could not read the workspace list" "spawn must report the listing failure"
+    assert_not_contains "$(cat "$dir/fake/herdr-log")" "pane close %7" "spawn retired the old pane"
+    [ "$(cat "$dir/fake/herdr-pane")" = '%7' ] || fail "workspace listing failure removed the recorded pane"
+    [ ! -e "$dir/fake/herdr-created-tabs" ] || fail "workspace listing failure opened a replacement pane"
+  done
+  pass "Pi rotation requires a valid workspace list before stopping or retiring the old endpoint"
 }
 
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server() {
@@ -2307,6 +2347,7 @@ test_reclaim_refuses_an_unreadable_endpoint
 test_herdr_relaunch_resumes_only_the_registered_pi_session
 test_herdr_rotation_replaces_the_bound_pi_pane
 test_herdr_rotation_refuses_another_launcher_session
+test_herdr_rotation_requires_a_valid_workspace_list
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server
 test_herdr_rebind_stays_in_the_recorded_session

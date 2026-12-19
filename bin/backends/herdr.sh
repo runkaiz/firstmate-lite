@@ -1672,17 +1672,28 @@ fm_backend_herdr_server_ensure() {  # <session>
 # duplicate means for them - fm_backend_herdr_workspace_ensure refuses to guess
 # which one is the caller's, while the read-only recovery path below keeps its
 # historical first-match behavior.
-fm_backend_herdr_workspace_find_all() {  # <session>
-  local session=$1 label list
+fm_backend_herdr_workspace_find_all() {  # <session> [strict]
+  local session=$1 mode=${2:-} label list
+  local filter='.result.workspaces[]? | select(.label == $want) | .workspace_id'
   label=$(fm_backend_herdr_workspace_label)
-  list=$(fm_backend_herdr_cli "$session" workspace list 2>/dev/null) || return 0
+  if ! list=$(fm_backend_herdr_cli "$session" workspace list 2>/dev/null); then
+    [ "$mode" != strict ]
+    return
+  fi
   # NOTE: the jq variable is $want, NOT $label - `label` is a jq reserved
   # keyword (label/break), so declaring a jq variable named "label" is a
   # compile error that `2>/dev/null` would silently swallow, making this find
   # ALWAYS return empty and every spawn mint a fresh "firstmate" workspace
   # (the workspace leak).
-  printf '%s' "$list" | jq -r --arg want "$label" \
-    '.result.workspaces[]? | select(.label == $want) | .workspace_id' 2>/dev/null
+  if [ "$mode" = strict ]; then
+    printf '%s' "$list" | jq -rs --arg want "$label" '
+      if length == 1 and (.[0].result.workspaces | type == "array" and all(.[];
+        type == "object" and (.workspace_id | type == "string" and length > 0)
+        and (.label | . == null or type == "string")))
+      then .[0] else error("invalid workspace list") end | '"$filter" 2>/dev/null
+  else
+    printf '%s' "$list" | jq -r --arg want "$label" "$filter" 2>/dev/null
+  fi
 }
 
 # fm_backend_herdr_workspace_find: first matching workspace id inside
@@ -1937,8 +1948,8 @@ fm_backend_herdr_workspace_prune_seeded_default_tab() {  # <session> <workspace_
 #
 # Returns 0 on success, 3 for a refusal whose exact reason is already on
 # stderr, and 1 for a failed or unparseable herdr call.
-fm_backend_herdr_workspace_existing() {  # <session> -> workspace id, 2 if none
-  local session=$1 wsid label matches count status
+fm_backend_herdr_workspace_existing() {  # <session> [strict] -> workspace id, 2 if none
+  local session=$1 mode=${2:-} wsid label matches count status
   fm_backend_herdr_launcher_identity "$session" && status=0 || status=$?
   case "$status" in
     0)
@@ -1949,7 +1960,14 @@ fm_backend_herdr_workspace_existing() {  # <session> -> workspace id, 2 if none
     *) return 3 ;;
   esac
   label=$(fm_backend_herdr_workspace_label)
-  matches=$(fm_backend_herdr_workspace_find_all "$session")
+  if [ "$mode" = strict ]; then
+    matches=$(fm_backend_herdr_workspace_find_all "$session" strict) || {
+      echo "error: could not read the workspace list for herdr session '$session'" >&2
+      return 1
+    }
+  else
+    matches=$(fm_backend_herdr_workspace_find_all "$session")
+  fi
   count=$(printf '%s' "$matches" | grep -c '[^[:space:]]' || true)
   if [ "$count" -gt 1 ]; then
     echo "error: ${count} herdr workspaces in session '$session' are labeled '$label' (${matches//$'\n'/ }) and this spawn has no herdr parent pane to identify which one is its own; rename or close the extras, or run firstmate inside the workspace its workers belong in" >&2
