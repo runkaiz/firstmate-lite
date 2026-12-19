@@ -64,7 +64,7 @@
 #     when the task generation changed during the snapshot.
 #     context is {used_percent,threshold_percent,rotate}: the worker's context
 #     use from bin/fm-context-use.sh, null when unknown, and whether it has
-#     reached that helper's threshold.
+#     reached the shared threshold in bin/fm-classify-lib.sh.
 #   scout_reports[]: present data/<id>/report.md pointers.
 #   main_inventory: {valid,reason,orphan_in_flight[],unstructured_current_count} -
 #     main-home current-inventory checks

@@ -66,13 +66,13 @@ Only positive socket refusal or absence is a daemon-down finding; escalate that 
 ## Context rotation
 
 A worker whose context window is filling is healthy, and is replaced with a fresh session at a clean boundary well before the window is nearly full.
-`bin/fm-fleet-view.sh` shows each live worker's use and marks `ROTATE` at 50 percent, and `bin/fm-context-use.sh <id>` reads one worker.
+`bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`.
 A worker that can read its own use reports the crossing once through the status log, which wakes the supervisor.
 Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.
 Those checks leave a single very long unattended turn uncovered for a worker that cannot report its own use.
 When a worker reads `unknown`, judge from how long it has run and how many rounds it has taken.
 
-Act on a worker's threshold report or a reading at or above the threshold.
+Act on a worker's threshold report or a reading at or above 50 percent.
 
 1. Check the task's steering inbox and its `handled/` directory before sending, and reuse any rotation handoff still in progress when a threshold report or fleet review flags the worker again.
    For a new handoff, send a rotation steer with a distinct notes path and use that path to identify the exact `NNN.msg`.

@@ -4,6 +4,9 @@
 # This command intentionally does not parse fleet state itself.
 # It shells out to fm-fleet-snapshot.sh --json and renders that stable
 # structured contract for humans.
+# The Context column shows used percent, marks ROTATE at the snapshot's
+# threshold, shows unknown for an unreadable present endpoint, and shows
+# a dash without a confirmed endpoint.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

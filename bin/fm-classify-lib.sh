@@ -65,11 +65,10 @@ case $- in *u*) _fm_classify_nounset=on ;; *) _fm_classify_nounset=off ;; esac
 [ "$_fm_classify_nounset" = on ] || set +u
 unset _fm_classify_nounset
 
-# Captain-relevant status verbs. A status line carrying any of these is work
-# firstmate must see. Lines without these verbs are no-verb signals: the watcher
-# checks them with signal_crew_absorbable.
-# FM_CAPTAIN_RE overrides the whole set when a home
-# needs a custom verb vocabulary; absent, this default applies.
+# FM_CAPTAIN_RE overrides terminal-verb and legacy-text matching when a home
+# needs a custom vocabulary. status_is_captain_relevant handles structured
+# working events separately. The watcher checks non-actionable signals with
+# signal_crew_absorbable.
 #
 # Free-text tokens (PR ready, checks green, ready in branch, merged) exist only for
 # legacy lines that lack a standard terminal verb. status_is_captain_relevant is
@@ -280,7 +279,8 @@ status_is_terminal_verb() {
   esac
 }
 
-# 0 if the given (last) status line matches a captain-relevant verb.
+# 0 if the given status line is captain-relevant. Rotation threshold and
+# readiness notices are structured working events independent of FM_CAPTAIN_RE.
 # Verb-aware by default: terminal verbs always match; nonterminal progress verbs
 # (working, resolved, captain-held) and paused never match from free-text prose;
 # only lines without those leading verbs may still match free-text tokens for
@@ -307,9 +307,8 @@ status_is_captain_relevant() {
       return 1
       ;;
   esac
-  # An unrecognized prefix is surfaced as itself. The check sits after the
-  # recognized nonterminal verbs, so working, paused, resolved, and captain-held
-  # keep their existing non-relevant classification.
+  # An unrecognized prefix is surfaced as itself after the structured
+  # nonterminal verbs have been classified above.
   status_prefix_unrecognized "$line" && return 0
   if [ -z "${FM_CAPTAIN_RE+x}" ]; then
     case "$verb" in

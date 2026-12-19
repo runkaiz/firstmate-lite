@@ -1558,7 +1558,7 @@ Repeat the hooked-worker check above before publication if watcher or task-inbox
 
 ## Worker context use
 
-Verified on 2026-12-18 on Linux; `bin/fm-context-use.sh` owns the parsing and `tests/fm-context-use.test.sh` pins each shape portably.
+The following footer formats were observed on 2026-12-18 on Linux.
 The omp and agy screens came from a private tmux server, and the claude and pi rows came from live Herdr workers through `bin/fm-peek.sh`.
 
 | Harness | Version | Source | Observed |
@@ -1572,6 +1572,5 @@ The omp and agy screens came from a private tmux server, and the claude and pi r
 Claude's session transcript records token counts but not the window size, so it cannot supply a percentage without a status line.
 Codex's [configured status-line renderer](https://github.com/openai/codex/blob/main/codex-rs/tui/src/chatwidget/status_surfaces.rs#L3744-L3754) emits `Context N% used` or `Context N% left`.
 Its [default footer renderer](https://github.com/openai/codex/blob/main/codex-rs/tui/src/bottom_pane/footer.rs#L3868-L3897) emits `N% context left` and also prints `100% context left` when no measurement is available.
-The portable test exercises these footer formats through the context reader with captured-screen fixtures.
-
-Refresh after a runtime upgrade by comparing `bin/fm-context-use.sh <id>` with the footer in `bin/fm-peek.sh <id>` for a live worker of that runtime; a changed shape reads `unknown`.
+Refresh after a runtime upgrade by comparing `bin/fm-context-use.sh <id>` with the footer in the live worker's visible pane.
+Run the captured-screen fixtures through the context reader with `bin/fm-test-run.sh tests/fm-context-use.test.sh`.

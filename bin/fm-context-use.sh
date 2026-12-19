@@ -10,11 +10,12 @@
 #
 # This file owns the per-runtime parsing. docs/verification/runtime-backends.md
 # ("Worker context use") records the evidence behind each shape:
-#   claude   `ctx N%` cell in the row below the composer, which the user's own
-#            Claude status line must print; without such a status line, unknown
+#   claude   whole-number `ctx N%` cell in the row below the composer
+#            (setup: docs/configuration.md#worker-context-readings)
 #   agy      `ctx N%` label on the composer's closing rule
 #   pi, omp  `N%/<window>` cell in the status row
-#   codex    context percentage in the worker's visible footer
+#   codex    context percentage in the worker's visible footer, excluding
+#            default-footer `100% context left` because it can mean no reading
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
