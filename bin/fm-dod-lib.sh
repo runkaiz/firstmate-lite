@@ -83,8 +83,7 @@
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-brief-heading-lib.sh"
 
 fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
-  local root=$3 inbox="$1/$2.inbox" context_threshold
-  context_threshold=$("$(dirname "${BASH_SOURCE[0]}")/fm-context-use.sh" --threshold)
+  local root=$3 inbox="$1/$2.inbox"
   cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
@@ -102,7 +101,8 @@ Project instructions still govern the work wherever they do not conflict with th
 Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.
 Its requirements are authoritative over the instructions' summary; if they conflict, stop and raise `needs-decision` through the task's status protocol rather than silently choosing either version.
 EOF
-  printf "If you can see your own context-window use, append one \`working\` status line giving the percentage when it first reaches %s%%, then continue; firstmate arranges a fresh session at a clean boundary.\n" "$context_threshold"
+  printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$FM_CONTEXT_ROTATION_PERCENT"
+  printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
   cat <<'EOF'
 
 Start every report you write with the fixed heading `## Summary` on its first line.

@@ -652,9 +652,8 @@ task_json_lines() {
   local current_file endpoint_file observation_line index=0
   local pr pr_source event_json current_json endpoint_exists agent_alive meta_json status_json report_json worktree_json
   local last_event_raw current_state current_source pending_decision blocked_event report_present=0 pr_from_status
-  local open_decisions_tsv open_decisions_json context_used context_threshold
+  local open_decisions_tsv open_decisions_json context_used
 
-  context_threshold=$("$SCRIPT_DIR/fm-context-use.sh" --threshold)
   while [ "$index" -lt "$SNAPSHOT_TASK_META_COUNT" ]; do
     meta=${SNAPSHOT_TASK_METAS[index]}
     index=$((index + 1))
@@ -767,7 +766,7 @@ task_json_lines() {
       --argjson worktree_path "$worktree_json" \
       --argjson endpoint_exists "$endpoint_exists" \
       --argjson context_used "$context_used" \
-      --argjson context_threshold "$context_threshold" \
+      --argjson context_threshold "$FM_CONTEXT_ROTATION_PERCENT" \
       --argjson open_decisions "$open_decisions_json" \
       --argjson pending_decision "$(bool_json "$pending_decision")" \
       --argjson blocked_event "$(bool_json "$blocked_event")" \

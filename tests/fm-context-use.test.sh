@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behavior tests for bin/fm-context-use.sh: per-runtime readings, unknown
-# verdicts, read-only behavior, and the rotation threshold.
+# verdicts and read-only behavior.
 set -u
 
 # shellcheck source=tests/fixtures.sh
@@ -103,21 +103,6 @@ test_gone_endpoint_and_read_only() {
   pass "the helper is read-only and reads unknown for a gone endpoint"
 }
 
-test_threshold() {
-  local file="$HOME_DIR/config/context-rotation-percent" value out
-  [ "$(FM_HOME="$HOME_DIR" "$HELPER" --threshold)" = 50 ] || fail "absent threshold must default to 50"
-  printf '35\n' > "$file"
-  [ "$(FM_HOME="$HOME_DIR" "$HELPER" --threshold)" = 35 ] || fail "configured threshold ignored"
-  for value in 0 100 5x ''; do
-    printf '%s\n' "$value" > "$file"
-    out=$(FM_HOME="$HOME_DIR" "$HELPER" --threshold 2>"$TMP_ROOT/err")
-    [ "$out" = 50 ] || fail "invalid threshold '$value' must fall back to 50, got $out"
-    assert_grep "one integer from 1 to 99" "$TMP_ROOT/err" "invalid threshold '$value' must warn"
-  done
-  pass "the threshold defaults to 50, is configurable, and warns when invalid"
-}
-
 test_screen_runtimes
 test_codex_session_file
 test_gone_endpoint_and_read_only
-test_threshold

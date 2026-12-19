@@ -2,7 +2,6 @@
 # Print how much of its context window a live worker has used.
 # Usage:
 #   fm-context-use.sh <task-id>     `<N>%` (rounded down) or `unknown`
-#   fm-context-use.sh --threshold   this home's rotation threshold, a bare integer
 #
 # Read-only: it reads the recorded endpoint's screen or the runtime's own
 # session file and never types into a worker, starts a session server, or
@@ -18,35 +17,18 @@
 #   pi, omp  `N%/<window>` cell in the status row
 #   codex    last token_count event in the session file of the newest
 #            interactive session started in the task's worktree since its launch
-#
-# The threshold is config/context-rotation-percent, one integer from 1 to 99.
-# An absent file means 50; an invalid one warns and also means 50.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
-CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
-DEFAULT_THRESHOLD=50
 
 # shellcheck source=bin/fm-backend.sh
 . "$SCRIPT_DIR/fm-backend.sh"
 
 usage() {
-  sed -n '2,5{s/^# \{0,1\}//;p;}' "$0"
-}
-
-threshold() {
-  local file="$CONFIG/context-rotation-percent" value
-  if [ -e "$file" ]; then
-    value=$(cat "$file" 2>/dev/null)
-    case "$value" in
-      [1-9]|[1-9][0-9]) printf '%s\n' "$value"; return 0 ;;
-    esac
-    echo "fm-context-use: $file must hold one integer from 1 to 99; using $DEFAULT_THRESHOLD" >&2
-  fi
-  printf '%s\n' "$DEFAULT_THRESHOLD"
+  sed -n '2,4{s/^# \{0,1\}//;p;}' "$0"
 }
 
 # Only the last rows hold a footer; anything higher is transcript text that may
@@ -121,7 +103,6 @@ context_use() {  # <task-id>
 [ "$#" -eq 1 ] || { usage >&2; exit 2; }
 case "$1" in
   -h|--help) usage ;;
-  --threshold) threshold ;;
   ''|-*|*/*) usage >&2; exit 2 ;;
   *)
     if [ ! -f "$STATE/$1.meta" ] || ! fm_meta_is_worker "$STATE/$1.meta"; then

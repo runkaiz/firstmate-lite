@@ -752,16 +752,17 @@ test_context_use_is_shown_and_flagged_at_threshold() {
   write_fixture "$home"
   fakebin=$(make_fakebin "$home")
   screen="$home/screen"
+  printf '95\n' > "$home/config/context-rotation-percent"
   printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 50% | 7d 17%' > "$screen"
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$VIEW")
-  assert_contains "$view" "| present | **50% - ROTATE (>= 50%)** |" "a worker at the default threshold must be flagged"
+  assert_contains "$view" "| present | **50% - ROTATE (>= 50%)** |" "a legacy override must not delay rotation at 50%"
   assert_contains "$view" "| cmux-task | unknown / none | ship | alpha | cmux | absent | - |" \
     "a worker without a live endpoint must show no reading"
-  printf '51\n' > "$home/config/context-rotation-percent"
+  printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 49% | 7d 17%' > "$screen"
   out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)
   printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context
-    == {used_percent:50,threshold_percent:51,rotate:false}' >/dev/null \
-    || fail "a worker below the configured threshold must not be flagged: $out"
+    == {used_percent:49,threshold_percent:50,rotate:false}' >/dev/null \
+    || fail "a worker below 50% must not be flagged: $out"
   printf '%s' "$out" | jq -e '.tasks[] | select(.id == "scout-task").context
     | .used_percent == null and .rotate == false' >/dev/null \
     || fail "an unknown reading must stay null and unflagged: $out"

@@ -83,6 +83,8 @@ unset _fm_classify_nounset
 # prose is not a prefix and stays off that path. Recognized verbs keep the
 # classification below.
 FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'
+FM_CONTEXT_ROTATION_PERCENT=50
+FM_CONTEXT_ROTATION_NOTE='context rotation at'
 
 # The declared-wait verb. A crew (or firstmate steering it) appends
 #   paused: <reason>
@@ -291,7 +293,14 @@ status_is_captain_relevant() {
   [ -n "$line" ] || return 1
   status_line_verb "$line" verb
   case "$verb" in
-    working|resolved|captain-held|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}")
+    working)
+      _fm_status_unstamped "$line" unstamped
+      local rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
+      [[ "${unstamped#*:}" =~ $rotation_re ]] &&
+        (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT ))
+      return
+      ;;
+    resolved|captain-held|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}")
       return 1
       ;;
   esac
