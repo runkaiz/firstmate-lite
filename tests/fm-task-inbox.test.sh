@@ -467,17 +467,17 @@ test_handled_mv_dedups_by_sequence() {
   r1=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "first")
   r2=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "second")
   [ "$r2" = "$state/t1.inbox/002.msg" ] || fail "second record should be 002.msg, got $r2"
-  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unhandled "$state" t1)
+  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unread "$state" t1)
   [ "$oldest" = "$r1" ] || fail "oldest unhandled should be 001, got $oldest"
   mv "$r1" "$state/t1.inbox/handled/"
-  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unhandled "$state" t1)
+  oldest=$(inbox_lib "$state" fm_task_inbox_oldest_unread "$state" t1)
   [ "$oldest" = "$r2" ] || fail "after the ack mv the oldest should advance to 002, got $oldest"
   # Re-acking the same message is a no-op: the record is already retired and
   # nothing re-lists it as unhandled.
   mv "$state/t1.inbox/001.msg" "$state/t1.inbox/handled/" 2>/dev/null \
     && fail "a second mv of an acked record should find nothing to move"
   mv "$r2" "$state/t1.inbox/handled/"
-  if inbox_lib "$state" fm_task_inbox_oldest_unhandled "$state" t1 >/dev/null; then
+  if inbox_lib "$state" fm_task_inbox_oldest_unread "$state" t1 >/dev/null; then
     fail "a fully handled inbox should report no unhandled record"
   fi
   # An acknowledged sequence is never reissued, so a message is processed at
@@ -734,8 +734,8 @@ test_watcher_waits_on_busy_pane() {
   pass "watcher: busy deferrals survive restart, escalate once at the bound, and never type"
 }
 
-test_watcher_spares_only_the_receipted_record() {
-  local dir first next queue
+test_watcher_escalates_oldest_unread_record() {
+  local dir first next last queue
   dir=$(busy_case busy-read-receipt)
   first="$dir/state/t1.inbox/001.msg"
   queue="$dir/state/.wake-queue"
@@ -746,6 +746,7 @@ test_watcher_spares_only_the_receipted_record() {
   [ -f "$first" ] || fail "the read receipt completed the instruction"
 
   next=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "later unread instruction")
+  last=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "last unread instruction")
   busy_steer_check "$dir"
   [ ! -s "$queue" ] || fail "the unread successor escalated on its first busy check"
   busy_steer_check "$dir"
@@ -755,14 +756,15 @@ test_watcher_spares_only_the_receipted_record() {
   [ -f "$first" ] && [ -f "$next" ] || fail "busy checks removed a pending instruction"
   [ ! -s "$dir/send.log" ] || fail "the watcher typed into the busy pane"
   FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$(idle_capture "$dir")"
-  grep -qF "$first still unhandled after 0 doorbell delivery attempts with an idle pane" "$queue" \
-    || fail "the read receipt suppressed the ordinary idle escalation"
+  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "idle check changed the escalation candidate"
+
+  : > "$dir/state/t1.inbox/handled/${next##*/}.read"
   busy_steer_check "$dir"
-  mv "$first" "$dir/state/t1.inbox/handled/"
+  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the new candidate inherited the busy count"
   busy_steer_check "$dir"
-  busy_steer_check "$dir"
-  [ "$(wc -l < "$queue" | tr -d ' ')" = 2 ] || fail "the earlier idle escalation reset the successor's alert history"
-  pass "watcher: a read receipt only exempts its own pending record from busy escalation"
+  grep -qF "$last stays unhandled" "$queue" || fail "a receipt did not advance the escalation candidate"
+  [ "$(cat "$dir/state/t1.inbox/.escalated")" = "${last##*/}" ] || fail "the escalation slot retained old records"
+  pass "watcher: the oldest unread record advances through a single escalation slot"
 }
 
 claude_busy_case() {  # <name>
@@ -1275,7 +1277,7 @@ test_fire_and_forget_retry_is_quiet_without_the_flag
 test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
-test_watcher_spares_only_the_receipted_record
+test_watcher_escalates_oldest_unread_record
 test_watcher_busy_budget_resets_on_ring_and_ack
 test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget

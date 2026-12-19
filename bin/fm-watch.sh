@@ -333,7 +333,7 @@ inbox_steer_check() {  # <window> <task>
     dead|missing)
       if [ "$verb" = retry ]; then
         fm_task_inbox_clear_retry "$STATE" "$task" "$rec" || true
-      elif [ "$verb" != busy ]; then
+      else
         inbox_steer_escalate_unavailable "$w" "$task" "$rec"
       fi
       return 0
@@ -343,7 +343,7 @@ inbox_steer_check() {  # <window> <task>
   tail40=$WATCHER_CAPTURE
   if window_is_busy "$w" "$tail40"; then
     [ "$verb" != retry ] || return 0
-    rec=$(fm_task_inbox_busy_record "$STATE" "$task" "$rec") || return 0
+    fm_task_inbox_has_read_receipt "$rec" && return 0
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
       [ -f "$rec" ] || return 0
       reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory)"
@@ -354,8 +354,6 @@ inbox_steer_check() {  # <window> <task>
       return 0
     fi
     verb=escalate
-  elif [ "$verb" = busy ]; then
-    return 0
   elif [ "$verb" != retry ] && ! fm_task_inbox_clear_busy "$STATE" "$task"; then
     reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be reset after a non-busy check; inspect the inbox directory)"
     verb=escalate

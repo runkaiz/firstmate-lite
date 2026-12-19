@@ -27,7 +27,8 @@
 #   <task>.inbox/.seq.lock     serializes sequence allocation across writers
 #   <task>.inbox/.ring-state   watcher re-ring ladder: "<msg>\t<count>\t<epoch>"
 #   <task>.inbox/.busy-state   consecutive busy deferrals: "<msg>\t<count>"
-#   <task>.inbox/.escalated    message names already surfaced as stale, one per line
+#   <task>.inbox/.escalated    oldest-message name already surfaced as stale,
+#                              so later polls suppress another escalation
 #   <task>.inbox/.retry-ring   name of a fire-and-forget record still owed its
 #                              one retry ring (fm_task_inbox_mark_retry)
 #
@@ -44,7 +45,7 @@
 # lifetime even if every doorbell is duplicated. Concurrent writers serialize
 # on .seq.lock; the worst racing outcome is ordering, never loss.
 #
-# Re-ring ladder (fm_task_inbox_due_action): an unhandled message older than
+# Re-ring ladder (fm_task_inbox_due_action): an unread pending message older than
 # FM_TASK_INBOX_GRACE_SECS is due one delivery attempt per grace period; an
 # attempt may ring or be skipped to protect another draft in a proven pending
 # composer; an unsubmitted copy of this doorbell is retried. After
@@ -52,10 +53,8 @@
 # caller owns the busy and recovery-grade endpoint checks: due actions deferred
 # by a busy pane consume a separate durable consecutive-poll budget,
 # FM_TASK_INBOX_BUSY_MAX. At that bound the same escalation path surfaces a
-# stuck-busy reason without typing. Only records without a read receipt
-# spend the busy budget. Idle retries still require the completion move.
-# A non-busy due check or acknowledgement resets the budget.
-# Fire-and-forget retries stay outside it. A positively
+# stuck-busy reason without typing. A non-busy due check or acknowledgement
+# resets the budget. Fire-and-forget retries stay outside it. A positively
 # dead or missing endpoint escalates directly.
 # This library owns the schedule, durable budgets, and escalation marker.
 # If delivery-attempt or busy-deferral bookkeeping fails while the record remains unhandled,
@@ -405,19 +404,13 @@ fm_task_inbox_has_read_receipt() {  # <record-path>
   [ -f "${1%/*}/handled/${1##*/}.read" ]
 }
 
-fm_task_inbox_was_escalated() {  # <record-path>
-  grep -Fxq -- "${1##*/}" "${1%/*}/.escalated" 2>/dev/null
-}
-
-# Oldest escalation-tracked unhandled record, optionally limited to unread.
-fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id> [unread]
-  local dir best='' best_n=0 f n filter=${3:-}
+# Oldest unread escalation-tracked record, or fail when none is pending.
+fm_task_inbox_oldest_unread() {  # <state-dir> <task-id>
+  local dir best='' best_n=0 f n
   dir=$(fm_task_inbox_dir "$1" "$2")
   for f in "$dir"/*.msg; do
     [ -e "$f" ] || continue
-    if [ "$filter" = unread ] && fm_task_inbox_has_read_receipt "$f"; then
-      continue
-    fi
+    fm_task_inbox_has_read_receipt "$f" && continue
     fm_task_inbox_is_fire_and_forget "$f" && continue
     n=$(fm_task_inbox_seq_of "${f##*/}") || continue
     if [ -z "$best" ] || [ "$n" -lt "$best_n" ]; then
@@ -427,18 +420,6 @@ fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id> [unread]
   done
   [ -n "$best" ] || return 1
   printf '%s' "$best"
-}
-
-# While busy, a read receipt exempts its record without masking later unread
-# records. Apply the selected record's own grace and escalation history.
-fm_task_inbox_busy_record() {  # <state-dir> <task-id> <due-record>
-  local rec=$3
-  if fm_task_inbox_has_read_receipt "$rec"; then
-    rec=$(fm_task_inbox_oldest_unhandled "$1" "$2" unread) || return 1
-    [ "$(fm_path_age "$rec")" -ge "$(fm_task_inbox_grace_secs)" ] || return 1
-    ! fm_task_inbox_was_escalated "$rec" || return 1
-  fi
-  printf '%s' "$rec"
 }
 
 # Owe a fire-and-forget record its one retry ring (see the header). A newer
@@ -464,14 +445,12 @@ fm_task_inbox_clear_retry() {  # <state-dir> <task-id> <record-path>
 #                             or already escalated for the current oldest)
 #   ring <record-path>        one doorbell re-ring is due
 #   escalate <record-path> <count>   attempt budget spent; surface as stale
-#   busy <record-path>        a later unread record is due only if busy
 #   retry <record-path>       a fire-and-forget record's one retry ring is due
-# An empty inbox also resets the ladder bookkeeping so the next message starts
-# a fresh ladder.
+# With no unread tracked record, the ladder bookkeeping resets.
 fm_task_inbox_due_action() {  # <state-dir> <task-id>
-  local dir oldest base now grace max ladder rec_base count last unread
+  local dir oldest base now grace max ladder rec_base count last
   dir=$(fm_task_inbox_dir "$1" "$2")
-  if ! oldest=$(fm_task_inbox_oldest_unhandled "$1" "$2"); then
+  if ! oldest=$(fm_task_inbox_oldest_unread "$1" "$2"); then
     rm -f "$dir/.ring-state" "$dir/.escalated" "$dir/.busy-state" 2>/dev/null || true
     # The one retry ring exists only while config/wait-no-turns is present.
     # Absent, a mark is left untouched and the inbox stays quiet, as before.
@@ -505,13 +484,8 @@ EOF
   fi
   case "$count" in ''|*[!0-9]*) count=0 ;; esac
   case "$last" in ''|*[!0-9]*) last=0 ;; esac
-  if fm_task_inbox_was_escalated "$oldest"; then
-    if fm_task_inbox_has_read_receipt "$oldest" &&
-      unread=$(fm_task_inbox_busy_record "$1" "$2" "$oldest"); then
-      printf 'busy %s' "$unread"
-    else
-      printf 'quiet'
-    fi
+  if [ "$(cat "$dir/.escalated" 2>/dev/null || true)" = "$base" ]; then
+    printf 'quiet'
     return 0
   fi
   max=$(fm_task_inbox_ring_max)
@@ -552,7 +526,7 @@ EOF
   fi
 }
 
-# Mark a record as escalated after its stale wake is durably queued,
+# Mark the current oldest as escalated after its stale wake is durably queued,
 # suppressing another wake on later polls. Wake-before-marker ordering favors
 # at-least-once recovery: a crash or marker failure can cause a rare duplicate;
 # stuck-crewmate-recovery owns the message from here.
@@ -560,7 +534,7 @@ fm_task_inbox_record_escalated() {  # <state-dir> <task-id> <record-path>
   local dir
   dir=$(fm_task_inbox_dir "$1" "$2")
   [ -d "$dir" ] || return 0
-  if ! { printf '%s\n' "${3##*/}" >> "$dir/.escalated"; } 2>/dev/null; then
+  if ! { printf '%s\n' "${3##*/}" > "$dir/.escalated"; } 2>/dev/null; then
     [ -d "$dir" ] || return 0
     return 1
   fi
