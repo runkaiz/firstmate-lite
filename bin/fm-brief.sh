@@ -166,7 +166,7 @@ IFS= read -r -d '' CREWMATE_PAUSE_INSTRUCTIONS <<EOF || true
    Do not declare active implementation or reasoning as a wait. Firstmate may still raise one first-sight alert.
    For any command that may outlast one tool call (a locked run, suite, build, pipeline drive or lock wait):
    - In Claude Code, start it with the Bash tool's \`run_in_background\`, declare the wait, and end your turn; its exit wakes you, so never poll it or re-issue a blocking wait meanwhile.
-   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows (unless this brief says to background that job). If it times out, your very next tool call must be the identical wait, with no text, status append, or other check in between, even if you forgot the declaration.
+   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. For timed-out no-mistakes drives, follow the Definition of done. Otherwise repeat the identical wait at once, with no intervening text, status append, or check.
    - A long-lived service (a server, runtime or emulator) never exits: background its launcher, wait only until it is ready, use it, stop it, and verify its resources are released.
 EOF
 

@@ -845,8 +845,8 @@ test_ship_and_scout_teach_validation_round_pause() {
       "$kind brief did not require a single long blocking wait"
     assert_grep '{job and completion condition}` once, not per poll or retry' "$brief" \
       "$kind brief did not limit the declaration to one per wait"
-    assert_grep 'your very next tool call must be the identical wait, with no text, status append, or other check in between, even if you forgot the declaration' "$brief" \
-      "$kind brief did not require silent timeout retries without redeclaring the pause"
+    assert_grep 'For timed-out no-mistakes drives, follow the Definition of done. Otherwise repeat the identical wait at once, with no intervening text, status append, or check.' "$brief" \
+      "$kind brief did not scope silent timeout retries to non-pipeline waits"
     assert_grep "In Claude Code, start it with the Bash tool's \`run_in_background\`, declare the wait, and end your turn; its exit wakes you, so never poll it or re-issue a blocking wait meanwhile" "$brief" \
       "$kind brief did not teach Claude Code workers to background long jobs and wait for the exit wake"
     assert_grep "never exits: background its launcher, wait only until it is ready, use it, stop it, and verify its resources are released" "$brief" \
@@ -942,8 +942,8 @@ test_workers_wait_without_spending_turns() {
     "the no-mistakes DOD omitted the Claude Code native-wait exception"
   assert_grep "For harnesses other than Claude Code:" "$brief" \
     "the no-mistakes DOD did not scope the foreground rule to other harnesses"
-  assert_grep "issue the same foreground call again" "$brief" \
-    "the no-mistakes DOD must reattach with the same foreground call"
+  assert_grep "Drive the run with ONE foreground \`no-mistakes axi run\`" "$brief" \
+    "the no-mistakes DOD must use a foreground drive"
   assert_no_grep "background the drive call" "$brief" "the no-mistakes DOD still backgrounds the drive call"
 
   pass "fm-brief: workers end the turn on a decision, wait in one bounded shell command, and never poll"
@@ -964,8 +964,8 @@ test_wait_no_turns_absent_keeps_the_previous_brief() {
   assert_grep "background the drive call" "$brief" "an absent flag replaced the backgrounded drive text"
   assert_grep "In Claude Code, start every drive/wait call" "$brief" \
     "an absent flag dropped the no-mistakes Claude Code native-wait exception"
-  assert_no_grep "issue the same foreground call again" "$brief" \
-    "an absent flag still asked for the foreground reattach"
+  assert_no_grep "Drive the run with ONE foreground" "$brief" \
+    "an absent flag still asked for a foreground drive"
   assert_grep "In Claude Code, start it with the Bash tool's \`run_in_background\`" "$brief" \
     "an absent flag dropped the Claude Code background-wait rule"
   pass "fm-brief: without config/wait-no-turns the brief and drive text stay as they were"

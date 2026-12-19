@@ -332,11 +332,11 @@ fm_nm_driving_block() {  # <forge> <task-id>
   # Absent, those harnesses keep the backgrounded drive from before that flag.
   wait_cfg=${CONFIG:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-}/config}}
   if [ -e "$wait_cfg/wait-no-turns" ]; then
-    drive_block="Drive the run with ONE foreground \`no-mistakes axi run\`, its \`--wait\` (default 8m) a little under your command limit; to reattach, issue the same foreground call again.
+    drive_block="Drive the run with ONE foreground \`no-mistakes axi run\`, its \`--wait\` (default 8m) a little under your command limit.
 Never background a wait or arm a timer to stand in for one."
   else
     drive_block="One drive call routinely outlives what your harness lets a single command run.
-So background the drive call, read its return when it finishes, and reattach backgrounded the same way."
+So background the drive call, including reattachments, and read its return when it finishes."
   fi
   cat <<EOF
 You drive no-mistakes by responding to its gates, not by implementing fixes: do not hand-edit, commit, or fix findings yourself while a run is active.
@@ -361,7 +361,7 @@ CI-only handoff (always enabled, independent of proactive mode or wait configura
 Then do not reattach; delegate the next drive return using \`$ci_command\`.
 On confirmed listener success, append one \`paused [at=<epoch>]: CI wait delegated for <the PR URL arming printed>; waiting for the bound no-mistakes gate or outcome\` status and END YOUR TURN.
 Run no other drive, forge watch, inbox poll, timer or background monitor while that registration owns the wait.
-If arming fails, report its error and keep driving, unless it names an existing or uncertain registration: then stop driving. Never claim an unconfirmed handoff.
+If arming fails, report the error to Firstmate. Stop driving if it names an existing or uncertain registration. Otherwise keep driving. Never claim an unconfirmed handoff.
 When firstmate returns the captured result, read it and resume the original run through its AXI commands; the capture never proves pipeline success.
 
 Two firstmate rules are absolute:

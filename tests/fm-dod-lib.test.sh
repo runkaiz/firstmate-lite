@@ -527,16 +527,16 @@ test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
       "$flag: elapsed waits must reattach without repeating a gate response"
     assert_contains "$output" "apply the CI-only handoff below when it qualifies" \
       "$flag: the drive lost the existing CI handoff"
+    assert_contains "$output" "If arming fails, report the error to Firstmate. Stop driving if it names an existing or uncertain registration." \
+      "$flag: CI ownership failures must stop the drive and reach Firstmate"
     if [ -n "$previous_native" ]; then
       assert_equals "$previous_native" "$native" "$flag: native wait guidance changed with the flag"
     fi
     previous_native=$native
     if [ "$flag" = present ]; then
       assert_contains "$other" "Drive the run with ONE foreground" "$flag: other harnesses lost foreground driving"
-      assert_contains "$other" "issue the same foreground call again" "$flag: other harnesses lost foreground reattachment"
     else
-      assert_contains "$other" "So background the drive call" "$flag: other harnesses lost background driving"
-      assert_contains "$other" "backgrounded the same way" "$flag: other harnesses lost background reattachment"
+      assert_contains "$other" "So background the drive call, including reattachments" "$flag: other harnesses lost background driving or reattachment"
     fi
     assert_contains "$output" "When the decision comes back, feed it to the gate with \`no-mistakes axi respond\`" \
       "$flag: native waits changed gate decision handling"
