@@ -85,6 +85,7 @@ unset _fm_classify_nounset
 FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'
 FM_CONTEXT_ROTATION_PERCENT=50
 FM_CONTEXT_ROTATION_NOTE='context rotation at'
+FM_CONTEXT_ROTATION_READY='context rotation ready'
 
 # The declared-wait verb. A crew (or firstmate steering it) appends
 #   paused: <reason>
@@ -295,6 +296,8 @@ status_is_captain_relevant() {
   case "$verb" in
     working)
       _fm_status_unstamped "$line" unstamped
+      local ready_re="^[[:space:]]*${FM_CONTEXT_ROTATION_READY}[[:space:]]*$"
+      [[ "${unstamped#*:}" =~ $ready_re ]] && return 0
       local rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
       [[ "${unstamped#*:}" =~ $rotation_re ]] &&
         (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT ))

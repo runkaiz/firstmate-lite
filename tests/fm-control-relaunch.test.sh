@@ -1706,6 +1706,15 @@ case "${1:-} ${2:-}" in
       printf '{"error":{"code":"pane_not_found"}}\n'
     fi
     exit 0 ;;
+  'pane close')
+    [ "${3:-}" = "$(cat "$D/herdr-pane")" ] || exit 1
+    [ ! -f "$D/herdr-pane-close-fails" ] || exit 1
+    printf '%s' '%none' > "$D/herdr-pane"
+    rm -f "$D/herdr-agent-registration"
+    exit 0 ;;
+  'session list')
+    printf '{"sessions":[{"name":"%s","running":true,"socket_path":"%s/herdr.sock"}]}\n' "${5:-fmlab}" "$D"
+    exit 0 ;;
   'agent get')
     if [ -f "$D/herdr-agent-registration" ]; then
       cat "$D/herdr-agent-registration"
@@ -1874,6 +1883,34 @@ test_herdr_relaunch_resumes_only_the_registered_pi_session() {
     rc=0
   done
   pass "fm-spawn --relaunch: resumes the bound Pi session only for a Pi registration"
+}
+
+test_herdr_rotation_replaces_the_bound_pi_pane() {
+  local dir out rc=0 id
+  for id in rotate-pi rotate-pi-close-fails; do
+    herdr_case_or_skip "$id" "$id" || return 0
+    dir=$HERDR_CASE_DIR
+    rm -f "$dir/fake/herdr-stopped"
+    sed -i 's/^harness=claude$/harness=pi/' "$dir/home/state/$id.meta"
+    printf '%s\n' '{"result":{"agent":{"agent":"pi","agent_status":"idle","agent_session":{"kind":"path","value":"/tmp/pi-bound-session.jsonl"}}}}' \
+      > "$dir/fake/herdr-agent-registration"
+    if [ "$id" = rotate-pi-close-fails ]; then
+      : > "$dir/fake/herdr-pane-close-fails"
+    fi
+    rc=0
+    out=$(run_control "$dir" "$id" relaunch --fresh-session --note "Resume from the rotation notes") || rc=$?
+    if [ "$id" = rotate-pi ]; then
+      expect_code 0 "$rc" "Pi context rotation should complete"$'\n'"$out"
+      [ "$(meta_field "$dir" "$id" herdr_pane_id)" = '%9' ] || fail "rotation did not rebind to the new pane"
+      [ "$(meta_field "$dir" "$id" worktree)" = "$(cd "$dir/wt" && pwd -P)" ] || fail "rotation changed the worktree"
+      assert_not_contains "$(cat "$dir/fake/launched-command")" "--session " "rotation resumed the retired Pi conversation"
+    else
+      expect_code 1 "$rc" "Pi rotation must refuse when the old pane remains"$'\n'"$out"
+      [ "$(meta_field "$dir" "$id" herdr_pane_id)" = '%7' ] || fail "failed rotation re-bound the task"
+      [ ! -e "$dir/fake/herdr-created-tabs" ] || fail "failed rotation opened a replacement pane"
+    fi
+  done
+  pass "Pi context rotation starts fresh after proving the old pane is gone"
 }
 
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server() {
@@ -2237,6 +2274,7 @@ test_spawn_relaunch_refuses_an_unrecorded_task
 test_spawn_relaunch_refuses_a_pane_outside_the_worktree
 test_reclaim_refuses_an_unreadable_endpoint
 test_herdr_relaunch_resumes_only_the_registered_pi_session
+test_herdr_rotation_replaces_the_bound_pi_pane
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server
 test_herdr_rebind_stays_in_the_recorded_session

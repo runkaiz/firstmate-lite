@@ -52,11 +52,13 @@ test_screen_runtimes() {
     '  Opus 5 | ctx 88%' "$RULE" '❯' "$RULE" '  ⏵⏵ bypass permissions on'
   expect_screen claude unknown "claude transcript with no composer" '  Opus 5 | ctx 88%'
   expect_screen pi 92% "pi status row" "$RULE" "$RULE" '/work (branch)' "$pi_row"
-  expect_screen pi unknown "pi after compaction" "$RULE" '/work (branch)' '↑6.5M CH98.5% ?%/1.0M (auto)'
-  expect_screen pi unknown "pi row quoted far above the footer" "$pi_row" 1 2 3 4 5 6
+  expect_screen pi unknown "pi after compaction ignores a quoted reading" "$pi_row" "$RULE" "$RULE" '/work (branch)' '↑6.5M CH98.5% ?%/1.0M (auto)'
   expect_screen omp 2% "omp status row" '❯' ' π · ◒ Model · ◫ 2.3%/524K ⟲'
-  expect_screen agy 3% "agy closing rule" "$RULE" '>' "$RULE ctx 3% ──" '? for shortcuts    auto · Model · ▁ 1%(1d)'
-  expect_screen agy unknown "agy without a label" "$RULE" '>' "$RULE" '? for shortcuts    auto · Model · ▁ 1%(1d)'
+  expect_screen omp unknown "omp ignores quoted status above a footer without a reading" \
+    ' π · ◒ Model · ◫ 92.3%/524K ⟲' '❯' ' π · ◒ Model'
+  expect_screen agy 0% "agy four-character closing rule" "$RULE" '>' '──── ctx 0% ──' '? for shortcuts    auto · Model · ▁ 1%(1d)'
+  expect_screen agy unknown "agy without a label ignores a quoted rule" \
+    "$RULE ctx 92% ──" "$RULE" '>' "$RULE" '? for shortcuts    auto · Model · ▁ 1%(1d)'
   expect_screen other unknown "unrecognized runtime" '  Opus 5.5 | ctx 56% | 7d 17%' "$pi_row"
   pass "screen runtimes report their footer reading or unknown"
 }
@@ -77,6 +79,11 @@ test_codex_context_comes_from_the_worker_footer() {
   expect_screen codex 50% "Codex reports the used percentage" '›' '  Context 50% used'
   expect_screen codex 100% "Codex inverts zero remaining" '›' '  Context 0% left'
   expect_screen codex 65% "Codex reads the default footer with a percentage" '›' '  ? for shortcuts     35% context left'
+  expect_screen codex 65% "Codex reads the default footer with one column between the hint and percentage" '›' '  ? for shortcuts 35% context left'
+  expect_screen codex 0% "Codex reads the observed status row before the hint row" \
+    '›' ' Context 100% left · weekly 34% left · GPT-6.2-Sol medium' ' ← for agents · ? for shortcuts'
+  expect_screen codex unknown "Codex ignores a transcript status line when the footer only has hints" \
+    ' Context 35% left · weekly 34% left · GPT-6.2-Sol medium' '›' ' ← for agents · ? for shortcuts'
   expect_screen codex unknown "Codex default footer has no unambiguous reading at 100% left" '›' '  ? for shortcuts     100% context left'
   expect_screen codex unknown "Codex rejects an out-of-range percentage" '›' '  gpt-5.5 xhigh · Context 101% left'
   pass "Codex context comes from the worker's visible footer"
@@ -84,7 +91,7 @@ test_codex_context_comes_from_the_worker_footer() {
 
 test_gone_endpoint_and_read_only() {
   local before after
-  expect_screen claude 56% "live endpoint" "$RULE" '  Opus 5.5 | ctx 56%'
+  expect_screen claude 56% "live endpoint" "$RULE" '❯' "$RULE" '  Opus 5.5 | ctx 56%'
   before=$(cd "$TMP_ROOT" && find home worktree -type f -exec cksum {} + | sort)
   : > "$LOG"
   read_use >/dev/null

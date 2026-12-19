@@ -29,30 +29,46 @@ usage() {
   sed -n '2,4{s/^# \{0,1\}//;p;}' "$0"
 }
 
-# Only the last rows hold a footer; anything higher is transcript text that may
-# merely quote one.
-footer_rows() {
-  grep -v '^[[:space:]]*$' | tail -n 6
-}
-
 # Each screen parser reads a capture on stdin and prints an integer or nothing.
 parse_claude() {
-  awk '/^[[:space:]]*────────/ { rows=""; seen=1; next } { rows=rows $0 "\n" } END { if (seen) printf "%s", rows }' \
-    | sed -nE 's/^(.*[|])?[[:space:]]*ctx ([0-9]+)%[[:space:]]*([|].*)?$/\2/p' | tail -n 1
+  awk '
+    /^[[:blank:]]*────────(─)*[[:blank:]]*$/ { footer = ""; closing = composer; composer = 0; next }
+    /^[[:blank:]]*❯([[:blank:]]|$)/ { composer = 1; footer = ""; closing = 0 }
+    NF && closing { footer = $0; closing = 0 }
+    END { print footer }' \
+    | sed -nE 's/^(.*[|])?[[:space:]]*ctx ([0-9]+)%[[:space:]]*([|].*)?$/\2/p'
 }
 
 parse_agy() {
-  footer_rows | sed -nE 's/^[[:space:]]*────────(─)* ctx ([0-9]+)% (─)+[[:space:]]*$/\2/p' | tail -n 1
+  awk '
+    /^[[:blank:]]*>([[:blank:]]|$)/ { composer = 1; rule = ""; next }
+    /^[[:blank:]]*────(─)* ctx [0-9]+% ─(─)*[[:blank:]]*$/ {
+      rule = composer ? $0 : ""
+      below = 0
+      composer = 0
+      next
+    }
+    /^[[:blank:]]*────(─)*[[:blank:]]*$/ { composer = 0; rule = ""; next }
+    NF && rule != "" {
+      if (below++ && status !~ /^[[:blank:]]*press esc again to browse or rewind[[:blank:]]*$/) rule = ""
+      status = $0
+    }
+    END { if (status ~ /^[[:blank:]]*(\? for shortcuts|auto ·)/) print rule }' \
+    | sed -nE 's/^[[:blank:]]*────(─)* ctx ([0-9]+)% ─(─)*[[:blank:]]*$/\2/p'
 }
 
 parse_pi_omp() {
-  footer_rows | sed -nE 's/^(.*[[:space:]])?([0-9]+)(\.[0-9]+)?%\/[0-9.]+[kKM]([[:space:]].*)?$/\2/p' | tail -n 1
+  awk 'NF { footer = $0 } END { print footer }' \
+    | sed -nE 's/^(.*[[:space:]])?([0-9]+)(\.[0-9]+)?%\/[0-9.]+[kKM]([[:space:]].*)?$/\2/p'
 }
 
 parse_codex() {
   awk '
-    NF { footer = $0 }
+    /^[[:blank:]]*›([[:blank:]]|$)/ { composer = 1; previous = footer = ""; next }
+    NF && composer { previous = footer; footer = $0 }
     END {
+      if (footer ~ /^[[:blank:]]*(← for agents( · \? for shortcuts)?|\? for shortcuts)[[:blank:]]*$/)
+        footer = previous
       count = split(footer, cells, /[[:blank:]]+·[[:blank:]]+|[[:blank:]][[:blank:]]+/)
       for (i = 1; i <= count; i++) {
         cell = cells[i]
@@ -64,9 +80,9 @@ parse_codex() {
         }
         if (cell ~ /^Context (100|[1-9]?[0-9])% left$/)
           remaining = substr(cell, 9) + 0
-        if (cell ~ /^[1-9]?[0-9]% context left$/)
-          remaining = cell + 0
       }
+      if (remaining == "" && match(footer, /(^|[[:blank:]])[1-9]?[0-9]% context left[[:blank:]]*$/))
+        remaining = substr(footer, RSTART, RLENGTH) + 0
       if (remaining != "") print 100 - remaining
     }'
 }
@@ -76,21 +92,17 @@ context_use() {  # <task-id>
   harness=$(fm_meta_get "$meta" harness)
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
-  # Prove the endpoint first: a capture of a stopped session would start it.
-  if [ -n "$target" ] && fm_backend_target_exists "$backend" "$target" >/dev/null 2>&1; then
+  if [ -n "$target" ]; then
     case "$harness" in
-      codex)
+      codex|claude|agy|pi|omp)
         if screen=$(fm_backend_visible_capture "$backend" "$target" "fm-$1" 2>/dev/null); then
-          value=$(printf '%s\n' "$screen" | parse_codex)
+          case "$harness" in
+            codex) value=$(printf '%s\n' "$screen" | parse_codex) ;;
+            claude) value=$(printf '%s\n' "$screen" | parse_claude) ;;
+            agy) value=$(printf '%s\n' "$screen" | parse_agy) ;;
+            *) value=$(printf '%s\n' "$screen" | parse_pi_omp) ;;
+          esac
         fi
-        ;;
-      claude|agy|pi|omp)
-        screen=$(fm_backend_capture "$backend" "$target" 40 "fm-$1" 2>/dev/null) || screen=''
-        case "$harness" in
-          claude) value=$(printf '%s\n' "$screen" | parse_claude) ;;
-          agy) value=$(printf '%s\n' "$screen" | parse_agy) ;;
-          *) value=$(printf '%s\n' "$screen" | parse_pi_omp) ;;
-        esac
         ;;
     esac
   fi

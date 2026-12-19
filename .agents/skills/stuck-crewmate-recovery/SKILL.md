@@ -3,7 +3,7 @@ name: stuck-crewmate-recovery
 description: >-
   Agent-only playbook for stuck, missing, or context-heavy ordinary Firstmate direct reports.
   Use when the session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window, or after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
-  Also use when the fleet review or a worker status line shows a worker at its context threshold, or before sending a worker a follow-up instruction.
+  Also use when the fleet review or a worker status line shows a worker at its context threshold, on a rotation handoff, or before sending a worker a follow-up instruction.
   Also use on the inverse case: a live crewmate reporting the no-mistakes pipeline dead, unreachable, or timed out.
   Reconciles recorded work before escalating from targeted inspection through safe relaunch or failure.
 user-invocable: false
@@ -74,9 +74,9 @@ When a worker reads `unknown`, judge from how long it has run and how many round
 
 Act on a worker's threshold report or a reading at or above the threshold.
 
-1. Steer the worker to finish only its current step, commit, write resume notes into its report or task data directory, and report that boundary in a status line.
+1. Steer the worker to finish only its current step, commit, write resume notes at a path you name in its report or task data directory, append `working [at=<epoch>]: context rotation ready`, and end its turn.
    Send it no new work.
-2. When it reports the boundary, confirm the notes exist, then replace it with `bin/fm-control.sh <task-id> relaunch --note '<where the resume notes are and the next step>'`.
+2. When it reports readiness, confirm the notes exist, then replace it with `bin/fm-control.sh <task-id> relaunch --fresh-session --note '<where the resume notes are and the next step>'`.
 
 Never push a worker past roughly 70 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
 A worker driving an active validation run reaches its boundary at that run's next gate or outcome, and its replacement reattaches to the same run.

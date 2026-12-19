@@ -1732,10 +1732,10 @@ test_actionable_signal_survives_a_later_routine_append() {
 
 test_context_rotation_wakes_once() {
   local dir state fakebin out drain_out drain_err status_file notice pid
-  dir=$(make_case context-rotation); state="$dir/state"; fakebin="$dir/fakebin"
+  dir=$(make_case "context-rotation-$1"); state="$dir/state"; fakebin="$dir/fakebin"
   out="$dir/watch.out"; drain_out="$dir/drain.out"; drain_err="$dir/drain.err"
   status_file="$state/task.status"
-  notice='working [at=1740000000]: context rotation at 50%'
+  notice="working [at=1740000000]: $2"
   printf 'working: setup\n' > "$status_file"
   prime_status_seen "$state" "$status_file" || fail "could not prime the routine status"
   printf '%s\n' "$notice" 'working: still compiling' >> "$status_file"
@@ -1745,15 +1745,15 @@ test_context_rotation_wakes_once() {
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "watcher absorbed the context rotation notice"; }
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2> "$drain_err" || fail "drain after context notice failed"
   assert_grep "$(printf '\tsignal\t')" "$drain_out" "context rotation did not use a signal wake"
-  assert_grep 'context rotation at 50%' "$drain_out" "context rotation notice was lost behind a routine update"
+  assert_grep "$2" "$drain_out" "context rotation notice was lost behind a routine update"
   ack_drain_err "$state" "$drain_err" || fail "could not acknowledge context rotation wake"
-  printf '%s\n' 'working: context rotation at 49%' 'working: discussed context rotation at 51%' >> "$status_file"
+  printf '%s\n' 'working: context rotation at 49%' 'working: discussed context rotation ready' >> "$status_file"
   watch_bg "$state" "$fakebin" "$out"
   pid=$!
   wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "watcher surfaced a routine status after acknowledgment"; }
   reap "$pid"
   unset FM_FAKE_CREW_STATE
-  pass "one threshold report wakes the supervisor while subsequent routine status is absorbed"
+  pass "one rotation $1 report wakes the supervisor while subsequent routine status is absorbed"
 }
 
 # A status log only grows: a long-lived task's status log can pass a megabyte
@@ -2947,7 +2947,8 @@ test_pending_reply_escalation_signal_payload_marked_for_branch_exclusion
 test_ordinary_blocked_signal_payload_remains_branch_eligible
 test_routine_signal_payload_not_marked_needs_decision
 test_actionable_signal_survives_a_later_routine_append
-test_context_rotation_wakes_once
+test_context_rotation_wakes_once threshold 'context rotation at 50%'
+test_context_rotation_wakes_once handoff 'context rotation ready'
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append
 test_routine_appends_after_a_classified_event_stay_absorbed

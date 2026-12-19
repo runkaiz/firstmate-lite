@@ -58,10 +58,9 @@
 #   Ship/scout launches always put fm-dod-lib.sh's current worker role scope
 #   first in the private launch-brief overlay, including the exact task-owned
 #   steering inbox. This never rewrites a project's instruction files.
-#        fm-spawn.sh <task-id> --relaunch [--harness <name>] [--model <name>] [--effort <level>]
+#        fm-spawn.sh <task-id> --relaunch [--harness <name>] [--model <name>] [--effort <level>] [--fresh-session]
 #   --relaunch launches a replacement agent for an EXISTING task into that
-#   task's own recorded worktree, reusing its recorded endpoint when that
-#   endpoint still exists, instead of creating either from scratch. It is
+#   task's own recorded worktree, usually reusing its recorded endpoint. It is
 #   the launch half of the control plane (bin/fm-control.sh relaunch), which
 #   owns the checkpoint, the progress note, stopping the previous agent, and the
 #   transaction; call fm-control rather than this flag directly unless you are
@@ -570,6 +569,7 @@ UPSTREAM_CONSENT=
 UPSTREAM_CONSENT_SET=0
 TRACEPARENT_SET=0
 RELAUNCH=0
+FRESH_SESSION=0
 # Opt-in only: exact-resume presentation-order lock waits instead of refusing.
 # Absent/unset keeps upstream refuse-on-contention. See header.
 HERDR_RESUME_LOCK_WAIT=0
@@ -638,6 +638,7 @@ for a in "$@"; do
     KIND_SET=1
     ;;
   --relaunch) RELAUNCH=1 ;;
+  --fresh-session) FRESH_SESSION=1 ;;
   --machine|--machine=*)
     echo "error: remote workers are no longer supported; use a local worker" >&2
     exit 1
@@ -750,6 +751,10 @@ esac
 # so every axis this block resolves for a fresh spawn instead comes from that
 # task's own durable record below. Contradicting it on the command line is a
 # refusal rather than a silently-ignored flag.
+if [ "$FRESH_SESSION" -eq 1 ] && [ "$RELAUNCH" -eq 0 ]; then
+  echo "error: --fresh-session requires --relaunch" >&2
+  exit 1
+fi
 if [ "$RELAUNCH" -eq 1 ]; then
   [ "$BACKEND_SET" -eq 0 ] || {
     echo "error: --relaunch reuses the task's recorded backend; --backend cannot override it" >&2
@@ -2426,6 +2431,19 @@ if [ "$RELAUNCH" -eq 1 ]; then
   # uncommitted changes are exactly as the previous agent left them, and nothing
   # below may touch them.
   WT=$RELAUNCH_WT
+  if [ "$FRESH_SESSION" -eq 1 ] && [ "$HARNESS" = pi ] && [ "$RELAUNCH_REBIND" -eq 0 ]; then
+    if [ "$(fm_backend_agent_state "$BACKEND" "$RELAUNCH_TARGET")" != dead ] ||
+       ! fm_backend_kill "$BACKEND" "$RELAUNCH_TARGET"; then
+      echo "error: could not retire the stopped endpoint for $ID's fresh Pi session" >&2
+      exit 1
+    fi
+    RELAUNCH_ABSENCE=$(fm_control_endpoint_absence_verdict "$BACKEND" "$RELAUNCH_TARGET")
+    if [ "${RELAUNCH_ABSENCE%%$'\t'*}" != gone ]; then
+      echo "error: could not prove the retired endpoint is gone for $ID's fresh Pi session" >&2
+      exit 1
+    fi
+    RELAUNCH_REBIND=1
+  fi
   if [ "$RELAUNCH_REBIND" -eq 0 ]; then
     # Adopt the recorded endpoint instead of creating one. This is what keeps a
     # relaunch a REPLACEMENT rather than a second copy of the task: no new
@@ -3440,7 +3458,7 @@ LAUNCH=${LAUNCH//__CODEXSERVICE__/$CODEX_SERVICE_FLAG}
 # known, and substituted only into the Pi-family template's `__PIRESUME__`
 # placeholder; an empty value leaves every other launch byte-identical.
 RESUME_ARGS=
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$RELAUNCH" -eq 1 ] && [ "$FRESH_SESSION" -eq 0 ]; then
   RESUME_ARGS=$(relaunch_resume_args "$HARNESS" "$BACKEND" "$T") || RESUME_ARGS=
 fi
 LAUNCH=${LAUNCH//__PIRESUME__/$RESUME_ARGS}

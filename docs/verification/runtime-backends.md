@@ -1564,6 +1564,7 @@ The omp and agy screens came from a private tmux server, and the claude and pi r
 | Harness | Version | Source | Observed |
 | --- | --- | --- | --- |
 | claude | 2.1.353 | Row below the composer, from a user status line reading `.context_window.used_percentage` | `  Opus 5.5 \| ctx 56% \| 7d 17%` |
+| codex | 0.173.0 | Live idle screen, status row followed by a hint row below the composer | ` Context 100% left · weekly 34% left · GPT-6.2-Sol medium` then ` ← for agents · ? for shortcuts` |
 | pi | 1.10.0 | Status row | `↑6.5M ↓1.3M R401M CH98.5% $2.948 92.7%/1.0M (auto)` |
 | omp | 19.8.2 | Status row | `◫ 2.3%/524K ⟲` |
 | agy | 1.6.0 | Composer closing rule | `──── ctx 0% ──` |
