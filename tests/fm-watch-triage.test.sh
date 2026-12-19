@@ -1756,6 +1756,102 @@ test_context_rotation_wakes_once() {
   pass "one rotation $1 report wakes the supervisor while subsequent routine status is absorbed"
 }
 
+context_case() {  # <name> - sets the caller's dir, state, fakebin and out
+  dir=$(make_case "$1"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  install_fake_herdr "$fakebin" "$state"
+  printf 'working\n' > "$state/native-agent"
+  context_status "$state" 'working: compiling'
+  context_meta "$state" s1.1.1
+}
+
+context_meta() {  # <state> <spawn-generation>
+  fm_write_meta "$1/native.meta" "window=test:w1:p1" "backend=herdr" "endpoint_task_id=native" \
+    "herdr_session=test" "herdr_workspace_id=w1" "herdr_tab_id=w1:t1" "herdr_pane_id=w1:p1" \
+    "worktree=$1" "harness=claude" "kind=ship" "spawn_gen=$2"
+}
+
+context_status() {  # <state> <line>
+  printf '%s\n' "$2" > "$1/native.status"
+  prime_status_seen "$1" "$1/native.status" || fail "could not prime the context test status"
+}
+
+context_screen() {  # <state> <cell>
+  local rule='────────────────────────'
+  printf '%s\n' "$rule" '❯' "$rule" "  Opus | $2 | 7d 17%" > "$1/native-screen"
+}
+
+expect_context_wake() {  # <state> <fakebin> <out> <percent> <message>
+  local pid
+  watch_bg "$1" "$2" "$3" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+  pid=$!
+  wait_for_exit "$pid" 100 || fail "$5: no wake"
+  grep -F "stale: test:w1:p1 (context $4% used by native:" "$3" | grep -F 'stuck-crewmate-recovery' >/dev/null \
+    || fail "$5: unexpected wake: $(cat "$3")"
+  [ "$(grep -c "context $4% used" "$1/.wake-queue")" -eq 1 ] || fail "$5: not queued exactly once"
+  ack_stopped_cycle "$1" || fail "$5: could not acknowledge the wake"
+}
+
+expect_context_silent() {  # <state> <fakebin> <out> <message>
+  local pid
+  watch_bg "$1" "$2" "$3" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+  pid=$!
+  if ! wait_poll_cycle "$1" "$pid" || ! wait_poll_cycle "$1" "$pid"; then
+    reap "$pid"; fail "$4: woke: $(cat "$3")"
+  fi
+  reap "$pid"
+  [ ! -s "$3" ] && [ ! -s "$1/.wake-queue" ] || fail "$4: queued a wake"
+}
+
+# The watcher reads a live worker's context itself, through the real reader
+# against a fake Herdr screen: one wake per threshold per spawn generation.
+test_watcher_context_thresholds() {
+  command -v jq >/dev/null 2>&1 || { pass "watcher context test skipped without jq"; return; }
+  local dir state fakebin out
+  context_case watcher-context
+  context_screen "$state" 'no reading'
+  expect_context_silent "$state" "$fakebin" "$out" "unknown reading"
+  rm -f "$state/native-screen"
+  expect_context_silent "$state" "$fakebin" "$out" "failed read"
+  context_screen "$state" 'ctx 49%'
+  expect_context_silent "$state" "$fakebin" "$out" "below the threshold"
+  context_screen "$state" 'ctx 50%'
+  context_status "$state" 'paused: waiting for the suite'
+  expect_context_silent "$state" "$fakebin" "$out" "paused worker"
+  context_status "$state" 'done: PR https://github.com/example/test/pull/7 checks green'
+  expect_context_silent "$state" "$fakebin" "$out" "finished worker"
+  context_status "$state" 'working: compiling'
+  expect_context_wake "$state" "$fakebin" "$out" 50 "first crossing"
+  context_screen "$state" 'ctx 69%'
+  expect_context_silent "$state" "$fakebin" "$out" "staying above the threshold"
+  context_screen "$state" 'ctx 71%'
+  expect_context_wake "$state" "$fakebin" "$out" 71 "crossing 70"
+  context_screen "$state" 'ctx 90%'
+  expect_context_silent "$state" "$fakebin" "$out" "staying above 70"
+  context_meta "$state" s2.1.1
+  context_screen "$state" 'ctx 55%'
+  expect_context_wake "$state" "$fakebin" "$out" 55 "relaunched worker"
+  pass "the watcher wakes once per context threshold per worker session and is silent without a reading"
+}
+
+# A read that never returns is cut off, so the poll keeps running.
+test_watcher_context_hung_read_is_bounded() {
+  command -v jq >/dev/null 2>&1 || { pass "hung context read test skipped without jq"; return; }
+  local dir state fakebin out pid
+  context_case watcher-context-hung
+  printf 's1.1.1 0\n' > "$state/native.context-rotation"
+  set_mtime "$(( $(date +%s) - 7200 ))" "$state/native.context-rotation"
+  # Opening a FIFO with no writer blocks the screen read.
+  mkfifo "$state/native-screen"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=3600
+  pid=$!
+  wait_poll_cycle "$state" "$pid" 200 || { reap "$pid"; fail "a hung context read stalled the poll"; }
+  reap "$pid"
+  [ "$(( $(date +%s) - $(file_mtime "$state/native.context-rotation") ))" -lt 3600 ] \
+    || fail "the hung context read was never attempted"
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail "a hung context read woke the supervisor"
+  pass "a hung context read is bounded and silent"
+}
+
 # A status log only grows: a long-lived task's status log can pass a megabyte
 # and thousands of keyed decisions. Deciding whether a newly appended
 # keyed decision is still open must cost the new span, not the log's lifetime.
@@ -2949,6 +3045,8 @@ test_routine_signal_payload_not_marked_needs_decision
 test_actionable_signal_survives_a_later_routine_append
 test_context_rotation_wakes_once threshold 'context rotation at 50%'
 test_context_rotation_wakes_once handoff 'context rotation ready'
+test_watcher_context_thresholds
+test_watcher_context_hung_read_is_bounded
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append
 test_routine_appends_after_a_classified_event_stay_absorbed

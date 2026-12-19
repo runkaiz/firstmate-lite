@@ -28,6 +28,9 @@
 #   stale: <window> (steering-inbox busy bookkeeping unwritable: ...)
 #                          steering-inbox recovery; bin/fm-task-inbox-lib.sh owns
 #                          delivery-attempt, busy-deferral, and unavailable-endpoint policy
+#   stale: <window> (context <N>% used by <task>: ...)
+#                          a live worker's context reading reached a rotation
+#                          threshold (context_rotation_check)
 #   check: <script>: <out> authenticated check output, always actionable
 #   check: process-event result captured: <keys>
 #                          a durably captured process-to-event result is queued
@@ -185,7 +188,8 @@ HEARTBEAT=${FM_HEARTBEAT:-600}        # base seconds between heartbeat scans
 HEARTBEAT_MAX=${FM_HEARTBEAT_MAX:-7200}  # heartbeat backoff cap
 CHECK_INTERVAL=${FM_CHECK_INTERVAL:-300}  # seconds between *.check.sh sweeps
 CHECK_TIMEOUT=${FM_CHECK_TIMEOUT:-30}     # seconds allowed per *.check.sh
-SIGNAL_GRACE=${FM_SIGNAL_GRACE:-30}   # seconds to linger after a signal so trailing
+CONTEXT_READ_TIMEOUT=5                # seconds allowed per worker context read
+SIGNAL_GRACE=${FM_SIGNAL_GRACE:-30}  # seconds to linger after a signal so trailing
                                       # signals (a status write, then the same turn's
                                       # turn-end hook) coalesce into one wake
 CLEANUP_LOCK_BOUND=${FM_WATCHER_CLEANUP_LOCK_BOUND:-2}  # seconds EXIT cleanup may
@@ -661,6 +665,45 @@ handle_background_wait_stale() {  # <window> <task>
   local reason="stale: $win (background wait ended without the worker resuming)"
   fm_wake_append stale "$win" "$reason" || exit 1
   clear_background_wait "$task"
+  wake "$reason"
+}
+
+# Report a worker's context use once at each rotation threshold
+# (bin/fm-classify-lib.sh) per spawn generation. state/<task>.context-rotation
+# holds "<generation> <highest threshold reported>", and its mtime is the last
+# read, so each worker's screen is read at most once per CHECK_INTERVAL. A new
+# generation only starts that interval, so a relaunch never reads its
+# predecessor's last frame. An unreadable or unknown context stays silent.
+context_rotation_check() {  # <window> <task>
+  local win=$1 task=$2 mark="$STATE/$2.context-rotation" gen seen_gen='' seen=0 used level reason
+  case "$(status_line_verb "$(last_status_line "$STATE/$task.status")")" in "done"|failed) return 0 ;; esac
+  gen=$(fm_meta_get "$STATE/$task.meta" spawn_gen)
+  gen=${gen:-legacy}
+  [ ! -f "$mark" ] || read -r seen_gen seen < "$mark" || true
+  case "$seen" in ''|*[!0-9]*) seen=0 ;; esac
+  if [ "$seen_gen" != "$gen" ]; then
+    { printf '%s 0\n' "$gen" > "$mark"; } 2>/dev/null || true
+    return 0
+  fi
+  [ "$seen" -lt "$FM_CONTEXT_ROTATION_LIMIT_PERCENT" ] || return 0
+  [ "$(age_of "$mark")" -ge "$CHECK_INTERVAL" ] || return 0
+  # Proves the mark is writable before anything can be reported.
+  { printf '%s %s\n' "$gen" "$seen" > "$mark"; } 2>/dev/null || return 0
+  FM_STATE_OVERRIDE=$STATE CHECK_TIMEOUT=$CONTEXT_READ_TIMEOUT \
+    run_check_capture "$SCRIPT_DIR/fm-context-use.sh" "$task" || return 0
+  used=${FM_CHECK_RESULT%\%}
+  case "$used" in ''|*[!0-9]*) return 0 ;; esac
+  if [ "$used" -ge "$FM_CONTEXT_ROTATION_LIMIT_PERCENT" ]; then
+    level=$FM_CONTEXT_ROTATION_LIMIT_PERCENT
+  elif [ "$used" -ge "$FM_CONTEXT_ROTATION_PERCENT" ]; then
+    level=$FM_CONTEXT_ROTATION_PERCENT
+  else
+    return 0
+  fi
+  [ "$level" -gt "$seen" ] || return 0
+  reason="stale: $win (context $used% used by $task: the worker is healthy; follow the Context rotation section of stuck-crewmate-recovery)"
+  fm_wake_append stale "$win" "$reason" || exit 1
+  printf '%s %s\n' "$gen" "$level" > "$mark" || exit 1
   wake "$reason"
 }
 
@@ -1718,6 +1761,9 @@ EOF
         handle_push_transition herdr "${w%%:*}" "$transition"
       fi
       [ -z "$task" ] || [ ! -e "$STATE/.bgwait-$task" ] || handle_background_wait_stale "$w" "$task"
+      if [ -n "$task" ] && [ "$transition_rc" -ne 3 ] && ! status_is_paused_or_captain_held "$last"; then
+        context_rotation_check "$w" "$task"
+      fi
       continue
     fi
     # A legacy record from a removed backend (including tmux) has no supported
