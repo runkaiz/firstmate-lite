@@ -101,9 +101,11 @@ Project instructions still govern the work wherever they do not conflict with th
 Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.
 Its requirements are authoritative over the instructions' summary; if they conflict, stop and raise `needs-decision` through the task's status protocol rather than silently choosing either version.
 EOF
+  # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
   printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$FM_CONTEXT_ROTATION_PERCENT"
   printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
   printf 'When firstmate asks you to stop for context rotation, create the read receipt as usual and finish the requested work and resume notes.\n'
+  # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
   printf 'Move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
   cat <<'EOF'
 
