@@ -24,6 +24,7 @@
 #                          the cadence recheck of a turn-end absorbed on
 #                          background-wait evidence (handle_background_wait_stale)
 #   stale: <window> (unread firstmate instruction: ...)
+#   stale: <window> (pending firstmate instruction: ...)
 #   stale: <window> (steering-inbox ladder bookkeeping unwritable: ...)
 #   stale: <window> (steering-inbox busy bookkeeping unwritable: ...)
 #                          steering-inbox recovery; bin/fm-task-inbox-lib.sh owns
@@ -297,7 +298,7 @@ window_key() {  # <window>
 
 inbox_steer_escalate_unavailable() {  # <window> <task> <record>
   local w=$1 task=$2 rec=$3 reason
-  reason="stale: $w (unread firstmate instruction: $rec is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker)"
+  reason="stale: $w (pending firstmate instruction: $rec is unhandled and the worker's agent has exited or its endpoint is missing; recover the worker)"
   if [ ! -d "${rec%/*}" ] || [ ! -f "$rec" ]; then
     fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
     return 0
@@ -317,10 +318,20 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # Normal retries keep the watcher blocking rather than waking firstmate.
 inbox_steer_check() {  # <window> <task>
   local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
-  local stuck_busy=0
+  local unread_alert=0
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
-  [ "$verb" != quiet ] || return 0
+  if [ "$verb" = quiet ]; then
+    if rec=$(fm_task_inbox_due_unavailable "$STATE" "$task"); then
+      backend=$(window_backend "$w")
+      case "$(fm_backend_agent_state "$backend" "$w" 2>/dev/null || true)" in
+        dead|missing)
+          inbox_steer_escalate_unavailable "$w" "$task" "$rec"
+          ;;
+      esac
+    fi
+    return 0
+  fi
   if [ "$verb" = retry ] && [ -n "$(status_own_open_decisions "$STATE/$task.status")" ]; then
     return 0
   fi
@@ -330,6 +341,7 @@ inbox_steer_check() {  # <window> <task>
     escalate)
       count=${rec##* }
       rec=${rec% *}
+      unread_alert=1
       ;;
   esac
   backend=$(window_backend "$w")
@@ -350,15 +362,17 @@ inbox_steer_check() {  # <window> <task>
     [ "$verb" != retry ] || return 0
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
       [ -f "$rec" ] || return 0
+      unread_alert=0
       reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be written while $rec stays unhandled; inspect the inbox directory)"
     elif [ "$count" -ge "$(fm_task_inbox_busy_max)" ]; then
-      stuck_busy=1
+      unread_alert=1
       reason="stale: $w (unread firstmate instruction: stuck-busy after $count consecutive busy-deferred due doorbells; $rec stays unhandled and no doorbell was typed; inspect the worker)"
     else
       return 0
     fi
     verb=escalate
   elif [ "$verb" != retry ] && ! fm_task_inbox_clear_busy "$STATE" "$task"; then
+    unread_alert=0
     reason="stale: $w (steering-inbox busy bookkeeping unwritable: ${rec%/*}/.busy-state cannot be reset after a non-busy check; inspect the inbox directory)"
     verb=escalate
   fi
@@ -370,8 +384,12 @@ inbox_steer_check() {  # <window> <task>
         inbox_steer_escalate_unavailable "$w" "$task" "$rec"
         return 0
       fi
+      if [ "$ring_rc" -eq 4 ] || ! fm_task_inbox_delivery_pending "$rec"; then
+        fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
+        return 0
+      fi
       if ! fm_task_inbox_record_ring "$STATE" "$task" "$rec"; then
-        if [ ! -f "$rec" ]; then
+        if ! fm_task_inbox_delivery_pending "$rec"; then
           fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
           return 0
         fi
@@ -386,7 +404,7 @@ inbox_steer_check() {  # <window> <task>
     retry)
       ring_rc=0
       fm_task_inbox_ring "$backend" "$w" "$rec" "$(window_label "$w")" || ring_rc=$?
-      if ! fm_task_inbox_clear_retry "$STATE" "$task" "$rec" && [ -f "$rec" ]; then
+      if ! fm_task_inbox_clear_retry "$STATE" "$task" "$rec" && fm_task_inbox_delivery_pending "$rec"; then
         reason="stale: $w (steering-inbox retry mark unremovable: ${rec%/*}/.retry-ring cannot be removed, so $rec would ring on every poll - inspect the inbox directory)"
         fm_wake_append stale "$w" "$reason" || exit 1
         wake "$reason"
@@ -399,7 +417,8 @@ inbox_steer_check() {  # <window> <task>
         fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
         return 0
       fi
-      if [ "$stuck_busy" -eq 1 ] && fm_task_inbox_has_read_receipt "$rec"; then
+      if [ "$unread_alert" -eq 1 ] && fm_task_inbox_has_read_receipt "$rec"; then
+        fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
         return 0
       fi
       fm_wake_append stale "$w" "$reason" || exit 1

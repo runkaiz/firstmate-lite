@@ -261,9 +261,16 @@ set -u
 STATE="${0%/*}/.herdr-state.json"
 case "${1:-} ${2:-}" in
   "pane send-text")
-    printf '%s' "${4:-}" >> "$FM_FAKE_COMPOSER"
+    text=${4:-}
+    if [ "${FM_FAKE_TRUNCATE_SEND:-0}" = 1 ]; then
+      text=${text: -30}
+    fi
+    printf '%s' "$text" >> "$FM_FAKE_COMPOSER"
     exit 200 ;;
   "pane send-keys")
+    if [ "${4:-}" = ctrl+u ]; then
+      : > "$FM_FAKE_COMPOSER"
+    fi
     if [ "${4:-}" = enter ]; then
       drops=$(cat "$FM_FAKE_DROP_ENTERS" 2>/dev/null || echo 0)
       if [ "$drops" -gt 0 ]; then
@@ -348,7 +355,14 @@ test_ring_submits_its_own_stuck_doorbell() {
     [ "$(cat "$composer")" = "$other" ] || fail "other pending text was changed: $(cat "$composer")"
   done
 
-  : > "$log"; : > "$composer"; echo 1 > "$drops"
+  : > "$log"; : > "$composer"
+  if [ "$harness" = claude ]; then
+    rc=0; FM_FAKE_TRUNCATE_SEND=1 ring || rc=$?
+    [ "$rc" = 2 ] || fail "an unread truncated doorbell should report send failure, got rc $rc"
+    [ ! -s "$log" ] || fail "the truncated doorbell was submitted"
+    [ ! -s "$composer" ] || fail "the unread truncated doorbell prevented a later ring"
+  fi
+  echo 1 > "$drops"
   rc=0; ring || rc=$?
   [ "$rc" = 0 ] || fail "a ring whose first Enter is lost should still report rung, got rc $rc"
   [ "$(cat "$log")" = "SUBMIT: $doorbell" ] \
@@ -587,6 +601,10 @@ test_fire_and_forget_retry_is_owed_once() {
   age_path "$tracked"
   action=$(FM_TASK_INBOX_GRACE_SECS=60 inbox_lib "$state" fm_task_inbox_due_action "$state" t1)
   [ "$action" = "ring $tracked" ] || fail "a pending ordinary record should own the ring, got: $action"
+  : > "$state/t1.inbox/handled/${tracked##*/}.read"
+  action=$(FM_TASK_INBOX_GRACE_SECS=60 inbox_lib "$state" fm_task_inbox_due_action "$state" t1)
+  [ "$action" = quiet ] || fail "a receipted ordinary record should defer the retry until archive, got: $action"
+  [ "$(cat "$state/t1.inbox/.retry-ring")" = "${fire##*/}" ] || fail "deferring the retry spent its mark"
   mv "$tracked" "$state/t1.inbox/handled/"
   action=$(FM_TASK_INBOX_GRACE_SECS=60 inbox_lib "$state" fm_task_inbox_due_action "$state" t1)
   [ "$action" = "retry $fire" ] || fail "the retry should resume once the ordinary record is handled, got: $action"
@@ -741,104 +759,212 @@ test_watcher_waits_on_busy_pane() {
   pass "watcher: busy deferrals survive restart, escalate once at the bound, and never type"
 }
 
-test_watcher_receipted_record_keeps_its_place() {
-  local dir first next queue
-  dir=$(busy_case busy-read-receipt)
-  first="$dir/state/t1.inbox/001.msg"
+test_watcher_receipt_suppresses_idle_and_busy_alerts() {
+  local dir rec capture queue action
+  dir=$(busy_case receipt-suppresses)
+  rec="$dir/state/t1.inbox/001.msg"
   queue="$dir/state/.wake-queue"
+  capture=$(idle_capture "$dir")
+  # Prior ring and busy bookkeeping for 001.msg should clear once the worker
+  # writes the read receipt.
+  FM_TASK_INBOX_RING_MAX=5 busy_steer_check "$dir" "$capture"
+  grep -qF 'Firstmate instruction waiting' "$dir/send.log" \
+    || fail "unread 001.msg did not receive its initial re-ring"
+  : > "$dir/send.log"
+  busy_steer_check "$dir"
+  [ -f "$dir/state/t1.inbox/.ring-state" ] && [ -f "$dir/state/t1.inbox/.busy-state" ] \
+    || fail "fixture did not seed prior ladder and busy bookkeeping"
+
   : > "$dir/state/t1.inbox/handled/001.msg.read"
-  busy_steer_check "$dir"
-  busy_steer_check "$dir"
-  [ ! -s "$queue" ] || fail "the receipted instruction raised a busy alert"
-  [ -f "$first" ] || fail "the read receipt completed the instruction"
+  action=$(FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_RING_MAX=0 \
+    inbox_lib "$dir/state" fm_task_inbox_due_action "$dir/state" t1)
+  [ "$action" = quiet ] || fail "a receipted head should be quiet, got: $action"
+  [ ! -e "$dir/state/t1.inbox/.ring-state" ] || fail "a receipted head retained stale .ring-state"
+  [ ! -e "$dir/state/t1.inbox/.busy-state" ] || fail "a receipted head retained stale .busy-state"
 
-  next=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "later unread instruction")
-  busy_steer_check "$dir"
-  busy_steer_check "$dir"
-  [ ! -s "$queue" ] || fail "the busy alert skipped the receipted head of the inbox"
-  [ ! -e "${first%/*}/.escalated" ] || fail "the suppressed alert spent the escalation slot"
-  [ ! -s "$dir/send.log" ] || fail "the watcher typed into the busy pane"
+  # Idle prompt with 001.msg + handled/001.msg.read: no duplicate doorbell and
+  # no false unread escalation.
+  FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
+  FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$capture"
+  [ ! -s "$dir/send.log" ] || fail "idle watcher re-rang a receipted instruction:"$'\n'"$(cat "$dir/send.log")"
+  [ ! -s "$queue" ] || fail "idle watcher escalated a receipted instruction:"$'\n'"$(cat "$queue")"
+  [ ! -e "$dir/state/t1.inbox/.escalated" ] || fail "idle suppression wrote .escalated"
+  [ -f "$rec" ] || fail "the read receipt removed the pending instruction"
 
-  FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$(idle_capture "$dir")"
-  grep -qF "$first still unhandled after 0 doorbell delivery attempts" "$queue" \
-    || fail "idle recovery did not escalate the oldest pending record"
+  # Busy pane with 001.msg + handled/001.msg.read: PR #80 stuck-busy
+  # suppression still holds.
   busy_steer_check "$dir"
-  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the watcher escalated again before completion"
-
-  mv "$first" "$dir/state/t1.inbox/handled/"
   busy_steer_check "$dir"
-  [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "the new candidate inherited the busy count"
-  busy_steer_check "$dir"
-  grep -qF "$next stays unhandled" "$queue" || fail "completion did not advance the escalation candidate"
-  busy_steer_check "$dir"
-  [ "$(wc -l < "$queue" | tr -d ' ')" = 2 ] || fail "the unread successor escalated twice"
-  [ "$(cat "$dir/state/t1.inbox/.escalated")" = "${next##*/}" ] || fail "the escalation slot did not advance"
-  pass "watcher: a receipt suppresses the busy alert until the oldest record is handled"
+  [ ! -s "$dir/send.log" ] || fail "busy watcher typed into pane for receipted instruction"
+  [ ! -s "$queue" ] || fail "busy watcher raised stuck-busy for receipted instruction:"$'\n'"$(cat "$queue")"
+  [ ! -e "$dir/state/t1.inbox/.escalated" ] || fail "busy suppression wrote .escalated"
+  [ -f "$rec" ] || fail "busy check removed the pending instruction"
+  pass "watcher: a read receipt clears ladder state and suppresses both idle re-rings and unread alerts"
 }
 
-test_watcher_recovers_receipted_instruction() {
-  local mode=$1 dir rec capture queue
-  dir=$(busy_case "receipted-recovery-$mode")
+test_watcher_unread_successor_behind_receipted_head() {
+  local mode=$1 dir first next capture queue action
+  dir=$(busy_case "unread-successor-$mode")
+  first="$dir/state/t1.inbox/001.msg"
+  queue="$dir/state/.wake-queue"
+  capture=$(idle_capture "$dir")
+  : > "$dir/state/t1.inbox/handled/001.msg.read"
+  next=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "later unread instruction")
+  age_path "$next"
+
+  action=$(FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_RING_MAX=1 \
+    inbox_lib "$dir/state" fm_task_inbox_due_action "$dir/state" t1)
+  [ "$action" = "ring $next" ] || fail "receipted 001.msg masked unread 002.msg: $action"
+
+  case "$mode" in
+    idle)
+      FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
+      grep -qF 'Firstmate instruction waiting' "$dir/send.log" \
+        || fail "idle watcher did not ring unread 002.msg behind receipted 001.msg"
+      [ "$(cut -f1 "$dir/state/t1.inbox/.ring-state")" = "${next##*/}" ] \
+        || fail "ring ladder tracked the wrong record"
+      [ ! -s "$queue" ] || fail "idle watcher escalated 002.msg before spending its ring budget"
+
+      FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
+      grep -qF "$next still unhandled after 1 doorbell delivery attempts with an idle pane" "$queue" \
+        || fail "idle watcher did not escalate unread 002.msg:"$'\n'"$(cat "$queue")"
+      [ "$(cat "$dir/state/t1.inbox/.escalated")" = "${next##*/}" ] \
+        || fail "idle escalation did not record 002.msg"
+
+      # A follow-up poll (alive or dead) must not repeat or ping-pong onto 001.msg.
+      FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
+      FM_FAKE_PANE_AGENT=zsh busy_steer_check "$dir" "$capture"
+      [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] \
+        || fail "watcher re-escalated or ping-ponged onto 001.msg:"$'\n'"$(cat "$queue")"
+      ;;
+    busy)
+      busy_steer_check "$dir"
+      [ ! -s "$queue" ] || fail "first busy deferral for unread 002.msg escalated early"
+      [ "$(cut -f1 "$dir/state/t1.inbox/.busy-state")" = "${next##*/}" ] \
+        || fail "busy tracker did not track unread 002.msg"
+      busy_steer_check "$dir"
+      grep -qF "stuck-busy after 2 consecutive busy-deferred due doorbells; $next stays unhandled" "$queue" \
+        || fail "busy watcher did not escalate unread 002.msg:"$'\n'"$(cat "$queue")"
+      [ ! -s "$dir/send.log" ] || fail "busy watcher typed into pane"
+      [ "$(cat "$dir/state/t1.inbox/.escalated")" = "${next##*/}" ] \
+        || fail "busy escalation did not record 002.msg"
+      busy_steer_check "$dir"
+      [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "busy watcher escalated 002.msg twice"
+      ;;
+  esac
+  [ -f "$first" ] && [ -f "$next" ] || fail "$mode check removed pending records"
+  pass "watcher: $mode tracks, rings, and escalates unread 002.msg behind receipted 001.msg"
+}
+
+test_watcher_recovers_receipted_unavailable_endpoint() {
+  local mode=$1 dir rec capture queue agent='' missing=0
+  dir=$(busy_case "receipted-unavailable-$mode")
   rec="$dir/state/t1.inbox/001.msg"
   queue="$dir/state/.wake-queue"
   capture=$(idle_capture "$dir")
   : > "${rec%/*}/handled/${rec##*/}.read"
   case "$mode" in
-    idle)
-      FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
-      grep -qF 'Firstmate instruction waiting' "$dir/send.log" || fail "a receipt prevented the idle re-ring"
-      [ ! -s "$queue" ] || fail "idle recovery alerted before spending the ring budget"
-      FM_TASK_INBOX_RING_MAX=1 busy_steer_check "$dir" "$capture"
-      grep -qF 'after 1 doorbell delivery attempts with an idle pane' "$queue" \
-        || fail "a receipt prevented idle escalation after the re-ring"
-      ;;
-    unavailable)
-      FM_FAKE_PANE_AGENT=zsh busy_steer_check "$dir" "$capture"
-      grep -qF 'agent has exited' "$queue" || fail "a receipt prevented unavailable-worker recovery"
-      [ ! -s "$dir/send.log" ] || fail "unavailable recovery attempted delivery"
-      ;;
+    dead) agent=zsh ;;
+    missing) missing=1 ;;
   esac
+  FM_FAKE_PANE_AGENT="$agent" FM_FAKE_PANE_MISSING="$missing" busy_steer_check "$dir" "$capture"
+  grep -qF 'pending firstmate instruction:' "$queue" || fail "$mode recovery mislabeled a receipted instruction"
+  grep -qF 'agent has exited' "$queue" || fail "a receipt prevented $mode unavailable-worker recovery"
   grep -qF "$rec" "$queue" || fail "$mode recovery did not identify the pending instruction"
+  [ ! -s "$dir/send.log" ] || fail "$mode unavailable recovery attempted delivery"
   [ -f "$rec" ] || fail "$mode recovery removed the pending instruction"
-  FM_TASK_INBOX_RING_MAX=0 busy_steer_check "$dir" "$capture"
+  [ "$(cat "${rec%/*}/.escalated")" = "${rec##*/}" ] || fail "$mode recovery did not record .escalated"
+  FM_FAKE_PANE_AGENT="$agent" FM_FAKE_PANE_MISSING="$missing" FM_TASK_INBOX_RING_MAX=0 \
+    busy_steer_check "$dir" "$capture"
   [ "$(wc -l < "$queue" | tr -d ' ')" = 1 ] || fail "$mode recovery escalated twice"
-  pass "watcher: $mode recovery still acts on a receipted pending instruction"
+  pass "watcher: $mode endpoint recovery still surfaces a receipted pending instruction once"
 }
 
 test_watcher_receipt_during_check() {
-  local mode=$1 dir rec queue
+  local mode=$1 dir rec queue ring_max=0
   dir=$(busy_case "late-receipt-$mode")
   rec="$dir/state/t1.inbox/001.msg"
   queue="$dir/state/.wake-queue"
+  case "$mode" in
+    idle-ring|ring-preflight) ring_max=1 ;;
+    pending-current|pending-legacy)
+      ring_max=1
+      printf 'existing doorbell' > "$dir/fakebin/.herdr-composer"
+      ;;
+    retry-preflight)
+      mv "$rec" "${rec%/*}/handled/"
+      rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "retry instruction" fire-and-forget)
+      inbox_lib "$dir/state" fm_task_inbox_mark_retry "$dir/state" t1 "$rec"
+      mkdir "$dir/config"
+      : > "$dir/config/wait-no-turns"
+      ;;
+  esac
   PATH="$dir/fakebin:$PATH" FM_STATE_OVERRIDE="$dir/state" FM_SEND_LOG="$dir/send.log" \
-    FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_RING_MAX=0 FM_TASK_INBOX_BUSY_MAX=2 \
+    FM_CONFIG_OVERRIDE="$dir/config" \
+    FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_RING_MAX="$ring_max" FM_TASK_INBOX_BUSY_MAX=2 \
     bash -c '
       . "$1"
       mode=$2 receipt=$3
       fm_backend_agent_state() { return 0; }
-      watcher_capture() { WATCHER_CAPTURE=; }
-      window_is_busy() { return 0; }
-      fm_task_inbox_record_busy() {
-        : > "$receipt"
-        [ "$mode" != busy-error ] || return 1
-        printf 2
-      }
+      case "$mode" in
+        busy|busy-error)
+          watcher_capture() { WATCHER_CAPTURE=; }
+          window_is_busy() { return 0; }
+          fm_task_inbox_record_busy() {
+            : > "$receipt"
+            [ "$mode" != busy-error ] || return 1
+            printf 2
+          }
+          ;;
+        idle-ring|idle-escalate)
+          watcher_capture() {
+            : > "$receipt"
+            WATCHER_CAPTURE=
+          }
+          window_is_busy() { return 1; }
+          ;;
+        ring-preflight|retry-preflight)
+          watcher_capture() { WATCHER_CAPTURE=; }
+          window_is_busy() { return 1; }
+          fm_backend_source herdr || exit 1
+          fm_backend_composer_state() { printf empty; }
+          fm_backend_herdr_agent_identity_raw() { : > "$receipt"; }
+          ;;
+        pending-current|pending-legacy)
+          watcher_capture() { WATCHER_CAPTURE=; }
+          window_is_busy() { return 1; }
+          fm_backend_composer_state() { printf pending; }
+          fm_task_inbox_composer_holds() {
+            case "$mode:$3" in
+              pending-current:*"touch "*|pending-legacy:*"your "*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          fm_backend_busy_state() { : > "$receipt"; printf idle; }
+          ;;
+      esac
       inbox_steer_check fm-test:wt1:p1 t1
     ' _ "$WATCH" "$mode" "${rec%/*}/handled/${rec##*/}.read" > "$dir/check.out" 2>&1 \
     || fail "$mode watcher check failed: $(cat "$dir/check.out")"
   [ -f "${rec%/*}/handled/${rec##*/}.read" ] || fail "$mode did not create a late receipt"
   [ -f "$rec" ] || fail "$mode receipt completed the instruction"
   case "$mode" in
+    pending-*) [ -s "$dir/fakebin/.herdr-composer" ] || fail "$mode submitted the existing doorbell" ;;
+  esac
+  case "$mode" in
     busy-error)
       grep -qF 'fm-test:wt1:p1 (steering-inbox busy bookkeeping unwritable:' "$queue" \
         || fail "receipt hid or relabeled the busy bookkeeping failure"
       [ "$(cat "${rec%/*}/.escalated")" = "${rec##*/}" ] || fail "$mode did not mark escalation"
       ;;
-    busy)
+    *)
+      [ ! -s "$dir/send.log" ] || fail "$mode typed a doorbell after the receipt arrived"
       [ ! -s "$queue" ] || fail "$mode alerted after the receipt arrived"
       [ ! -e "$queue.seq" ] || fail "suppression allocated a wake sequence"
       [ ! -e "$dir/state/.watcher-down" ] || fail "suppression published a recovery marker"
       [ ! -e "${rec%/*}/.escalated" ] || fail "$mode marked escalation after the receipt arrived"
+      [ ! -e "${rec%/*}/.ring-state" ] || fail "$mode recorded a ring after the receipt arrived"
+      [ ! -e "${rec%/*}/.retry-ring" ] || fail "$mode left a retry mark after the receipt arrived"
       ;;
   esac
   pass "watcher: $mode accounts for a receipt written after candidate selection"
@@ -968,7 +1094,6 @@ test_watcher_nonbusy_reset_failure_escalates_once() {
   dir=$(busy_case "reset-failure-$mode")
   rec="$dir/state/t1.inbox/001.msg"
   busy_steer_check "$dir"
-  : > "${rec%/*}/handled/${rec##*/}.read"
   block_busy_reset "$dir"
   capture=$(idle_capture "$dir")
   if [ "$mode" = protected ]; then
@@ -1298,7 +1423,7 @@ test_watcher_dead_pane_escalates_once_without_ringing() {
   wait_watcher_gone "$pid" \
     || { kill "$pid" 2>/dev/null; fail "the watcher never surfaced a dead pane's unhandled instruction"; }
   [ ! -s "$log" ] || fail "a dead pane was typed into:"$'\n'"$(cat "$log")"
-  [ "$(grep -cF 'unread firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
+  [ "$(grep -cF 'pending firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
     || fail "a dead pane should surface exactly one stale wake:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
   grep -qF "agent has exited" "$state/.wake-queue" \
     || fail "the stale wake should say the agent has exited:"$'\n'"$(cat "$state/.wake-queue")"
@@ -1328,7 +1453,7 @@ test_watcher_dead_pane_ignores_stale_busy_state() {
   wait_watcher_gone "$pid" \
     || { kill "$pid" 2>/dev/null; fail "stale busy state hid a dead pane's unhandled instruction"; }
   [ ! -s "$log" ] || fail "a busy-marked dead pane was typed into:"$'\n'"$(cat "$log")"
-  [ "$(grep -cF 'unread firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
+  [ "$(grep -cF 'pending firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
     || fail "a busy-marked dead pane should surface exactly once:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
   [ -f "$rec" ] || fail "the durable record must survive stale busy-state recovery"
   [ "$(cat "$state/t1.inbox/.escalated")" = "${rec##*/}" ] \
@@ -1355,11 +1480,19 @@ test_fire_and_forget_retry_is_quiet_without_the_flag
 test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
-test_watcher_receipted_record_keeps_its_place
-test_watcher_recovers_receipted_instruction idle
-test_watcher_recovers_receipted_instruction unavailable
+test_watcher_receipt_suppresses_idle_and_busy_alerts
+test_watcher_unread_successor_behind_receipted_head idle
+test_watcher_unread_successor_behind_receipted_head busy
+test_watcher_recovers_receipted_unavailable_endpoint dead
+test_watcher_recovers_receipted_unavailable_endpoint missing
 test_watcher_receipt_during_check busy
 test_watcher_receipt_during_check busy-error
+test_watcher_receipt_during_check idle-ring
+test_watcher_receipt_during_check idle-escalate
+test_watcher_receipt_during_check ring-preflight
+test_watcher_receipt_during_check retry-preflight
+test_watcher_receipt_during_check pending-current
+test_watcher_receipt_during_check pending-legacy
 test_watcher_busy_budget_resets_on_ring_and_ack
 test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget

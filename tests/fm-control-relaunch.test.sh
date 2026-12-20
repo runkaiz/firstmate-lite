@@ -712,8 +712,8 @@ test_relaunch_appends_the_progress_note_to_the_instructions() {
 }
 
 test_relaunch_clears_pending_instruction_receipts() {
-  local dir state pending out rc window
-  dir=$(new_case inbox-receipts rl2)
+  local escalated_record=$1 dir state pending out rc window
+  dir=$(new_case "inbox-receipts-$escalated_record" rl2)
   add_ship_task "$dir" rl2 claude
   state="$dir/home/state"
   pending=$(FM_STATE_OVERRIDE="$state" bash -c '
@@ -724,24 +724,60 @@ test_relaunch_clears_pending_instruction_receipts() {
     mv "$completed" "$handled/" || exit 1
     pending=$(fm_task_inbox_write "$STATE" rl2 "pending instruction") || exit 1
     : > "$handled/${pending##*/}.read" || exit 1
+    unread=$(fm_task_inbox_write "$STATE" rl2 "unread instruction") || exit 1
+    mkdir "${unread%/*}/.ring-state" || exit 1
+    fm_task_inbox_record_busy "$STATE" rl2 "$unread" >/dev/null || exit 1
+    case "$2" in
+      pending) fm_task_inbox_record_escalated "$STATE" rl2 "$pending" || exit 1 ;;
+      unread) fm_task_inbox_record_escalated "$STATE" rl2 "$unread" || exit 1 ;;
+    esac
     printf "%s\n" "$pending"
-  ' _ "$ROOT/bin/fm-task-inbox-lib.sh") || fail "could not prepare the steering inbox"
+  ' _ "$ROOT/bin/fm-task-inbox-lib.sh" "$escalated_record") || fail "could not prepare the steering inbox"
 
   out=$(run_control "$dir" rl2 relaunch --note "continue after replacement"); rc=$?
   expect_code 0 "$rc" "relaunch with a pending instruction should succeed"$'\n'"$out"
   [ -f "$pending" ] || fail "relaunch removed the pending instruction"
   [ ! -e "${pending%/*}/handled/${pending##*/}.read" ] || fail "relaunch kept the old pending receipt"
+  [ -d "${pending%/*}/.ring-state" ] || fail "relaunch removed the unremovable ladder marker"
+  [ "$(cut -f1 "${pending%/*}/.busy-state")" = 003.msg ] || fail "relaunch discarded unread busy state"
+  case "$escalated_record" in
+    pending)
+      [ ! -e "${pending%/*}/.escalated" ] || fail "relaunch kept the unavailable-endpoint escalation for the expired receipt"
+      ;;
+    unread)
+      [ "$(cat "${pending%/*}/.escalated")" = 003.msg ] || fail "relaunch discarded unread escalation state"
+      ;;
+  esac
   [ -f "$state/rl2.inbox/handled/001.msg" ] && [ -f "$state/rl2.inbox/handled/001.msg.read" ] \
     || fail "relaunch changed the completed instruction or its receipt"
 
   window=$(meta_field "$dir" rl2 window)
+  rmdir "${pending%/*}/.ring-state" || fail "could not remove the fixture marker"
+  # When the replacement is idle, it gets rung for the still-pending instruction.
+  : > "$dir/fake/literal"
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" rl2 idle --current-gen \
+    --source claude-hook --event stop >/dev/null \
+    || fail "could not mark replacement idle"
+  PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" FM_FAKE_DIR="$dir/fake" \
+    FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_RING_MAX=2 \
+    bash -c '. "$1" && inbox_steer_check "$2" rl2' _ "$ROOT/bin/fm-watch.sh" "$window" \
+    > "$dir/inbox-idle-check.out" 2>&1 || fail "replacement idle inbox check failed: $(cat "$dir/inbox-idle-check.out")"
+  assert_grep 'Firstmate instruction waiting' "$dir/fake/literal" \
+    "the idle replacement must be rung for the still-pending instruction"
+  [ "$(cut -f1 "${pending%/*}/.ring-state")" = "${pending##*/}" ] \
+    || fail "the replacement ring targeted a different instruction"
+
+  # When the replacement is busy without reading, it still alerts stuck-busy.
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" rl2 busy --current-gen \
+    --source claude-hook --event user-prompt-submit >/dev/null \
+    || fail "could not mark replacement busy"
   PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_STATE_OVERRIDE="$state" FM_FAKE_DIR="$dir/fake" \
     FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_BUSY_MAX=1 \
     bash -c '. "$1" && inbox_steer_check "$2" rl2' _ "$ROOT/bin/fm-watch.sh" "$window" \
     > "$dir/inbox-check.out" 2>&1 || fail "replacement inbox check failed: $(cat "$dir/inbox-check.out")"
   assert_grep 'unread firstmate instruction: stuck-busy' "$state/.wake-queue" \
     "the busy replacement must alert for the instruction it has not read"
-  pass "fm-control relaunch: only pending receipts expire and the replacement can alert"
+  pass "fm-control relaunch: pending receipts expire with escalation on the $escalated_record record"
 }
 
 test_relaunch_requires_a_note_for_a_ship_task() {
@@ -2194,7 +2230,8 @@ test_relaunch_preserves_durable_task_metadata
 test_relaunch_serializes_concurrent_durable_metadata_publication
 test_disabled_relaunch_clears_prior_trace_context
 test_relaunch_appends_the_progress_note_to_the_instructions
-test_relaunch_clears_pending_instruction_receipts
+test_relaunch_clears_pending_instruction_receipts pending
+test_relaunch_clears_pending_instruction_receipts unread
 test_relaunch_requires_a_note_for_a_ship_task
 test_harness_switch_moves_the_record_and_clears_prior_wiring
 test_harness_switch_does_not_carry_the_old_profile_axes

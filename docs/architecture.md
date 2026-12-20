@@ -137,8 +137,7 @@ Pane existence, busy checks, composer checks, capture, and verified submit route
 The retries-exhausted queued-Enter decision is owned by `fm_composer_queued_enter_verdict` in `bin/fm-composer-lib.sh`; herdr provides only its backend-specific busy signals.
 Composer classification has one shared owner, `bin/fm-composer-lib.sh`: herdr contributes only a screen capture plus a capability descriptor, while the shared classifier owns every shape and the `empty`/`pending`/`pending-unproven`/`unknown` verdict.
 The current operator boundary is in [Composer and injection safety](herdr-backend.md#composer-and-injection-safety).
-`fm-send.sh` delivers ordinary text steers as durable steering-inbox records plus best-effort constant doorbell lines (`bin/fm-task-inbox-lib.sh`).
-The doorbell line is a shell no-op and is never typed into an endpoint classified as dead or missing; that record surfaces once for recovery instead of walking the re-ring ladder (`bin/fm-task-inbox-lib.sh` header).
+Ordinary text steers from `fm-send.sh` follow the [steering inbox contract](../bin/fm-task-inbox-lib.sh), which owns durable delivery, doorbell safety, and unavailable-endpoint recovery.
 Its local typed plane uses a pre-Enter pause for slash commands and uses the recorded harness to recognize Codex `$...` skill invocations that need the same pause.
 After a successful typed send, `FM_SEND_SETTLE` gives the receiving turn time to start before an immediate peek.
 
