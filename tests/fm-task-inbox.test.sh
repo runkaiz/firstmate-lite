@@ -259,44 +259,31 @@ make_composer_stub() {  # <dir> <harness>
 #!/usr/bin/env bash
 set -u
 STATE="${0%/*}/.herdr-state.json"
-deliver_receipt() {
-  [ "${FM_FAKE_RECEIPT_AT:-}" = "$1" ] || return 0
-  : > "$FM_FAKE_RECEIPT"
-  if [ -n "${FM_FAKE_REPLACEMENT_DRAFT:-}" ]; then
-    printf '%s' "$FM_FAKE_REPLACEMENT_DRAFT" > "$FM_FAKE_COMPOSER"
-  fi
-}
 case "${1:-} ${2:-}" in
   "pane send-text")
-    printf '%s' "${4:-}" >> "$FM_FAKE_COMPOSER"
-    deliver_receipt type
+    text=${4:-}
+    if [ "${FM_FAKE_TRUNCATE_SEND:-0}" = 1 ]; then
+      text=${text: -30}
+    fi
+    printf '%s' "$text" >> "$FM_FAKE_COMPOSER"
     exit 200 ;;
   "pane send-keys")
-    case "${4:-}" in
-      enter)
-        drops=$(cat "$FM_FAKE_DROP_ENTERS" 2>/dev/null || echo 0)
-        if [ "$drops" -gt 0 ]; then
-          echo $((drops - 1)) > "$FM_FAKE_DROP_ENTERS"
-          deliver_receipt retry
-        elif [ -s "$FM_FAKE_COMPOSER" ]; then
-          printf 'SUBMIT: %s\n' "$(cat "$FM_FAKE_COMPOSER")" >> "$FM_SEND_LOG"
-          : > "$FM_FAKE_COMPOSER"
-        fi
-        ;;
-      ctrl+u)
-        if [ -n "${FM_FAKE_CLEAR_REPLACEMENT:-}" ] && [ ! -s "$FM_FAKE_CLEAR_LOG" ]; then
-          printf '%s' "$FM_FAKE_CLEAR_REPLACEMENT" > "$FM_FAKE_COMPOSER"
-        else
-          : > "$FM_FAKE_COMPOSER"
-        fi
-        printf 'clear\n' >> "${FM_FAKE_CLEAR_LOG:-/dev/null}"
-        ;;
-    esac
+    if [ "${4:-}" = ctrl+u ]; then
+      : > "$FM_FAKE_COMPOSER"
+    fi
+    if [ "${4:-}" = enter ]; then
+      drops=$(cat "$FM_FAKE_DROP_ENTERS" 2>/dev/null || echo 0)
+      if [ "$drops" -gt 0 ]; then
+        echo $((drops - 1)) > "$FM_FAKE_DROP_ENTERS"
+      elif [ -s "$FM_FAKE_COMPOSER" ]; then
+        printf 'SUBMIT: %s\n' "$(cat "$FM_FAKE_COMPOSER")" >> "$FM_SEND_LOG"
+        : > "$FM_FAKE_COMPOSER"
+      fi
+    fi
     exit 200 ;;
 esac
 screen="${0%/*}/.composer-screen"
-width=${FM_FAKE_COMPOSER_WIDTH:-60}
-rule=$(printf '─%.0s' $(seq "$((width + 4))"))
+rule=$(printf '─%.0s' $(seq 64))
 prompt='❯'; close=$rule; status='  ? for shortcuts'
 if [ "$FM_FAKE_COMPOSER_HARNESS" = agy ]; then
   prompt='>'
@@ -308,7 +295,7 @@ fi
 {
   printf '● done\n%s\n' "$rule"
   if [ -s "$FM_FAKE_COMPOSER" ]; then
-    fold -w "$width" "$FM_FAKE_COMPOSER" | awk -v prompt="$prompt" 'NR == 1 { print prompt " " $0; next } { print "  " $0 }'
+    fold -w 60 "$FM_FAKE_COMPOSER" | awk -v prompt="$prompt" 'NR == 1 { print prompt " " $0; next } { print "  " $0 }'
   else
     printf '%s \n' "$prompt"
   fi
@@ -368,7 +355,14 @@ test_ring_submits_its_own_stuck_doorbell() {
     [ "$(cat "$composer")" = "$other" ] || fail "other pending text was changed: $(cat "$composer")"
   done
 
-  : > "$log"; : > "$composer"; echo 1 > "$drops"
+  : > "$log"; : > "$composer"
+  if [ "$harness" = claude ]; then
+    rc=0; FM_FAKE_TRUNCATE_SEND=1 ring || rc=$?
+    [ "$rc" = 2 ] || fail "an unread truncated doorbell should report send failure, got rc $rc"
+    [ ! -s "$log" ] || fail "the truncated doorbell was submitted"
+    [ ! -s "$composer" ] || fail "the unread truncated doorbell prevented a later ring"
+  fi
+  echo 1 > "$drops"
   rc=0; ring || rc=$?
   [ "$rc" = 0 ] || fail "a ring whose first Enter is lost should still report rung, got rc $rc"
   [ "$(cat "$log")" = "SUBMIT: $doorbell" ] \
@@ -607,6 +601,10 @@ test_fire_and_forget_retry_is_owed_once() {
   age_path "$tracked"
   action=$(FM_TASK_INBOX_GRACE_SECS=60 inbox_lib "$state" fm_task_inbox_due_action "$state" t1)
   [ "$action" = "ring $tracked" ] || fail "a pending ordinary record should own the ring, got: $action"
+  : > "$state/t1.inbox/handled/${tracked##*/}.read"
+  action=$(FM_TASK_INBOX_GRACE_SECS=60 inbox_lib "$state" fm_task_inbox_due_action "$state" t1)
+  [ "$action" = quiet ] || fail "a receipted ordinary record should defer the retry until archive, got: $action"
+  [ "$(cat "$state/t1.inbox/.retry-ring")" = "${fire##*/}" ] || fail "deferring the retry spent its mark"
   mv "$tracked" "$state/t1.inbox/handled/"
   action=$(FM_TASK_INBOX_GRACE_SECS=60 inbox_lib "$state" fm_task_inbox_due_action "$state" t1)
   [ "$action" = "retry $fire" ] || fail "the retry should resume once the ordinary record is handled, got: $action"
@@ -970,59 +968,6 @@ test_watcher_receipt_during_check() {
       ;;
   esac
   pass "watcher: $mode accounts for a receipt written after candidate selection"
-}
-
-test_watcher_receipt_after_typing() {
-  local receipt_at=$1 draft=$2 harness=$3 dir state rec receipt composer
-  local edit=${4:-} width=240 clear_replacement='' expected='' clears=0 doorbell
-  dir=$(setup_watch_case "late-typed-$receipt_at-$harness-${edit:-${draft:+replaced}}")
-  state="$dir/state"
-  composer="$dir/composer"
-  make_composer_stub "$dir" "$harness"
-  fm_test_write_herdr_meta "$state/t1.meta" t1 "kind=ship" "harness=$harness"
-  mkdir "$dir/config"
-  : > "$composer"
-  : > "$dir/send.log"
-  if [ "$receipt_at" = retry ]; then
-    rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "retry instruction" fire-and-forget)
-    inbox_lib "$state" fm_task_inbox_mark_retry "$state" t1 "$rec"
-    : > "$dir/config/wait-no-turns"
-    printf '1\n' > "$dir/drops"
-  else
-    rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "tracked instruction")
-    printf '0\n' > "$dir/drops"
-  fi
-  receipt="${rec%/*}/handled/${rec##*/}.read"
-  doorbell=$(inbox_lib "$state" fm_task_inbox_doorbell_line "$rec")
-  case "$edit" in
-    newline) draft=${doorbell/ /$'\n'} ;;
-    wrapped) width=60 ;;
-    between-clears) clear_replacement=$'replacement draft\non two rows' ;;
-  esac
-  expected=$draft
-  if [ "$edit" = wrapped ]; then
-    expected=$doorbell
-  elif [ -n "$clear_replacement" ]; then
-    expected=$clear_replacement
-    clears=1
-  elif [ -z "$draft" ]; then
-    clears=1
-  fi
-  : > "$dir/clear.log"
-  FM_CONFIG_OVERRIDE="$dir/config" FM_FAKE_COMPOSER="$composer" \
-    FM_FAKE_COMPOSER_HARNESS="$harness" FM_FAKE_DROP_ENTERS="$dir/drops" \
-    FM_FAKE_RECEIPT_AT="$receipt_at" FM_FAKE_RECEIPT="$receipt" FM_FAKE_REPLACEMENT_DRAFT="$draft" \
-    FM_FAKE_COMPOSER_WIDTH="$width" FM_FAKE_CLEAR_LOG="$dir/clear.log" FM_FAKE_CLEAR_REPLACEMENT="$clear_replacement" \
-    busy_steer_check "$dir" "$(idle_capture "$dir")" \
-    || fail "$receipt_at watcher check failed: $(cat "$dir/check.out")"
-  [ -f "$receipt" ] && [ -f "$rec" ] || fail "$receipt_at did not receipt a still-pending record"
-  [ ! -s "$dir/send.log" ] || fail "$receipt_at submitted a draft after the receipt"
-  [ "$(cat "$composer")" = "$expected" ] || fail "${edit:-$receipt_at} mishandled the staged composer content"
-  [ "$(wc -l < "$dir/clear.log" | tr -d ' ')" = "$clears" ] || fail "${edit:-$receipt_at} sent an unexpected Ctrl+U"
-  [ ! -e "${rec%/*}/.ring-state" ] || fail "$receipt_at advanced the ladder after cancellation"
-  [ ! -e "${rec%/*}/.retry-ring" ] || fail "$receipt_at left the canceled retry due"
-  [ ! -s "$state/.wake-queue" ] || fail "$receipt_at queued a wake after cancellation"
-  pass "watcher: $harness suppresses Enter on a receipt at $receipt_at and preserves unrelated text"
 }
 
 claude_busy_case() {  # <name>
@@ -1548,13 +1493,6 @@ test_watcher_receipt_during_check ring-preflight
 test_watcher_receipt_during_check retry-preflight
 test_watcher_receipt_during_check pending-current
 test_watcher_receipt_during_check pending-legacy
-test_watcher_receipt_after_typing type '' claude
-test_watcher_receipt_after_typing retry '' agy
-test_watcher_receipt_after_typing type 'captain draft' claude
-test_watcher_receipt_after_typing retry '[Pasted text #1]' agy
-test_watcher_receipt_after_typing type '' claude newline
-test_watcher_receipt_after_typing type '' claude wrapped
-test_watcher_receipt_after_typing retry '' agy between-clears
 test_watcher_busy_budget_resets_on_ring_and_ack
 test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget

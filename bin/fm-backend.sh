@@ -507,7 +507,7 @@ fm_backend_send_key() {  # <backend> <target> <key> [expected-label] [before-key
 # proof-carrying verdict; callers require exact empty for confirmed delivery.
 # A pane that already shows the recognised dialog is refused before any
 # adapter types, so that submit neither types the text nor sends Enter.
-fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-delivery-command...]
+fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-type-command...]
   local backend=$1 rc=0 target label dialog
   shift
   target=$1

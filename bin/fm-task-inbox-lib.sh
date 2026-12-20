@@ -84,8 +84,8 @@
 # is `retry`. Once the worker has no open decision of its own, the watcher
 # rings once and spends the mark regardless of the result. A waiting worker
 # relies on the doorbell, so the record could otherwise sit unread until a
-# checkpoint. The retry waits behind any ordinary record's ladder, which rings
-# the same inbox. An acknowledged record drops its mark.
+# checkpoint. The retry waits while any ordinary record is pending in the
+# same inbox. An acknowledged record drops its mark.
 #
 # Inbox names containing bytes outside printable ASCII are unsupported. The
 # doorbell refuses them rather than sending terminal control bytes to a pane.
@@ -517,22 +517,22 @@ fm_task_inbox_due_action() {  # <state-dir> <task-id>
     rm -f "$dir/.ring-state" "$dir/.busy-state" 2>/dev/null || true
     if ! fm_task_inbox_oldest_unhandled "$1" "$2" >/dev/null; then
       rm -f "$dir/.escalated" 2>/dev/null || true
+      # The one retry ring exists only while config/wait-no-turns is present.
+      # Absent, a mark is left untouched and the inbox stays quiet, as before.
+      if [ -e "${FM_CONFIG_OVERRIDE:-${FM_HOME:-}/config}/wait-no-turns" ]; then
+        base=$(cat "$dir/.retry-ring" 2>/dev/null || true)
+        if ! fm_task_inbox_seq_of "$base" >/dev/null || [ ! -f "$dir/$base" ] \
+          || fm_task_inbox_has_read_receipt "$dir/$base"; then
+          rm -f "$dir/.retry-ring" 2>/dev/null || true
+        elif [ "$(fm_path_age "$dir/.retry-ring")" -ge "$(fm_task_inbox_grace_secs)" ]; then
+          printf 'retry %s' "$dir/$base"
+          return 0
+        fi
+      fi
     elif [ -e "$dir/.escalated" ]; then
       esc=$(cat "$dir/.escalated" 2>/dev/null || true)
       if ! fm_task_inbox_seq_of "$esc" >/dev/null || [ ! -f "$dir/$esc" ]; then
         rm -f "$dir/.escalated" 2>/dev/null || true
-      fi
-    fi
-    # The one retry ring exists only while config/wait-no-turns is present.
-    # Absent, a mark is left untouched and the inbox stays quiet, as before.
-    if [ -e "${FM_CONFIG_OVERRIDE:-${FM_HOME:-}/config}/wait-no-turns" ]; then
-      base=$(cat "$dir/.retry-ring" 2>/dev/null || true)
-      if ! fm_task_inbox_seq_of "$base" >/dev/null || [ ! -f "$dir/$base" ] \
-        || fm_task_inbox_has_read_receipt "$dir/$base"; then
-        rm -f "$dir/.retry-ring" 2>/dev/null || true
-      elif [ "$(fm_path_age "$dir/.retry-ring")" -ge "$(fm_task_inbox_grace_secs)" ]; then
-        printf 'retry %s' "$dir/$base"
-        return 0
       fi
     fi
     printf 'quiet'

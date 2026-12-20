@@ -3474,13 +3474,7 @@ fm_backend_herdr_composer_clear() {  # <target> <text>
   return 1
 }
 
-fm_backend_herdr_composer_matches_line() {  # <target> <text>
-  local screen
-  screen=$(fm_backend_herdr_visible_capture_ansi "$1") || return 1
-  fm_composer_matches_single_line "$screen" "$2"
-}
-
-fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-delivery-command...]
+fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-type-command...]
   local target=$1 text=$2 retries=$3 sleep_s=$4 settle=$5 i=0 verdict baseline confirm_sleep send_rc=0
   local raw_status footer_baseline='' allow_rendered=0 enter_sent=0 identity proof=0 content
   fm_backend_herdr_parse_target "$target" || { printf 'unknown'; return 0; }
@@ -3505,11 +3499,6 @@ fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep>
   if [ "$proof" = 1 ]; then
     if ! content=$(fm_backend_herdr_composer_content "$target") \
       || ! fm_backend_herdr_composer_payload_shown "$text" "$content"; then
-      if [ "$#" -ge 7 ]; then
-        "${@:7}" || return 4
-        printf 'unknown'
-        return 0
-      fi
       if fm_backend_herdr_composer_clear "$target" "$text"; then
         printf 'send-failed'
       else
@@ -3529,12 +3518,7 @@ fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep>
     footer_baseline=$(fm_backend_herdr_rendered_busy_state "$target")
   fi
   while :; do
-    send_rc=0
-    fm_backend_herdr_send_key "$target" Enter "${@:7}" || send_rc=$?
-    if [ "$send_rc" -eq 4 ]; then
-      fm_backend_herdr_send_key "$target" C-u fm_backend_herdr_composer_matches_line "$target" "$text" || true
-      return 4
-    elif [ "$send_rc" -eq 0 ]; then
+    if fm_backend_herdr_send_key "$target" Enter; then
       enter_sent=1
     elif [ "$enter_sent" -eq 0 ]; then
       i=$((i + 1))
