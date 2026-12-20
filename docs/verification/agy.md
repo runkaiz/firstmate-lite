@@ -114,7 +114,43 @@ The `Generating...` spinner word is deliberately not a signal: it is a free-floa
 No busy phase without the status row was observed live; every captured mid-turn frame carried it.
 `fm_busy_classify` reports `unknown agy-regex` when the token is absent, because a long turn can scroll the marker out of the captured tail.
 The signature is hardcoded with no environment override, so a stray variable can never change worker-state classification.
-Herdr's own registry agreed throughout: `agent get` reported `agent_status=working` mid-turn and `idle` after, so on Herdr the native verdict carries busy with no new code.
+On that capture Herdr's own registry agreed throughout: `agent get` reported `agent_status=working` mid-turn and `idle` after, so on Herdr the native verdict carries busy with no new code.
+agy 1.6.1 no longer agrees, as recorded below, so the rendered row remains the fallback whenever Herdr reads `idle`.
+
+### Background steps and the task panel
+
+Verified 2026-12-20 on agy 1.6.1 and Herdr 0.9.5, Linux, in an isolated `bin/fm-herdr-lab.sh` session.
+The worker ran `agy --prompt-interactive '<five sequential shell steps, four of them sleep 25>' --dangerously-skip-permissions`, received the doorbell-shaped line `: Firstmate instruction waiting: probe queued message` through `herdr pane send-text` and `send-keys enter` mid-turn, and was captured every 12 seconds with `herdr pane read --source visible` and `herdr agent get`.
+agy ran each long step as a background task: between steps it ended its turn, the status row read `? for shortcuts`, and a task panel sat between the labelled closing rule and a plain rule:
+
+```
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────── ctx 4% ──
+  ● [13:23:15] sleep 25; echo two running
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts            auto · Gemini Neon · xhigh · ▆ 72%(6d) · 1 task(s) · /tasks · AI: 480 (/credits to add more)
+```
+
+Each frame, classified with `fm_busy_agy_tail_busy`, `fm_busy_agy_tail_background`, and `bin/fm-context-use.sh` against a fake Herdr screen holding the capture, read:
+
+```
+busy-before-queue  herdr=idle    busy=yes background=no  ctx=4%  status=esc to cancel
+busy-typed         herdr=working busy=yes background=yes ctx=4%  status=esc to cancel
+busy-queued-1      herdr=working busy=yes background=yes ctx=4%  status=esc to cancel
+busy-queued-2      herdr=idle    busy=yes background=no  ctx=4%  status=esc to cancel
+busy-queued-3      herdr=idle    busy=no  background=yes ctx=4%  status=? for shortcuts
+busy-queued-4      herdr=idle    busy=yes background=no  ctx=4%  status=esc to cancel
+busy-queued-5      herdr=working busy=yes background=yes ctx=4%  status=esc to cancel
+busy-queued-6      herdr=idle    busy=no  background=yes ctx=4%  status=? for shortcuts
+idle-after         herdr=idle    busy=no  background=yes ctx=4%  status=? for shortcuts
+```
+
+Herdr read `idle` in three frames that showed `esc to cancel`, so a native `idle` never proves an agy worker idle.
+Every frame showed at least one busy or background signal, so the watcher's context probe and routine-progress recheck treat the worker as working throughout.
+The task-panel `running` row is background-step evidence, not a foreground turn: the doorbell submitted mid-turn did not queue, and agy acknowledged it inside the running turn.
+The `Press up to edit queued messages` status row and the line-leading `<glyph> N/M steps ·` progress row that replace `esc to cancel` while messages queue, and the `▸ : Firstmate instruction waiting...` row that lists a queued doorbell, come from a live report on agy 1.5.x and did not render on 1.6.1.
+`fm_busy_agy_tail_busy` matches the first two as additional independent busy signals, and the steering ladder gives a busy pane showing the third the longer queued budget before a stuck-busy wake.
+[`tests/fm-agy-harness.test.sh`](../../tests/fm-agy-harness.test.sh) pins each busy signal surviving the loss of the others and the task-panel row, [`tests/fm-context-use.test.sh`](../../tests/fm-context-use.test.sh) pins the reading with a task panel and with the queued-message rows at wide and narrow widths, and [`tests/fm-task-inbox.test.sh`](../../tests/fm-task-inbox.test.sh) pins the longer steering budget while a busy pane shows the doorbell queued.
 
 ## Interrupt and exit
 
@@ -231,6 +267,7 @@ No automatic quota failover was exercised or claimed; every handoff above was an
 The unauthenticated failure mode was never observed; this host's agy runs signed in, so any auth prompt is a fail-loud credential blocker, not a handled dialog.
 No slash-skill invocation form was verified, so skill invocation stays natural language.
 `--continue` and `--conversation` resume were never exercised; recovery uses deterministic relaunch from the brief on disk.
+The agy 1.5.x queued-message state was not reproduced on 1.6.1, so an `Escape` or `/quit` while messages are queued remains unexercised and its interrupt and exit handling is unchanged.
 Primary evidence is recorded separately below.
 
 ## Refreshing this record

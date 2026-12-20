@@ -752,20 +752,30 @@ test_context_use_is_shown_and_flagged_at_threshold() {
   write_fixture "$home"
   fakebin=$(make_fakebin "$home")
   screen="$home/screen"
-  printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 50% | 7d 17%' > "$screen"
+  printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 65% | 7d 17%' > "$screen"
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$VIEW")
-  assert_contains "$view" "| present | **50% - ROTATE (>= 50%)** |" "a worker at 50% must be flagged"
+  assert_contains "$view" "| present | **65% - ROTATE (>= 65%)** |" "a worker at 65% must be flagged"
   assert_contains "$view" "| cmux-task | unknown / none | ship | alpha | cmux | absent | - |" \
     "a worker without a live endpoint must show no reading"
-  printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 49% | 7d 17%' > "$screen"
+  printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 64% | 7d 17%' > "$screen"
   out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)
   printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context
-    == {used_percent:49,threshold_percent:50,rotate:false}' >/dev/null \
-    || fail "a worker below 50% must not be flagged: $out"
+    == {used_percent:64,threshold_percent:65,rotate:false}' >/dev/null \
+    || fail "a worker below 65% must not be flagged: $out"
   printf '%s' "$out" | jq -e '.tasks[] | select(.id == "scout-task").context
     | .used_percent == null and .rotate == false' >/dev/null \
     || fail "an unknown reading must stay null and unflagged: $out"
-  pass "fleet review shows context use and flags workers at the threshold"
+  printf '70\n' > "$home/config/context-rotation-percent"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)
+  printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context
+    == {used_percent:64,threshold_percent:70,rotate:false}' >/dev/null \
+    || fail "a configured 70% threshold was not applied: $out"
+  printf '95\n' > "$home/config/context-rotation-percent"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)
+  printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context.threshold_percent == 65' >/dev/null \
+    || fail "an out-of-range configured threshold did not fall back to 65%: $out"
+  rm -f "$home/config/context-rotation-percent"
+  pass "fleet review shows context use, flags workers at the threshold, and honors a valid configured threshold"
 }
 
 # A still-open decision must survive a LATER, UNRELATED terminal event on the same

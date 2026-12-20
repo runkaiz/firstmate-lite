@@ -9,7 +9,7 @@ Antigravity's `agy` TUI, verified end to end on 2026-09-10 with agy 1.2.0 on Lin
 |---|---|
 | Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` on the worker verification build and `antigravity` on the 1.5.21 primary verification build. |
 | Launch | `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions`, with the resolved absolute binary; the brief auto-submits with no extra Enter. The spawn pre-registers the worktree in agy's trust store first, then waits for a busy turn (answering the folder-trust dialog if it renders anyway) before reporting success. |
-| Busy state | Workers have no hook or plugin writer, so nothing is armed and no record is seeded; on Herdr the native `working` status classifies busy, and everywhere else the `agy-regex` rendered-tail fallback in `../../../../../bin/fm-busy-lib.sh` does. |
+| Busy state | Workers have no hook or plugin writer, so nothing is armed and no record is seeded; on Herdr the native `working` status classifies busy, and otherwise, including a Herdr `idle` that a running agy 1.6.1 turn can show, the `agy-regex` rendered-tail fallback in `../../../../../bin/fm-busy-lib.sh` does. |
 | Rendered tail | Busy status row carries `esc to cancel` on the left; the idle row shows `? for shortcuts` instead. The `Generating...` word beside the braille spinner is free-floating output and is not a signal. |
 | Turn end | For workers, completion arrives through the worker status protocol and, on Herdr, the native return to `idle`. |
 | Context use | See the [worker context reader](../../../../../bin/fm-context-use.sh). |
@@ -47,7 +47,8 @@ The same names identify the live lock owner through `../../../../../bin/fm-sessi
 ## Worker busy state and turn end
 
 `../../../../../bin/fm-spawn.sh` arms no busy generation for agy and writes no sidecar, exactly because no writer could ever clear a seeded record.
-`fm_busy_agy_tail_busy` matches the pinned `esc to cancel` status row alone, hardcoded with no environment override, and `fm_busy_classify` reports `unknown agy-regex` rather than idle when it is absent, because a long turn can scroll the marker out of the captured tail.
+`fm_busy_agy_tail_busy` matches the pinned `esc to cancel` status row, or the queued-message status row or multi-step progress row agy 1.5.x renders in its place, hardcoded with no environment override, and `fm_busy_classify` reports `unknown agy-regex` rather than idle when none is present, because a long turn can scroll the marker out of the captured tail.
+`fm_busy_agy_tail_background` reads agy 1.6.1's task-panel `running` row as a background step between turns, which the watcher's context probe and routine-progress recheck treat as working, while the steering ladder still rings it because a doorbell then starts a turn; the [verification record](../../../../../docs/verification/agy.md#background-steps-and-the-task-panel) holds the live frames.
 Teardown removes nothing agy-specific because the spawn leaves nothing behind.
 
 ## Primary integration

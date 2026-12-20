@@ -11,7 +11,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend), [harness support](#harness-support), and the [browser MCP pin](#browser-mcp-pin-configbrowser-mcp) |
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
-| Displaying Claude Code context usage | [Worker context readings](#worker-context-readings) |
+| Displaying Claude Code context usage or changing when workers rotate context | [Worker context readings](#worker-context-readings) |
 | Per-run overrides and tuning | [Environment variables](#environment-variables) |
 
 ## FM_HOME
@@ -349,6 +349,11 @@ The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
 
 Configure your Claude Code status line to print `.context_window.used_percentage` rounded down as a whole-number `ctx <N>%` cell, either alone or separated from other cells by `|`.
 The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each runtime is read.
+
+A worker whose reading, or its own report, reaches the context-rotation threshold is handed off to a fresh session by the watcher without a supervisor turn.
+The [`bin/fm-context-rotate.sh` header](../bin/fm-context-rotate.sh) owns that handoff and the failures that still wake the supervisor.
+The threshold defaults to 65 percent.
+The optional local, gitignored `config/context-rotation-percent` file overrides it with one whole number from 20 through 80; a missing file or any other value means the default.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)
 
@@ -1396,6 +1401,10 @@ FM_CHECK_INTERVAL=300   # seconds between slow checks (authenticated merge polls
 FM_TASK_INBOX_GRACE_SECS=90   # seconds an unread steering-inbox message may sit before the watcher attempts doorbell delivery on an idle pane; also the minimum spacing between attempts
 FM_TASK_INBOX_RING_MAX=3      # watcher delivery attempts for an unread instruction before a stale wake for recovery
 FM_TASK_INBOX_BUSY_MAX=2      # consecutive busy-deferred due polls before a stuck-busy stale wake for an unread instruction; 1..999999999, at most 9 decimal digits, otherwise 2
+FM_TASK_INBOX_QUEUED_BUSY_MAX=20   # the same budget while a busy agy pane visibly holds the doorbell in its queued-message list; same accepted range, otherwise 20
+FM_PROGRESS_RECHECK_SECS=1800   # seconds after an absorbed routine progress report before the watcher rechecks a worker with no busy evidence and wakes once
+FM_CONTEXT_ROTATION_RETRY_SECS=300     # seconds between retries of a deferred automatic context-rotation handoff (bin/fm-context-rotate.sh)
+FM_CONTEXT_ROTATION_HANDOFF_SECS=2700  # seconds a sent context-rotation handoff may wait for the worker's readiness report before it wakes the supervisor
 FM_CHECK_TIMEOUT=30     # seconds allowed per slow check script; worker context probes have a separate fixed timeout
 FM_TOOL_UPDATE_INTERVAL=900   # seconds between watched-tool probe sweeps; 0 probes on every run, other values must be 60..86400
 FM_TOOL_UPDATE_PROBE_SECS=5   # 1..30 seconds allowed for one version or git probe

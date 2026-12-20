@@ -63,6 +63,18 @@ test_screen_runtimes() {
   expect_screen agy 65% "agy busy status row" "$RULE" '>' '──── ctx 65% ──' 'esc to cancel'
   expect_screen agy unknown "agy without a label ignores a quoted rule" \
     "$RULE ctx 92% ──" "$RULE" '>' "$RULE" '? for shortcuts    auto · Model · ▁ 1%(1d)'
+  expect_screen agy 4% "agy background-task panel between the closing rule and status row" \
+    "$RULE" '>' "$RULE$RULE ctx 4% ──" '  ● [13:23:15] sleep 25; echo two running' \
+    '  ● [13:23:40] sleep 25; echo three running' "$RULE$RULE" \
+    '? for shortcuts            auto · Gemini Neon · xhigh · ▆ 72%(6d) · 1 task(s) · /tasks'
+  expect_screen agy 66% "agy queued-messages status row in a wide pane" \
+    "$RULE" '>' "$RULE$RULE ctx 66% ──" 'Press up to edit queued messages'
+  expect_screen agy 66% "agy queued-messages status row in a narrow pane" \
+    "$RULE" '>' '──── ctx 66% ──' 'Press up to edit queued messages'
+  expect_screen agy unknown "agy queued-messages row without a composer" \
+    '──── ctx 66% ──' 'Press up to edit queued messages'
+  expect_screen agy unknown "agy task row after an unlabelled rule is not a panel" \
+    "$RULE" '>' "$RULE" '  ● [13:23:15] sleep 25 running' "$RULE" '? for shortcuts'
   expect_screen other unknown "unrecognized runtime" '  Opus 5.5 | ctx 56% | 7d 17%' "$pi_row"
   pass "screen runtimes report their footer reading or unknown"
 }

@@ -54,7 +54,11 @@
 # doorbell is eligible for retry. After FM_TASK_INBOX_RING_MAX attempts without
 # a read receipt or completion it escalates. The caller owns the busy and
 # recovery-grade endpoint checks: due actions deferred by a busy pane consume a
-# separate durable consecutive-poll budget, FM_TASK_INBOX_BUSY_MAX. The
+# separate durable consecutive-poll budget, FM_TASK_INBOX_BUSY_MAX, which
+# widens to FM_TASK_INBOX_QUEUED_BUSY_MAX while the busy pane visibly holds an
+# earlier doorbell in its harness's queued-message list
+# (fm_task_inbox_doorbell_queued), because that doorbell is already delivered
+# and the harness submits it when the running turn ends. The
 # watcher rechecks for a late receipt before queuing an unread wake. The
 # doorbell path rechecks before typing fresh text or submitting a doorbell
 # already in the composer. Bookkeeping-unwritable diagnostics still surface.
@@ -97,6 +101,7 @@
 #   FM_TASK_INBOX_GRACE_SECS   default 90; delivery-attempt grace and spacing
 #   FM_TASK_INBOX_RING_MAX     default 3; delivery attempts before escalation
 #   FM_TASK_INBOX_BUSY_MAX     default 2; consecutive busy-deferred due polls before escalation
+#   FM_TASK_INBOX_QUEUED_BUSY_MAX default 20; the same budget while a doorbell is visibly queued
 
 _FM_TASK_INBOX_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Both dependencies are canonical lint roots in their own right. Keep them as
@@ -111,6 +116,7 @@ FM_TASK_INBOX_SCHEMA='fm-task-inbox.v1'
 FM_TASK_INBOX_GRACE_DEFAULT=90
 FM_TASK_INBOX_RING_MAX_DEFAULT=3
 FM_TASK_INBOX_BUSY_MAX_DEFAULT=2
+FM_TASK_INBOX_QUEUED_BUSY_MAX_DEFAULT=20
 FM_TASK_INBOX_LOCK_WAIT_DEFAULT=5
 
 fm_task_inbox_grace_secs() {
@@ -125,14 +131,28 @@ fm_task_inbox_ring_max() {
   printf '%s' "$m"
 }
 
-fm_task_inbox_busy_max() {
-  local m=${FM_TASK_INBOX_BUSY_MAX:-$FM_TASK_INBOX_BUSY_MAX_DEFAULT}
-  case "$m" in ''|*[!0-9]*) m=$FM_TASK_INBOX_BUSY_MAX_DEFAULT ;; esac
+fm_task_inbox_busy_max() {  # [queued]
+  local fallback=$FM_TASK_INBOX_BUSY_MAX_DEFAULT m=${FM_TASK_INBOX_BUSY_MAX:-}
+  if [ "${1:-}" = queued ]; then
+    fallback=$FM_TASK_INBOX_QUEUED_BUSY_MAX_DEFAULT
+    m=${FM_TASK_INBOX_QUEUED_BUSY_MAX:-}
+  fi
+  case "$m" in ''|*[!0-9]*) m=$fallback ;; esac
   # Check the length before numeric comparison so oversized input cannot overflow.
   if [ "${#m}" -gt 9 ] || [ "$m" -eq 0 ]; then
-    m=$FM_TASK_INBOX_BUSY_MAX_DEFAULT
+    m=$fallback
   fi
   printf '%s' "$m"
+}
+
+# 0 when the captured pane tail on stdin shows a firstmate doorbell waiting in
+# the harness's queued-message list: agy renders each queued message as a
+# `▸ <text>` row while a turn runs (agy 1.5.x, docs/verification/agy.md).
+# A doorbell typed into the composer or echoed into the transcript is not
+# queued and does not match.
+fm_task_inbox_doorbell_queued() {
+  grep -v '^[[:space:]]*$' | tail -16 \
+    | grep -qE '^[[:space:]]*▸[[:space:]]+: Firstmate instruction waiting'
 }
 
 # Persist before returning the new count, so a fresh watcher continues the same

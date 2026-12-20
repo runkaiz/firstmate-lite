@@ -82,9 +82,49 @@ unset _fm_classify_nounset
 # prose is not a prefix and stays off that path. Recognized verbs keep the
 # classification below.
 FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'
-FM_CONTEXT_ROTATION_PERCENT=50
+
+# Context rotation threshold: the whole percent of its context window at which a
+# worker is handed off to a fresh session. The optional local
+# config/context-rotation-percent file holds one whole number from 20 through 80;
+# an absent, unreadable, or out-of-range value means the default of 65.
+# Every consumer (watcher, worker role contract, fleet view) reads this one value.
+FM_CONTEXT_ROTATION_PERCENT_DEFAULT=65
+fm_context_rotation_percent() {  # [config-dir]
+  local dir=${1:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$_FM_CLASSIFY_LIB_DIR/..}}/config}} value=''
+  { IFS= read -r value < "$dir/context-rotation-percent"; } 2>/dev/null || value=''
+  value=${value//[[:space:]]/}
+  case "$value" in
+    [2-7][0-9]|80) printf '%s' "$value" ;;
+    *) printf '%s' "$FM_CONTEXT_ROTATION_PERCENT_DEFAULT" ;;
+  esac
+}
+FM_CONTEXT_ROTATION_PERCENT=$(fm_context_rotation_percent)
 FM_CONTEXT_ROTATION_NOTE='context rotation at'
 FM_CONTEXT_ROTATION_READY='context rotation ready'
+
+# Print the structured context-rotation event a status line carries, or nothing:
+# `at <N>` for a worker's `working: context rotation at <N>%` crossing report at
+# or above the threshold, `ready` for its `working: context rotation ready`
+# handoff report. The watcher hands both to bin/fm-context-rotate.sh, which owns
+# the automatic handoff; neither is captain-relevant on its own.
+status_context_rotation_event() {  # <status-line>
+  local line=$1 verb unstamped
+  [ -n "$line" ] || return 0
+  status_line_verb "$line" verb
+  [ "$verb" = working ] || return 0
+  _fm_status_unstamped "$line" unstamped
+  local ready_re="^[[:space:]]*${FM_CONTEXT_ROTATION_READY}[[:space:]]*$"
+  if [[ "${unstamped#*:}" =~ $ready_re ]]; then
+    printf 'ready\n'
+    return 0
+  fi
+  local rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
+  if [[ "${unstamped#*:}" =~ $rotation_re ]] &&
+    (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT )); then
+    printf 'at %s\n' "${BASH_REMATCH[1]}"
+  fi
+  return 0
+}
 
 # The declared-wait verb. A crew (or firstmate steering it) appends
 #   paused: <reason>
@@ -279,10 +319,11 @@ status_is_terminal_verb() {
   esac
 }
 
-# 0 if the given status line is captain-relevant. Rotation threshold and
-# readiness notices are structured working events independent of FM_CAPTAIN_RE.
+# 0 if the given status line is captain-relevant.
 # Verb-aware by default: terminal verbs always match; nonterminal progress verbs
-# (working, resolved, captain-held) and paused never match from free-text prose;
+# (working, resolved, captain-held) and paused never match, including the
+# structured context-rotation reports (status_context_rotation_event), which the
+# watcher's automatic handoff consumes instead;
 # only lines without those leading verbs may still match free-text tokens for
 # legacy bare lines such as "merged" or "PR ready".
 # Regex matching ignores any emission-time tag before the first colon - here and
@@ -294,16 +335,7 @@ status_is_captain_relevant() {
   [ -n "$line" ] || return 1
   status_line_verb "$line" verb
   case "$verb" in
-    working)
-      _fm_status_unstamped "$line" unstamped
-      local ready_re="^[[:space:]]*${FM_CONTEXT_ROTATION_READY}[[:space:]]*$"
-      [[ "${unstamped#*:}" =~ $ready_re ]] && return 0
-      local rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
-      [[ "${unstamped#*:}" =~ $rotation_re ]] &&
-        (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT ))
-      return
-      ;;
-    resolved|captain-held|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}")
+    working|resolved|captain-held|"${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}")
       return 1
       ;;
   esac
@@ -2422,6 +2454,28 @@ status_span_has_actionable() {  # <status-file> <start-offset>
   status_span_first_actionable_record "$1" "${2:-0}" > /dev/null
 }
 
+# Print each context-rotation event (status_context_rotation_event) carried by
+# the status bytes appended since <start-offset>, one per line with the line's
+# at= stamp appended, or 0 when it has none: `at <N> <epoch>` or
+# `ready <epoch>`. An unreadable log prints nothing.
+status_span_rotation_events() {  # <status-file> <start-offset>
+  local f=$1 start=${2:-0} size line event epoch
+  [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 0
+  size=$(_fm_status_file_size "$f") || return 0
+  size=${size//[[:space:]]/}
+  case "$size" in ''|*[!0-9]*) return 0 ;; esac
+  case "$start" in ''|*[!0-9]*) start=0 ;; esac
+  [ "$start" -le "$size" ] || start=0
+  [ "$start" -lt "$size" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *"context rotation"*) ;; *) continue ;; esac
+    event=$(status_context_rotation_event "$line")
+    [ -n "$event" ] || continue
+    _fm_status_at_epoch "$line" epoch || epoch=0
+    printf '%s %s\n' "$event" "$epoch"
+  done < <(_fm_status_read_span "$f" "$start" "$((size - start))" 2>/dev/null)
+}
+
 # Classify WHY an idle/stale crew MIGHT be safely absorbed instead of surfaced,
 # from bin/fm-crew-state.sh's one authoritative current-state line
 # ("state: <s> · source: <src> · <detail>"). Prints exactly one token:
@@ -2485,7 +2539,15 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 #     trails an already-classified `done:` (signal_turn_end_trails_done);
 #   - the batch carries its turn-end and the idle worker is still waiting on
 #     background work it started during that turn
-#     (crew_background_wait_evidence).
+#     (crew_background_wait_evidence);
+#   - for a ship or scout, the batch carries only its status change, not a
+#     turn-end, and its status declares no wait: routine progress (working:,
+#     resolved:, or prose, since the caller already found no captain-relevant
+#     event or captain hold) that never needs the supervisor by itself. A
+#     declared wait absorbs only through the live paused verdict above. The
+#     caller records each such task named in FM_SIGNAL_PROGRESS_TASKS for a
+#     bounded recheck, so a worker without turn-end hooks that reports
+#     progress and then stops still surfaces once.
 # The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
 # when no decision the fold holds is open and Herdr activity reads idle or done,
 # and because the watcher's stale path keeps rechecking a declared wait
@@ -2498,10 +2560,12 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # or a wedge) must surface, so an empty/unresolvable list returns 1.
 FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
 FM_SIGNAL_DONE_TRAILING_TASKS=''
+FM_SIGNAL_PROGRESS_TASKS=''
 signal_crew_absorbable() {  # <file> ...
   local f base dir task kind seen="" all=" $* "
   FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
   FM_SIGNAL_DONE_TRAILING_TASKS=''
+  FM_SIGNAL_PROGRESS_TASKS=''
   for f in "$@"; do
     base=${f##*/}
     dir=${f%/*}
@@ -2522,7 +2586,17 @@ signal_crew_absorbable() {  # <file> ...
         case "${kind:-ship}" in ship|scout) continue ;; *) return 1 ;; esac
         ;;
     esac
-    case "$all" in *" $dir/$task.turn-ended "*) ;; *) return 1 ;; esac
+    case "$all" in
+      *" $dir/$task.turn-ended "*) ;;
+      *" $dir/$task.status "*)
+        [ -f "$dir/$task.meta" ] || return 1
+        case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
+        ! status_is_paused_or_captain_held "$(status_declared_wait_line "$dir/$task.status")" || return 1
+        FM_SIGNAL_PROGRESS_TASKS="${FM_SIGNAL_PROGRESS_TASKS:+$FM_SIGNAL_PROGRESS_TASKS }$task"
+        continue
+        ;;
+      *) return 1 ;;
+    esac
     case "$all" in
       *" $dir/$task.status "*) ;;
       *)

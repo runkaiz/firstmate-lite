@@ -28,7 +28,7 @@ After successful outcome publication, the watcher immediately delivers the emitt
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
 A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task cleanup.
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns synchronous acknowledgement, poll publication, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
-Signals without an actionable event, such as routine `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence.
+Signals without an actionable event, such as routine `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence or is routine progress under the bounded recheck described below.
 `bin/fm-crew-state.sh` supplies three forms of evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
 A Claude Code ship or scout can also supply evidence from its normal Stop hook, which writes the idle record before touching the turn-end marker.
@@ -37,6 +37,8 @@ The task must have no open decision and no steer at or after the `done:` append.
 This trailing-`done:` rule applies only to Claude Code.
 A Claude Code turn-end can also be absorbed, including alongside a benign status update, when Herdr shows the worker is idle, no decision is open, and `fm_backend_background_wait` in [`bin/fm-backend.sh`](../bin/fm-backend.sh) finds background work from that turn.
 If an old shell exits and a new shell replaces it without increasing the footer count, a yield within the two-second process margin still wakes firstmate because the remaining evidence cannot distinguish the new shell from older work or Stop-hook helpers.
+A ship or scout's status-only batch whose status declares no wait is routine progress, such as `working:` or `resolved:` lines, and is absorbed without busy evidence, because a worker without turn-end hooks may not prove itself busy.
+The watcher then rechecks that worker once [after a bounded window](configuration.md#environment-variables) with no newer report: working or declared-wait evidence restarts or ends the window, and otherwise it wakes once, so a worker that reports progress and then stops still surfaces.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
 These reminders name the dependency or decision owner.
@@ -108,7 +110,7 @@ A pull-based guard (`bin/fm-guard.sh`) warns through supervision tool output if 
 The drain calls the guard with its [standalone queue warning suppressed](../bin/fm-guard.sh) and leaves presented records durable until [post-handling acknowledgement](watcher-continuity.md#wake-queue-drain-and-acknowledgement).
 Teardown also prunes a torn-down task's own pending rows under the queue lock - stale wakes for its target window, status and turn-ended signals, its check wakes, merge notifications, and inactive presentation fallbacks - so a finished task cannot re-wake the fleet.
 `bin/fm-wake-lib.sh` owns task-specific pruning, preserving other tasks and unrelated new evidence.
-Teardown also retires the `.seen-*` signatures for the task's status and turn-ended files and its `.hb-surfaced-*` heartbeat marker, then removes its `.context-rotation` marker after removing the task metadata.
+Teardown also retires the `.seen-*` signatures for the task's status and turn-ended files and its `.hb-surfaced-*` heartbeat marker, then removes its `.context-rotation` marker, `.rotation-handoff` record, and `.progress-*` recheck marker after removing the task metadata.
 Each locked drain rotates away the scratch files a drain that died mid-write left under the queue lock, so a long-lived home does not accumulate dead markers that slow every session start and drain.
 It leads with a prominent bordered tangle banner, while `bin/fm-guard.sh` owns the watcher-down banner and reminder policy so repeated guarded commands stay noisy without reprinting the full banner in the same episode.
 On every verified primary harness, tracked hook integration gives the primary session a push-based backstop: when the shared [supervision-need predicate](turnend-guard.md#supervision-need) requires supervision and no supervision owner provably holds this home with a fresh beacon, blocking-capable Stop hooks block and nonblocking turn-end integrations force one bounded follow-up.
@@ -121,10 +123,9 @@ The watcher starts the [context-read interval](configuration.md#environment-vari
 Each due probe passively reads the worker's screen and requires positive busy evidence, skipping tasks that are done, failed, paused, captain-held, or handed off to CI-only waiting.
 The watcher completes all due probes in that poll before publishing context wakes or scanning for new status signals.
 Before publishing a reading, it rechecks the worker's generation, pane, and declared lifecycle status.
-A screen reading at or above the rotation threshold can trigger one screen-derived `stale:` wake per spawn generation, handled through the [context rotation procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation).
-The watcher skips that wake if the status log already contains a qualifying crossing report stamped at or after the generation's spawn epoch.
-Worker crossing reports still surface through ordinary status handling, including reports that arrive after a screen wake.
-The rotation-ready report is independently actionable.
+A screen reading at or above the [rotation threshold](configuration.md#worker-context-readings), or the worker's own crossing report, starts one automatic handoff per spawn generation through [`bin/fm-context-rotate.sh`](../bin/fm-context-rotate.sh), and the worker's readiness report relaunches it into a fresh session, both without a supervisor turn.
+The watcher hands the new status spans of a batch to that helper before classifying the batch, so neither report is captain-relevant and the replacement's busy record can absorb the trailing turn-end.
+Only a handoff that cannot proceed or stalls queues a `stale:` wake, handled through the [context rotation procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation); the helper's header owns which conditions defer, escalate, or relaunch.
 
 The shared latest-event read takes the most recent line that leads with a recognized verb, a legacy token, or an unrecognized status prefix, so a bad declaration stays visible as itself while continuation prose and trailing blank lines after a multi-line record cannot hide a declared wait.
 The watcher decides a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.

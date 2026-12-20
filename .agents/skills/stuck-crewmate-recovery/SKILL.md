@@ -3,7 +3,7 @@ name: stuck-crewmate-recovery
 description: >-
   Agent-only playbook for stuck, missing, or context-heavy ordinary Firstmate direct reports.
   Use when the session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window, or after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
-  Also use when the fleet review, a worker status line, or a context wake shows a worker at its context threshold, on a rotation handoff, or before sending a worker a follow-up instruction.
+  Also use when the fleet review or a context-rotation wake shows a worker at its context threshold or a stalled rotation handoff, or before sending a worker a follow-up instruction.
   Also use on the inverse case: a live crewmate reporting the no-mistakes pipeline dead, unreachable, or timed out.
   Reconciles recorded work before escalating from targeted inspection through safe relaunch or failure.
 user-invocable: false
@@ -66,15 +66,16 @@ Only positive socket refusal or absence is a daemon-down finding; escalate that 
 ## Context rotation
 
 A worker whose context window is filling is healthy, and is replaced with a fresh session at a clean boundary well before the window is nearly full.
-`bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`.
-A worker that can read its own use reports the crossing once through the status log, which wakes the supervisor.
+The watcher rotates a worker automatically when its reading or its own report reaches the [configured threshold](../../../docs/configuration.md#worker-context-readings): it sends the handoff steer below and relaunches on the verified readiness report, with no supervisor turn.
+`state/<id>.rotation-handoff` records a handoff in flight, and the [`bin/fm-context-rotate.sh` header](../../../bin/fm-context-rotate.sh) owns when it defers, escalates, or relaunches.
+`bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`; a marked worker with a handoff record in flight needs nothing from you.
 Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.
-See [event-driven supervision](../../../docs/architecture.md#event-driven-supervision) for when the watcher emits a context `stale:` wake.
 When a worker reads `unknown`, judge from how long it has run and how many rounds it has taken.
 
-Act on a worker's threshold report, a watcher context wake, or a reading at or above 50 percent.
+Act on a `context rotation for` wake, which names why the automatic handoff stopped, or on a worker at or above the threshold with no handoff record.
+Fix the named cause first, then complete the handoff by hand.
 
-1. Check the task's steering inbox and its `handled/` directory before sending, and reuse any rotation handoff still in progress when a threshold report, context wake, or fleet review flags the worker again.
+1. Check the task's steering inbox, its `handled/` directory, and its handoff record before sending, and reuse any rotation handoff still in progress.
    For a new handoff, send a rotation steer with a distinct notes path and use that path to identify the exact `NNN.msg`.
    Tell the worker to create its read receipt on opening the instruction, finish only its current step, commit, and write resume notes at that path in its report or task data directory.
    Have it move the original message into `handled/`, then append `working [at=<epoch>]: context rotation ready` and end its turn.
@@ -84,7 +85,7 @@ Act on a worker's threshold report, a watcher context wake, or a reading at or a
    If recovery would resume the bound conversation, as it can for Pi on Herdr, keep the worker at the handoff and report that it needs a fresh session.
    If the task records a raw command name such as `claude-latest`, explicitly choose its verified adapter with `--harness claude` or the corresponding adapter for that command.
 
-Never push a worker past roughly 70 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
+Never push a worker past roughly 80 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
 A worker driving an active validation run reaches its boundary at that run's next gate or outcome, and its replacement reattaches to the same run.
 
 ## Live-endpoint escalation

@@ -759,6 +759,34 @@ test_watcher_waits_on_busy_pane() {
   pass "watcher: busy deferrals survive restart, escalate once at the bound, and never type"
 }
 
+# A busy agy pane that shows the doorbell in its queued-message list already
+# holds the message for the next turn, so it waits on the wider queued budget;
+# a busy pane whose doorbell only echoes in the transcript keeps the ordinary
+# bound.
+test_watcher_queued_doorbell_widens_the_busy_budget() {
+  local dir i
+  dir=$(busy_case queued-doorbell)
+  printf '%s\n' 'some output' "  ▸ : Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg" \
+    'esc to cancel' > "$dir/queued.capture"
+  for i in 1 2 3; do
+    FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/queued.capture"
+    [ ! -s "$dir/state/.wake-queue" ] || fail "a visibly queued doorbell escalated after $i busy deferrals"
+  done
+  FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/queued.capture"
+  grep -q 'stuck-busy after 4 consecutive' "$dir/state/.wake-queue" \
+    || fail "a visibly queued doorbell never escalated at its wider bound"
+  [ ! -s "$dir/send.log" ] || fail "a queued-doorbell deferral typed into the pane"
+  dir=$(busy_case echoed-doorbell)
+  printf '%s\n' 'some output' ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg" \
+    'esc to cancel' > "$dir/echoed.capture"
+  FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/echoed.capture"
+  [ ! -s "$dir/state/.wake-queue" ] || fail "an echoed doorbell escalated on its first busy deferral"
+  FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/echoed.capture"
+  grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
+    || fail "a doorbell echoed in the transcript used the queued budget"
+  pass "watcher: a visibly queued doorbell waits on the wider busy budget, an echoed one keeps the ordinary bound"
+}
+
 test_watcher_receipt_suppresses_idle_and_busy_alerts() {
   local dir rec capture queue action
   dir=$(busy_case receipt-suppresses)
@@ -1480,6 +1508,7 @@ test_fire_and_forget_retry_is_quiet_without_the_flag
 test_ring_ladder_policy
 test_watcher_rerings_idle_pane_quietly
 test_watcher_waits_on_busy_pane
+test_watcher_queued_doorbell_widens_the_busy_budget
 test_watcher_receipt_suppresses_idle_and_busy_alerts
 test_watcher_unread_successor_behind_receipted_head idle
 test_watcher_unread_successor_behind_receipted_head busy

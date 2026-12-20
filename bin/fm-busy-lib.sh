@@ -297,18 +297,34 @@ fm_busy_stopped_turn() {  # <state-dir> <id> <harness> <turn-ended-us>
 }
 
 # fm_busy_agy_tail_busy: the AGY-only temporary rendered-tail fallback.
-# Consumes the tail on stdin; 0 when AGY's verified busy signature matches:
-# the `esc to cancel` token in the status row the TUI pins to the bottom of
-# the pane while a turn runs (verified live on agy 1.2.0; the idle status row
-# shows `? for shortcuts` instead). The `Generating...` spinner word that
-# renders beside it is deliberately NOT matched: it is a free-floating output
-# line, so ordinary worker output echoing the word would classify an idle
-# worker as busy. agy has no Firstmate worker busy hook, so this is the only
-# pane-side source; it is never armed as a semantic writer
-# (fm_busy_sources_for_harness trusts nothing for agy).
+# Consumes the tail on stdin; 0 when any of AGY's independent busy signatures
+# matches in the last 12 non-blank lines (docs/verification/agy.md):
+#   - the `esc to cancel` token in the status row the TUI pins to the bottom of
+#     the pane while a turn runs (verified live on agy 1.2.0 and 1.6.1; the
+#     idle status row shows `? for shortcuts` instead);
+#   - the `Press up to edit queued messages` status row that replaces it while
+#     a turn runs with queued messages, a state Herdr reports as idle;
+#   - a line-leading multi-step progress row such as `✻ 0/5 steps · ...`.
+# The `Generating...` and `Running command...` spinner words are deliberately
+# NOT matched: they are free-floating output, so ordinary worker output echoing
+# them would classify an idle worker as busy. agy has no Firstmate worker busy
+# hook, so this is the only pane-side source; it is never armed as a semantic
+# writer (fm_busy_sources_for_harness trusts nothing for agy).
 fm_busy_agy_tail_busy() {
   grep -v '^[[:space:]]*$' | tail -12 \
-    | grep -qiE 'esc[[:space:]]+to[[:space:]]+cancel'
+    | grep -qiE 'esc[[:space:]]+to[[:space:]]+cancel|^[[:space:]]*press[[:space:]]+up[[:space:]]+to[[:space:]]+edit[[:space:]]+queued[[:space:]]+messages|^[[:space:]]*[^[:space:][:alnum:]]+[[:space:]]+[0-9]+/[0-9]+[[:space:]]+steps[[:space:]]+·'
+}
+
+# fm_busy_agy_tail_background: 0 when the AGY tail on stdin shows a background
+# task still running: a task-panel row such as `● [13:23:15] <command> running`
+# that agy 1.6.1 renders below the composer's closing rule. Between steps agy
+# ends its turn while that task runs (the status row reads `? for shortcuts`
+# and Herdr reads idle) and resumes on its own when the task finishes, so this
+# is working-on-a-background-step evidence, never a running foreground turn:
+# a doorbell typed then starts a turn rather than queueing.
+fm_busy_agy_tail_background() {
+  grep -v '^[[:space:]]*$' | tail -12 \
+    | grep -qE '^[[:space:]]*[^[:space:][:alnum:]]+[[:space:]]+\[[0-9]{2}:[0-9]{2}:[0-9]{2}\][[:space:]].*[[:space:]]running[[:space:]]*$'
 }
 
 # --- launch-prompt signatures (fm_busy_launch_prompt_parked) ----------------
