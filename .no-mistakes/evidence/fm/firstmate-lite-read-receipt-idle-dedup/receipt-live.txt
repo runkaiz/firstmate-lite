@@ -1,0 +1,46 @@
+Named Herdr lab fm-lab-receipt-claude-1994344-21010, Claude pane w1:p1
+Claude reached native idle at an empty composer.
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Initial delivery. Record 001.msg is pending and receipted, Claude acknowledged, native state idle, background process 1996013 is alive.
+After 7 seconds across 2-second grace: doorbells 1 → 1, Enter keys 1 → 1, wakes 0 → 0.
+PASS idle worker awaiting background job
+PASS receipt also suppresses the stuck-busy wake at the configured one-poll limit
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no live watcher process holds this home lock (last beat: 7s ago).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9/state/t1.inbox/002.msg and the watcher will re-ring
+PASS newer unread ordinary steer. Claude handled 002.msg after the watcher rang while 001.msg remained pending.
+PASS one-shot retry held behind the pending receipted ordinary instruction, rang once after archive, and spent its mark
+PASS pre-type late receipt. A real agent-get preflight was in progress when the read receipt landed. No text, Enter, or ladder entry followed.
+BASE reproduced: with Claude idle and the read receipt present, the old watcher typed a duplicate doorbell
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9
+WARNING: watcher still down (same stale episode; last beat: 43s ago, grace 300s) - full banner already printed this episode.
+fm-send: doorbell did not reach fm-lab-receipt-claude-1994344-21010:w1:p1; the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9/state/t1.inbox/005.msg and the watcher will re-ring
+PASS unread truncation. Firstmate cleared a literal fragment from real Claude without Enter, then re-rang and Claude archived the record.
+Product steering transport:
+pane send-text w1:p1 : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in inbox 't1.inbox'. Read in numeric order, touch "$FM_TASK_INBOX/handled/NNN.msg.read" before acting, then mv NNN.msg into its handled/.
+pane send-keys w1:p1 enter
+pane send-text w1:p1 : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in inbox 't1.inbox'. Read in numeric order, touch "$FM_TASK_INBOX/handled/NNN.msg.read" before acting, then mv NNN.msg into its handled/.
+pane send-keys w1:p1 enter
+pane send-text w1:p1 : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in inbox 't1.inbox'. Read in numeric order, touch "$FM_TASK_INBOX/handled/NNN.msg.read" before acting, then mv NNN.msg into its handled/.
+pane send-keys w1:p1 enter
+Late read receipt created during live agent preflight
+pane send-text w1:p1 : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in inbox 't1.inbox'. Read in numeric order, touch "$FM_TASK_INBOX/handled/NNN.msg.read" before acting, then mv NNN.msg into its handled/.
+pane send-keys w1:p1 enter
+Forwarding a literal truncated doorbell to the real pane
+pane send-text w1:p1 then mv the completed messages into handled/.
+pane send-keys w1:p1 ctrl+u
+pane send-text w1:p1 : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in inbox 't1.inbox'. Read in numeric order, touch "$FM_TASK_INBOX/handled/NNN.msg.read" before acting, then mv NNN.msg into its handled/.
+pane send-keys w1:p1 enter

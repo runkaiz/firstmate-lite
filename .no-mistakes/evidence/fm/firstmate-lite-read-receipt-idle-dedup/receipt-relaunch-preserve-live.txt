@@ -1,0 +1,21 @@
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-relaunch-lab.qCqmMe/data/receipt-relaunch/brief.md (ship, mode=local-only)
+Preparing worktree (detached HEAD 54d7369)
+HEAD is now at 54d7369 initial
+stale: fm-lab-receipt-relaunch-2036825-8616:w1:p1 (pending firstmate instruction: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-relaunch-lab.qCqmMe/state/receipt-relaunch.inbox/002.msg is unhandled and the worker's agent has exited or its endpoint is missing; recover the worker)
+PASS two watcher polls produced one recovery wake for receipted 002.msg
+1797737227	1	stale	fm-lab-receipt-relaunch-2036825-8616:w1:p1	stale: fm-lab-receipt-relaunch-2036825-8616:w1:p1 (pending firstmate instruction: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-relaunch-lab.qCqmMe/state/receipt-relaunch.inbox/002.msg is unhandled and the worker's agent has exited or its endpoint is missing; recover the worker)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-relaunch-lab.qCqmMe
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-relaunch-lab.qCqmMe
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+notice: receipt-relaunch ships mode=local-only while the standing posture for relaunch-project is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=claude-fast-disabled effective_model=unverified effective_effort=unverified effective_service=unverified
+relaunched receipt-relaunch harness=claude from=claude model=default effort=default backend=herdr endpoint=fm-lab-receipt-relaunch-2036825-8616:w1:p1 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-relaunch-lab.sgmTUJ/copies/receipt-relaunch/worktree
+After relaunch: 002 receipt gone, 003 still owns the escalation, and 001 completed receipt and 003 busy bookkeeping are preserved.
+PASS real replacement received and archived 002 after the watcher re-rang

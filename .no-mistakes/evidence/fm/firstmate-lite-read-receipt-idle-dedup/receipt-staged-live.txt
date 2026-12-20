@@ -1,0 +1,4 @@
+Named Herdr lab fm-lab-receipt-claude-2029688-27608, Claude pane w1:p1
+Claude reached native idle at an empty composer.
+PASS current staged Claude doorbell remained visible and unsubmitted after a late receipt at the Enter readiness check
+PASS legacy staged Claude doorbell remained visible and unsubmitted after a late receipt at the Enter readiness check

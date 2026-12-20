@@ -1,0 +1,39 @@
+box\ test.\ On\ each\ doorbell\ read\ the\ files\ in\ FM_TASK_INBOX\ and\ perform\ the\ test\ requested\ there.\ Restri
+ct\ all\ Bash\ actions\ to\ the\ lab\ and\ do\ not\ run\ any\ Firstmate\ lifecycle\ operation.
+ ▐▛███▛█   Claude Code v2.1.353
+▝▜██████▀  Fable 5.2 with medium effort · Claude Max
+ ▝▝   ▝▝   /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9/claude
+
+
+❯ : Firstmate instruction waiting: list "$FM_TASK_INBOX"/*.msg in inbox 't1.inbox'. Read in numeric order, touch
+  "$FM_TASK_INBOX/handled/NNN.msg.read" before acting, then mv NNN.msg into its handled/.
+
+● Bash(echo "FM_TASK_INBOX=$FM_TASK_INBOX"; pwd; ls -la "$FM_TASK_INBOX"/ "$FM_TASK_INBOX"/handled/ 2>&1; ls
+      "$FM_TASK_INBOX"/*.msg 2>&1 | sort -V)
+  ⎿  FM_TASK_INBOX=/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9/stat
+     e/t1.inbox
+     /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MA8NEVPTGGF209PQ1SB8X16E/.fm-lab.unWUz9/claude
+     … +14 lines (ctrl+o to expand)
+  ⎿  Allowed by auto mode
+
+  Read 1 file (ctrl+o to expand)
+
+● Bash(touch "$FM_TASK_INBOX/handled/001.msg.read" && ls -la "$FM_TASK_INBOX/handled/"; echo "FM_HOME=$FM_HOME";
+      pid=$(cat "$FM_HOME/background.pid"); echo "pid=$pid";…)
+  ⎿  total 0
+     drwxr-xr-x. 1 runkai runkai 24 Dec 19 19:25 .
+     drwxr-xr-x. 1 runkai runkai 28 Dec 19 19:24 ..
+     … +6 lines (ctrl+o to expand)
+  ⎿  Allowed by auto mode
+
+● RECEIPT-001-WAITING
+
+  The receipt handled/001.msg.read is created, and the lab job (PID 1996013, sleep 180) is still running per kill -0.
+  001.msg stays pending in the inbox until that job finishes; I haven't moved it.
+
+✻ Churned for 8s · done 7:25 PM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
