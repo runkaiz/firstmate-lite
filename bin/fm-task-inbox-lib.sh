@@ -76,8 +76,8 @@
 # crash or marker failure may produce a rare duplicate rather than silently lose
 # a wake.
 # Before arming a replacement, fm-spawn.sh calls
-# fm_task_inbox_clear_pending_receipts to clear only the previous worker's
-# receipts for still-pending records.
+# fm_task_inbox_clear_pending_receipts to expire the previous worker's
+# still-pending receipts and the escalation marker for any expired record.
 #
 # Retry ring for an existing fire-and-forget record bearing a retry mark:
 # while config/wait-no-turns is present, the due action after one grace period
@@ -442,6 +442,9 @@ fm_task_inbox_clear_pending_receipts() {  # <state-dir> <task-id>
     [ -f "$rec" ] && [ ! -L "$rec" ] || continue
     fm_task_inbox_seq_of "${rec##*/}" >/dev/null || continue
     fm_task_inbox_has_read_receipt "$rec" || continue
+    if [ -f "$dir/.escalated" ] && [ "$(cat "$dir/.escalated" 2>/dev/null)" = "${rec##*/}" ]; then
+      rm -f -- "$dir/.escalated" || return 1
+    fi
     rm -f -- "$dir/handled/${rec##*/}.read" || return 1
   done
 }
