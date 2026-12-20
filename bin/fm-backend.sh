@@ -492,12 +492,12 @@ fm_backend_visible_capture() {  # <backend> <target> [expected-label]
 }
 
 # fm_backend_send_key: one backend-supported named special key.
-fm_backend_send_key() {  # <backend> <target> <key> [expected-label]
+fm_backend_send_key() {  # <backend> <target> <key> [expected-label] [before-key-command...]
   local backend=$1
   shift
   fm_backend_source "$backend" || return 1
   case "$backend" in
-    herdr) fm_backend_herdr_send_key "$@" ;;
+    herdr) fm_backend_herdr_send_key "$1" "$2" "${@:4}" ;;
     *) echo "error: no send-key implementation for backend '$backend'" >&2; return 1 ;;
   esac
 }
@@ -507,7 +507,7 @@ fm_backend_send_key() {  # <backend> <target> <key> [expected-label]
 # proof-carrying verdict; callers require exact empty for confirmed delivery.
 # A pane that already shows the recognised dialog is refused before any
 # adapter types, so that submit neither types the text nor sends Enter.
-fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sleep> <settle> [expected-label]
+fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-type-command...]
   local backend=$1 rc=0 target label dialog
   shift
   target=$1

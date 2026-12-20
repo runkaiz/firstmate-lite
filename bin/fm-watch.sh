@@ -24,6 +24,7 @@
 #                          the cadence recheck of a turn-end absorbed on
 #                          background-wait evidence (handle_background_wait_stale)
 #   stale: <window> (unread firstmate instruction: ...)
+#   stale: <window> (pending firstmate instruction: ...)
 #   stale: <window> (steering-inbox ladder bookkeeping unwritable: ...)
 #   stale: <window> (steering-inbox busy bookkeeping unwritable: ...)
 #                          steering-inbox recovery; bin/fm-task-inbox-lib.sh owns
@@ -297,7 +298,7 @@ window_key() {  # <window>
 
 inbox_steer_escalate_unavailable() {  # <window> <task> <record>
   local w=$1 task=$2 rec=$3 reason
-  reason="stale: $w (unread firstmate instruction: $rec is unhandled and the worker's agent has exited or its endpoint is missing, so the doorbell was not typed; recover the worker)"
+  reason="stale: $w (pending firstmate instruction: $rec is unhandled and the worker's agent has exited or its endpoint is missing; recover the worker)"
   if [ ! -d "${rec%/*}" ] || [ ! -f "$rec" ]; then
     fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
     return 0
@@ -377,18 +378,18 @@ inbox_steer_check() {  # <window> <task>
   fi
   case "$verb" in
     ring)
-      if [ ! -f "$rec" ] || fm_task_inbox_has_read_receipt "$rec"; then
-        fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
-        return 0
-      fi
       ring_rc=0
       fm_task_inbox_ring "$backend" "$w" "$rec" "$(window_label "$w")" || ring_rc=$?
       if [ "$ring_rc" -eq 3 ]; then
         inbox_steer_escalate_unavailable "$w" "$task" "$rec"
         return 0
       fi
+      if [ "$ring_rc" -eq 4 ] || ! fm_task_inbox_delivery_pending "$rec"; then
+        fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
+        return 0
+      fi
       if ! fm_task_inbox_record_ring "$STATE" "$task" "$rec"; then
-        if [ ! -f "$rec" ] || fm_task_inbox_has_read_receipt "$rec"; then
+        if ! fm_task_inbox_delivery_pending "$rec"; then
           fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
           return 0
         fi
@@ -401,13 +402,9 @@ inbox_steer_check() {  # <window> <task>
       triage_log "steer-inbox delivery attempt: $task ${rec##*/} result=$ring_rc"
       ;;
     retry)
-      if [ ! -f "$rec" ] || fm_task_inbox_has_read_receipt "$rec"; then
-        fm_task_inbox_clear_retry "$STATE" "$task" "$rec" || true
-        return 0
-      fi
       ring_rc=0
       fm_task_inbox_ring "$backend" "$w" "$rec" "$(window_label "$w")" || ring_rc=$?
-      if ! fm_task_inbox_clear_retry "$STATE" "$task" "$rec" && [ -f "$rec" ]; then
+      if ! fm_task_inbox_clear_retry "$STATE" "$task" "$rec" && fm_task_inbox_delivery_pending "$rec"; then
         reason="stale: $w (steering-inbox retry mark unremovable: ${rec%/*}/.retry-ring cannot be removed, so $rec would ring on every poll - inspect the inbox directory)"
         fm_wake_append stale "$w" "$reason" || exit 1
         wake "$reason"

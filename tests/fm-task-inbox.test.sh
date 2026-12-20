@@ -850,6 +850,7 @@ test_watcher_recovers_receipted_unavailable_endpoint() {
     missing) missing=1 ;;
   esac
   FM_FAKE_PANE_AGENT="$agent" FM_FAKE_PANE_MISSING="$missing" busy_steer_check "$dir" "$capture"
+  grep -qF 'pending firstmate instruction:' "$queue" || fail "$mode recovery mislabeled a receipted instruction"
   grep -qF 'agent has exited' "$queue" || fail "a receipt prevented $mode unavailable-worker recovery"
   grep -qF "$rec" "$queue" || fail "$mode recovery did not identify the pending instruction"
   [ ! -s "$dir/send.log" ] || fail "$mode unavailable recovery attempted delivery"
@@ -866,8 +867,22 @@ test_watcher_receipt_during_check() {
   dir=$(busy_case "late-receipt-$mode")
   rec="$dir/state/t1.inbox/001.msg"
   queue="$dir/state/.wake-queue"
-  [ "$mode" != idle-ring ] || ring_max=1
+  case "$mode" in
+    idle-ring|ring-preflight) ring_max=1 ;;
+    pending-current|pending-legacy)
+      ring_max=1
+      printf 'existing doorbell' > "$dir/fakebin/.herdr-composer"
+      ;;
+    retry-preflight)
+      mv "$rec" "${rec%/*}/handled/"
+      rec=$(inbox_lib "$dir/state" fm_task_inbox_write "$dir/state" t1 "retry instruction" fire-and-forget)
+      inbox_lib "$dir/state" fm_task_inbox_mark_retry "$dir/state" t1 "$rec"
+      mkdir "$dir/config"
+      : > "$dir/config/wait-no-turns"
+      ;;
+  esac
   PATH="$dir/fakebin:$PATH" FM_STATE_OVERRIDE="$dir/state" FM_SEND_LOG="$dir/send.log" \
+    FM_CONFIG_OVERRIDE="$dir/config" \
     FM_TASK_INBOX_GRACE_SECS=0 FM_TASK_INBOX_RING_MAX="$ring_max" FM_TASK_INBOX_BUSY_MAX=2 \
     bash -c '
       . "$1"
@@ -890,6 +905,25 @@ test_watcher_receipt_during_check() {
           }
           window_is_busy() { return 1; }
           ;;
+        ring-preflight|retry-preflight)
+          watcher_capture() { WATCHER_CAPTURE=; }
+          window_is_busy() { return 1; }
+          fm_backend_source herdr || exit 1
+          fm_backend_composer_state() { printf empty; }
+          fm_backend_herdr_agent_identity_raw() { : > "$receipt"; }
+          ;;
+        pending-current|pending-legacy)
+          watcher_capture() { WATCHER_CAPTURE=; }
+          window_is_busy() { return 1; }
+          fm_backend_composer_state() { printf pending; }
+          fm_task_inbox_composer_holds() {
+            case "$mode:$3" in
+              pending-current:*"touch "*|pending-legacy:*"your "*) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          fm_backend_busy_state() { : > "$receipt"; printf idle; }
+          ;;
       esac
       inbox_steer_check fm-test:wt1:p1 t1
     ' _ "$WATCH" "$mode" "${rec%/*}/handled/${rec##*/}.read" > "$dir/check.out" 2>&1 \
@@ -897,18 +931,22 @@ test_watcher_receipt_during_check() {
   [ -f "${rec%/*}/handled/${rec##*/}.read" ] || fail "$mode did not create a late receipt"
   [ -f "$rec" ] || fail "$mode receipt completed the instruction"
   case "$mode" in
+    pending-*) [ -s "$dir/fakebin/.herdr-composer" ] || fail "$mode submitted the existing doorbell" ;;
+  esac
+  case "$mode" in
     busy-error)
       grep -qF 'fm-test:wt1:p1 (steering-inbox busy bookkeeping unwritable:' "$queue" \
         || fail "receipt hid or relabeled the busy bookkeeping failure"
       [ "$(cat "${rec%/*}/.escalated")" = "${rec##*/}" ] || fail "$mode did not mark escalation"
       ;;
-    busy|idle-ring|idle-escalate)
+    *)
       [ ! -s "$dir/send.log" ] || fail "$mode typed a doorbell after the receipt arrived"
       [ ! -s "$queue" ] || fail "$mode alerted after the receipt arrived"
       [ ! -e "$queue.seq" ] || fail "suppression allocated a wake sequence"
       [ ! -e "$dir/state/.watcher-down" ] || fail "suppression published a recovery marker"
       [ ! -e "${rec%/*}/.escalated" ] || fail "$mode marked escalation after the receipt arrived"
       [ ! -e "${rec%/*}/.ring-state" ] || fail "$mode recorded a ring after the receipt arrived"
+      [ ! -e "${rec%/*}/.retry-ring" ] || fail "$mode left a retry mark after the receipt arrived"
       ;;
   esac
   pass "watcher: $mode accounts for a receipt written after candidate selection"
@@ -1367,7 +1405,7 @@ test_watcher_dead_pane_escalates_once_without_ringing() {
   wait_watcher_gone "$pid" \
     || { kill "$pid" 2>/dev/null; fail "the watcher never surfaced a dead pane's unhandled instruction"; }
   [ ! -s "$log" ] || fail "a dead pane was typed into:"$'\n'"$(cat "$log")"
-  [ "$(grep -cF 'unread firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
+  [ "$(grep -cF 'pending firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
     || fail "a dead pane should surface exactly one stale wake:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
   grep -qF "agent has exited" "$state/.wake-queue" \
     || fail "the stale wake should say the agent has exited:"$'\n'"$(cat "$state/.wake-queue")"
@@ -1397,7 +1435,7 @@ test_watcher_dead_pane_ignores_stale_busy_state() {
   wait_watcher_gone "$pid" \
     || { kill "$pid" 2>/dev/null; fail "stale busy state hid a dead pane's unhandled instruction"; }
   [ ! -s "$log" ] || fail "a busy-marked dead pane was typed into:"$'\n'"$(cat "$log")"
-  [ "$(grep -cF 'unread firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
+  [ "$(grep -cF 'pending firstmate instruction' "$state/.wake-queue" 2>/dev/null || true)" = 1 ] \
     || fail "a busy-marked dead pane should surface exactly once:"$'\n'"$(cat "$state/.wake-queue" 2>/dev/null)"
   [ -f "$rec" ] || fail "the durable record must survive stale busy-state recovery"
   [ "$(cat "$state/t1.inbox/.escalated")" = "${rec##*/}" ] \
@@ -1433,6 +1471,10 @@ test_watcher_receipt_during_check busy
 test_watcher_receipt_during_check busy-error
 test_watcher_receipt_during_check idle-ring
 test_watcher_receipt_during_check idle-escalate
+test_watcher_receipt_during_check ring-preflight
+test_watcher_receipt_during_check retry-preflight
+test_watcher_receipt_during_check pending-current
+test_watcher_receipt_during_check pending-legacy
 test_watcher_busy_budget_resets_on_ring_and_ack
 test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget

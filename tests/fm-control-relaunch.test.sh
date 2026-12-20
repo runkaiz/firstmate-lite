@@ -724,9 +724,10 @@ test_relaunch_clears_pending_instruction_receipts() {
     mv "$completed" "$handled/" || exit 1
     pending=$(fm_task_inbox_write "$STATE" rl2 "pending instruction") || exit 1
     : > "$handled/${pending##*/}.read" || exit 1
-    fm_task_inbox_record_ring "$STATE" rl2 "$pending" || exit 1
-    fm_task_inbox_record_busy "$STATE" rl2 "$pending" >/dev/null || exit 1
-    fm_task_inbox_record_escalated "$STATE" rl2 "$pending" || exit 1
+    unread=$(fm_task_inbox_write "$STATE" rl2 "unread instruction") || exit 1
+    mkdir "${unread%/*}/.ring-state" || exit 1
+    fm_task_inbox_record_busy "$STATE" rl2 "$unread" >/dev/null || exit 1
+    fm_task_inbox_record_escalated "$STATE" rl2 "$unread" || exit 1
     printf "%s\n" "$pending"
   ' _ "$ROOT/bin/fm-task-inbox-lib.sh") || fail "could not prepare the steering inbox"
 
@@ -734,13 +735,14 @@ test_relaunch_clears_pending_instruction_receipts() {
   expect_code 0 "$rc" "relaunch with a pending instruction should succeed"$'\n'"$out"
   [ -f "$pending" ] || fail "relaunch removed the pending instruction"
   [ ! -e "${pending%/*}/handled/${pending##*/}.read" ] || fail "relaunch kept the old pending receipt"
-  [ ! -e "${pending%/*}/.ring-state" ] || fail "relaunch kept stale .ring-state"
-  [ ! -e "${pending%/*}/.busy-state" ] || fail "relaunch kept stale .busy-state"
-  [ ! -e "${pending%/*}/.escalated" ] || fail "relaunch kept stale .escalated"
+  [ -d "${pending%/*}/.ring-state" ] || fail "relaunch removed the unremovable ladder marker"
+  [ "$(cut -f1 "${pending%/*}/.busy-state")" = 003.msg ] || fail "relaunch discarded unread busy state"
+  [ "$(cat "${pending%/*}/.escalated")" = 003.msg ] || fail "relaunch discarded unread escalation state"
   [ -f "$state/rl2.inbox/handled/001.msg" ] && [ -f "$state/rl2.inbox/handled/001.msg.read" ] \
     || fail "relaunch changed the completed instruction or its receipt"
 
   window=$(meta_field "$dir" rl2 window)
+  rmdir "${pending%/*}/.ring-state" || fail "could not remove the fixture marker"
   # When the replacement is idle, it gets rung for the still-pending instruction.
   : > "$dir/fake/literal"
   "$ROOT/bin/fm-busy-event.sh" apply "$state" rl2 idle --current-gen \
@@ -763,7 +765,7 @@ test_relaunch_clears_pending_instruction_receipts() {
     > "$dir/inbox-check.out" 2>&1 || fail "replacement inbox check failed: $(cat "$dir/inbox-check.out")"
   assert_grep 'unread firstmate instruction: stuck-busy' "$state/.wake-queue" \
     "the busy replacement must alert for the instruction it has not read"
-  pass "fm-control relaunch: pending receipts and ladder state reset so the replacement rings and alerts"
+  pass "fm-control relaunch: pending receipts expire and unread delivery state survives"
 }
 
 test_relaunch_requires_a_note_for_a_ship_task() {

@@ -77,8 +77,7 @@
 # a wake.
 # Before arming a replacement, fm-spawn.sh calls
 # fm_task_inbox_clear_pending_receipts to clear only the previous worker's
-# receipts for still-pending records and reset .ring-state, .busy-state, and
-# .escalated so the replacement starts a fresh ladder for still-pending steers.
+# receipts for still-pending records.
 #
 # Retry ring for an existing fire-and-forget record bearing a retry mark:
 # while config/wait-no-turns is present, the due action after one grace period
@@ -349,7 +348,8 @@ fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
 # Returns 0 rang, 1 skipped because the composer PROVENLY holds pending text
 # other than our own doorbell (the watcher re-rings later), 2 the backend send
 # failed, 3 skipped because the endpoint is positively dead or missing (nothing
-# typed; recovery owns the record). No return value is delivery proof; the
+# typed; recovery owns the record), 4 skipped because the record was read or
+# handled. No return value is delivery proof; the
 # worker's read receipt is independent of doorbell submission.
 # The skip is deliberately narrow: only an exact `pending` verdict can defer,
 # because there our Enter could submit someone's real half-typed content.
@@ -362,10 +362,11 @@ fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
 # rather than skipped; skipping it would block every later ring. On both paths
 # a lost first Enter gets one confirmed retry.
 fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
-  local backend=$1 target=$2 rec=$3 label=${4:-} line cstate verdict
+  local backend=$1 target=$2 rec=$3 label=${4:-} line cstate verdict rc=0
   case "$(fm_backend_agent_state "$backend" "$target" 2>/dev/null || true)" in
     dead|missing) return 3 ;;
   esac
+  fm_task_inbox_delivery_pending "$rec" || return 4
   if ! line=$(fm_task_inbox_doorbell_line "$rec"); then
     return 2
   fi
@@ -377,10 +378,12 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
         fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 1
       fi
       [ "$(fm_backend_busy_state "$backend" "$target" 2>/dev/null)" != busy ] || return 1
-      fm_backend_send_key "$backend" "$target" Enter "$label" >/dev/null 2>&1 || return 2
+      fm_backend_send_key "$backend" "$target" Enter "$label" \
+        fm_task_inbox_delivery_pending "$rec" >/dev/null 2>&1 || return "$(( $? == 4 ? 4 : 2 ))"
       sleep 0.3
       fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 0
-      fm_backend_send_key "$backend" "$target" Enter "$label" >/dev/null 2>&1 || return 2
+      fm_backend_send_key "$backend" "$target" Enter "$label" \
+        fm_task_inbox_delivery_pending "$rec" >/dev/null 2>&1 || return "$(( $? == 4 ? 4 : 2 ))"
       return 0
       ;;
   esac
@@ -388,9 +391,10 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
   # steps, so an agent exiting after the liveness check could leave a bare
   # shell only a suffix; the `: ` prefix protects complete lines only. Do not
   # add process-bound atomic delivery here unless an incident reopens this.
-  if ! verdict=$(fm_backend_send_text_submit "$backend" "$target" "$line" 2 0.4 0.3 "$label" 2>/dev/null); then
-    return 2
-  fi
+  verdict=$(fm_backend_send_text_submit "$backend" "$target" "$line" 2 0.4 0.3 "$label" \
+    fm_task_inbox_delivery_pending "$rec" 2>/dev/null) || rc=$?
+  [ "$rc" -ne 4 ] || return 4
+  [ "$rc" -eq 0 ] || return 2
   # The verdict is read only to report a failed keystroke; every other value
   # (empty, pending, unknown, ...) is deliberately ignored, never proof.
   [ "$verdict" != send-failed ] || return 2
@@ -425,12 +429,14 @@ fm_task_inbox_has_read_receipt() {  # <record-path>
   [ -f "${1%/*}/handled/${1##*/}.read" ]
 }
 
+fm_task_inbox_delivery_pending() {  # <record-path>
+  [[ "${1%/*}" != */handled ]] && [ -f "$1" ] && ! fm_task_inbox_has_read_receipt "$1"
+}
+
 fm_task_inbox_clear_pending_receipts() {  # <state-dir> <task-id>
   local dir rec
   dir=$(fm_task_inbox_dir "$1" "$2")
   [ ! -L "$dir" ] && [ ! -L "$dir/handled" ] || return 1
-  [ -d "$dir" ] || return 0
-  rm -f -- "$dir/.ring-state" "$dir/.busy-state" "$dir/.escalated" || return 1
   [ -d "$dir/handled" ] || return 0
   for rec in "$dir"/*.msg; do
     [ -f "$rec" ] && [ ! -L "$rec" ] || continue
