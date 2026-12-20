@@ -447,31 +447,15 @@ fm_task_inbox_clear_pending_receipts() {  # <state-dir> <task-id>
 }
 
 # Oldest escalation-tracked unhandled record, or fail when none is pending.
-fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id>
+fm_task_inbox_oldest_unhandled() {  # <state-dir> <task-id> [unread]
   local dir best='' best_n=0 f n
   dir=$(fm_task_inbox_dir "$1" "$2")
   for f in "$dir"/*.msg; do
     [ -e "$f" ] || continue
     fm_task_inbox_is_fire_and_forget "$f" && continue
-    n=$(fm_task_inbox_seq_of "${f##*/}") || continue
-    if [ -z "$best" ] || [ "$n" -lt "$best_n" ]; then
-      best=$f
-      best_n=$n
+    if [ "${3:-}" = unread ] && fm_task_inbox_has_read_receipt "$f"; then
+      continue
     fi
-  done
-  [ -n "$best" ] || return 1
-  printf '%s' "$best"
-}
-
-# Oldest escalation-tracked unhandled record without a read receipt, or fail
-# when none is pending.
-fm_task_inbox_oldest_unread() {  # <state-dir> <task-id>
-  local dir best='' best_n=0 f n
-  dir=$(fm_task_inbox_dir "$1" "$2")
-  for f in "$dir"/*.msg; do
-    [ -e "$f" ] || continue
-    fm_task_inbox_is_fire_and_forget "$f" && continue
-    fm_task_inbox_has_read_receipt "$f" && continue
     n=$(fm_task_inbox_seq_of "${f##*/}") || continue
     if [ -z "$best" ] || [ "$n" -lt "$best_n" ]; then
       best=$f
@@ -529,7 +513,7 @@ fm_task_inbox_clear_retry() {  # <state-dir> <task-id> <record-path>
 fm_task_inbox_due_action() {  # <state-dir> <task-id>
   local dir oldest base esc now grace max ladder rec_base count last
   dir=$(fm_task_inbox_dir "$1" "$2")
-  if ! oldest=$(fm_task_inbox_oldest_unread "$1" "$2"); then
+  if ! oldest=$(fm_task_inbox_oldest_unhandled "$1" "$2" unread); then
     rm -f "$dir/.ring-state" "$dir/.busy-state" 2>/dev/null || true
     if ! fm_task_inbox_oldest_unhandled "$1" "$2" >/dev/null; then
       rm -f "$dir/.escalated" 2>/dev/null || true

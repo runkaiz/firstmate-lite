@@ -3438,7 +3438,7 @@ fm_backend_herdr_composer_content() {  # <target>
 # is the same proof for one fast burst: Claude collapses that burst into the
 # placeholder and expands it on submit. A shorter literal suffix, or a placeholder followed by a literal
 # remainder, is the head-truncation shape and is not proof.
-fm_backend_herdr_composer_payload_shown() {  # <text> <after>
+fm_backend_herdr_composer_payload_shown() {  # <text> <after> [exact]
   local text=$1 after=$2 literal
   fm_composer_normalize_spaces_var text
   fm_composer_normalize_spaces_var after
@@ -3448,6 +3448,7 @@ fm_backend_herdr_composer_payload_shown() {  # <text> <after>
   after=${after//$'\xE2\x81\xA3'/}
   [ -n "$text" ] && [ -n "$after" ] || return 1
   [ "$after" = "$text" ] && return 0
+  [ "${3:-}" != exact ] || return 1
   literal=$after
   while [[ $literal =~ \[Pastedtext#[0-9]+(\+[0-9]+lines?)?\] ]]; do
     literal=${literal/"${BASH_REMATCH[0]}"/}
@@ -3474,7 +3475,7 @@ fm_backend_herdr_composer_clear() {  # <target> <text>
   return 1
 }
 
-fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-type-command...]
+fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-delivery-command...]
   local target=$1 text=$2 retries=$3 sleep_s=$4 settle=$5 i=0 verdict baseline confirm_sleep send_rc=0
   local raw_status footer_baseline='' allow_rendered=0 enter_sent=0 identity proof=0 content
   fm_backend_herdr_parse_target "$target" || { printf 'unknown'; return 0; }
@@ -3499,6 +3500,9 @@ fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep>
   if [ "$proof" = 1 ]; then
     if ! content=$(fm_backend_herdr_composer_content "$target") \
       || ! fm_backend_herdr_composer_payload_shown "$text" "$content"; then
+      if [ "$#" -ge 7 ] && ! "${@:7}"; then
+        return 4
+      fi
       if fm_backend_herdr_composer_clear "$target" "$text"; then
         printf 'send-failed'
       else
@@ -3518,7 +3522,15 @@ fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep>
     footer_baseline=$(fm_backend_herdr_rendered_busy_state "$target")
   fi
   while :; do
-    if fm_backend_herdr_send_key "$target" Enter; then
+    send_rc=0
+    fm_backend_herdr_send_key "$target" Enter "${@:7}" || send_rc=$?
+    if [ "$send_rc" -eq 4 ]; then
+      if content=$(fm_backend_herdr_composer_content "$target") \
+        && fm_backend_herdr_composer_payload_shown "$text" "$content" exact; then
+        fm_backend_herdr_composer_clear "$target" "$text" || true
+      fi
+      return 4
+    elif [ "$send_rc" -eq 0 ]; then
       enter_sent=1
     elif [ "$enter_sent" -eq 0 ]; then
       i=$((i + 1))

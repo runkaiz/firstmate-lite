@@ -259,20 +259,32 @@ make_composer_stub() {  # <dir> <harness>
 #!/usr/bin/env bash
 set -u
 STATE="${0%/*}/.herdr-state.json"
+deliver_receipt() {
+  [ "${FM_FAKE_RECEIPT_AT:-}" = "$1" ] || return 0
+  : > "$FM_FAKE_RECEIPT"
+  if [ -n "${FM_FAKE_REPLACEMENT_DRAFT:-}" ]; then
+    printf '%s' "$FM_FAKE_REPLACEMENT_DRAFT" > "$FM_FAKE_COMPOSER"
+  fi
+}
 case "${1:-} ${2:-}" in
   "pane send-text")
     printf '%s' "${4:-}" >> "$FM_FAKE_COMPOSER"
+    deliver_receipt type
     exit 200 ;;
   "pane send-keys")
-    if [ "${4:-}" = enter ]; then
-      drops=$(cat "$FM_FAKE_DROP_ENTERS" 2>/dev/null || echo 0)
-      if [ "$drops" -gt 0 ]; then
-        echo $((drops - 1)) > "$FM_FAKE_DROP_ENTERS"
-      elif [ -s "$FM_FAKE_COMPOSER" ]; then
-        printf 'SUBMIT: %s\n' "$(cat "$FM_FAKE_COMPOSER")" >> "$FM_SEND_LOG"
-        : > "$FM_FAKE_COMPOSER"
-      fi
-    fi
+    case "${4:-}" in
+      enter)
+        drops=$(cat "$FM_FAKE_DROP_ENTERS" 2>/dev/null || echo 0)
+        if [ "$drops" -gt 0 ]; then
+          echo $((drops - 1)) > "$FM_FAKE_DROP_ENTERS"
+          deliver_receipt retry
+        elif [ -s "$FM_FAKE_COMPOSER" ]; then
+          printf 'SUBMIT: %s\n' "$(cat "$FM_FAKE_COMPOSER")" >> "$FM_SEND_LOG"
+          : > "$FM_FAKE_COMPOSER"
+        fi
+        ;;
+      ctrl+u) : > "$FM_FAKE_COMPOSER" ;;
+    esac
     exit 200 ;;
 esac
 screen="${0%/*}/.composer-screen"
@@ -952,6 +964,40 @@ test_watcher_receipt_during_check() {
   pass "watcher: $mode accounts for a receipt written after candidate selection"
 }
 
+test_watcher_receipt_after_typing() {
+  local receipt_at=$1 draft=$2 harness=$3 dir state rec receipt composer
+  dir=$(setup_watch_case "late-typed-$receipt_at-$harness-${draft:+replaced}")
+  state="$dir/state"
+  composer="$dir/composer"
+  make_composer_stub "$dir" "$harness"
+  fm_test_write_herdr_meta "$state/t1.meta" t1 "kind=ship" "harness=$harness"
+  mkdir "$dir/config"
+  : > "$composer"
+  : > "$dir/send.log"
+  if [ "$receipt_at" = retry ]; then
+    rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "retry instruction" fire-and-forget)
+    inbox_lib "$state" fm_task_inbox_mark_retry "$state" t1 "$rec"
+    : > "$dir/config/wait-no-turns"
+    printf '1\n' > "$dir/drops"
+  else
+    rec=$(inbox_lib "$state" fm_task_inbox_write "$state" t1 "tracked instruction")
+    printf '0\n' > "$dir/drops"
+  fi
+  receipt="${rec%/*}/handled/${rec##*/}.read"
+  FM_CONFIG_OVERRIDE="$dir/config" FM_FAKE_COMPOSER="$composer" \
+    FM_FAKE_COMPOSER_HARNESS="$harness" FM_FAKE_DROP_ENTERS="$dir/drops" \
+    FM_FAKE_RECEIPT_AT="$receipt_at" FM_FAKE_RECEIPT="$receipt" FM_FAKE_REPLACEMENT_DRAFT="$draft" \
+    busy_steer_check "$dir" "$(idle_capture "$dir")" \
+    || fail "$receipt_at watcher check failed: $(cat "$dir/check.out")"
+  [ -f "$receipt" ] && [ -f "$rec" ] || fail "$receipt_at did not receipt a still-pending record"
+  [ ! -s "$dir/send.log" ] || fail "$receipt_at submitted a draft after the receipt"
+  [ "$(cat "$composer")" = "$draft" ] || fail "$receipt_at mishandled the staged composer content"
+  [ ! -e "${rec%/*}/.ring-state" ] || fail "$receipt_at advanced the ladder after cancellation"
+  [ ! -e "${rec%/*}/.retry-ring" ] || fail "$receipt_at left the canceled retry due"
+  [ ! -s "$state/.wake-queue" ] || fail "$receipt_at queued a wake after cancellation"
+  pass "watcher: $harness suppresses Enter on a receipt at $receipt_at and preserves unrelated text"
+}
+
 claude_busy_case() {  # <name>
   local dir
   dir=$(setup_watch_case "$1")
@@ -1475,6 +1521,10 @@ test_watcher_receipt_during_check ring-preflight
 test_watcher_receipt_during_check retry-preflight
 test_watcher_receipt_during_check pending-current
 test_watcher_receipt_during_check pending-legacy
+test_watcher_receipt_after_typing type '' claude
+test_watcher_receipt_after_typing retry '' agy
+test_watcher_receipt_after_typing type 'captain draft' claude
+test_watcher_receipt_after_typing retry '[Pasted text #1]' agy
 test_watcher_busy_budget_resets_on_ring_and_ack
 test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget
