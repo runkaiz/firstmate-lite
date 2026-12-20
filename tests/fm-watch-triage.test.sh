@@ -1417,24 +1417,24 @@ test_turn_ended_not_working_surfaced() {
   pass "a bare turn-end whose crew is not provably working is surfaced (the swallowed-finish fix)"
 }
 
-test_working_note_not_working_surfaced() {
-  local dir state fakebin out drain_out status_file pid
-  dir=$(make_case working-note-stopped); state="$dir/state"; fakebin="$dir/fakebin"
-  out="$dir/watch.out"; drain_out="$dir/drain.out"
-  status_file="$state/task.status"
-  printf 'working: compiling step 2\n' > "$status_file"
-  # A non-no-mistakes crew (no run) whose pane went idle: fm-crew-state falls back
-  # to the stale working: status-log line. That is NOT positive evidence, so the
-  # wake must surface - these users must never be left hanging.
-  export FM_FAKE_CREW_STATE='state: working · source: status-log · working: compiling step 2'
-  watch_bg "$state" "$fakebin" "$out"
-  pid=$!
-  wait_for_exit "$pid" 100 || fail "watcher did not surface a working: note whose crew has no running pipeline and an idle pane"
-  grep -F "signal: $status_file" "$out" >/dev/null || fail "watcher did not print the surfaced working: signal"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2>/dev/null || fail "drain after the surfaced working: note failed"
-  grep "$(printf '\tsignal\t')" "$drain_out" | grep -F "$status_file" >/dev/null || fail "surfaced working: note was not queued"
-  [ -s "$state/.seen-task_status" ] || fail "surfaced working: note did not advance its .seen-* suppressor"
-  pass "a no-verb working: note whose crew is idle with no running pipeline is surfaced"
+test_free_text_progress_surfaces() {
+  command -v jq >/dev/null 2>&1 || { pass "free-text progress test skipped without jq"; return; }
+  local dir state fakebin out pid scenario
+  for scenario in prose mixed; do
+    context_case "$scenario-progress"
+    printf 'idle\n' > "$state/native-agent"
+    printf 'Migration stopped on expired credentials\n' >> "$state/native.status"
+    if [ "$scenario" = mixed ]; then
+      printf 'working: checking the next step\n' >> "$state/native.status"
+    fi
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 \
+      'FM_FAKE_CREW_STATE=state: idle · source: pane · idle worker'
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "$scenario status span was absorbed"; }
+    assert_grep "signal: $state/native.status" "$out" "$scenario status span did not surface"
+    clear_rotation_stubs
+  done
+  pass 'free-text status surfaces on an idle worker even with later routine progress in the same span'
 }
 
 test_self_announced_close_does_not_rewake_but_next_note_does() {
@@ -1901,9 +1901,11 @@ test_agy_background_step_defers_idle_inbox_escalation() {
     rec=$(fm_task_inbox_write "$2" native "please continue") || exit 1
     for n in 1 2 3; do fm_task_inbox_record_ring "$2" native "$rec" || exit 1; done
   ' _ "$ROOT" "$state" || fail 'could not stage the exhausted Antigravity inbox ladder'
-  printf '? for shortcuts\n● [13:23:15] checking the build running\n' > "$state/native-screen"
+  printf '%s\n' '>' '──── ctx 4% ──' '● [13:23:15] checking the build running' \
+    '────────' '? for shortcuts' > "$state/native-screen"
   FM_TASK_INBOX_GRACE_SECS=0 expect_context_silent "$state" "$fakebin" "$out" 'Antigravity background step'
-  printf '? for shortcuts\n' > "$state/native-screen"
+  printf '%s\n' '- [13:23:15] migration still running' '────────' '>' \
+    '──── ctx 4% ──' '? for shortcuts' > "$state/native-screen"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_TASK_INBOX_GRACE_SECS=0
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail 'an idle Antigravity worker never escalated'; }
@@ -2208,6 +2210,45 @@ test_routine_progress_is_absorbed() {
   done
   clear_rotation_stubs
   pass 'status-only working and resolved progress from a worker without busy proof is absorbed'
+}
+
+test_routine_progress_and_claude_stop_are_absorbed_together() {
+  command -v jq >/dev/null 2>&1 || { pass "coalesced progress test skipped without jq"; return; }
+  local dir state fakebin out pid line
+  context_case routine-progress-stop
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_arm "$state" native
+  for line in 'working: checking the rollout' 'resolved: the preflight passed'; do
+    claude_turn_start "$state" native
+    printf '%s\n' "$line" >> "$state/native.status"
+    "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+      --source claude-hook --event stop --notify-turn-end || fail 'could not publish the current Stop'
+    expect_context_silent "$state" "$fakebin" "$out" "$line with a current Stop"
+    [ "$(cat "$state/.seen-native_turn-ended")" = "$(seen_sig "$state/native.turn-ended")" ] \
+      || fail "the Stop coalesced with '$line' was not consumed"
+  done
+  claude_turn_start "$state" native
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail 'could not publish a bare Stop'
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'a bare current Stop borrowed already-classified progress'; }
+  assert_grep "signal: $state/native.turn-ended" "$out" 'the bare current Stop did not surface'
+  clear_rotation_stubs
+  context_case routine-progress-stale-stop
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_arm "$state" native
+  claude_turn_start "$state" native
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail 'could not publish a Stop before replacement'
+  claude_turn_arm "$state" native
+  printf 'working: reviewing local changes\n' >> "$state/native.status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'routine progress incorrectly vouched for a stale Stop'; }
+  assert_grep "$state/native.turn-ended" "$out" 'a stale Stop without rotation attribution did not surface'
+  clear_rotation_stubs
+  pass 'routine progress absorbs a coalesced current Claude Stop while bare and unattributed Stops surface'
 }
 
 # A status log only grows: a long-lived task's status log can pass a megabyte
@@ -3387,7 +3428,7 @@ test_pi_family_inner_turn_end_after_done_surfaces
 test_turn_end_trailing_done_exceptions_surface
 test_turn_end_after_explicit_typed_followup_surfaces
 test_turn_ended_not_working_surfaced
-test_working_note_not_working_surfaced
+test_free_text_progress_surfaces
 test_self_announced_close_does_not_rewake_but_next_note_does
 test_self_announced_close_after_open_decisions_fold_does_not_rewake
 test_folded_worker_decision_without_home_append_still_wakes
@@ -3414,6 +3455,7 @@ test_watcher_context_discards_raced_generation
 test_watcher_context_discards_finished_worker
 test_context_busy_probe_is_passive
 test_routine_progress_is_absorbed
+test_routine_progress_and_claude_stop_are_absorbed_together
 clear_rotation_stubs
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append

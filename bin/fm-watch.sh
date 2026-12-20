@@ -1164,10 +1164,11 @@ EOF
 # decision-owned classes defined by the status-span contract. Stale and
 # heartbeat rows retain their existing eligibility rules.
 signal_files_actionable() {  # <status-file> ...
-  local f task record rest endpoint ident needs_decision notification_events rotation_events gen rc found=1
+  local f task record rest endpoint ident needs_decision notification_events rotation_events routine gen rc found=1
   FM_STATUS_NOTIFICATIONS=''
   FM_SIGNAL_SURFACE_ENDPOINTS=''
   FM_SIGNAL_NEEDS_DECISION_FILES=''
+  FM_SIGNAL_ROUTINE_STATUS_FILES=''
   for f in "$@"; do
     case "$f" in *.status) ;; *) continue ;; esac
     [ -e "$f" ] || [ -L "$f" ] || continue
@@ -1175,7 +1176,7 @@ signal_files_actionable() {  # <status-file> ...
     gen=$(context_rotation_generation "$STATE/$task.meta")
     record=''; needs_decision=0
     status_span_first_actionable_record "$f" \
-      "$(fm_wake_signal_seen_size "$STATE" "$f")" record needs_decision notification_events rotation_events
+      "$(fm_wake_signal_seen_size "$STATE" "$f")" record needs_decision notification_events rotation_events routine
     rc=$?
     [ "$rc" -eq 1 ] && [ -z "$record" ] && continue
     if [ "$rc" -eq 2 ]; then
@@ -1189,6 +1190,9 @@ signal_files_actionable() {  # <status-file> ...
     context_rotation_signal_events "$task" "$gen" "$rotation_events"
     endpoint=${record%%$'\t'*}; rest=${record#*$'\t'}; ident=${rest%%$'\t'*}
     FM_SIGNAL_SURFACE_ENDPOINTS="${FM_SIGNAL_SURFACE_ENDPOINTS}${f}"$'\t'"${endpoint}"$'\t'"${ident}"$'\n'
+    if [ "$routine" -eq 1 ]; then
+      FM_SIGNAL_ROUTINE_STATUS_FILES="$FM_SIGNAL_ROUTINE_STATUS_FILES $f"
+    fi
     if [ "$needs_decision" -eq 1 ]; then
       FM_SIGNAL_NEEDS_DECISION_FILES="${FM_SIGNAL_NEEDS_DECISION_FILES} ${f}"
     fi
@@ -1810,7 +1814,7 @@ EOF
     # only the per-row payload changes.
     # shellcheck disable=SC2086  # same space-separated status-path list
     if [ "$signal_actionable" -eq 0 ] \
-      || ! signal_crew_absorbable $files; then
+      || ! FM_SIGNAL_PENDING="$pending" signal_crew_absorbable $files; then
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         file_reason="$reason"

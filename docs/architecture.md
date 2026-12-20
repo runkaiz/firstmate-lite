@@ -28,16 +28,17 @@ After successful outcome publication, the watcher immediately delivers the emitt
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
 A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task cleanup.
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns synchronous acknowledgement, poll publication, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
-Signals without an actionable event, such as routine `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence or reported routine status-only progress.
+Signals without an actionable event, such as routine `working:` and `paused:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence or reported routine progress.
 `bin/fm-crew-state.sh` supplies three forms of evidence: a currently attributed active no-mistakes step, an exact busy verdict from the semantic busy-state contract, or a ship or scout's current declared `paused:` wait.
 The reader requires an `idle` or `done` Herdr activity verdict and no open decision before reporting a declared pause.
-A Claude Code ship or scout can also supply evidence from its normal Stop hook, which writes the idle record before touching the turn-end marker.
+A Claude Code ship or scout can also supply evidence from its normal Stop hook, which writes the idle record before recording the generation-tagged turn-end marker.
 For a turn-end with no new status signal for that task, the watcher can absorb the wake when the latest `done:` was already classified, falls within that recorded turn, and precedes the marker by at most ten minutes.
 The task must have no open decision and no steer at or after the `done:` append.
 This trailing-`done:` rule applies only to Claude Code.
 A Claude Code turn-end can also be absorbed, including alongside a benign status update, when Herdr shows the worker is idle, no decision is open, and `fm_backend_background_wait` in [`bin/fm-backend.sh`](../bin/fm-backend.sh) finds background work from that turn.
 If an old shell exits and a new shell replaces it without increasing the footer count, a yield within the two-second process margin still wakes firstmate because the remaining evidence cannot distinguish the new shell from older work or Stop-hook helpers.
-A ship or scout's status-only batch whose status declares no wait is routine progress, such as `working:` or `resolved:` lines, and is absorbed without busy evidence, because a worker without turn-end hooks may not prove itself busy.
+When a ship or scout has no declared wait, a new status span containing only `working:` and `resolved:` lines is absorbed without busy evidence.
+The same rule covers a current Claude Code Stop in that batch.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
 These reminders name the dependency or decision owner.

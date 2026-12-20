@@ -323,8 +323,45 @@ fm_busy_agy_tail_busy() {
 # is working-on-a-background-step evidence, never a running foreground turn:
 # a doorbell typed then starts a turn rather than queueing.
 fm_busy_agy_tail_background() {
-  grep -v '^[[:space:]]*$' | tail -12 \
-    | grep -qE '^[[:space:]]*[^[:space:][:alnum:]]+[[:space:]]+\[[0-9]{2}:[0-9]{2}:[0-9]{2}\][[:space:]].*[[:space:]]running[[:space:]]*$'
+  fm_busy_agy_footer background
+}
+
+fm_busy_agy_footer() {  # [background]
+  awk -v mode="${1:-context}" '
+    /^[[:blank:]]*>([[:blank:]]|$)/ {
+      composer = 1; rule = ""; status = ""; next
+    }
+    /^[[:blank:]]*────(─)* ctx [0-9]+% ─(─)*[[:blank:]]*$/ {
+      rule = composer ? $0 : ""
+      composer = panel = running = 0
+      status = ""
+      next
+    }
+    rule != "" && status == "" && panel < 2 &&
+      /^[[:blank:]]*[^[:blank:][:alnum:]]+[[:blank:]]+\[[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\][[:blank:]]/ {
+      panel = 1
+      if ($0 ~ /^[[:blank:]]*●[[:blank:]].*[[:blank:]]running[[:blank:]]*$/) running = 1
+      next
+    }
+    /^[[:blank:]]*────(─)*[[:blank:]]*$/ {
+      if (rule != "" && panel == 1) { panel = 2; next }
+      composer = 0; rule = ""; next
+    }
+    NF && rule != "" {
+      if (panel == 1 || (status != "" && status !~ /^[[:blank:]]*press esc again to browse or rewind[[:blank:]]*$/))
+        rule = ""
+      status = $0
+    }
+    END {
+      valid = rule != "" && panel != 1 &&
+        status ~ /^[[:blank:]]*(\? for shortcuts|esc to cancel|[Pp]ress up to edit queued messages|auto ·)/
+      if (mode == "background") exit !(valid && panel == 2 && running)
+      if (valid) {
+        sub(/^.* ctx /, "", rule)
+        sub(/%.*/, "", rule)
+        print rule
+      }
+    }'
 }
 
 # --- launch-prompt signatures (fm_busy_launch_prompt_parked) ----------------

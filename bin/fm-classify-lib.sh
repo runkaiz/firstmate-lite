@@ -2336,10 +2336,13 @@ _fm_status_open_decision_origins() {  # <status-file> [<kind>]
 }
 
 # The optional events output preserves each surviving event on its own line.
-status_span_first_actionable_record() {  # <status-file> <start-offset> [record-var] [needs-decision-var] [events-var] [rotation-var]
+# The routine output is 1 only when every nonblank line is working: or resolved:.
+status_span_first_actionable_record() {  # <status-file> <start-offset> [record-var] [needs-decision-var] [events-var] [rotation-var] [routine-var]
   local f=$1 start=${2:-0} output_var=${3-} needs_var=${4-} size ident cur_ident scratch chunk_file result
   local events_var=${5-} _fm_span_events='' rotation_var=${6-} _fm_span_rotation='' rotation_event epoch
+  local routine_var=${7-} routine_seen=0 routine_only=1 routine_line routine_verb
   local line verb key origins='' folded=0 rc=1 failed=0 line_number=0 live_line='' events='' _line _key _fm_span_needs_decision=0
+  [ -z "$routine_var" ] || printf -v "$routine_var" '%s' 0
   [ -z "$rotation_var" ] || printf -v "$rotation_var" '%s' ''
   [ -z "$events_var" ] || printf -v "$events_var" '%s' ''
   [ -e "$f" ] || { [ -L "$f" ] && return 2; return 1; }
@@ -2372,6 +2375,14 @@ status_span_first_actionable_record() {  # <status-file> <start-offset> [record-
   while IFS= read -r line || [ -n "$line" ]; do
     line_number=$((line_number + 1))
     case "$line" in *[![:space:]]*) ;; *) continue ;; esac
+    if [ -n "$routine_var" ] && [ "$routine_only" -eq 1 ]; then
+      _fm_status_unstamped "$line" routine_line
+      status_line_verb "$routine_line" routine_verb
+      case "$routine_verb:$routine_line" in
+        working:*:*|resolved:*:*) routine_seen=1 ;;
+        *) routine_only=0 ;;
+      esac
+    fi
     if [ -n "$rotation_var" ] && [[ "$line" == *"context rotation"* ]]; then
       rotation_event=$(status_context_rotation_event "$line")
       if [ -n "$rotation_event" ]; then
@@ -2436,6 +2447,9 @@ EOF
   done < "$chunk_file"
   rm -f "$chunk_file"
   [ "$failed" -eq 0 ] || return 2
+  if [ -n "$routine_var" ] && [ "$routine_seen" -eq 1 ] && [ "$routine_only" -eq 1 ]; then
+    printf -v "$routine_var" '%s' 1
+  fi
   [ -z "$rotation_var" ] || printf -v "$rotation_var" '%s' "$_fm_span_rotation"
   [ -z "$events_var" ] || printf -v "$events_var" '%s' "$_fm_span_events"
   if [ "$rc" -eq 0 ]; then result="${size}"$'\t'"${ident}"$'\t'"${events}"; else result="${size}"$'\t'"${ident}"; fi
@@ -2527,11 +2541,8 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 #   - the batch carries its turn-end and the idle worker is still waiting on
 #     background work it started during that turn
 #     (crew_background_wait_evidence);
-#   - for a ship or scout, the batch carries only its status change, not a
-#     turn-end, and its status declares no wait: routine progress (working:,
-#     resolved:, or prose, since the caller already found no captain-relevant
-#     event or captain hold) that never needs the supervisor by itself. A
-#     declared wait absorbs only through the live paused verdict above.
+#   - a ship or scout with no declared wait appended only working: or resolved:
+#     lines in its newly classified span, optionally with a current Claude Stop.
 # The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
 # when no decision the fold holds is open and Herdr activity reads idle or done,
 # and because the watcher's stale path keeps rechecking a declared wait
@@ -2569,32 +2580,55 @@ signal_crew_absorbable() {  # <file> ...
         ;;
     esac
     case "$all" in
-      *" $dir/$task.turn-ended "*) ;;
-      *" $dir/$task.status "*)
-        [ -f "$dir/$task.meta" ] || return 1
-        case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
-        ! status_is_paused_or_captain_held "$(status_declared_wait_line "$dir/$task.status")" || return 1
-        continue
-        ;;
-      *) return 1 ;;
-    esac
-    case "$all" in
-      *" $dir/$task.status "*) ;;
-      *)
-        if signal_turn_end_trails_done "$dir" "$task"; then
-          FM_SIGNAL_DONE_TRAILING_TASKS="${FM_SIGNAL_DONE_TRAILING_TASKS:+$FM_SIGNAL_DONE_TRAILING_TASKS }$task"
+      *" $dir/$task.turn-ended "*)
+        case "$all" in
+          *" $dir/$task.status "*) ;;
+          *)
+            if signal_turn_end_trails_done "$dir" "$task"; then
+              FM_SIGNAL_DONE_TRAILING_TASKS="${FM_SIGNAL_DONE_TRAILING_TASKS:+$FM_SIGNAL_DONE_TRAILING_TASKS }$task"
+              continue
+            fi
+            ;;
+        esac
+        if crew_background_wait_evidence "$dir" "$task" >/dev/null; then
+          FM_SIGNAL_BACKGROUND_WAIT_TASKS="${FM_SIGNAL_BACKGROUND_WAIT_TASKS:+$FM_SIGNAL_BACKGROUND_WAIT_TASKS }$task"
           continue
         fi
         ;;
     esac
-    if crew_background_wait_evidence "$dir" "$task" >/dev/null; then
-      FM_SIGNAL_BACKGROUND_WAIT_TASKS="${FM_SIGNAL_BACKGROUND_WAIT_TASKS:+$FM_SIGNAL_BACKGROUND_WAIT_TASKS }$task"
-      continue
-    fi
+    case " ${FM_SIGNAL_ROUTINE_STATUS_FILES:-} " in
+      *" $dir/$task.status "*)
+        [ -f "$dir/$task.meta" ] || return 1
+        case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
+        ! status_is_paused_or_captain_held "$(status_declared_wait_line "$dir/$task.status")" || return 1
+        case "$all" in
+          *" $dir/$task.turn-ended "*) signal_progress_stop_is_current "$dir" "$task" || return 1 ;;
+        esac
+        continue
+        ;;
+    esac
     return 1
   done
   [ -n "$seen" ] || return 1
   return 0
+}
+
+signal_progress_stop_is_current() {  # <state-dir> <task>
+  local dir=$1 task=$2 turnf="$1/$2.turn-ended" harness gen sig path captured='' ended
+  harness=$(fm_meta_get "$dir/$task.meta" harness)
+  case "$harness" in claude*) ;; *) return 1 ;; esac
+  while IFS=$'\t' read -r _ sig path; do
+    [ "$path" != "$turnf" ] || captured=$sig
+  done <<< "${FM_SIGNAL_PENDING:-}"
+  [ -n "$captured" ] || return 1
+  gen=$(fm_busy_current_gen "$dir" "$task") || return 1
+  case "$captured" in
+    "claude-stop:$gen:"*) return 0 ;;
+    claude-stop:*) return 1 ;;
+  esac
+  [ "$(fm_wake_signal_sig "$turnf")" = "$captured" ] || return 1
+  ended=$(fm_busy_time_us "$turnf") || return 1
+  fm_busy_stopped_turn "$dir" "$task" "$harness" "$ended" >/dev/null
 }
 
 # See docs/architecture.md for the trailing-completion wake policy.

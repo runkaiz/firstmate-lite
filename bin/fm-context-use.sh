@@ -48,34 +48,6 @@ parse_claude() {
     | sed -nE 's/^(.*[|])?[[:space:]]*ctx ([0-9]+)%[[:space:]]*([|].*)?$/\2/p'
 }
 
-# A background-task panel (`● [HH:MM:SS] <command> running` rows closed by a
-# plain rule) may sit between the closing rule and the status row.
-parse_agy() {
-  awk '
-    /^[[:blank:]]*>([[:blank:]]|$)/ { composer = 1; rule = ""; tasks = 0; next }
-    /^[[:blank:]]*────(─)* ctx [0-9]+% ─(─)*[[:blank:]]*$/ {
-      rule = composer ? $0 : ""
-      below = 0
-      tasks = 0
-      composer = 0
-      next
-    }
-    rule != "" && !below && /^[[:blank:]]*[^[:blank:][:alnum:]]+[[:blank:]]+\[[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\][[:blank:]]/ {
-      tasks = 1
-      next
-    }
-    /^[[:blank:]]*────(─)*[[:blank:]]*$/ {
-      if (tasks && rule != "" && !below) { tasks = 0; next }
-      composer = 0; rule = ""; next
-    }
-    NF && rule != "" {
-      if (below++ && status !~ /^[[:blank:]]*press esc again to browse or rewind[[:blank:]]*$/) rule = ""
-      status = $0
-    }
-    END { if (status ~ /^[[:blank:]]*(\? for shortcuts|esc to cancel|[Pp]ress up to edit queued messages|auto ·)/) print rule }' \
-    | sed -nE 's/^[[:blank:]]*────(─)* ctx ([0-9]+)% ─(─)*[[:blank:]]*$/\2/p'
-}
-
 parse_pi_omp() {
   awk 'NF { footer = $0 } END { print footer }' \
     | sed -nE 's/^(.*[[:space:]])?([0-9]+)(\.[0-9]+)?%\/[0-9.]+[kKM]([[:space:]].*)?$/\2/p'
@@ -135,7 +107,7 @@ context_use() {  # <task-id>
           case "$family" in
             codex) value=$(printf '%s\n' "$screen" | parse_codex) ;;
             claude) value=$(printf '%s\n' "$screen" | parse_claude) ;;
-            agy) value=$(printf '%s\n' "$screen" | parse_agy) ;;
+            agy) value=$(printf '%s\n' "$screen" | fm_busy_agy_footer) ;;
             *) value=$(printf '%s\n' "$screen" | parse_pi_omp) ;;
           esac
         fi

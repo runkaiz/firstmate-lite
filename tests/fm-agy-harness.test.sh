@@ -547,10 +547,12 @@ test_agy_background_task_panel() {
   frame=$'  Waiting for step 2 (sleep 25; echo two) to finish.\n────────────────\n>\n──── ctx 4% ──\n  ● [13:23:15] sleep 25; echo two running\n────────────────\n? for shortcuts            auto · Gemini Neon · xhigh · 1 task(s) · /tasks'
   printf '%s\n' "$frame" | fm_busy_agy_tail_background || fail "a running task-panel row must read as a background step"
   printf '%s\n' "$frame" | fm_busy_agy_tail_busy && fail "a background step must not read as a busy turn" || true
-  printf 'echo [13:23:15] job running\n? for shortcuts\n' | fm_busy_agy_tail_background \
-    && fail "worker prose with a timestamp must not read as a background step" || true
-  printf '  ● [13:23:15] sleep 25; echo two finished\n? for shortcuts\n' | fm_busy_agy_tail_background \
-    && fail "a finished task row must not read as a background step" || true
+  printf '%s\n' '- [13:23:15] migration still running' '────────' '>' '──── ctx 4% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_background && fail "a timestamped transcript row above the composer was mistaken for a panel" || true
+  printf '%s\n' '>' '──── ctx 4% ──' '? for shortcuts' '● [13:23:15] job running' \
+    | fm_busy_agy_tail_background && fail "a row below the footer was mistaken for a panel" || true
+  printf '%s\n' '>' '──── ctx 4% ──' '● [13:23:15] job finished' '────────' '? for shortcuts' \
+    | fm_busy_agy_tail_background && fail "a finished task row must not read as a background step" || true
   pass "fm-busy-lib: an agy task-panel running row is background-step evidence, not a busy turn"
 }
 

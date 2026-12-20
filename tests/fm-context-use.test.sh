@@ -31,7 +31,7 @@ fm_test_fake_herdr_from_metas "$FAKEBIN" "$HOME_DIR/state"
 
 read_use() {
   PATH="$FAKEBIN:$PATH" FM_HOME="$HOME_DIR" FM_FAKE_HERDR_SCREEN="$SCREEN" \
-    FM_FAKE_HERDR_LOG="$LOG" "$HELPER" task
+    FM_FAKE_HERDR_LOG="$LOG" "$HELPER" "$@" task
 }
 
 expect_screen() {  # <harness> <expected> <message> <row>...
@@ -77,6 +77,18 @@ test_screen_runtimes() {
     "$RULE" '>' "$RULE" '  ● [13:23:15] sleep 25 running' "$RULE" '? for shortcuts'
   expect_screen other unknown "unrecognized runtime" '  Opus 5.5 | ctx 56% | 7d 17%' "$pi_row"
   pass "screen runtimes report their footer reading or unknown"
+}
+
+test_agy_busy_context_requires_background_panel() {
+  local got
+  use_harness agy
+  printf '%s\n' '>' '──── ctx 4% ──' '● [13:23:15] job running' "$RULE" '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = 4% ] || fail "the background task panel did not permit a busy context reading: $got"
+  printf '%s\n' '- [13:23:15] migration still running' "$RULE" '>' '──── ctx 4% ──' '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = unknown ] || fail "the idle transcript permitted a busy context reading: $got"
+  pass "the Antigravity busy context probe requires a running row inside the task panel"
 }
 
 test_codex_context_comes_from_the_worker_footer() {
@@ -125,5 +137,6 @@ test_gone_endpoint_and_read_only() {
 }
 
 test_screen_runtimes
+test_agy_busy_context_requires_background_panel
 test_codex_context_comes_from_the_worker_footer
 test_gone_endpoint_and_read_only
