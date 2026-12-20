@@ -147,7 +147,7 @@ report_is_current() {  # <generation> <report-epoch>
 
 cmd_start() {  # <task> <percent> [generation] [report-epoch]
   local task=$1 percent=$2 meta="$STATE/$1.meta" statusf="$STATE/$1.status" gen harness backend target
-  local seq floor=0 notes msg out rc inbox now expected_gen sampled
+  local seq floor=0 notes msg out rc now expected_gen sampled
   [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 0
   fm_control_rotation_terminal "$statusf" && return 0
   gen=$(task_generation "$meta")
@@ -186,7 +186,8 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   [ "$(task_generation "$meta")" = "$gen" ] || return 0
   expected_gen=$gen
   [ "$gen" != legacy ] || expected_gen=''
-  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" "$SEND_BIN" "$task" \
+  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" FM_SEND_IDEMPOTENT=0 FM_SEND_PRINT_INBOX_RECORD=1 \
+    "$SEND_BIN" "$task" \
     "Context rotation handoff ($percent% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write concise resume notes at $notes covering findings, decisions, current git state, and exact next steps. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
   rc=$?
   [ -f "$meta" ] && [ "$(task_generation "$meta")" = "$gen" ] || return 0
@@ -195,16 +196,12 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
     escalate "$task" "$percent" "the handoff steer could not be sent ($(printf '%s' "$out" | tail -1))"
     return 0
   fi
-  inbox="$STATE/$task.inbox"
-  # The new record is normally still unread in the root; a handled match is
-  # only the fallback, so an older handoff naming a reused notes path that was
-  # never written cannot be mistaken for this one.
-  msg=$(grep -lF -- "$notes" "$inbox"/*.msg 2>/dev/null | tail -1)
-  [ -n "$msg" ] || msg=$(grep -lF -- "$notes" "$inbox"/handled/*.msg 2>/dev/null | tail -1)
-  msg=${msg##*/}
-  if [ -z "$msg" ]; then
+  local receipt_re='^inbox-record: ([0-9]+\.msg)$'
+  if [[ "${out##*$'\n'}" =~ $receipt_re ]]; then
+    msg=${BASH_REMATCH[1]}
+  else
     record_write "$task" "$gen" escalated "$percent" "$seq" - "$now" || return 1
-    escalate "$task" "$percent" "the handoff steer reported success but no inbox message names $notes"
+    escalate "$task" "$percent" "the handoff steer reported success without its inbox record"
     return 0
   fi
   record_write "$task" "$gen" sent "$percent" "$seq" "$msg" "$now" || return 1
@@ -266,7 +263,7 @@ relaunch_ready() {  # <task> <generation>
     return 0
   fi
   case "$harness" in
-    claude*)
+    claude*|codex*|pi|omp)
       replacement=$(task_generation "$meta")
       tmp="$STATE/$task.rotation-stop.tmp.$$"
       printf '%s %s %s\n' "$gen" "$replacement" "$busy_gen" > "$tmp" &&

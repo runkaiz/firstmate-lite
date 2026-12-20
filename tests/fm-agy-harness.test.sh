@@ -527,6 +527,12 @@ test_agy_busy_tail_survives_losing_one_signal() {
   printf '%s\n' "$queued" | fm_busy_agy_tail_busy || fail "the queued-messages status row alone must read busy"
   printf '%s\n' "$steps" | fm_busy_agy_tail_busy || fail "a multi-step progress row alone must read busy"
   printf '%s\n' "$both" | fm_busy_agy_tail_busy || fail "a frame with both signals must read busy"
+  printf '%s\n' '- 2/6 steps · completed' '>' '──── ctx 66% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_busy && fail "a transcript list item was mistaken for a progress row" || true
+  printf '%s\n' '✻ 2/6 steps · quoted progress' 'The migration finished.' '>' '──── ctx 66% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_busy && fail "a transcript progress glyph away from the composer read busy" || true
+  printf '%s\n' 'Press up to edit queued messages' '>' '──── ctx 66% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_busy && fail "the queue hint in the transcript read busy" || true
   printf 'echo 2/6 steps · done\n? for shortcuts\n>\n' | fm_busy_agy_tail_busy \
     && fail "worker prose naming steps must not read busy" || true
   printf 'notes about queued messages: press up to edit queued messages later\n? for shortcuts\n' | fm_busy_agy_tail_busy \

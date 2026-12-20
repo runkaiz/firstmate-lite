@@ -2000,9 +2000,9 @@ fm_wake_print_deduped() {
 
 fm_wake_signal_sig() {  # <file> -> reported-state signature
   local turn
-  local claude_stop_re='^claude-stop:g[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$'
+  local turn_re='^(claude-stop:g[0-9]+\.[0-9]+\.[0-9]+:[0-9]+|turn-end:[gs][0-9]+\.[0-9]+\.[0-9]+:[0-9]+\.[0-9]+)$'
   if [[ "$1" == *.turn-ended ]] && [ -f "$1" ] &&
-    { IFS= read -r turn < "$1"; } 2>/dev/null && [[ "$turn" =~ $claude_stop_re ]]; then
+    { IFS= read -r turn < "$1"; } 2>/dev/null && [[ "$turn" =~ $turn_re ]]; then
     printf '%s\n' "$turn"
     return 0
   fi

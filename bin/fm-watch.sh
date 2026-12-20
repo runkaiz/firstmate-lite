@@ -816,18 +816,22 @@ context_rotation_signal_events() {  # <task> <generation> <events>
   done <<< "$3"
 }
 
-context_rotation_retired_stop() {  # <turn-ended-file> <captured-signature>
+context_rotation_retired_turn_end() {  # <turn-ended-file> <captured-signature>
   local base=${1##*/} task old replacement busy_gen meta harness ended
   case "$base" in *.turn-ended) task=${base%.turn-ended} ;; *) return 1 ;; esac
   { read -r old replacement busy_gen < "$STATE/$task.rotation-stop"; } 2>/dev/null || return 1
   case "$2" in
-    "claude-stop:$busy_gen:"*) return 0 ;;
-    claude-stop:*) return 1 ;;
+    "claude-stop:$busy_gen:"*|"turn-end:$busy_gen:"*|"turn-end:$old:"*) return 0 ;;
+    claude-stop:*|turn-end:*) return 1 ;;
   esac
   meta="$STATE/$task.meta"
   [ "$old" != "$replacement" ] && [ "$(context_rotation_generation "$meta")" = "$replacement" ] || return 1
   harness=$(fm_meta_get "$meta" harness)
-  case "$harness" in claude*) ;; *) return 1 ;; esac
+  case "$harness" in
+    claude*) ;;
+    codex|pi|omp) return 0 ;;
+    *) return 1 ;;
+  esac
   ended=$(fm_busy_time_us "$1") || return 1
   ! fm_busy_stopped_turn "$STATE" "$task" "$harness" "$ended" >/dev/null
 }
@@ -1796,7 +1800,7 @@ EOF
     files=''
     while IFS=$'\t' read -r sf sig f; do
       [ -n "$sf" ] || continue
-      if context_rotation_retired_stop "$f" "$sig"; then
+      if context_rotation_retired_turn_end "$f" "$sig"; then
         printf '%s' "$sig" > "$sf" || exit 1
         continue
       fi

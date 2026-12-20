@@ -38,7 +38,7 @@ This trailing-`done:` rule applies only to Claude Code.
 A Claude Code turn-end can also be absorbed, including alongside a benign status update, when Herdr shows the worker is idle, no decision is open, and `fm_backend_background_wait` in [`bin/fm-backend.sh`](../bin/fm-backend.sh) finds background work from that turn.
 If an old shell exits and a new shell replaces it without increasing the footer count, a yield within the two-second process margin still wakes firstmate because the remaining evidence cannot distinguish the new shell from older work or Stop-hook helpers.
 When a ship or scout has no declared wait, a new status span containing only `working:` and `resolved:` lines is absorbed without busy evidence.
-The same rule covers a current Claude Code Stop in that batch.
+The same rule covers an attributed current Claude Code, Codex, Pi, or Oh My Pi turn end in that batch.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
 These reminders name the dependency or decision owner.

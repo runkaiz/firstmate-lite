@@ -23,7 +23,7 @@ make_spawn_case() {  # <name> <harness> <id>
   home="$case_dir/home"
   proj="$case_dir/project"
   wt=$(fm_test_native_wt "$home" "$id")
-  fakebin=$(make_spawn_fakebin "$case_dir/fake" pi opencode claude codex gemini)
+  fakebin=$(make_spawn_fakebin "$case_dir/fake" pi omp opencode claude codex gemini)
   fm_test_spawn_home "$home" "$harness"
   fm_test_spawn_project "$proj"
   fm_test_spawn_brief "$home" "$id"
@@ -99,7 +99,7 @@ test_pi_extension_semantic_lifecycle() {
   out=$(classify pi "$id" "$state")
   [ "$out" = "busy fm-spawn" ] || fail "native progress changed semantic state: $out"
   out=$(drive_pi_ext "$ext" turn-end) || fail "turn_end drive failed: $out"
-  [ -f "$state/$id.turn-ended" ] || fail "turn_end no longer touches the notification marker"
+  [ -f "$state/$id.turn-ended" ] || fail "turn_end did not write the notification marker"
   out=$(classify pi "$id" "$state")
   [ "$out" = "busy fm-spawn" ] || fail "turn_end must stay a notification, not a state edge, got '$out'"
 
@@ -152,7 +152,29 @@ test_pi_extension_stale_incarnation_rejected() {
   [ "$out" = "busy fm-spawn" ] || fail "a stale extension event must not change state, got '$out'"
   out=$(drive_pi_ext "$ext" progress) || fail "stale progress drive failed: $out"
   [ ! -e "$state/$id.progress" ] || fail "stale native progress refreshed the new incarnation"
+  rm -f "$state/$id.turn-ended"
+  out=$(drive_pi_ext "$ext" turn-end) || fail "stale turn_end drive failed: $out"
+  [ ! -e "$state/$id.turn-ended" ] || fail "a stale Pi turn end wrote a notification for the replacement"
   pass "pi extension events from a superseded incarnation are rejected as stale"
+}
+
+test_omp_turn_end_keeps_busy_state_and_rejects_stale_writers() {
+  local rec id=busy-omp-1 out state ext gen
+  rec=$(make_spawn_case omp-lifecycle omp "$id")
+  read_case_record "$rec"
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR")
+  expect_code 0 $? "Oh My Pi spawn should succeed: $out"
+  state="$HOME_DIR/state"
+  ext="$state/$id.omp-ext.ts"
+  gen=$(cat "$state/$id.busy-gen")
+  out=$(drive_pi_ext "$ext" turn-end) || fail "Oh My Pi turn_end drive failed: $out"
+  case "$(cat "$state/$id.turn-ended")" in "turn-end:$gen:"*) ;; *) fail "Oh My Pi turn end lacked its generation" ;; esac
+  [ "$(classify omp "$id" "$state")" = "busy fm-spawn" ] || fail "Oh My Pi notification changed the busy state"
+  "$ROOT/bin/fm-busy-event.sh" arm "$state" "$id" >/dev/null
+  rm -f "$state/$id.turn-ended"
+  out=$(drive_pi_ext "$ext" turn-end) || fail "stale Oh My Pi turn_end drive failed: $out"
+  [ ! -e "$state/$id.turn-ended" ] || fail "a stale Oh My Pi turn end wrote a notification"
+  pass "Oh My Pi turn ends are generation-bound notifications without semantic state changes"
 }
 
 run_claude_hook() {  # <settings.json> <hook-event>
@@ -261,10 +283,10 @@ test_claude_hooks_stale_incarnation_harmless() {
 }
 
 test_codex_unverified_until_a_semantic_source_exists() {
-  local rec id=busy-cx-1 out state
+  local rec id=busy-cx-1 out state launch gen marker
   rec=$(make_spawn_case codex-unverified codex "$id")
   read_case_record "$rec"
-  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR")
+  out=$(FM_FAKE_LAUNCH_LOG="$CASE_DIR/codex-launch.log" run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" "$PROJ_DIR")
   expect_code 0 $? "codex spawn should succeed: $out"
   state="$HOME_DIR/state"
   assert_absent "$state/$id.busy-gen" "codex must not arm a busy contract with no verified semantic source"
@@ -274,12 +296,34 @@ test_codex_unverified_until_a_semantic_source_exists() {
   [ "$out" = "unknown codex-unverified" ] || fail "codex must classify 'unknown codex-unverified', got '$out'"
   out=$(fm_busy_classify herdr fake:w1:p1 codex "$id" "$state" '• Working (6s • esc to interrupt)')
   [ "$out" = "unknown codex-unverified" ] || fail "codex must not fall back to footer text, got '$out'"
-  pass "codex classifies unknown until a semantic source is verified, never idle or footer-matched"
+  cat > "$FAKEBIN_DIR/codex" <<'SH'
+#!/usr/bin/env bash
+for arg; do
+  case "$arg" in notify=*) config=${arg#notify=} ;; esac
+done
+[ -n "${config:-}" ] || exit 2
+args=()
+while IFS= read -r value; do args+=("$value"); done < <(jq -r '.[]' <<< "$config")
+"${args[@]}" '{"type":"agent-turn-complete"}'
+SH
+  launch=$(rg 'notify=' "$CASE_DIR/codex-launch.log" | tail -1)
+  [ -n "$launch" ] || fail "spawn did not emit a Codex launch with a notification command"
+  PATH="$FAKEBIN_DIR:$PATH" sh -c "$launch" || fail "the generated Codex notification command failed"
+  gen=$(sed -n 's/^spawn_gen=//p' "$state/$id.meta")
+  marker=$(cat "$state/$id.turn-ended")
+  case "$marker" in "turn-end:$gen:"*) ;; *) fail "Codex notification lacked its launch generation" ;; esac
+  printf 'spawn_gen=s1.2.3\n' >> "$state/$id.meta"
+  if PATH="$FAKEBIN_DIR:$PATH" sh -c "$launch" 2>/dev/null; then
+    fail "a stale Codex notification was accepted"
+  fi
+  [ "$(cat "$state/$id.turn-ended")" = "$marker" ] || fail "a stale Codex notification rewrote the marker"
+  pass "Codex reports generation-bound turn ends without arming an unverified busy-state source"
 }
 
 test_pi_extension_semantic_lifecycle
 test_pi_extension_serializes_settle_before_next_start
 test_pi_extension_stale_incarnation_rejected
+test_omp_turn_end_keeps_busy_state_and_rejects_stale_writers
 test_raw_claude_preserves_existing_project_settings
 test_claude_preserves_tracked_project_settings
 test_claude_hooks_semantic_lifecycle

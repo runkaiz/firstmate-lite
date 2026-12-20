@@ -45,6 +45,7 @@ usage() {
 usage:
   fm-busy-event.sh arm <state-dir> <id> [--state busy|idle|unknown] [--source S] [--event E]
   fm-busy-event.sh apply <state-dir> <id> <busy|idle|unknown> (--gen G | --current-gen) --source S --event E [--notify-turn-end]
+  fm-busy-event.sh notify <state-dir> <id> --gen G
   fm-busy-event.sh progress <state-dir> <id> --gen G
   fm-busy-event.sh retire <state-dir> <id> (--gen G | --current-gen)
 See the header comment for the full contract.
@@ -58,7 +59,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 CMD=${1:-}
 case "$CMD" in
-  arm|apply|progress|retire) shift ;;
+  arm|apply|notify|progress|retire) shift ;;
   *) usage ;;
 esac
 
@@ -102,7 +103,10 @@ if [ "$CMD" = apply ] || [ "$CMD" = arm ]; then
   fm_busy_token_valid "$EVENT" || { echo "error: invalid --event" >&2; exit 1; }
 fi
 
-[ "$CMD" != progress ] || [ "$USE_CURRENT_GEN" = 0 ] || usage
+case "$CMD" in progress|notify) [ "$USE_CURRENT_GEN" = 0 ] || usage ;; esac
+if [ "$CMD" = notify ]; then
+  [[ "$GEN" =~ ^[gs][0-9]+\.[0-9]+\.[0-9]+$ ]] || usage
+fi
 if [ "$NOTIFY_TURN_END" -eq 1 ]; then
   [ "$CMD:$NEW_STATE:$SOURCE:$EVENT" = apply:idle:claude-hook:stop ] || usage
 fi
@@ -172,6 +176,16 @@ write_record() {  # <gen> <seq>
   mv -f "$tmp" "$REC"
 }
 
+write_turn_end() {  # <signature>
+  local turn_end="$STATE/$ID.turn-ended"
+  if printf '%s\n' "$1" > "$turn_end.tmp.$$" &&
+    mv -f "$turn_end.tmp.$$" "$turn_end"; then
+    return 0
+  fi
+  rm -f "$turn_end.tmp.$$"
+  return 1
+}
+
 old_umask=$(umask)
 umask 077
 
@@ -188,7 +202,7 @@ if [ "$CMD" = arm ]; then
   exit 0
 fi
 
-# apply / progress / retire
+# apply / notify / progress / retire
 if [ "$USE_CURRENT_GEN" = 1 ] && [ "$CMD" != retire ]; then
   GEN=$(fm_busy_current_gen "$STATE" "$ID") || {
     umask "$old_umask"
@@ -201,23 +215,29 @@ if [ "$USE_CURRENT_GEN" != 1 ] || [ "$CMD" != retire ]; then
 fi
 
 lock_acquire || { umask "$old_umask"; exit 1; }
-CURRENT=$(fm_busy_current_gen "$STATE" "$ID") || {
-  if [ "$CMD" = retire ] && [ ! -e "$GEN_FILE" ] && [ ! -L "$GEN_FILE" ]; then
-    rm -f "$REC" "$STATE/$ID.progress" || {
+if [ "$CMD" = notify ] && [[ "$GEN" == s* ]]; then
+  # shellcheck source=bin/fm-backend.sh
+  . "$SCRIPT_DIR/fm-backend.sh"
+  CURRENT=$(fm_meta_get "$STATE/$ID.meta" spawn_gen)
+else
+  CURRENT=$(fm_busy_current_gen "$STATE" "$ID") || {
+    if [ "$CMD" = retire ] && [ ! -e "$GEN_FILE" ] && [ ! -L "$GEN_FILE" ]; then
+      rm -f "$REC" "$STATE/$ID.progress" || {
+        lock_release
+        umask "$old_umask"
+        echo "error: busy-state retirement failed for $ID" >&2
+        exit 1
+      }
       lock_release
       umask "$old_umask"
-      echo "error: busy-state retirement failed for $ID" >&2
-      exit 1
-    }
+      exit 0
+    fi
     lock_release
     umask "$old_umask"
-    exit 0
-  fi
-  lock_release
-  umask "$old_umask"
-  echo "error: no armed busy-state gen for $ID" >&2
-  exit 1
-}
+    echo "error: no armed busy-state gen for $ID" >&2
+    exit 1
+  }
+fi
 if [ "$CMD" = retire ] && [ "$USE_CURRENT_GEN" = 1 ]; then
   GEN=$CURRENT
 fi
@@ -236,6 +256,11 @@ if [ "$CMD" = retire ]; then
   }
   lock_release
   umask "$old_umask"
+  exit 0
+fi
+if [ "$CMD" = notify ]; then
+  write_turn_end "turn-end:$GEN:$$.$RANDOM" || { lock_release; exit 1; }
+  lock_release
   exit 0
 fi
 if [ "$CMD" = progress ]; then
@@ -274,13 +299,7 @@ write_record "$GEN" "$SEQ" || {
   exit 1
 }
 if [ "$NOTIFY_TURN_END" -eq 1 ]; then
-  turn_end="$STATE/$ID.turn-ended"
-  if ! printf 'claude-stop:%s:%s\n' "$GEN" "$SEQ" > "$turn_end.tmp.$$" ||
-    ! mv -f "$turn_end.tmp.$$" "$turn_end"; then
-    rm -f "$turn_end.tmp.$$"
-    lock_release
-    exit 1
-  fi
+  write_turn_end "claude-stop:$GEN:$SEQ" || { lock_release; exit 1; }
 fi
 lock_release
 umask "$old_umask"

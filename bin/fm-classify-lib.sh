@@ -2542,7 +2542,7 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 #     background work it started during that turn
 #     (crew_background_wait_evidence);
 #   - a ship or scout with no declared wait appended only working: or resolved:
-#     lines in its newly classified span, optionally with a current Claude Stop.
+#     lines in its newly classified span, optionally with an attributed current turn end.
 # The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
 # when no decision the fold holds is open and Herdr activity reads idle or done,
 # and because the watcher's stale path keeps rechecking a declared wait
@@ -2602,7 +2602,7 @@ signal_crew_absorbable() {  # <file> ...
         case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
         ! status_is_paused_or_captain_held "$(status_declared_wait_line "$dir/$task.status")" || return 1
         case "$all" in
-          *" $dir/$task.turn-ended "*) signal_progress_stop_is_current "$dir" "$task" || return 1 ;;
+          *" $dir/$task.turn-ended "*) signal_progress_turn_end_is_current "$dir" "$task" || return 1 ;;
         esac
         continue
         ;;
@@ -2613,18 +2613,31 @@ signal_crew_absorbable() {  # <file> ...
   return 0
 }
 
-signal_progress_stop_is_current() {  # <state-dir> <task>
+signal_progress_turn_end_is_current() {  # <state-dir> <task>
   local dir=$1 task=$2 turnf="$1/$2.turn-ended" harness gen sig path captured='' ended
   harness=$(fm_meta_get "$dir/$task.meta" harness)
-  case "$harness" in claude*) ;; *) return 1 ;; esac
   while IFS=$'\t' read -r _ sig path; do
     [ "$path" != "$turnf" ] || captured=$sig
   done <<< "${FM_SIGNAL_PENDING:-}"
   [ -n "$captured" ] || return 1
-  gen=$(fm_busy_current_gen "$dir" "$task") || return 1
-  case "$captured" in
-    "claude-stop:$gen:"*) return 0 ;;
-    claude-stop:*) return 1 ;;
+  case "$harness:$captured" in
+    codex*:turn-end:s*)
+      gen=$(fm_meta_get "$dir/$task.meta" spawn_gen)
+      [[ "$captured" == "turn-end:$gen:"* ]]
+      return $?
+      ;;
+    pi:turn-end:g*|omp:turn-end:g*)
+      gen=$(fm_busy_current_gen "$dir" "$task") || return 1
+      [[ "$captured" == "turn-end:$gen:"* ]]
+      return $?
+      ;;
+    claude*:claude-stop:*)
+      gen=$(fm_busy_current_gen "$dir" "$task") || return 1
+      [[ "$captured" == "claude-stop:$gen:"* ]]
+      return $?
+      ;;
+    claude*:*) ;;
+    *) return 1 ;;
   esac
   [ "$(fm_wake_signal_sig "$turnf")" = "$captured" ] || return 1
   ended=$(fm_busy_time_us "$turnf") || return 1

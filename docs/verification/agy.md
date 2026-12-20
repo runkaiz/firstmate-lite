@@ -150,7 +150,8 @@ Every frame showed foreground or background activity, so the context probe can r
 The watcher uses that background evidence to defer an idle-pane escalation while the background step runs.
 The task-panel `running` row is background-step evidence, not a foreground turn: the doorbell submitted mid-turn did not queue, and agy acknowledged it inside the running turn.
 The `Press up to edit queued messages` status row and the line-leading `<glyph> N/M steps ·` progress row that replace `esc to cancel` while messages queue, and the `▸ : Firstmate instruction waiting...` row that lists a queued doorbell, come from a live report on agy 1.5.x and did not render on 1.6.1.
-`fm_busy_agy_tail_busy` matches the first two as additional independent busy signals, and the steering ladder gives a busy pane showing the third the longer queued budget before a stuck-busy wake.
+`fm_busy_agy_tail_busy` recognizes the queue hint in the status footer and a `✻` or `∙` progress row adjacent to the composer.
+The steering ladder gives a busy pane showing the queued doorbell the wider budget before a stuck-busy wake.
 [`tests/fm-agy-harness.test.sh`](../../tests/fm-agy-harness.test.sh) pins each busy signal surviving the loss of the others and the task-panel row, [`tests/fm-context-use.test.sh`](../../tests/fm-context-use.test.sh) pins the reading with a task panel and with the queued-message rows at wide and narrow widths, and [`tests/fm-task-inbox.test.sh`](../../tests/fm-task-inbox.test.sh) pins the longer steering budget while a busy pane shows the doorbell queued.
 
 ## Interrupt and exit

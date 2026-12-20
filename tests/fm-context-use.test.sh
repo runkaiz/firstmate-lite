@@ -88,6 +88,12 @@ test_agy_busy_context_requires_background_panel() {
   printf '%s\n' '- [13:23:15] migration still running' "$RULE" '>' '──── ctx 4% ──' '? for shortcuts' > "$SCREEN"
   got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
   [ "$got" = unknown ] || fail "the idle transcript permitted a busy context reading: $got"
+  printf '%s\n' '- 2/6 steps · completed' 'Press up to edit queued messages' "$RULE" '>' '──── ctx 4% ──' '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = unknown ] || fail "transcript steps or queue hint permitted a busy context reading: $got"
+  printf '%s\n' '∙ 2/6 steps · reading' '>' '──── ctx 4% ──' '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = 4% ] || fail "the progress row beside the composer did not permit a reading: $got"
   pass "the Antigravity busy context probe requires a running row inside the task panel"
 }
 

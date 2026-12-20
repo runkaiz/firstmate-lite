@@ -635,6 +635,9 @@ else
     2) echo "fm-send: doorbell did not reach $T; the steer is durably recorded at $INBOX_RECORD and $ring_retry" >&2 ;;
     3) echo "fm-send: doorbell not typed because the agent in $T has exited; the steer is durably recorded at $INBOX_RECORD for recovery (stuck-crewmate-recovery), and the watcher will not re-ring a dead pane" >&2 ;;
     esac
+    if [ "${FM_SEND_PRINT_INBOX_RECORD:-0}" = 1 ]; then
+      printf 'inbox-record: %s\n' "${INBOX_RECORD##*/}"
+    fi
     exit 0
   fi
   # Slash commands open a completion popup in some TUIs (verified on codex);

@@ -54,7 +54,12 @@ fi
 [ "${FM_TEST_SEND_WRITE:-1}" = 1 ] || exit 0
 # shellcheck disable=SC1091
 . "$FM_TEST_ROOT/bin/fm-task-inbox-lib.sh"
-fm_task_inbox_write "$FM_STATE_OVERRIDE" "$1" "$2" >/dev/null
+record=$(fm_task_inbox_write "$FM_STATE_OVERRIDE" "$1" "$2") || exit 1
+if [ "${FM_TEST_SEND_HANDLE:-0}" = 1 ]; then
+  : > "${record%/*}/handled/${record##*/}.read"
+  mv "$record" "${record%/*}/handled/" || exit 1
+fi
+[ "${FM_SEND_PRINT_INBOX_RECORD:-0}" != 1 ] || printf 'inbox-record: %s\n' "${record##*/}"
 SH
   cat > "$dir/fakebin/fm-control.sh" <<'SH'
 #!/usr/bin/env bash
@@ -152,6 +157,23 @@ test_start_prefers_the_new_unread_message() {
   pass "start records the steer it queued even when an older handled steer names the same notes path"
 }
 
+test_start_tracks_new_message_already_handled() {
+  local dir msg inbox out
+  dir=$(make_rotate_case start-already-handled)
+  inbox="$dir/home/state/t1.inbox"
+  mkdir -p "$inbox/handled"
+  printf 'older handoff naming %s\n' "$dir/home/data/t1/rotation-notes-1.md" > "$inbox/001.msg"
+  out=$(FM_TEST_SEND_HANDLE=1 rotate "$dir" start t1 66) || fail "start exited nonzero"
+  msg=$(record_field "$dir" msg)
+  [ -z "$out" ] && [ "$msg" = 002.msg ] && [ -f "$inbox/handled/$msg.read" ] \
+    || fail "start did not track the already-handled message it created: $msg"
+  printf 'Next: continue\n' > "$dir/home/data/t1/rotation-notes-1.md"
+  out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))" "$GEN") || fail "ready exited nonzero"
+  [ -z "$out" ] && [ "$(line_count "$dir/control.log")" = 1 ] && [ -f "$inbox/001.msg" ] \
+    || fail "readiness used the older unread message: $out"
+  pass "rotation tracks the exact enqueue even when that message is handled before send returns"
+}
+
 test_start_defers_then_sweep_retries() {
   local why dir out crew at
   for why in run-step paused decision; do
@@ -229,7 +251,7 @@ test_failed_send_escalates_once() {
   dir=$(make_rotate_case send-unrecorded)
   out=$(FM_TEST_SEND_WRITE=0 rotate "$dir" start t1 66) || fail "start exited nonzero"
   case "$out" in
-    *'reported success but no inbox message names'*) ;;
+    *'reported success without its inbox record'*) ;;
     *) fail "a send that queued nothing did not escalate: $out" ;;
   esac
   pass "a failed or unverifiable handoff steer escalates once"
@@ -487,6 +509,7 @@ test_usage_errors() {
 
 test_start_sends_once_and_records
 test_start_prefers_the_new_unread_message
+test_start_tracks_new_message_already_handled
 test_start_defers_then_sweep_retries
 test_resume_bound_adapter_escalates_once
 test_failed_send_escalates_once

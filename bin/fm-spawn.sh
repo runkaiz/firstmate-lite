@@ -1537,7 +1537,7 @@ launch_template() {
   # restoring the modal.
   codex)
 
-      printf '%s' 'codex __CODEXMCP____MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox --disable hooks __CODEXSERVICE__ -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+      printf '%s' 'codex __CODEXMCP____MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox --disable hooks __CODEXSERVICE__ -c __CODEXNOTIFY__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
 
     ;;
   pi)
@@ -3089,7 +3089,11 @@ export default function (pi: any) {
     if (ctx && typeof ctx.isIdle === "function" && !ctx.isIdle()) return;
     return busyEvent("idle", "agent-settled");
   });
-  pi.on("turn_end", () => { if (notifyTurnEnd) execFile("touch", ["$TURNEND"]); });
+  pi.on("turn_end", () => {
+    if (notifyTurnEnd) execFile("$FM_ROOT/bin/fm-busy-event.sh", [
+      "notify", "$STATE_REAL", "$ID", "--gen", "$BUSY_GEN",
+    ], () => {});
+  });
   // A native harness can make progress inside one Pi turn. This separate
   // marker prevents false wedge alarms without fabricating a completed turn.
   let lastProgress = 0;
@@ -3138,7 +3142,11 @@ export default function (pi: any) {
     if (event && event.willContinue === true) return;
     return busyEvent("idle", "agent-end");
   });
-  pi.on("turn_end", () => { if (notifyTurnEnd) execFile("touch", ["$TURNEND"]); });
+  pi.on("turn_end", () => {
+    if (notifyTurnEnd) execFile("$FM_ROOT/bin/fm-busy-event.sh", [
+      "notify", "$STATE_REAL", "$ID", "--gen", "$BUSY_GEN",
+    ], () => {});
+  });
 }
 EOF
     ;;
@@ -3150,7 +3158,7 @@ EOF
     # firstmate-launched worker. Codex therefore classifies unknown with
     # an explicit reason rather than falling back to idle, and no busy
     # wiring is installed. The turn-end NOTIFICATION marker still rides
-    # the launch command via -c notify=[...] and __TURNEND__.
+    # the launch command via -c notify=[...].
     ;;
   esac
 
@@ -3454,6 +3462,13 @@ else
   LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/,'"attribution":{"commit":"","pr":"","sessionUrl":false}'}
 fi
 LAUNCH=${LAUNCH//__BRIEF__/$sq_brief}
+case "$LAUNCH" in
+  *__CODEXNOTIFY__*)
+    notify_command="$(shell_quote "$FM_ROOT/bin/fm-busy-event.sh") notify $(shell_quote "$STATE_REAL") $(shell_quote "$ID") --gen $SPAWN_GEN"
+    notify_config="notify=[\"bash\",\"-c\",\"$(json_escape "$notify_command")\"]"
+    LAUNCH=${LAUNCH//__CODEXNOTIFY__/"$(shell_quote "$notify_config")"}
+    ;;
+esac
 LAUNCH=${LAUNCH//__TURNEND__/$sq_turnend}
 LAUNCH=${LAUNCH//__PIEXT__/$sq_piext}
 LAUNCH=${LAUNCH//__OMPEXT__/$sq_ompext}

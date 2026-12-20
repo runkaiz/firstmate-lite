@@ -298,21 +298,20 @@ fm_busy_stopped_turn() {  # <state-dir> <id> <harness> <turn-ended-us>
 
 # fm_busy_agy_tail_busy: the AGY-only temporary rendered-tail fallback.
 # Consumes the tail on stdin; 0 when any of AGY's independent busy signatures
-# matches in the last 12 non-blank lines (docs/verification/agy.md):
+# matches at its rendered position (docs/verification/agy.md):
 #   - the `esc to cancel` token in the status row the TUI pins to the bottom of
 #     the pane while a turn runs (verified live on agy 1.2.0 and 1.6.1; the
 #     idle status row shows `? for shortcuts` instead);
 #   - the `Press up to edit queued messages` status row that replaces it while
 #     a turn runs with queued messages, a state Herdr reports as idle;
-#   - a line-leading multi-step progress row such as `✻ 0/5 steps · ...`.
+#   - a multi-step progress row such as `✻ 0/5 steps · ...` above the composer.
 # The `Generating...` and `Running command...` spinner words are deliberately
 # NOT matched: they are free-floating output, so ordinary worker output echoing
 # them would classify an idle worker as busy. agy has no Firstmate worker busy
 # hook, so this is the only pane-side source; it is never armed as a semantic
 # writer (fm_busy_sources_for_harness trusts nothing for agy).
 fm_busy_agy_tail_busy() {
-  grep -v '^[[:space:]]*$' | tail -12 \
-    | grep -qiE 'esc[[:space:]]+to[[:space:]]+cancel|^[[:space:]]*press[[:space:]]+up[[:space:]]+to[[:space:]]+edit[[:space:]]+queued[[:space:]]+messages|^[[:space:]]*[^[:space:][:alnum:]]+[[:space:]]+[0-9]+/[0-9]+[[:space:]]+steps[[:space:]]+·'
+  fm_busy_agy_footer foreground
 }
 
 # fm_busy_agy_tail_background: 0 when the AGY tail on stdin shows a background
@@ -326,13 +325,20 @@ fm_busy_agy_tail_background() {
   fm_busy_agy_footer background
 }
 
-fm_busy_agy_footer() {  # [background]
+fm_busy_agy_footer() {  # [background|foreground]
   awk -v mode="${1:-context}" '
+    NF { last = $0 }
+    rule == "" && /^[[:blank:]]*(✻|∙)[[:blank:]]+[0-9]+\/[0-9]+[[:blank:]]+steps[[:blank:]]+·/ {
+      progress = 1; divider = 0; next
+    }
+    rule == "" && progress && /^[[:blank:]]*▸[[:blank:]]/ { next }
     /^[[:blank:]]*>([[:blank:]]|$)/ {
-      composer = 1; rule = ""; status = ""; next
+      composer = 1; composer_progress = progress
+      rule = ""; status = ""; progress = 0; next
     }
     /^[[:blank:]]*────(─)* ctx [0-9]+% ─(─)*[[:blank:]]*$/ {
       rule = composer ? $0 : ""
+      if (composer) labelled = 1
       composer = panel = running = 0
       status = ""
       next
@@ -345,17 +351,24 @@ fm_busy_agy_footer() {  # [background]
     }
     /^[[:blank:]]*────(─)*[[:blank:]]*$/ {
       if (rule != "" && panel == 1) { panel = 2; next }
-      composer = 0; rule = ""; next
+      if (rule == "" && progress && !divider) { divider = 1; next }
+      composer = 0; rule = ""; progress = 0; next
     }
     NF && rule != "" {
       if (panel == 1 || (status != "" && status !~ /^[[:blank:]]*press esc again to browse or rewind[[:blank:]]*$/))
         rule = ""
       status = $0
     }
+    NF { progress = 0 }
     END {
       valid = rule != "" && panel != 1 &&
         status ~ /^[[:blank:]]*(\? for shortcuts|esc to cancel|[Pp]ress up to edit queued messages|auto ·)/
       if (mode == "background") exit !(valid && panel == 2 && running)
+      if (mode == "foreground") {
+        if (valid)
+          exit !(composer_progress || status ~ /^[[:blank:]]*(esc to cancel([[:blank:]]|$)|[Pp]ress up to edit queued messages([[:blank:]]|$))/)
+        exit !(!labelled && last ~ /^[[:blank:]]*esc to cancel([[:blank:]]|$)/)
+      }
       if (valid) {
         sub(/^.* ctx /, "", rule)
         sub(/%.*/, "", rule)
@@ -367,8 +380,7 @@ fm_busy_agy_footer() {  # [background]
 # --- launch-prompt signatures (fm_busy_launch_prompt_parked) ----------------
 #
 # Each function consumes a captured pane tail on stdin (the caller's whole
-# tail40, NOT reduced to the last 12 non-blank lines the way the AGY busy
-# footer above is): a bordered dialog box renders many short lines of pure
+# tail40): a bordered dialog box renders many short lines of pure
 # border/padding (`│  ...  │`) that are NOT whitespace-only, so a 12-line
 # non-blank reduction can push the box's own heading text outside the window
 # entirely, silently defeating the match. Matching the full capture avoids that

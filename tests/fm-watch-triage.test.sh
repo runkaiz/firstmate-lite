@@ -1889,6 +1889,47 @@ test_watcher_rotation_absorbs_late_old_stop_after_restart() {
   pass 'a retired Claude Stop stays silent after watcher restart and the replacement Stop surfaces'
 }
 
+test_non_claude_turn_end_coalescing_and_rotation() {
+  command -v jq >/dev/null 2>&1 || { pass "non-Claude turn-end test skipped without jq"; return; }
+  local dir state fakebin out harness old_gen new_gen now pid
+  for harness in codex pi omp; do
+    context_case "rotation-notify-$harness"
+    sed "s/^harness=claude$/harness=$harness/" "$state/native.meta" > "$dir/native.meta"
+    mv "$dir/native.meta" "$state/native.meta"
+    printf 'idle\n' > "$state/native-agent"
+    case "$harness" in
+      codex) old_gen=s1.1.1 ;;
+      *) old_gen=$("$ROOT/bin/fm-busy-event.sh" arm "$state" native) || fail "could not arm $harness" ;;
+    esac
+    now=$(date +%s)
+    printf 'working [at=%s]: context rotation at 66%%\nresolved: preflight passed\n' "$now" >> "$state/native.status"
+    "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$old_gen" || fail "$harness could not notify"
+    expect_context_silent "$state" "$fakebin" "$out" "$harness current turn end with progress"
+    [ "$(cat "$state/.seen-native_turn-ended")" = "$(seen_sig "$state/native.turn-ended")" ] \
+      || fail "$harness current turn end was not classified"
+    obey_rotation_handoff "$dir" "$state"
+    sed 's/^spawn_gen=.*/spawn_gen=s2.1.1/' "$state/native.meta" > "$state/native.replacement-meta"
+    printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+    "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$old_gen" || fail "$harness could not notify before rotation"
+    expect_context_silent "$state" "$fakebin" "$out" "$harness readiness with old turn end"
+    [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "$harness readiness did not relaunch"
+    case "$harness" in
+      codex) new_gen=s2.1.1 ;;
+      *) new_gen=$("$ROOT/bin/fm-busy-event.sh" arm "$state" native) || fail "could not rearm $harness" ;;
+    esac
+    if "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$old_gen" 2>/dev/null; then
+      fail "$harness old writer notified the replacement"
+    fi
+    "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$new_gen" || fail "$harness replacement could not notify"
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "$harness bare replacement turn end was swallowed"; }
+    assert_grep "signal: $state/native.turn-ended" "$out" "$harness bare replacement turn end did not surface"
+    clear_rotation_stubs
+  done
+  pass 'Codex, Pi, and Oh My Pi coalesce routine turn ends and preserve fresh bare notifications after rotation'
+}
+
 test_agy_background_step_defers_idle_inbox_escalation() {
   command -v jq >/dev/null 2>&1 || { pass "Antigravity inbox test skipped without jq"; return; }
   local dir state fakebin out pid
@@ -1933,7 +1974,8 @@ install_rotation_stubs() {  # <case-dir>
 printf '%s\n' "$*" >> "$FM_TEST_SEND_LOG"
 # shellcheck disable=SC1091
 . "$FM_TEST_ROOT/bin/fm-task-inbox-lib.sh"
-fm_task_inbox_write "$FM_STATE_OVERRIDE" "$1" "$2" >/dev/null
+record=$(fm_task_inbox_write "$FM_STATE_OVERRIDE" "$1" "$2") || exit 1
+[ "${FM_SEND_PRINT_INBOX_RECORD:-0}" != 1 ] || printf 'inbox-record: %s\n' "${record##*/}"
 SH
   cat > "$dir/fakebin/fm-rotate-control" <<'SH'
 #!/usr/bin/env bash
@@ -3446,6 +3488,7 @@ test_context_rotation_reports_are_handled_silently
 test_watcher_rotation_ready_after_span_capture
 test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop
 test_watcher_rotation_absorbs_late_old_stop_after_restart
+test_non_claude_turn_end_coalescing_and_rotation
 test_agy_background_step_defers_idle_inbox_escalation
 test_watcher_context_threshold
 test_watcher_context_hung_read_is_bounded
