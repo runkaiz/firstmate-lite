@@ -10,14 +10,10 @@
 #
 # Design (captain-adopted, data/fm-send-reliability-reframe-s1/report.md): the
 # payload moves to the filesystem, which is reliable; the terminal carries only
-# a short constant doorbell line. While the endpoint remains available, that
-# line does not need to be reliable because ringing it again is free. A
-# duplicated doorbell is a no-op by construction (the worker finds the inbox
-# empty or already handled), and a swallowed doorbell is detected by the
-# absence of the worker's acknowledgement and re-rung on a bounded schedule.
-# A positively dead or missing endpoint bypasses that schedule without being
-# typed into, and its unhandled record surfaces through the ordinary stale wake
-# into stuck-crewmate-recovery.
+# a short constant doorbell line. The line is a shell no-op when intact, and
+# repeating it does not duplicate the durable record. It can still wake the
+# worker and spend a turn. The re-ring ladder below detects a possible missed
+# doorbell by the absence of a read receipt.
 #
 # Layout under <state-dir>:
 #   <task>.inbox/NNN.msg       one durable steer, numeric sequence, atomic rename
@@ -26,7 +22,7 @@
 #   <task>.inbox/.seq.lock     serializes sequence allocation across writers
 #   <task>.inbox/.ring-state   watcher re-ring ladder: "<msg>\t<count>\t<epoch>"
 #   <task>.inbox/.busy-state   consecutive busy deferrals: "<msg>\t<count>"
-#   <task>.inbox/.escalated    oldest-message name already surfaced as stale,
+#   <task>.inbox/.escalated    record name already surfaced as stale,
 #                              so later polls suppress another escalation
 #   <task>.inbox/.retry-ring   name of a fire-and-forget record still owed its
 #                              one retry ring (fm_task_inbox_mark_retry)
@@ -58,16 +54,16 @@
 # doorbell is eligible for retry. After FM_TASK_INBOX_RING_MAX attempts without
 # a read receipt or completion it escalates. The caller owns the busy and
 # recovery-grade endpoint checks: due actions deferred by a busy pane consume a
-# separate durable consecutive-poll budget, FM_TASK_INBOX_BUSY_MAX. Immediately
-# before an idle re-ring or an unread escalation (idle or stuck-busy), the
-# watcher rechecks for a late read receipt and suppresses that ring or wake
-# without recording an escalation; bookkeeping-unwritable diagnostics still
-# surface. A non-busy due check or completion resets the busy budget.
-# Fire-and-forget retries stay outside it and are dropped once the record is
-# read or completed. A positively dead or missing endpoint escalates directly,
-# including for an aged pending receipted record via
-# fm_task_inbox_due_unavailable so unavailable-worker recovery still runs while
-# avoiding duplicate or alternating escalations across .escalated.
+# separate durable consecutive-poll budget, FM_TASK_INBOX_BUSY_MAX. The
+# watcher rechecks for a late receipt before queuing an unread wake. The
+# doorbell path rechecks before typing fresh text or submitting a doorbell
+# already in the composer. Bookkeeping-unwritable diagnostics still surface.
+# A non-busy due check or completion resets the busy budget.
+# Fire-and-forget retries stay outside the busy budget. For a due record, a
+# positively dead or missing endpoint bypasses the ladder and triggers
+# recovery without typing. When the ladder is quiet, an aged pending record
+# with a receipt can still trigger that recovery via fm_task_inbox_due_unavailable
+# unless .escalated already names a pending record.
 # This library owns the schedule, durable budgets, and escalation marker.
 # If delivery-attempt or busy-deferral bookkeeping fails while the record remains unhandled,
 # the caller surfaces that failure instead of retrying silently; a concurrently
@@ -77,7 +73,9 @@
 # a wake.
 # Before arming a replacement, fm-spawn.sh calls
 # fm_task_inbox_clear_pending_receipts to expire the previous worker's
-# still-pending receipts and the escalation marker for any expired record.
+# still-pending receipts and clear .escalated only if it names a record whose
+# receipt is expiring. This lets the replacement receive the pending steer
+# again while retaining bookkeeping for other records.
 #
 # Retry ring for an existing fire-and-forget record bearing a retry mark:
 # while config/wait-no-turns is present, the due action after one grace period
@@ -85,7 +83,8 @@
 # rings once and spends the mark regardless of the result. A waiting worker
 # relies on the doorbell, so the record could otherwise sit unread until a
 # checkpoint. The retry waits while any ordinary record is pending in the
-# same inbox. An acknowledged record drops its mark.
+# same inbox. When the retry mark is checked, a read or completed record
+# drops its mark without ringing.
 #
 # Inbox names containing bytes outside printable ASCII are unsupported. The
 # doorbell refuses them rather than sending terminal control bytes to a pane.

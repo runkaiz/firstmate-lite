@@ -492,6 +492,7 @@ fm_backend_visible_capture() {  # <backend> <target> [expected-label]
 }
 
 # fm_backend_send_key: one backend-supported named special key.
+# A failing before-key command vetoes the key and returns 4.
 fm_backend_send_key() {  # <backend> <target> <key> [expected-label] [before-key-command...]
   local backend=$1
   shift
@@ -507,6 +508,8 @@ fm_backend_send_key() {  # <backend> <target> <key> [expected-label] [before-key
 # proof-carrying verdict; callers require exact empty for confirmed delivery.
 # A pane that already shows the recognised dialog is refused before any
 # adapter types, so that submit neither types the text nor sends Enter.
+# A failing before-type command vetoes the initial text send and returns 4.
+# The command applies only to typing. Enter retries use the backend's submit checks.
 fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-type-command...]
   local backend=$1 rc=0 target label dialog
   shift
