@@ -982,6 +982,13 @@ do_relaunch() {
   record_note
   journal_write noted "${CHECKPOINT_LINES[@]}" "$note_line"
 
+  if [ -n "${FM_CONTROL_ROTATION_GENERATION:-}" ]; then
+    fm_control_rotation_relaunch_allowed "$STATE" "$ID" "$FM_CONTROL_ROTATION_GENERATION" \
+      || die "task $ID changed generation or lifecycle before its automatic context relaunch"
+    if fm_control_relaunch_resume_binding "$TARGET_HARNESS" "$BACKEND" "$T" >/dev/null; then
+      die "task $ID now has a bound conversation and needs a fresh session arranged by hand"
+    fi
+  fi
   journal_write stopping "${CHECKPOINT_LINES[@]}" "$note_line"
   exit_result=$(do_exit)
   journal_write exited "${CHECKPOINT_LINES[@]}" "$note_line" "exit_result=$exit_result"

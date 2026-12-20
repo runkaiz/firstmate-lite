@@ -40,7 +40,7 @@ make_rotate_case() {  # <name> [harness] [kind]
     printf 'kind=%s\n' "$kind"
     printf 'harness=%s\n' "$harness"
     printf 'backend=herdr\n'
-    printf 'window=w9:p1\n'
+    printf 'window=w9:p1\nherdr_session=w9\nherdr_pane_id=p1\n'
     printf 'spawn_gen=%s\n' "$GEN"
   } > "$dir/home/state/t1.meta"
   printf 'working [at=%s]: implementing\n' "$((SPAWN_EPOCH + 10))" > "$dir/home/state/t1.status"
@@ -68,7 +68,12 @@ SH
 #!/usr/bin/env bash
 printf '%s\n' "${FM_TEST_CREW_STATE:-state: unknown · source: none · fake default}"
 SH
-  chmod +x "$dir/fakebin/fm-send.sh" "$dir/fakebin/fm-control.sh" "$dir/fakebin/fm-crew-state.sh"
+  cat > "$dir/fakebin/herdr" <<'SH'
+#!/usr/bin/env bash
+[ "$1 $2 $3 $4 $5" = "agent get p1 --session w9" ] || exit 1
+printf '%s\n' "${FM_TEST_AGENT_REGISTRATION:-}"
+SH
+  chmod +x "$dir/fakebin/herdr" "$dir/fakebin/fm-send.sh" "$dir/fakebin/fm-control.sh" "$dir/fakebin/fm-crew-state.sh"
   : > "$dir/send.log"
   : > "$dir/control.log"
   printf '%s\n' "$dir"
@@ -77,7 +82,7 @@ SH
 rotate() {  # <case-dir> <args...>
   local dir=$1
   shift
-  FM_HOME="$dir/home" FM_STATE_OVERRIDE="$dir/home/state" FM_DATA_OVERRIDE="$dir/home/data" \
+  PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_STATE_OVERRIDE="$dir/home/state" FM_DATA_OVERRIDE="$dir/home/data" \
     FM_CONFIG_OVERRIDE="$dir/home/config" FM_TEST_ROOT="$ROOT" \
     FM_CREW_STATE_BIN="$dir/fakebin/fm-crew-state.sh" \
     FM_CONTEXT_ROTATE_SEND_BIN="$dir/fakebin/fm-send.sh" \
@@ -148,7 +153,7 @@ test_start_prefers_the_new_unread_message() {
 }
 
 test_start_defers_then_sweep_retries() {
-  local why dir out crew
+  local why dir out crew at
   for why in run-step paused decision; do
     dir=$(make_rotate_case "defer-$why")
     crew=''
@@ -165,7 +170,8 @@ test_start_defers_then_sweep_retries() {
     [ -z "$out" ] || fail "$why: a deferred start woke the supervisor: $out"
     [ "$(line_count "$dir/send.log")" = 0 ] || fail "$why: start sent a steer while it should defer"
     [ "$(record_field "$dir" state)" = deferred ] || fail "$why: start did not record a deferral: $(record_of "$dir")"
-    out=$(FM_TEST_CREW_STATE=$crew FM_CONTEXT_ROTATION_RETRY_SECS=0 rotate "$dir" sweep) || fail "$why: sweep exited nonzero"
+    at=$(record_field "$dir" at)
+    out=$(FM_TEST_CREW_STATE=$crew rotate "$dir" sweep "$((at + 300))") || fail "$why: sweep exited nonzero"
     [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
       || fail "$why: sweep sent or woke while the deferral still holds"
     case "$why" in
@@ -174,9 +180,10 @@ test_start_defers_then_sweep_retries() {
         printf 'working [at=%s]: resumed\n' "$((SPAWN_EPOCH + 31))" >> "$dir/home/state/t1.status"
         ;;
     esac
-    out=$(FM_CONTEXT_ROTATION_RETRY_SECS=999999 rotate "$dir" sweep) || fail "$why: sweep exited nonzero"
+    at=$(record_field "$dir" at)
+    out=$(rotate "$dir" sweep "$((at + 299))") || fail "$why: sweep exited nonzero"
     [ "$(line_count "$dir/send.log")" = 0 ] || fail "$why: sweep retried before its retry window"
-    out=$(FM_CONTEXT_ROTATION_RETRY_SECS=0 rotate "$dir" sweep) || fail "$why: retry sweep exited nonzero"
+    out=$(rotate "$dir" sweep "$((at + 300))") || fail "$why: retry sweep exited nonzero"
     [ -z "$out" ] || fail "$why: the retried handoff woke the supervisor: $out"
     [ "$(line_count "$dir/send.log")" = 1 ] || fail "$why: sweep did not send the deferred handoff once it cleared"
     [ "$(record_field "$dir" state)" = sent ] || fail "$why: the retried handoff was not recorded as sent"
@@ -186,9 +193,10 @@ test_start_defers_then_sweep_retries() {
 }
 
 test_resume_bound_adapter_escalates_once() {
-  local dir out
+  local dir out registration
   dir=$(make_rotate_case pi-bound pi)
-  out=$(rotate "$dir" start t1 67) || fail "start exited nonzero"
+  registration='{"result":{"agent":{"agent":"pi","agent_session":{"kind":"id","value":"the-worker-session"}}}}'
+  out=$(FM_TEST_AGENT_REGISTRATION=$registration rotate "$dir" start t1 67) || fail "start exited nonzero"
   [ "$(printf '%s\n' "$out" | grep -c .)" = 1 ] || fail "a resume-bound worker did not produce exactly one wake: $out"
   case "$out" in
     'stale: w9:p1 (context rotation for t1 at 67%: '*'bound pi conversation'*'stuck-crewmate-recovery)') ;;
@@ -196,8 +204,14 @@ test_resume_bound_adapter_escalates_once() {
   esac
   [ "$(line_count "$dir/send.log")" = 0 ] || fail "a resume-bound worker was sent a handoff steer"
   [ "$(record_field "$dir" state)" = escalated ] || fail "the escalation was not recorded"
-  out=$(rotate "$dir" start t1 70) || fail "repeated start exited nonzero"
+  out=$(FM_TEST_AGENT_REGISTRATION=$registration rotate "$dir" start t1 70) || fail "repeated start exited nonzero"
   [ -z "$out" ] || fail "a resume-bound worker escalated twice: $out"
+  for registration in '{"result":{"agent":{"agent":"pi"}}}' \
+    '{"result":{"agent":{"agent":"claude","agent_session":{"kind":"id","value":"other-session"}}}}'; do
+    dir=$(make_rotate_case pi-unbound-$RANDOM pi)
+    out=$(FM_TEST_AGENT_REGISTRATION=$registration rotate "$dir" start t1 67) || fail "unbound Pi start exited nonzero"
+    [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 1 ] || fail "unbound Pi did not get a silent handoff: $out"
+  done
   pass "a resume-bound adapter escalates once instead of rotating automatically"
 }
 
@@ -244,7 +258,7 @@ test_ready_relaunches_after_verifying() {
   obey_handoff "$dir"
   notes="$dir/home/data/t1/rotation-notes-1.md"
   out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))") || fail "ready exited nonzero"
-  [ -z "$out" ] || fail "a verified readiness report woke the supervisor: $out"
+  [ "$out" = rotated ] || fail "verified readiness did not complete silently: $out"
   [ "$(cat "$dir/control.log")" = "t1 relaunch --note Context rotation 1: read $notes first and continue from its next step." ] \
     || fail "ready did not relaunch with a note naming the notes: $(cat "$dir/control.log")"
   [ -z "$(record_of "$dir")" ] || fail "a completed handoff left its record behind"
@@ -314,32 +328,65 @@ test_ready_without_handoff() {
   pass "ready with no handoff in flight escalates unless the report predates the current session"
 }
 
-test_sweep_times_out_and_drops_stale_records() {
+test_stale_generation_cannot_start_or_finish_handoff() {
   local dir out
+  dir=$(make_rotate_case stale-report)
+  out=$(rotate "$dir" start t1 66 "$GEN" "$((SPAWN_EPOCH - 1))") || fail "old report failed"
+  [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 0 ] || fail "an old threshold report started a handoff"
+  out=$(rotate "$dir" start t1 66 "s$((SPAWN_EPOCH - 1)).11.22") || fail "old sample failed"
+  [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 0 ] || fail "an old pane sample started a handoff"
+  rotate "$dir" start t1 66 "$GEN" "$SPAWN_EPOCH" >/dev/null || fail "current report failed"
+  obey_handoff "$dir"
+  out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH - 1))" "$GEN") || fail "old readiness failed"
+  [ -z "$out" ] && [ "$(line_count "$dir/control.log")" = 0 ] && [ "$(record_field "$dir" state)" = sent ] \
+    || fail "old readiness affected the current sent handoff"
+  pass "earlier generations cannot start or finish the current handoff"
+}
+
+test_ready_respects_later_lifecycle() {
+  local dir out event
+  for event in 'blocked: waiting on a credential' 'done: requested work published' 'paused: waiting on CI'; do
+    dir=$(make_rotate_case "ready-${event%%:*}")
+    rotate "$dir" start t1 66 >/dev/null || fail "start failed"
+    obey_handoff "$dir"
+    printf 'working [at=%s]: context rotation ready\n%s\n' "$((SPAWN_EPOCH + 100))" "$event" >> "$dir/home/state/t1.status"
+    case "$event" in
+      done:*) printf 'working: cleanup\n' >> "$dir/home/state/t1.status" ;;
+    esac
+    out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))" "$GEN") || fail "ready failed"
+    [ -z "$out" ] && [ "$(line_count "$dir/control.log")" = 0 ] && [ -z "$(record_of "$dir")" ] \
+      || fail "readiness superseded the later lifecycle event: $event"
+  done
+  pass "readiness yields to later blockers, completion, and declared waits"
+}
+
+test_sweep_times_out_and_drops_stale_records() {
+  local dir out at
   dir=$(make_rotate_case sweep-timeout)
   rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
-  out=$(FM_CONTEXT_ROTATION_HANDOFF_SECS=999999 rotate "$dir" sweep) || fail "sweep exited nonzero"
+  at=$(record_field "$dir" at)
+  out=$(rotate "$dir" sweep "$((at + 2699))") || fail "sweep exited nonzero"
   [ -z "$out" ] || fail "sweep escalated a handoff inside its window: $out"
-  out=$(FM_CONTEXT_ROTATION_HANDOFF_SECS=0 rotate "$dir" sweep) || fail "sweep exited nonzero"
+  out=$(rotate "$dir" sweep "$((at + 2700))") || fail "sweep exited nonzero"
   case "$out" in
     *'context rotation for t1 at 66%: no readiness report '*'s after the handoff steer '*) ;;
     *) fail "an overdue handoff did not escalate: $out" ;;
   esac
-  out=$(FM_CONTEXT_ROTATION_HANDOFF_SECS=0 rotate "$dir" sweep) || fail "sweep exited nonzero"
+  out=$(rotate "$dir" sweep "$((at + 2700))") || fail "sweep exited nonzero"
   [ -z "$out" ] || fail "an overdue handoff escalated twice: $out"
   [ "$(line_count "$dir/send.log")" = 1 ] || fail "sweep re-sent an escalated handoff"
 
   dir=$(make_rotate_case sweep-replaced)
   rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
   sed -i "s/^spawn_gen=.*/spawn_gen=s$((SPAWN_EPOCH + 500)).1.1/" "$dir/home/state/t1.meta"
-  out=$(FM_CONTEXT_ROTATION_HANDOFF_SECS=0 rotate "$dir" sweep) || fail "sweep exited nonzero"
+  out=$(rotate "$dir" sweep) || fail "sweep exited nonzero"
   [ -z "$out" ] || fail "sweep escalated a record for a replaced session: $out"
   [ -z "$(record_of "$dir")" ] || fail "sweep kept a record for a replaced session"
 
   dir=$(make_rotate_case sweep-retired)
   rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
   rm -f "$dir/home/state/t1.meta"
-  out=$(FM_CONTEXT_ROTATION_HANDOFF_SECS=0 rotate "$dir" sweep) || fail "sweep exited nonzero"
+  out=$(rotate "$dir" sweep) || fail "sweep exited nonzero"
   [ -z "$out" ] && [ -z "$(record_of "$dir")" ] || fail "sweep kept or escalated a retired task's record: $out"
   pass "sweep escalates an overdue handoff once and drops records for replaced sessions and retired tasks"
 }
@@ -367,5 +414,7 @@ test_ready_relaunches_after_verifying
 test_ready_failed_checks_escalate
 test_ready_failed_relaunch_escalates
 test_ready_without_handoff
+test_stale_generation_cannot_start_or_finish_handoff
+test_ready_respects_later_lifecycle
 test_sweep_times_out_and_drops_stale_records
 test_usage_errors

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # fm-context-rotate.sh - the watcher's automatic context-rotation handoff.
 # Usage:
-#   fm-context-rotate.sh start <task-id> <percent>
-#   fm-context-rotate.sh ready <task-id> [<report-epoch>]
-#   fm-context-rotate.sh sweep
+#   fm-context-rotate.sh start <task-id> <percent> [<generation> [<report-epoch>]]
+#   fm-context-rotate.sh ready <task-id> <report-epoch> [<generation>]
+#   fm-context-rotate.sh sweep [<poll-epoch>]
 #
 # bin/fm-watch.sh runs this synchronously so a healthy worker's routine context
-# refresh takes no supervisor turn. stdout is empty when the step was handled
-# silently; otherwise each line is one `stale:` wake reason for the watcher to
+# refresh takes no supervisor turn. stdout is empty when handled silently,
+# except that a successful relaunch prints `rotated`. Each escalation is one `stale:` wake reason for the watcher to
 # queue, naming the concrete failure and pointing at the manual Context
 # rotation procedure in stuck-crewmate-recovery. Exit 2 is a usage error and
 # exit 1 an internal failure the watcher reports itself.
@@ -40,9 +40,8 @@
 #         handoff in flight, a failed check, or a failed relaunch escalates and
 #         preserves every file.
 # sweep   Drops records for retired tasks and replaced generations, retries
-#         deferred starts every FM_CONTEXT_ROTATION_RETRY_SECS (default 300),
-#         and escalates once a sent handoff with no readiness report after
-#         FM_CONTEXT_ROTATION_HANDOFF_SECS (default 2700).
+#         deferred starts every 300 seconds, and escalates once a sent handoff
+#         has waited 2700 seconds for readiness.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -60,11 +59,11 @@ CONTROL_BIN="${FM_CONTEXT_ROTATE_CONTROL_BIN:-$SCRIPT_DIR/fm-control.sh}"
 # shellcheck source=bin/fm-control-lib.sh
 . "$SCRIPT_DIR/fm-control-lib.sh"
 
-rotate_secs() {  # <value> <default>
-  case "$1" in ''|*[!0-9]*) printf '%s' "$2" ;; *) printf '%s' "$1" ;; esac
-}
-RETRY_SECS=$(rotate_secs "${FM_CONTEXT_ROTATION_RETRY_SECS:-}" 300)
-HANDOFF_SECS=$(rotate_secs "${FM_CONTEXT_ROTATION_HANDOFF_SECS:-}" 2700)
+# shellcheck source=bin/fm-wake-lib.sh
+. "$SCRIPT_DIR/fm-wake-lib.sh"
+
+RETRY_SECS=300
+HANDOFF_SECS=2700
 
 usage() {
   sed -n '2,6{s/^# \{0,1\}//;p;}' "$0"
@@ -135,50 +134,49 @@ escalate() {  # <task> <percent> <detail>
     "${win:-$1}" "$1" "$2" "$3"
 }
 
-# 0 when the worker should not be handed off now but may be later.
-start_deferred() {  # <task> <status-file>
-  local line state source
-  status_is_paused_or_captain_held "$(status_declared_wait_line "$2")" && return 0
-  [ -z "$(status_own_open_decisions "$2")" ] || return 0
-  line=$(FM_CREW_STATE_NO_FORGE=1 FM_STATE_OVERRIDE="$STATE" FM_HOME="$FM_HOME" "$FM_CREW_STATE_BIN" "$1" 2>/dev/null) || line=
-  case "$line" in state:*) ;; *) return 1 ;; esac
-  state=${line#state: }; state=${state%% *}
-  source=${line#*source: }; source=${source%% *}
-  case "$state" in
-    parked|blocked|paused|failed|done) return 0 ;;
-    working) [ "$source" = run-step ] && return 0 ;;
-  esac
-  return 1
+report_is_current() {  # <generation> <report-epoch>
+  local generation_re='^s([0-9]{1,12})\.[0-9]+\.[0-9]+$'
+  [ "$2" -gt 0 ] || return 1
+  if [[ "$1" =~ $generation_re ]]; then
+    [ "$2" -ge "${BASH_REMATCH[1]}" ]
+  fi
 }
 
-cmd_start() {  # <task> <percent>
-  local task=$1 percent=$2 meta="$STATE/$1.meta" statusf="$STATE/$1.status" gen harness family
-  local seq floor=0 notes msg out rc inbox now
+cmd_start() {  # <task> <percent> [generation] [report-epoch]
+  local task=$1 percent=$2 meta="$STATE/$1.meta" statusf="$STATE/$1.status" gen harness backend target
+  local seq floor=0 notes msg out rc inbox now expected_gen
   [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 0
   case "$(status_line_verb "$(last_status_line "$statusf")")" in done|failed) return 0 ;; esac
   gen=$(task_generation "$meta")
+  [ -z "${3-}" ] || [ "$3" = "$gen" ] || return 0
+  [ "$#" -lt 4 ] || report_is_current "$gen" "$4" || return 0
   if record_read "$task" && [ "$r_gen" = "$gen" ]; then
     case "$r_state" in sent|escalated) return 0 ;; esac
     floor=$r_seq
   fi
   now=$(now_epoch)
-  if start_deferred "$task" "$statusf"; then
+  if FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" fm_control_rotation_deferred "$task" "$statusf"; then
     record_write "$task" "$gen" deferred "$percent" "$floor" - "$now" || return 1
     return 0
   fi
   harness=$(fm_meta_get "$meta" harness)
-  family=$(fm_control_harness_family "$harness") || family=$harness
-  if [ -n "$(fm_control_relaunch_resume_flag "$family" "$family")" ]; then
+  backend=$(fm_backend_of_meta "$meta")
+  target=$(fm_backend_target_of_meta "$meta")
+  if fm_control_relaunch_resume_binding "$harness" "$backend" "$target" >/dev/null; then
     record_write "$task" "$gen" escalated "$percent" "$floor" - "$now" || return 1
-    escalate "$task" "$percent" "the worker's relaunch resumes its bound $family conversation, so it needs a fresh session arranged by hand"
+    escalate "$task" "$percent" "the worker's relaunch resumes its bound $harness conversation, so it needs a fresh session arranged by hand"
     return 0
   fi
   seq=$(next_seq "$task" "$floor")
   notes=$(notes_path "$task" "$seq")
   mkdir -p "${notes%/*}" 2>/dev/null || true
-  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SEND_BIN" "$task" \
+  [ "$(task_generation "$meta")" = "$gen" ] || return 0
+  expected_gen=$gen
+  [ "$gen" != legacy ] || expected_gen=''
+  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" "$SEND_BIN" "$task" \
     "Context rotation handoff ($percent% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write concise resume notes at $notes covering findings, decisions, current git state, and exact next steps. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
   rc=$?
+  [ -f "$meta" ] && [ "$(task_generation "$meta")" = "$gen" ] || return 0
   if [ "$rc" -ne 0 ]; then
     record_write "$task" "$gen" escalated "$percent" "$seq" - "$now" || return 1
     escalate "$task" "$percent" "the handoff steer could not be sent ($(printf '%s' "$out" | tail -1))"
@@ -199,17 +197,19 @@ cmd_start() {  # <task> <percent>
   record_write "$task" "$gen" sent "$percent" "$seq" "$msg" "$now" || return 1
 }
 
-cmd_ready() {  # <task> [report-epoch]
-  local task=$1 reported=${2:-0} meta="$STATE/$1.meta" gen notes inbox out rc
-  local generation_re='^s([0-9]{1,12})\.[0-9]+\.[0-9]+$'
+cmd_ready() {  # <task> <report-epoch> [generation]
+  local task=$1 reported=$2 meta="$STATE/$1.meta" gen notes inbox out rc
   [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 0
   gen=$(task_generation "$meta")
-  if ! record_read "$task" || [ "$r_gen" != "$gen" ] || [ "$r_state" != sent ]; then
-    case "$reported" in ''|*[!0-9]*) reported=0 ;; esac
-    if [[ "$gen" =~ $generation_re ]] && [ "$reported" -gt 0 ] \
-      && [ "$reported" -lt "${BASH_REMATCH[1]}" ]; then
-      return 0
+  [ -z "${3-}" ] || [ "$3" = "$gen" ] || return 0
+  report_is_current "$gen" "$reported" || return 0
+  if ! FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" fm_control_rotation_relaunch_allowed "$STATE" "$task" "$gen"; then
+    if record_read "$task" && [ "$r_gen" = "$gen" ] && [ "$r_state" = sent ]; then
+      rm -f "$(record_path "$task")"
     fi
+    return 0
+  fi
+  if ! record_read "$task" || [ "$r_gen" != "$gen" ] || [ "$r_state" != sent ]; then
     if [ "$r_gen" = "$gen" ] && [ "$r_state" = escalated ]; then
       escalate "$task" "$r_percent" "the worker reported ready after its automatic handoff was escalated; verify the handoff and relaunch it by hand"
     else
@@ -232,7 +232,8 @@ cmd_ready() {  # <task> [report-epoch]
     escalate "$task" "$r_percent" "the worker reported ready but $out"
     return 0
   fi
-  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$CONTROL_BIN" "$task" relaunch \
+  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONTROL_ROTATION_GENERATION="$gen" \
+    "$CONTROL_BIN" "$task" relaunch \
     --note "Context rotation $r_seq: read $notes first and continue from its next step." 2>&1)
   rc=$?
   if [ "$rc" -ne 0 ]; then
@@ -240,12 +241,13 @@ cmd_ready() {  # <task> [report-epoch]
     escalate "$task" "$r_percent" "the automatic relaunch failed with exit $rc ($(printf '%s' "$out" | tail -1)); the notes at $notes and every local change are preserved"
     return 0
   fi
-  rm -f "$(record_path "$task")"
+  rm -f "$(record_path "$task")" || return 1
+  printf 'rotated\n'
 }
 
 cmd_sweep() {
   local rec task meta gen now
-  now=$(now_epoch)
+  now=${1:-$(now_epoch)}
   for rec in "$STATE"/*.rotation-handoff; do
     [ -f "$rec" ] || continue
     task=${rec##*/}; task=${task%.rotation-handoff}
@@ -261,7 +263,7 @@ cmd_sweep() {
     fi
     case "$r_state" in
       deferred)
-        [ "$((now - r_at))" -ge "$RETRY_SECS" ] && cmd_start "$task" "$r_percent"
+        [ "$((now - r_at))" -ge "$RETRY_SECS" ] && cmd_start "$task" "$r_percent" "$gen"
         ;;
       sent)
         if [ "$((now - r_at))" -ge "$HANDOFF_SECS" ]; then
@@ -277,19 +279,26 @@ cmd_sweep() {
 case "${1-}" in
   -h|--help) usage ;;
   start)
-    [ "$#" -eq 3 ] || { usage >&2; exit 2; }
+    [ "$#" -ge 3 ] && [ "$#" -le 5 ] || { usage >&2; exit 2; }
     case "$2$3" in *[!A-Za-z0-9._-]*|'') usage >&2; exit 2 ;; esac
     case "$3" in *[!0-9]*) usage >&2; exit 2 ;; esac
-    cmd_start "$2" "$3"
+    if [ "$#" -eq 5 ]; then
+      case "$5" in ''|*[!0-9]*) usage >&2; exit 2 ;; esac
+    fi
+    shift
+    cmd_start "$@"
     ;;
   ready)
-    [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || { usage >&2; exit 2; }
+    [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || { usage >&2; exit 2; }
     case "$2" in *[!A-Za-z0-9._-]*|'') usage >&2; exit 2 ;; esac
-    cmd_ready "$2" "${3:-0}"
+    case "$3" in ''|*[!0-9]*) usage >&2; exit 2 ;; esac
+    shift
+    cmd_ready "$@"
     ;;
   sweep)
-    [ "$#" -eq 1 ] || { usage >&2; exit 2; }
-    cmd_sweep
+    [ "$#" -le 2 ] || { usage >&2; exit 2; }
+    case "${2:-0}" in *[!0-9]*) usage >&2; exit 2 ;; esac
+    cmd_sweep "${2-}"
     ;;
   *) usage >&2; exit 2 ;;
 esac

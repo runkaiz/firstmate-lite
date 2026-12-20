@@ -2336,10 +2336,11 @@ _fm_status_open_decision_origins() {  # <status-file> [<kind>]
 }
 
 # The optional events output preserves each surviving event on its own line.
-status_span_first_actionable_record() {  # <status-file> <start-offset> [record-var] [needs-decision-var] [events-var]
+status_span_first_actionable_record() {  # <status-file> <start-offset> [record-var] [needs-decision-var] [events-var] [rotation-var]
   local f=$1 start=${2:-0} output_var=${3-} needs_var=${4-} size ident cur_ident scratch chunk_file result
-  local events_var=${5-} _fm_span_events=''
+  local events_var=${5-} _fm_span_events='' rotation_var=${6-} _fm_span_rotation='' rotation_event epoch
   local line verb key origins='' folded=0 rc=1 failed=0 line_number=0 live_line='' events='' _line _key _fm_span_needs_decision=0
+  [ -z "$rotation_var" ] || printf -v "$rotation_var" '%s' ''
   [ -z "$events_var" ] || printf -v "$events_var" '%s' ''
   [ -e "$f" ] || { [ -L "$f" ] && return 2; return 1; }
   [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 2
@@ -2371,6 +2372,13 @@ status_span_first_actionable_record() {  # <status-file> <start-offset> [record-
   while IFS= read -r line || [ -n "$line" ]; do
     line_number=$((line_number + 1))
     case "$line" in *[![:space:]]*) ;; *) continue ;; esac
+    if [ -n "$rotation_var" ] && [[ "$line" == *"context rotation"* ]]; then
+      rotation_event=$(status_context_rotation_event "$line")
+      if [ -n "$rotation_event" ]; then
+        _fm_status_at_epoch "$line" epoch || epoch=0
+        _fm_span_rotation="$_fm_span_rotation$rotation_event $epoch"$'\n'
+      fi
+    fi
     if status_is_captain_held "$line"; then
       # A transfer closes the status-log decision and remains non-actionable to
       # stale classification. The side-band marker lets signal routing surface
@@ -2428,6 +2436,7 @@ EOF
   done < "$chunk_file"
   rm -f "$chunk_file"
   [ "$failed" -eq 0 ] || return 2
+  [ -z "$rotation_var" ] || printf -v "$rotation_var" '%s' "$_fm_span_rotation"
   [ -z "$events_var" ] || printf -v "$events_var" '%s' "$_fm_span_events"
   if [ "$rc" -eq 0 ]; then result="${size}"$'\t'"${ident}"$'\t'"${events}"; else result="${size}"$'\t'"${ident}"; fi
   if [ -n "$output_var" ]; then
@@ -2452,28 +2461,6 @@ status_span_first_actionable() {  # <status-file> <start-offset>
 
 status_span_has_actionable() {  # <status-file> <start-offset>
   status_span_first_actionable_record "$1" "${2:-0}" > /dev/null
-}
-
-# Print each context-rotation event (status_context_rotation_event) carried by
-# the status bytes appended since <start-offset>, one per line with the line's
-# at= stamp appended, or 0 when it has none: `at <N> <epoch>` or
-# `ready <epoch>`. An unreadable log prints nothing.
-status_span_rotation_events() {  # <status-file> <start-offset>
-  local f=$1 start=${2:-0} size line event epoch
-  [ -f "$f" ] && [ -r "$f" ] && [ ! -L "$f" ] || return 0
-  size=$(_fm_status_file_size "$f") || return 0
-  size=${size//[[:space:]]/}
-  case "$size" in ''|*[!0-9]*) return 0 ;; esac
-  case "$start" in ''|*[!0-9]*) start=0 ;; esac
-  [ "$start" -le "$size" ] || start=0
-  [ "$start" -lt "$size" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in *"context rotation"*) ;; *) continue ;; esac
-    event=$(status_context_rotation_event "$line")
-    [ -n "$event" ] || continue
-    _fm_status_at_epoch "$line" epoch || epoch=0
-    printf '%s %s\n' "$event" "$epoch"
-  done < <(_fm_status_read_span "$f" "$start" "$((size - start))" 2>/dev/null)
 }
 
 # Classify WHY an idle/stale crew MIGHT be safely absorbed instead of surfaced,
@@ -2544,10 +2531,7 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 #     turn-end, and its status declares no wait: routine progress (working:,
 #     resolved:, or prose, since the caller already found no captain-relevant
 #     event or captain hold) that never needs the supervisor by itself. A
-#     declared wait absorbs only through the live paused verdict above. The
-#     caller records each such task named in FM_SIGNAL_PROGRESS_TASKS for a
-#     bounded recheck, so a worker without turn-end hooks that reports
-#     progress and then stops still surfaces once.
+#     declared wait absorbs only through the live paused verdict above.
 # The paused verdict is safe to absorb because bin/fm-crew-state.sh reports it only
 # when no decision the fold holds is open and Herdr activity reads idle or done,
 # and because the watcher's stale path keeps rechecking a declared wait
@@ -2560,12 +2544,10 @@ FM_GATE_HUMAN_DECISION='ask-user: authority decision'
 # or a wedge) must surface, so an empty/unresolvable list returns 1.
 FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
 FM_SIGNAL_DONE_TRAILING_TASKS=''
-FM_SIGNAL_PROGRESS_TASKS=''
 signal_crew_absorbable() {  # <file> ...
   local f base dir task kind seen="" all=" $* "
   FM_SIGNAL_BACKGROUND_WAIT_TASKS=''
   FM_SIGNAL_DONE_TRAILING_TASKS=''
-  FM_SIGNAL_PROGRESS_TASKS=''
   for f in "$@"; do
     base=${f##*/}
     dir=${f%/*}
@@ -2592,7 +2574,6 @@ signal_crew_absorbable() {  # <file> ...
         [ -f "$dir/$task.meta" ] || return 1
         case "${kind:-ship}" in ship|scout) ;; *) return 1 ;; esac
         ! status_is_paused_or_captain_held "$(status_declared_wait_line "$dir/$task.status")" || return 1
-        FM_SIGNAL_PROGRESS_TASKS="${FM_SIGNAL_PROGRESS_TASKS:+$FM_SIGNAL_PROGRESS_TASKS }$task"
         continue
         ;;
       *) return 1 ;;

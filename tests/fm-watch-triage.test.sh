@@ -1791,6 +1791,85 @@ test_context_rotation_reports_are_handled_silently() {
   pass "a routine rotation report hands off and relaunches silently, and an unexpected readiness report wakes once"
 }
 
+test_watcher_rotation_ready_after_span_capture() {
+  command -v jq >/dev/null 2>&1 || { pass "rotation append race skipped without jq"; return; }
+  local dir state fakebin out now reader pid
+  context_case rotation-span-capture
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 66%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'handoff before the append race'
+  obey_rotation_handoff "$dir" "$state"
+  printf 'working: wrapping up\n' >> "$state/native.status"
+  printf 'working [at=%s]: context rotation ready\n' "$now" > "$state/ready-to-append"
+  reader="$fakebin/append-during-span"
+  cat > "$reader" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = "$FM_STATE_OVERRIDE/native.status" ] && [ -f "$FM_STATE_OVERRIDE/ready-to-append" ]; then
+  cat "$FM_STATE_OVERRIDE/ready-to-append" >> "$1"
+  rm "$FM_STATE_OVERRIDE/ready-to-append"
+fi
+dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null
+SH
+  chmod +x "$reader"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_STATUS_SPAN_READER="$reader"
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "readiness appended during classification woke: $(cat "$out")"
+  fi
+  reap "$pid"
+  [ ! -e "$state/ready-to-append" ] && [ "$(grep -c . "$dir/control.log")" = 1 ] \
+    || fail 'readiness appended after the captured endpoint was lost'
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail 'the append race queued a wake'
+  clear_rotation_stubs
+  pass 'readiness appended during the bounded read is handled in the next poll'
+}
+
+test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop() {
+  command -v jq >/dev/null 2>&1 || { pass "rotation deadline and Stop test skipped without jq"; return; }
+  local dir state fakebin out now record
+  context_case rotation-deadline-stop
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 66%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'handoff before the worker yields'
+  obey_rotation_handoff "$dir" "$state"
+  claude_turn_arm "$state" native
+  claude_turn_start "$state" native
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+  claude_turn_stop "$state" native
+  printf 'idle\n' > "$state/native-agent"
+  record=$(cat "$state/native.rotation-handoff")
+  printf '%s at=%s\n' "${record% at=*}" "$((now - 2700))" > "$state/native.rotation-handoff"
+  expect_context_silent "$state" "$fakebin" "$out" 'readiness at the deadline with the old Stop marker'
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail 'readiness at the deadline did not relaunch'
+  [ ! -e "$state/native.rotation-handoff" ] || fail 'deadline handling retained the completed handoff'
+  clear_rotation_stubs
+  pass 'readiness at the deadline wins and its verified old Stop marker stays silent'
+}
+
+test_agy_background_step_defers_idle_inbox_escalation() {
+  command -v jq >/dev/null 2>&1 || { pass "Antigravity inbox test skipped without jq"; return; }
+  local dir state fakebin out pid
+  context_case agy-inbox-background
+  sed 's/^harness=claude$/harness=agy/' "$state/native.meta" > "$dir/agy.meta"
+  mv "$dir/agy.meta" "$state/native.meta"
+  printf 'idle\n' > "$state/native-agent"
+  FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1/bin/fm-task-inbox-lib.sh"
+    rec=$(fm_task_inbox_write "$2" native "please continue") || exit 1
+    for n in 1 2 3; do fm_task_inbox_record_ring "$2" native "$rec" || exit 1; done
+  ' _ "$ROOT" "$state" || fail 'could not stage the exhausted Antigravity inbox ladder'
+  printf '? for shortcuts\n● [13:23:15] checking the build running\n' > "$state/native-screen"
+  FM_TASK_INBOX_GRACE_SECS=0 expect_context_silent "$state" "$fakebin" "$out" 'Antigravity background step'
+  printf '? for shortcuts\n' > "$state/native-screen"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_TASK_INBOX_GRACE_SECS=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'an idle Antigravity worker never escalated'; }
+  assert_grep 'still unhandled after 3 doorbell delivery attempts with an idle pane' "$out" 'the idle Antigravity alert was lost'
+  clear_rotation_stubs
+  pass 'Antigravity holds the idle inbox escalation while a background step is running'
+}
+
 context_case() {  # <name> - sets the caller's dir, state, fakebin and out
   dir=$(make_case "$1"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
   install_fake_herdr "$fakebin" "$state"
@@ -2066,67 +2145,24 @@ test_context_busy_probe_is_passive() {
 }
 
 # A status-only routine report never needs the supervisor by itself, even from
-# a worker the watcher cannot prove busy: the batch is absorbed and arms the
-# bounded progress recheck instead of waking.
+# a worker the watcher cannot prove busy.
 test_routine_progress_is_absorbed() {
   command -v jq >/dev/null 2>&1 || { pass "routine progress test skipped without jq"; return; }
   local dir state fakebin out pid line
   context_case routine-progress
   for line in 'working [at=1]: branch created, inspecting the world format' \
     'resolved [at=2]: targeted build finished; fixing a wait and re-running'; do
-    rm -f "$state/.progress-native"
     printf '%s\n' "$line" >> "$state/native.status"
-    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PROGRESS_RECHECK_SECS=999999
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
     pid=$!
     if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
       reap "$pid"; fail "routine progress '$line' woke: $(cat "$out")"
     fi
     reap "$pid"
     [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail "routine progress '$line' queued a wake"
-    [ -e "$state/.progress-native" ] || fail "routine progress '$line' did not arm the recheck"
   done
-  grep -F 'routine progress (bounded recheck armed): native' "$state/.watch-triage.log" >/dev/null \
-    || fail 'the routine progress absorption was not logged'
   clear_rotation_stubs
-  pass 'status-only working and resolved progress from a worker without busy proof is absorbed and arms a recheck'
-}
-
-# The recheck wakes once when the worker went quiet without busy evidence, and
-# stays silent while the worker is provably working or has finished.
-test_routine_progress_recheck() {
-  command -v jq >/dev/null 2>&1 || { pass "routine progress recheck test skipped without jq"; return; }
-  local dir state fakebin out pid old
-  context_case routine-progress-recheck
-  old=$(( $(date +%s) - 600 ))
-  : > "$state/.progress-native"
-  set_mtime "$old" "$state/.progress-native"
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PROGRESS_RECHECK_SECS=60 \
-    'FM_FAKE_CREW_STATE=state: working · source: run-step · validating (running)'
-  pid=$!
-  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
-    reap "$pid"; fail "a provably working worker woke the recheck: $(cat "$out")"
-  fi
-  reap "$pid"
-  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail 'a provably working worker queued a recheck wake'
-  [ "$(file_mtime "$state/.progress-native")" -gt "$old" ] || fail 'a provably working worker did not restart the recheck window'
-  set_mtime "$old" "$state/.progress-native"
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PROGRESS_RECHECK_SECS=60
-  pid=$!
-  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'a quiet worker without busy evidence did not wake the recheck'; }
-  assert_grep 'stale: test:w1:p1 (no report from native in the 60s since its last routine progress update' \
-    "$out" 'unexpected recheck wake'
-  [ ! -e "$state/.progress-native" ] || fail 'the recheck wake kept its marker'
-  ack_stopped_cycle "$state" || fail 'could not acknowledge the recheck wake'
-  expect_context_silent "$state" "$fakebin" "$out" 'a recheck that already woke'
-  : > "$state/.progress-native"
-  set_mtime "$old" "$state/.progress-native"
-  context_status "$state" 'done: PR https://github.com/example/test/pull/7 checks green'
-  export FM_PROGRESS_RECHECK_SECS=60
-  expect_context_silent "$state" "$fakebin" "$out" 'a finished worker at its recheck'
-  unset FM_PROGRESS_RECHECK_SECS
-  [ ! -e "$state/.progress-native" ] || fail 'a finished worker kept its recheck marker'
-  clear_rotation_stubs
-  pass 'the progress recheck wakes once for a quiet worker and stays silent for a working or finished one'
+  pass 'status-only working and resolved progress from a worker without busy proof is absorbed'
 }
 
 # A status log only grows: a long-lived task's status log can pass a megabyte
@@ -3321,6 +3357,9 @@ test_ordinary_blocked_signal_payload_remains_branch_eligible
 test_routine_signal_payload_not_marked_needs_decision
 test_actionable_signal_survives_a_later_routine_append
 test_context_rotation_reports_are_handled_silently
+test_watcher_rotation_ready_after_span_capture
+test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop
+test_agy_background_step_defers_idle_inbox_escalation
 test_watcher_context_threshold
 test_watcher_context_hung_read_is_bounded
 test_watcher_context_self_report
@@ -3329,7 +3368,6 @@ test_watcher_context_discards_raced_generation
 test_watcher_context_discards_finished_worker
 test_context_busy_probe_is_passive
 test_routine_progress_is_absorbed
-test_routine_progress_recheck
 clear_rotation_stubs
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append
