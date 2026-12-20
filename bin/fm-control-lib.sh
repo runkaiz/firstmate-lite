@@ -236,17 +236,34 @@ fm_control_rotation_deferred() {  # <task> <status-file>
   return 1
 }
 
-fm_control_rotation_relaunch_allowed() {  # <state> <task> <generation>
-  local dir=$1 task=$2 expected=$3 meta="$1/$2.meta" statusf="$1/$2.status" gen rc=0 needs_decision=0
-  local _rotation_status_record=''
-  _fm_wake_require_classify || return 1
-  fm_meta_is_worker "$meta" || return 1
-  gen=$(fm_meta_get "$meta" spawn_gen)
-  [ "${gen:-legacy}" = "$expected" ] || return 1
-  fm_control_rotation_deferred "$task" "$statusf" && return 1
-  status_span_first_actionable_record "$statusf" "$(fm_wake_signal_seen_size "$dir" "$statusf")" \
-    _rotation_status_record needs_decision || rc=$?
+FM_CONTROL_ROTATION_DEFERRED_EXIT=75
+
+fm_control_rotation_terminal() {  # <status-file>
+  case "$(status_line_verb "$(last_status_line "$1")")" in
+    done|failed) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+fm_control_rotation_span_allowed() {  # <status-file> <classified-offset>
+  local rc=0 needs_decision=0 _rotation_status_record='' lifecycle_events line
+  status_span_first_actionable_record "$1" "$2" \
+    _rotation_status_record needs_decision lifecycle_events || rc=$?
+  while IFS= read -r line; do
+    case "$(status_line_verb "$line")" in done|failed) return 2 ;; esac
+  done <<< "$lifecycle_events"
   [ "$rc" -eq 1 ] && [ "$needs_decision" -eq 0 ] && [ -n "$_rotation_status_record" ]
+}
+
+fm_control_rotation_relaunch_allowed() {  # <state> <task> <generation>
+  local dir=$1 task=$2 expected=$3 meta="$1/$2.meta" statusf="$1/$2.status" gen
+  _fm_wake_require_classify || return 1
+  [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 2
+  gen=$(fm_meta_get "$meta" spawn_gen)
+  [ "${gen:-legacy}" = "$expected" ] || return 2
+  fm_control_rotation_terminal "$statusf" && return 2
+  fm_control_rotation_span_allowed "$statusf" "$(fm_wake_signal_seen_size "$dir" "$statusf")" || return $?
+  ! fm_control_rotation_deferred "$task" "$statusf"
 }
 
 # Which named keys a backend adapter can deliver. Every session provider

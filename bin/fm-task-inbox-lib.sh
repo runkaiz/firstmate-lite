@@ -55,7 +55,7 @@
 # a read receipt or completion it escalates. The caller owns the busy and
 # recovery-grade endpoint checks: due actions deferred by a busy pane consume a
 # separate durable consecutive-poll budget, FM_TASK_INBOX_BUSY_MAX, which
-# widens to FM_TASK_INBOX_QUEUED_BUSY_MAX while the busy pane visibly holds an
+# widens to 20 checks while the busy Antigravity pane visibly holds an
 # earlier doorbell in its harness's queued-message list
 # (fm_task_inbox_doorbell_queued), because that doorbell is already delivered
 # and the harness submits it when the running turn ends. The
@@ -101,7 +101,6 @@
 #   FM_TASK_INBOX_GRACE_SECS   default 90; delivery-attempt grace and spacing
 #   FM_TASK_INBOX_RING_MAX     default 3; delivery attempts before escalation
 #   FM_TASK_INBOX_BUSY_MAX     default 2; consecutive busy-deferred due polls before escalation
-#   FM_TASK_INBOX_QUEUED_BUSY_MAX default 20; the same budget while a doorbell is visibly queued
 
 _FM_TASK_INBOX_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Both dependencies are canonical lint roots in their own right. Keep them as
@@ -116,7 +115,6 @@ FM_TASK_INBOX_SCHEMA='fm-task-inbox.v1'
 FM_TASK_INBOX_GRACE_DEFAULT=90
 FM_TASK_INBOX_RING_MAX_DEFAULT=3
 FM_TASK_INBOX_BUSY_MAX_DEFAULT=2
-FM_TASK_INBOX_QUEUED_BUSY_MAX_DEFAULT=20
 FM_TASK_INBOX_LOCK_WAIT_DEFAULT=5
 
 fm_task_inbox_grace_secs() {
@@ -134,8 +132,8 @@ fm_task_inbox_ring_max() {
 fm_task_inbox_busy_max() {  # [queued]
   local fallback=$FM_TASK_INBOX_BUSY_MAX_DEFAULT m=${FM_TASK_INBOX_BUSY_MAX:-}
   if [ "${1:-}" = queued ]; then
-    fallback=$FM_TASK_INBOX_QUEUED_BUSY_MAX_DEFAULT
-    m=${FM_TASK_INBOX_QUEUED_BUSY_MAX:-}
+    printf '20'
+    return 0
   fi
   case "$m" in ''|*[!0-9]*) m=$fallback ;; esac
   # Check the length before numeric comparison so oversized input cannot overflow.

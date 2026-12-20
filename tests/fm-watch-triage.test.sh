@@ -1793,12 +1793,14 @@ test_context_rotation_reports_are_handled_silently() {
 
 test_watcher_rotation_ready_after_span_capture() {
   command -v jq >/dev/null 2>&1 || { pass "rotation append race skipped without jq"; return; }
-  local dir state fakebin out now reader pid
+  local dir state fakebin out now reader pid record i=0
   context_case rotation-span-capture
   now=$(date +%s)
   printf 'working [at=%s]: context rotation at 66%%\n' "$now" >> "$state/native.status"
   expect_context_silent "$state" "$fakebin" "$out" 'handoff before the append race'
   obey_rotation_handoff "$dir" "$state"
+  record=$(cat "$state/native.rotation-handoff")
+  printf '%s at=%s\n' "${record% at=*}" "$((now - 2700))" > "$state/native.rotation-handoff"
   printf 'working: wrapping up\n' >> "$state/native.status"
   printf 'working [at=%s]: context rotation ready\n' "$now" > "$state/ready-to-append"
   reader="$fakebin/append-during-span"
@@ -1813,7 +1815,12 @@ SH
   chmod +x "$reader"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_STATUS_SPAN_READER="$reader"
   pid=$!
-  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+  while [ ! -s "$dir/control.log" ] && [ "$i" -lt 100 ]; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+    i=$((i + 1))
+  done
+  if [ ! -s "$dir/control.log" ] || ! wait_poll_cycle "$state" "$pid"; then
     reap "$pid"; fail "readiness appended during classification woke: $(cat "$out")"
   fi
   reap "$pid"
@@ -1821,7 +1828,7 @@ SH
     || fail 'readiness appended after the captured endpoint was lost'
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail 'the append race queued a wake'
   clear_rotation_stubs
-  pass 'readiness appended during the bounded read is handled in the next poll'
+  pass 'readiness appended during the bounded read at the deadline is handled in the next poll'
 }
 
 test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop() {
@@ -1836,7 +1843,8 @@ test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop() {
   claude_turn_start "$state" native
   now=$(date +%s)
   printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
-  claude_turn_stop "$state" native
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail "could not publish old Stop"
   printf 'idle\n' > "$state/native-agent"
   record=$(cat "$state/native.rotation-handoff")
   printf '%s at=%s\n' "${record% at=*}" "$((now - 2700))" > "$state/native.rotation-handoff"
@@ -1845,6 +1853,40 @@ test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop() {
   [ ! -e "$state/native.rotation-handoff" ] || fail 'deadline handling retained the completed handoff'
   clear_rotation_stubs
   pass 'readiness at the deadline wins and its verified old Stop marker stays silent'
+}
+
+test_watcher_rotation_absorbs_late_old_stop_after_restart() {
+  command -v jq >/dev/null 2>&1 || { pass "late rotation Stop test skipped without jq"; return; }
+  local dir state fakebin out now old_busy pid
+  context_case rotation-late-stop
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 66%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'handoff before the late Stop'
+  obey_rotation_handoff "$dir" "$state"
+  claude_turn_arm "$state" native
+  old_busy=$(cat "$state/native.busy-gen")
+  sed 's/^spawn_gen=s1\.1\.1$/spawn_gen=s2.1.1/' "$state/native.meta" > "$state/native.replacement-meta"
+  printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'rotation without a Stop in the final scan'
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail 'readiness did not relaunch'
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_arm "$state" native
+  if "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --gen "$old_busy" \
+    --source claude-hook --event stop --notify-turn-end 2>/dev/null; then
+    fail 'the retired hook wrote a notification for the replacement'
+  fi
+  [ ! -e "$state/native.turn-ended" ] || fail 'the rejected Stop wrote a marker'
+  touch "$state/native.turn-ended"
+  expect_context_silent "$state" "$fakebin" "$out" 'late legacy Stop from the rotation'
+  claude_turn_start "$state" native
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail "could not publish replacement Stop"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the replacement Stop was swallowed'; }
+  assert_grep "signal: $state/native.turn-ended" "$out" 'the replacement Stop did not surface'
+  clear_rotation_stubs
+  pass 'a retired Claude Stop stays silent after watcher restart and the replacement Stop surfaces'
 }
 
 test_agy_background_step_defers_idle_inbox_escalation() {
@@ -1894,6 +1936,9 @@ SH
   cat > "$dir/fakebin/fm-rotate-control" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FM_TEST_CONTROL_LOG"
+if [ -f "$FM_STATE_OVERRIDE/$1.replacement-meta" ]; then
+  mv "$FM_STATE_OVERRIDE/$1.replacement-meta" "$FM_STATE_OVERRIDE/$1.meta"
+fi
 SH
   chmod +x "$dir/fakebin/fm-rotate-send" "$dir/fakebin/fm-rotate-control"
   : > "$dir/send.log"
@@ -3359,6 +3404,7 @@ test_actionable_signal_survives_a_later_routine_append
 test_context_rotation_reports_are_handled_silently
 test_watcher_rotation_ready_after_span_capture
 test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop
+test_watcher_rotation_absorbs_late_old_stop_after_restart
 test_agy_background_step_defers_idle_inbox_escalation
 test_watcher_context_threshold
 test_watcher_context_hung_read_is_bounded

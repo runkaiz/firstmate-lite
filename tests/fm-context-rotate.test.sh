@@ -258,7 +258,7 @@ test_ready_relaunches_after_verifying() {
   obey_handoff "$dir"
   notes="$dir/home/data/t1/rotation-notes-1.md"
   out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))") || fail "ready exited nonzero"
-  [ "$out" = rotated ] || fail "verified readiness did not complete silently: $out"
+  [ -z "$out" ] || fail "verified readiness did not complete silently: $out"
   [ "$(cat "$dir/control.log")" = "t1 relaunch --note Context rotation 1: read $notes first and continue from its next step." ] \
     || fail "ready did not relaunch with a note naming the notes: $(cat "$dir/control.log")"
   [ -z "$(record_of "$dir")" ] || fail "a completed handoff left its record behind"
@@ -344,25 +344,106 @@ test_stale_generation_cannot_start_or_finish_handoff() {
 }
 
 test_ready_respects_later_lifecycle() {
-  local dir out event
-  for event in 'blocked: waiting on a credential' 'done: requested work published' 'paused: waiting on CI'; do
+  local dir out event at state
+  for event in 'blocked: waiting on a credential' 'done: requested work published' 'paused: waiting on CI' gate control-race; do
     dir=$(make_rotate_case "ready-${event%%:*}")
+    state="$dir/home/state"
     rotate "$dir" start t1 66 >/dev/null || fail "start failed"
     obey_handoff "$dir"
-    printf 'working [at=%s]: context rotation ready\n%s\n' "$((SPAWN_EPOCH + 100))" "$event" >> "$dir/home/state/t1.status"
+    printf 'working [at=%s]: context rotation ready\n' "$((SPAWN_EPOCH + 100))" >> "$state/t1.status"
     case "$event" in
-      done:*) printf 'working: cleanup\n' >> "$dir/home/state/t1.status" ;;
+      gate)
+        out=$(FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
+          rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))" "$GEN") || fail "parked readiness failed"
+        ;;
+      control-race)
+        out=$(FM_TEST_CONTROL_RC=75 rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))" "$GEN") \
+          || fail "readiness failed when the control guard deferred"
+        ;;
+      *)
+        printf '%s\n' "$event" >> "$state/t1.status"
+        case "$event" in done:*) printf 'working: cleanup\n' >> "$state/t1.status" ;; esac
+        out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))" "$GEN") || fail "ready failed"
+        ;;
     esac
-    out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))" "$GEN") || fail "ready failed"
-    [ -z "$out" ] && [ "$(line_count "$dir/control.log")" = 0 ] && [ -z "$(record_of "$dir")" ] \
-      || fail "readiness superseded the later lifecycle event: $event"
+    [ -z "$out" ] || fail "readiness woke while lifecycle changed: $event"
+    case "$event" in
+      control-race) [ "$(line_count "$dir/control.log")" = 1 ] || fail "did not reach the control guard" ;;
+      *) [ "$(line_count "$dir/control.log")" = 0 ] || fail "readiness relaunched despite $event" ;;
+    esac
+    case "$event" in
+      done:*)
+        [ -z "$(record_of "$dir")" ] || fail "completion retained a handoff"
+        ;;
+      *)
+        [ "$(record_field "$dir" state)" = ready ] || fail "lost verified readiness during $event"
+        printf 'resolved: cleared\nworking: resumed\n' >> "$state/t1.status"
+        mark_current "$state"
+        at=$(record_field "$dir" at)
+        out=$(rotate "$dir" sweep "$((at + 300))") || fail "sweep failed after $event cleared"
+        [ -z "$out" ] && [ -z "$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 1 ] \
+          || fail "verified readiness did not complete quietly after $event"
+        case "$event" in
+          control-race) [ "$(line_count "$dir/control.log")" = 2 ] || fail "control did not retry" ;;
+          *) [ "$(line_count "$dir/control.log")" = 1 ] || fail "sweep did not relaunch after $event" ;;
+        esac
+        ;;
+    esac
   done
-  pass "readiness yields to later blockers, completion, and declared waits"
+  pass "verified readiness survives temporary deferral and retires on completion"
+}
+
+mark_current() {
+  FM_STATE_OVERRIDE="$1" bash -c '
+    . "$1/bin/fm-wake-lib.sh"
+    fm_wake_status_mark_current "$2" "$2/t1.status"
+  ' _ "$ROOT" "$1" || fail "could not prime the status cursor"
+}
+
+test_sweep_retires_terminal_and_below_threshold_handoffs() {
+  local dir out at lifecycle
+  for lifecycle in sent deferred ready; do
+    dir=$(make_rotate_case "terminal-$lifecycle")
+    case "$lifecycle" in
+      deferred)
+        FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
+          rotate "$dir" start t1 66 >/dev/null || fail "deferred start failed"
+        ;;
+      *)
+        rotate "$dir" start t1 66 >/dev/null || fail "start failed"
+        if [ "$lifecycle" = ready ]; then
+          obey_handoff "$dir"
+          FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
+            rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))" >/dev/null || fail "ready failed"
+        fi
+        ;;
+    esac
+    at=$(record_field "$dir" at)
+    printf 'failed: work ended\nworking: cleanup\n' >> "$dir/home/state/t1.status"
+    out=$(rotate "$dir" sweep "$((at + 2700))") || fail "terminal sweep failed"
+    [ -z "$out" ] && [ -z "$(record_of "$dir")" ] && [ "$(line_count "$dir/control.log")" = 0 ] \
+      || fail "terminal sweep kept or processed a $lifecycle handoff"
+  done
+  dir=$(make_rotate_case raised-threshold)
+  FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
+    rotate "$dir" start t1 66 >/dev/null || fail "deferred start failed"
+  at=$(record_field "$dir" at)
+  printf '%s 65\n' "$GEN" > "$dir/home/state/t1.context-rotation"
+  printf '75\n' > "$dir/home/config/context-rotation-percent"
+  out=$(rotate "$dir" sweep "$((at + 300))") || fail "threshold sweep failed"
+  [ -z "$out" ] && [ -z "$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
+    && [ ! -e "$dir/home/state/t1.context-rotation" ] || fail "sweep kept or sent the below-threshold handoff"
+  out=$(rotate "$dir" start t1 70) || fail "below-threshold start failed"
+  [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 0 ] || fail "start accepted a below-threshold crossing"
+  out=$(rotate "$dir" start t1 75) || fail "matching start failed"
+  [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 1 ] || fail "start rejected the new threshold"
+  pass "sweep drops terminal and below-threshold handoffs"
 }
 
 test_sweep_times_out_and_drops_stale_records() {
   local dir out at
   dir=$(make_rotate_case sweep-timeout)
+  mark_current "$dir/home/state"
   rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
   at=$(record_field "$dir" at)
   out=$(rotate "$dir" sweep "$((at + 2699))") || fail "sweep exited nonzero"
@@ -416,5 +497,6 @@ test_ready_failed_relaunch_escalates
 test_ready_without_handoff
 test_stale_generation_cannot_start_or_finish_handoff
 test_ready_respects_later_lifecycle
+test_sweep_retires_terminal_and_below_threshold_handoffs
 test_sweep_times_out_and_drops_stale_records
 test_usage_errors

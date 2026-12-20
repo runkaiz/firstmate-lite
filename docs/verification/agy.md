@@ -146,7 +146,8 @@ idle-after         herdr=idle    busy=no  background=yes ctx=4%  status=? for sh
 ```
 
 Herdr read `idle` in three frames that showed `esc to cancel`, so a native `idle` never proves an agy worker idle.
-Every frame showed at least one busy or background signal, so the watcher's context probe and routine-progress recheck treat the worker as working throughout.
+Every frame showed foreground or background activity, so the context probe can read throughout.
+The watcher uses that background evidence to defer an idle-pane escalation while the background step runs.
 The task-panel `running` row is background-step evidence, not a foreground turn: the doorbell submitted mid-turn did not queue, and agy acknowledged it inside the running turn.
 The `Press up to edit queued messages` status row and the line-leading `<glyph> N/M steps ·` progress row that replace `esc to cancel` while messages queue, and the `▸ : Firstmate instruction waiting...` row that lists a queued doorbell, come from a live report on agy 1.5.x and did not render on 1.6.1.
 `fm_busy_agy_tail_busy` matches the first two as additional independent busy signals, and the steering ladder gives a busy pane showing the third the longer queued budget before a stuck-busy wake.

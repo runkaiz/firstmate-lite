@@ -35,9 +35,6 @@
 #                          the automatic context-rotation handoff
 #                          (bin/fm-context-rotate.sh) could not proceed safely;
 #                          a healthy handoff and relaunch never wake
-#   stale: <window> (no report from <task> ...)
-#                          the bounded recheck of routine progress absorbed
-#                          without busy evidence (progress_recheck)
 #   check: <script>: <out> authenticated check output, always actionable
 #   check: process-event result captured: <keys>
 #                          a durably captured process-to-event result is queued
@@ -367,7 +364,9 @@ inbox_steer_check() {  # <window> <task>
   if window_is_busy "$w" "$tail40"; then
     [ "$verb" != retry ] || return 0
     busy_budget=
-    printf '%s\n' "$tail40" | fm_task_inbox_doorbell_queued && busy_budget=queued
+    case "$(window_harness "$w")" in
+      agy) printf '%s\n' "$tail40" | fm_task_inbox_doorbell_queued && busy_budget=queued ;;
+    esac
     if ! count=$(fm_task_inbox_record_busy "$STATE" "$task" "$rec"); then
       [ -f "$rec" ] || return 0
       unread_alert=0
@@ -738,7 +737,6 @@ context_rotation_status_allows_sample() {  # <status-file>
 context_rotation_run() {  # <start|ready|sweep> [task] [arg]
   local out rc line key win=''
   [ "$1" = sweep ] || win=$(fm_backend_target_of_meta "$STATE/$2.meta" 2>/dev/null) || win=
-  CONTEXT_ROTATED=0
   touch "$STATE/.last-watcher-beat"
   out=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG \
     "$SCRIPT_DIR/fm-context-rotate.sh" "$@" 2>/dev/null)
@@ -747,10 +745,7 @@ context_rotation_run() {  # <start|ready|sweep> [task] [arg]
   if [ "$rc" -ne 0 ]; then
     out="stale: ${win:-context-rotation} (context rotation ${1} for ${2:-the fleet} failed with exit $rc; follow the Context rotation section of stuck-crewmate-recovery)"
   fi
-  if [ "$out" = rotated ]; then
-    CONTEXT_ROTATED=1
-  fi
-  if [ -z "$out" ] || [ "$CONTEXT_ROTATED" -eq 1 ]; then
+  if [ -z "$out" ]; then
     triage_log "context rotation $* handled without a wake"
     return 0
   fi
@@ -811,36 +806,30 @@ context_rotation_scan() {
 }
 
 context_rotation_signal_events() {  # <task> <generation> <events>
-  local task=$1 gen=$2 event value reported turnf="$STATE/$1.turn-ended"
-  local turn_sig file sig ended turn started stopped harness
+  local task=$1 gen=$2 event value reported
   [ -n "$3" ] || return 0
   while read -r event value reported; do
     case "$event" in
       at) context_rotation_run start "$task" "$value" "$gen" "$reported" ;;
-      ready)
-        turn_sig=''
-        while IFS=$'\t' read -r _ sig file; do
-          [ "$file" != "$turnf" ] || turn_sig=$sig
-        done <<< "$pending"
-        if [ -n "$turn_sig" ] && [ "$(fm_wake_signal_sig "$turnf")" = "$turn_sig" ]; then
-          harness=$(fm_meta_get "$STATE/$task.meta" harness)
-          ended=$(fm_busy_time_us "$turnf") || ended=''
-          turn=$(fm_busy_stopped_turn "$STATE" "$task" "$harness" "$ended") || turn=''
-          read -r started _ stopped _ <<< "$turn"
-          if [ -z "$turn" ] || [ "$value" -lt "$((started / 1000000))" ] ||
-            [ "$value" -gt "$((stopped / 1000000))" ]; then
-            turn_sig=''
-          fi
-        else
-          turn_sig=''
-        fi
-        context_rotation_run ready "$task" "$value" "$gen"
-        if [ "$CONTEXT_ROTATED" -eq 1 ] && [ -n "$turn_sig" ]; then
-          ROTATION_TURN_ENDS="$ROTATION_TURN_ENDS $turnf"
-        fi
-        ;;
+      ready) context_rotation_run ready "$task" "$value" "$gen" ;;
     esac
   done <<< "$3"
+}
+
+context_rotation_retired_stop() {  # <turn-ended-file> <captured-signature>
+  local base=${1##*/} task old replacement busy_gen meta harness ended
+  case "$base" in *.turn-ended) task=${base%.turn-ended} ;; *) return 1 ;; esac
+  { read -r old replacement busy_gen < "$STATE/$task.rotation-stop"; } 2>/dev/null || return 1
+  case "$2" in
+    "claude-stop:$busy_gen:"*) return 0 ;;
+    claude-stop:*) return 1 ;;
+  esac
+  meta="$STATE/$task.meta"
+  [ "$old" != "$replacement" ] && [ "$(context_rotation_generation "$meta")" = "$replacement" ] || return 1
+  harness=$(fm_meta_get "$meta" harness)
+  case "$harness" in claude*) ;; *) return 1 ;; esac
+  ended=$(fm_busy_time_us "$1") || return 1
+  ! fm_busy_stopped_turn "$STATE" "$task" "$harness" "$ended" >/dev/null
 }
 
 # Check and heartbeat cadence must survive actionable exits and restarts: the
@@ -1176,7 +1165,6 @@ EOF
 # heartbeat rows retain their existing eligibility rules.
 signal_files_actionable() {  # <status-file> ...
   local f task record rest endpoint ident needs_decision notification_events rotation_events gen rc found=1
-  ROTATION_TURN_ENDS=''
   FM_STATUS_NOTIFICATIONS=''
   FM_SIGNAL_SURFACE_ENDPOINTS=''
   FM_SIGNAL_NEEDS_DECISION_FILES=''
@@ -1784,7 +1772,6 @@ EOF
     done <<EOF
 $pending
 EOF
-    reason="signal:$files"
     # See docs/architecture.md for signal absorption. Check the whole new status
     # span first so an actionable event wins even if later lines look routine.
     # The || ordering also avoids gathering per-task evidence, including a
@@ -1794,10 +1781,6 @@ EOF
     # shellcheck disable=SC2086  # $files is a space-separated status-path list (ids carry no spaces)
     signal_files_actionable $files
     signal_actionable=$?
-    absorb_files=''
-    for f in $files; do
-      case " $ROTATION_TURN_ENDS " in *" $f "*) ;; *) absorb_files="$absorb_files $f" ;; esac
-    done
   fi
   for handoff in "$STATE"/*.rotation-handoff; do
     [ -f "$handoff" ] || continue
@@ -1805,6 +1788,21 @@ EOF
     break
   done
   if [ -n "$pending" ]; then
+    kept=''
+    files=''
+    while IFS=$'\t' read -r sf sig f; do
+      [ -n "$sf" ] || continue
+      if context_rotation_retired_stop "$f" "$sig"; then
+        printf '%s' "$sig" > "$sf" || exit 1
+        continue
+      fi
+      kept="$kept$sf"$'\t'"$sig"$'\t'"$f"$'\n'
+      case " $files " in *" $f "*) ;; *) files="$files $f" ;; esac
+    done <<< "$pending"
+    pending=$kept
+  fi
+  if [ -n "$pending" ]; then
+    reason="signal:$files"
     # A decision-owned file's queued row payload is marked "needs-decision:"
     # instead of the ordinary "signal:" below (other files in the same batch
     # keep the ordinary payload). The wake reason line itself, and every
@@ -1812,7 +1810,7 @@ EOF
     # only the per-row payload changes.
     # shellcheck disable=SC2086  # same space-separated status-path list
     if [ "$signal_actionable" -eq 0 ] \
-      || ! signal_crew_absorbable $absorb_files; then
+      || ! signal_crew_absorbable $files; then
       while IFS=$(printf '\t') read -r sf sig f; do
         [ -n "$sf" ] || continue
         file_reason="$reason"

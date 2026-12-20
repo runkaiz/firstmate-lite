@@ -1999,6 +1999,13 @@ fm_wake_print_deduped() {
 # drain-time staleness checks, and guarded bookkeeping writes.
 
 fm_wake_signal_sig() {  # <file> -> reported-state signature
+  local turn
+  local claude_stop_re='^claude-stop:g[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$'
+  if [[ "$1" == *.turn-ended ]] && [ -f "$1" ] &&
+    { IFS= read -r turn < "$1"; } 2>/dev/null && [[ "$turn" =~ $claude_stop_re ]]; then
+    printf '%s\n' "$turn"
+    return 0
+  fi
   case "$1" in
     *.status)
       _fm_wake_require_classify || return 1

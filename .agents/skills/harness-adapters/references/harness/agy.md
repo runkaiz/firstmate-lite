@@ -48,7 +48,9 @@ The same names identify the live lock owner through `../../../../../bin/fm-sessi
 
 `../../../../../bin/fm-spawn.sh` arms no busy generation for agy and writes no sidecar, exactly because no writer could ever clear a seeded record.
 `fm_busy_agy_tail_busy` matches the pinned `esc to cancel` status row, or the queued-message status row or multi-step progress row agy 1.5.x renders in its place, hardcoded with no environment override, and `fm_busy_classify` reports `unknown agy-regex` rather than idle when none is present, because a long turn can scroll the marker out of the captured tail.
-`fm_busy_agy_tail_background` reads agy 1.6.1's task-panel `running` row as a background step between turns, which the watcher's context probe and routine-progress recheck treat as working, while the steering ladder still rings it because a doorbell then starts a turn; the [verification record](../../../../../docs/verification/agy.md#background-steps-and-the-task-panel) holds the live frames.
+`fm_busy_agy_tail_background` reads agy 1.6.1's task-panel `running` row as a background step between turns, which permits a context reading and prevents an idle-pane escalation.
+The steering ladder can still ring because a doorbell starts a turn in this frame.
+The [verification record](../../../../../docs/verification/agy.md#background-steps-and-the-task-panel) holds the live frames.
 Teardown removes nothing agy-specific because the spawn leaves nothing behind.
 
 ## Primary integration

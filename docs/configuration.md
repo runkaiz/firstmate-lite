@@ -1401,7 +1401,6 @@ FM_CHECK_INTERVAL=300   # seconds between slow checks (authenticated merge polls
 FM_TASK_INBOX_GRACE_SECS=90   # seconds an unread steering-inbox message may sit before the watcher attempts doorbell delivery on an idle pane; also the minimum spacing between attempts
 FM_TASK_INBOX_RING_MAX=3      # watcher delivery attempts for an unread instruction before a stale wake for recovery
 FM_TASK_INBOX_BUSY_MAX=2      # consecutive busy-deferred due polls before a stuck-busy stale wake for an unread instruction; 1..999999999, at most 9 decimal digits, otherwise 2
-FM_TASK_INBOX_QUEUED_BUSY_MAX=20   # the same budget while a busy agy pane visibly holds the doorbell in its queued-message list; same accepted range, otherwise 20
 FM_CHECK_TIMEOUT=30     # seconds allowed per slow check script; worker context probes have a separate fixed timeout
 FM_TOOL_UPDATE_INTERVAL=900   # seconds between watched-tool probe sweeps; 0 probes on every run, other values must be 60..86400
 FM_TOOL_UPDATE_PROBE_SECS=5   # 1..30 seconds allowed for one version or git probe

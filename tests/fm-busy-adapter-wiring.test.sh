@@ -253,6 +253,8 @@ test_claude_hooks_stale_incarnation_harmless() {
   "$ROOT/bin/fm-busy-event.sh" arm "$state" "$id" >/dev/null
   run_claude_hook "$settings" UserPromptSubmit \
     || fail "a stale-gen hook must still exit 0 so Claude's lifecycle is never broken"
+  run_claude_hook "$settings" Stop || fail "a retired Stop hook must still exit 0"
+  [ ! -e "$state/$id.turn-ended" ] || fail "a retired Stop hook wrote a turn-ended notification"
   out=$(classify claude "$id" "$state")
   [ "$out" = "busy fm-spawn" ] || fail "a stale-gen hook event must not change state, got '$out'"
   pass "claude hook events from a superseded incarnation are rejected without breaking the hook"

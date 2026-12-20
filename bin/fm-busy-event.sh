@@ -44,7 +44,7 @@ usage() {
   cat >&2 <<'EOF'
 usage:
   fm-busy-event.sh arm <state-dir> <id> [--state busy|idle|unknown] [--source S] [--event E]
-  fm-busy-event.sh apply <state-dir> <id> <busy|idle|unknown> (--gen G | --current-gen) --source S --event E
+  fm-busy-event.sh apply <state-dir> <id> <busy|idle|unknown> (--gen G | --current-gen) --source S --event E [--notify-turn-end]
   fm-busy-event.sh progress <state-dir> <id> --gen G
   fm-busy-event.sh retire <state-dir> <id> (--gen G | --current-gen)
 See the header comment for the full contract.
@@ -76,6 +76,7 @@ SOURCE=
 EVENT=
 STARTED=0
 JOBS=-1
+NOTIFY_TURN_END=0
 if [ "$CMD" = apply ]; then
   NEW_STATE=${1:-}
   case "$NEW_STATE" in busy|idle|unknown) shift ;; *) usage ;; esac
@@ -91,6 +92,7 @@ while [ $# -gt 0 ]; do
     --current-gen) USE_CURRENT_GEN=1; shift ;;
     --source) SOURCE=${2:-}; shift 2 || usage ;;
     --event) EVENT=${2:-}; shift 2 || usage ;;
+    --notify-turn-end) NOTIFY_TURN_END=1; shift ;;
     *) usage ;;
   esac
 done
@@ -101,6 +103,9 @@ if [ "$CMD" = apply ] || [ "$CMD" = arm ]; then
 fi
 
 [ "$CMD" != progress ] || [ "$USE_CURRENT_GEN" = 0 ] || usage
+if [ "$NOTIFY_TURN_END" -eq 1 ]; then
+  [ "$CMD:$NEW_STATE:$SOURCE:$EVENT" = apply:idle:claude-hook:stop ] || usage
+fi
 
 if [ "$CMD:$NEW_STATE:$SOURCE:$EVENT" = apply:busy:claude-hook:user-prompt-submit ]; then
   # shellcheck source=bin/fm-agent-process-lib.sh
@@ -261,12 +266,22 @@ else
     esac
   fi
 fi
-write_record "$GEN" $((OLD_SEQ + 1)) || {
+SEQ=$((OLD_SEQ + 1))
+write_record "$GEN" "$SEQ" || {
   lock_release
   umask "$old_umask"
   echo "error: record write failed for $ID" >&2
   exit 1
 }
+if [ "$NOTIFY_TURN_END" -eq 1 ]; then
+  turn_end="$STATE/$ID.turn-ended"
+  if ! printf 'claude-stop:%s:%s\n' "$GEN" "$SEQ" > "$turn_end.tmp.$$" ||
+    ! mv -f "$turn_end.tmp.$$" "$turn_end"; then
+    rm -f "$turn_end.tmp.$$"
+    lock_release
+    exit 1
+  fi
+fi
 lock_release
 umask "$old_umask"
 exit 0

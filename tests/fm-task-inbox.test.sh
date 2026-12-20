@@ -764,27 +764,37 @@ test_watcher_waits_on_busy_pane() {
 # a busy pane whose doorbell only echoes in the transcript keeps the ordinary
 # bound.
 test_watcher_queued_doorbell_widens_the_busy_budget() {
-  local dir i
+  local dir i capture
   dir=$(busy_case queued-doorbell)
   printf '%s\n' 'some output' "  ▸ : Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg" \
     'esc to cancel' > "$dir/queued.capture"
-  for i in 1 2 3; do
-    FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/queued.capture"
+  for ((i=1; i<20; i++)); do
+    busy_steer_check "$dir" "$dir/queued.capture"
     [ ! -s "$dir/state/.wake-queue" ] || fail "a visibly queued doorbell escalated after $i busy deferrals"
   done
-  FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/queued.capture"
-  grep -q 'stuck-busy after 4 consecutive' "$dir/state/.wake-queue" \
+  busy_steer_check "$dir" "$dir/queued.capture"
+  grep -q 'stuck-busy after 20 consecutive' "$dir/state/.wake-queue" \
     || fail "a visibly queued doorbell never escalated at its wider bound"
   [ ! -s "$dir/send.log" ] || fail "a queued-doorbell deferral typed into the pane"
   dir=$(busy_case echoed-doorbell)
   printf '%s\n' 'some output' ": Firstmate instruction waiting: list \"\$FM_TASK_INBOX\"/*.msg" \
     'esc to cancel' > "$dir/echoed.capture"
-  FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/echoed.capture"
+  busy_steer_check "$dir" "$dir/echoed.capture"
   [ ! -s "$dir/state/.wake-queue" ] || fail "an echoed doorbell escalated on its first busy deferral"
-  FM_TASK_INBOX_QUEUED_BUSY_MAX=4 busy_steer_check "$dir" "$dir/echoed.capture"
+  busy_steer_check "$dir" "$dir/echoed.capture"
   grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
     || fail "a doorbell echoed in the transcript used the queued budget"
-  pass "watcher: a visibly queued doorbell waits on the wider busy budget, an echoed one keeps the ordinary bound"
+  capture="$dir/queued.capture"
+  cp "$TMP_ROOT/queued-doorbell/queued.capture" "$capture"
+  dir=$(busy_case claude-queued-echo)
+  fm_test_write_herdr_meta "$dir/state/t1.meta" t1 "kind=ship" "harness=claude"
+  "$ROOT/bin/fm-busy-event.sh" arm "$dir/state" t1 >/dev/null || fail "could not arm Claude fixture"
+  busy_steer_check "$dir" "$capture"
+  [ ! -s "$dir/state/.wake-queue" ] || fail "the first Claude busy deferral escalated"
+  busy_steer_check "$dir" "$capture"
+  grep -q 'stuck-busy after 2 consecutive' "$dir/state/.wake-queue" \
+    || fail "a Claude pane displaying an Antigravity queue row used the wider budget"
+  pass "watcher: only a visibly queued Antigravity doorbell gets the fixed wider busy budget"
 }
 
 test_watcher_receipt_suppresses_idle_and_busy_alerts() {

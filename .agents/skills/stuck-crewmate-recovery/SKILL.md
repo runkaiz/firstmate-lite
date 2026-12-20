@@ -85,7 +85,7 @@ Fix the named cause first, then complete the handoff by hand.
    If recovery would resume the bound conversation, as it can for Pi on Herdr, keep the worker at the handoff and report that it needs a fresh session.
    If the task records a raw command name such as `claude-latest`, explicitly choose its verified adapter with `--harness claude` or the corresponding adapter for that command.
 
-Never push a worker past roughly 80 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
+Never push a worker past roughly 70 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
 A worker driving an active validation run reaches its boundary at that run's next gate or outcome, and its replacement reattaches to the same run.
 
 ## Live-endpoint escalation

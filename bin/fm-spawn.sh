@@ -2969,7 +2969,7 @@ BUSY_GEN=
     # never leave a stale busy record. Claude fires no hook for a manual
     # interrupt: fm-control preserves the adapter-owned state, while the
     # legacy fm-send --key Escape path records idle/fm-interrupt. Stop keeps
-    # the turn-ended NOTIFICATION touch for the watcher. Every
+    # the turn-ended notification for the watcher. Every
     # hook command tolerates a refused event (|| true) so a stale-gen writer
     # can never break Claude's own lifecycle.
     # Canonical Claude launches load generated hooks through a private session
@@ -2985,9 +2985,9 @@ BUSY_GEN=
 
       stop_turnend=
       if [ "$busy_notify_turnend" = true ]; then
-        stop_turnend="; touch $(shell_quote "$TURNEND")"
+        stop_turnend=" --notify-turn-end"
       fi
-      j_stop=$(json_escape "$busy_cmd_prefix idle $busy_suffix --event stop 2>/dev/null || true${stop_turnend}")
+      j_stop=$(json_escape "$busy_cmd_prefix idle $busy_suffix --event stop${stop_turnend} 2>/dev/null || true")
       stop_entry="\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stop\"}]}],"
 
     hooks_json="\"hooks\":{\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_submit\"}]}],${stop_entry}\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stopfail\"}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_sessionend\"}]}]}"
