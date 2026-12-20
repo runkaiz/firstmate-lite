@@ -283,12 +283,20 @@ case "${1:-} ${2:-}" in
           : > "$FM_FAKE_COMPOSER"
         fi
         ;;
-      ctrl+u) : > "$FM_FAKE_COMPOSER" ;;
+      ctrl+u)
+        if [ -n "${FM_FAKE_CLEAR_REPLACEMENT:-}" ] && [ ! -s "$FM_FAKE_CLEAR_LOG" ]; then
+          printf '%s' "$FM_FAKE_CLEAR_REPLACEMENT" > "$FM_FAKE_COMPOSER"
+        else
+          : > "$FM_FAKE_COMPOSER"
+        fi
+        printf 'clear\n' >> "${FM_FAKE_CLEAR_LOG:-/dev/null}"
+        ;;
     esac
     exit 200 ;;
 esac
 screen="${0%/*}/.composer-screen"
-rule=$(printf '─%.0s' $(seq 64))
+width=${FM_FAKE_COMPOSER_WIDTH:-60}
+rule=$(printf '─%.0s' $(seq "$((width + 4))"))
 prompt='❯'; close=$rule; status='  ? for shortcuts'
 if [ "$FM_FAKE_COMPOSER_HARNESS" = agy ]; then
   prompt='>'
@@ -300,7 +308,7 @@ fi
 {
   printf '● done\n%s\n' "$rule"
   if [ -s "$FM_FAKE_COMPOSER" ]; then
-    fold -w 60 "$FM_FAKE_COMPOSER" | awk -v prompt="$prompt" 'NR == 1 { print prompt " " $0; next } { print "  " $0 }'
+    fold -w "$width" "$FM_FAKE_COMPOSER" | awk -v prompt="$prompt" 'NR == 1 { print prompt " " $0; next } { print "  " $0 }'
   else
     printf '%s \n' "$prompt"
   fi
@@ -966,7 +974,8 @@ test_watcher_receipt_during_check() {
 
 test_watcher_receipt_after_typing() {
   local receipt_at=$1 draft=$2 harness=$3 dir state rec receipt composer
-  dir=$(setup_watch_case "late-typed-$receipt_at-$harness-${draft:+replaced}")
+  local edit=${4:-} width=240 clear_replacement='' expected='' clears=0 doorbell
+  dir=$(setup_watch_case "late-typed-$receipt_at-$harness-${edit:-${draft:+replaced}}")
   state="$dir/state"
   composer="$dir/composer"
   make_composer_stub "$dir" "$harness"
@@ -984,14 +993,32 @@ test_watcher_receipt_after_typing() {
     printf '0\n' > "$dir/drops"
   fi
   receipt="${rec%/*}/handled/${rec##*/}.read"
+  doorbell=$(inbox_lib "$state" fm_task_inbox_doorbell_line "$rec")
+  case "$edit" in
+    newline) draft=${doorbell/ /$'\n'} ;;
+    wrapped) width=60 ;;
+    between-clears) clear_replacement=$'replacement draft\non two rows' ;;
+  esac
+  expected=$draft
+  if [ "$edit" = wrapped ]; then
+    expected=$doorbell
+  elif [ -n "$clear_replacement" ]; then
+    expected=$clear_replacement
+    clears=1
+  elif [ -z "$draft" ]; then
+    clears=1
+  fi
+  : > "$dir/clear.log"
   FM_CONFIG_OVERRIDE="$dir/config" FM_FAKE_COMPOSER="$composer" \
     FM_FAKE_COMPOSER_HARNESS="$harness" FM_FAKE_DROP_ENTERS="$dir/drops" \
     FM_FAKE_RECEIPT_AT="$receipt_at" FM_FAKE_RECEIPT="$receipt" FM_FAKE_REPLACEMENT_DRAFT="$draft" \
+    FM_FAKE_COMPOSER_WIDTH="$width" FM_FAKE_CLEAR_LOG="$dir/clear.log" FM_FAKE_CLEAR_REPLACEMENT="$clear_replacement" \
     busy_steer_check "$dir" "$(idle_capture "$dir")" \
     || fail "$receipt_at watcher check failed: $(cat "$dir/check.out")"
   [ -f "$receipt" ] && [ -f "$rec" ] || fail "$receipt_at did not receipt a still-pending record"
   [ ! -s "$dir/send.log" ] || fail "$receipt_at submitted a draft after the receipt"
-  [ "$(cat "$composer")" = "$draft" ] || fail "$receipt_at mishandled the staged composer content"
+  [ "$(cat "$composer")" = "$expected" ] || fail "${edit:-$receipt_at} mishandled the staged composer content"
+  [ "$(wc -l < "$dir/clear.log" | tr -d ' ')" = "$clears" ] || fail "${edit:-$receipt_at} sent an unexpected Ctrl+U"
   [ ! -e "${rec%/*}/.ring-state" ] || fail "$receipt_at advanced the ladder after cancellation"
   [ ! -e "${rec%/*}/.retry-ring" ] || fail "$receipt_at left the canceled retry due"
   [ ! -s "$state/.wake-queue" ] || fail "$receipt_at queued a wake after cancellation"
@@ -1525,6 +1552,9 @@ test_watcher_receipt_after_typing type '' claude
 test_watcher_receipt_after_typing retry '' agy
 test_watcher_receipt_after_typing type 'captain draft' claude
 test_watcher_receipt_after_typing retry '[Pasted text #1]' agy
+test_watcher_receipt_after_typing type '' claude newline
+test_watcher_receipt_after_typing type '' claude wrapped
+test_watcher_receipt_after_typing retry '' agy between-clears
 test_watcher_busy_budget_resets_on_ring_and_ack
 test_watcher_submitted_doorbell_still_spends_busy_budget
 test_watcher_unrelated_busy_turn_spends_budget

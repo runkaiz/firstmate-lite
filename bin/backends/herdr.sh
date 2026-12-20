@@ -3438,7 +3438,7 @@ fm_backend_herdr_composer_content() {  # <target>
 # is the same proof for one fast burst: Claude collapses that burst into the
 # placeholder and expands it on submit. A shorter literal suffix, or a placeholder followed by a literal
 # remainder, is the head-truncation shape and is not proof.
-fm_backend_herdr_composer_payload_shown() {  # <text> <after> [exact]
+fm_backend_herdr_composer_payload_shown() {  # <text> <after>
   local text=$1 after=$2 literal
   fm_composer_normalize_spaces_var text
   fm_composer_normalize_spaces_var after
@@ -3448,7 +3448,6 @@ fm_backend_herdr_composer_payload_shown() {  # <text> <after> [exact]
   after=${after//$'\xE2\x81\xA3'/}
   [ -n "$text" ] && [ -n "$after" ] || return 1
   [ "$after" = "$text" ] && return 0
-  [ "${3:-}" != exact ] || return 1
   literal=$after
   while [[ $literal =~ \[Pastedtext#[0-9]+(\+[0-9]+lines?)?\] ]]; do
     literal=${literal/"${BASH_REMATCH[0]}"/}
@@ -3473,6 +3472,12 @@ fm_backend_herdr_composer_clear() {  # <target> <text>
     [ "$(fm_backend_herdr_composer_state "$target")" = empty ] && return 0
   done
   return 1
+}
+
+fm_backend_herdr_composer_matches_line() {  # <target> <text>
+  local screen
+  screen=$(fm_backend_herdr_visible_capture_ansi "$1") || return 1
+  fm_composer_matches_single_line "$screen" "$2"
 }
 
 fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep> <settle> [expected-label] [before-delivery-command...]
@@ -3500,8 +3505,10 @@ fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep>
   if [ "$proof" = 1 ]; then
     if ! content=$(fm_backend_herdr_composer_content "$target") \
       || ! fm_backend_herdr_composer_payload_shown "$text" "$content"; then
-      if [ "$#" -ge 7 ] && ! "${@:7}"; then
-        return 4
+      if [ "$#" -ge 7 ]; then
+        "${@:7}" || return 4
+        printf 'unknown'
+        return 0
       fi
       if fm_backend_herdr_composer_clear "$target" "$text"; then
         printf 'send-failed'
@@ -3525,10 +3532,7 @@ fm_backend_herdr_send_text_submit() {  # <target> <text> <retries> <enter-sleep>
     send_rc=0
     fm_backend_herdr_send_key "$target" Enter "${@:7}" || send_rc=$?
     if [ "$send_rc" -eq 4 ]; then
-      if content=$(fm_backend_herdr_composer_content "$target") \
-        && fm_backend_herdr_composer_payload_shown "$text" "$content" exact; then
-        fm_backend_herdr_composer_clear "$target" "$text" || true
-      fi
+      fm_backend_herdr_send_key "$target" C-u fm_backend_herdr_composer_matches_line "$target" "$text" || true
       return 4
     elif [ "$send_rc" -eq 0 ]; then
       enter_sent=1
