@@ -744,6 +744,7 @@ install_fake_herdr() {  # <fakebin> <state>
   cat > "$fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
 set -u
+FM_STATE_OVERRIDE=${FM_STATE_OVERRIDE:-$FM_HOME/state}
 args=("$@")
 n=${#args[@]}
 [ "$n" -ge 2 ] && [ "${args[$((n-2))]}" = --session ] && [ "${args[$((n-1))]}" = test ] || exit 1
@@ -1417,24 +1418,24 @@ test_turn_ended_not_working_surfaced() {
   pass "a bare turn-end whose crew is not provably working is surfaced (the swallowed-finish fix)"
 }
 
-test_working_note_not_working_surfaced() {
-  local dir state fakebin out drain_out status_file pid
-  dir=$(make_case working-note-stopped); state="$dir/state"; fakebin="$dir/fakebin"
-  out="$dir/watch.out"; drain_out="$dir/drain.out"
-  status_file="$state/task.status"
-  printf 'working: compiling step 2\n' > "$status_file"
-  # A non-no-mistakes crew (no run) whose pane went idle: fm-crew-state falls back
-  # to the stale working: status-log line. That is NOT positive evidence, so the
-  # wake must surface - these users must never be left hanging.
-  export FM_FAKE_CREW_STATE='state: working · source: status-log · working: compiling step 2'
-  watch_bg "$state" "$fakebin" "$out"
-  pid=$!
-  wait_for_exit "$pid" 100 || fail "watcher did not surface a working: note whose crew has no running pipeline and an idle pane"
-  grep -F "signal: $status_file" "$out" >/dev/null || fail "watcher did not print the surfaced working: signal"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2>/dev/null || fail "drain after the surfaced working: note failed"
-  grep "$(printf '\tsignal\t')" "$drain_out" | grep -F "$status_file" >/dev/null || fail "surfaced working: note was not queued"
-  [ -s "$state/.seen-task_status" ] || fail "surfaced working: note did not advance its .seen-* suppressor"
-  pass "a no-verb working: note whose crew is idle with no running pipeline is surfaced"
+test_free_text_progress_surfaces() {
+  command -v jq >/dev/null 2>&1 || { pass "free-text progress test skipped without jq"; return; }
+  local dir state fakebin out pid scenario
+  for scenario in prose mixed; do
+    context_case "$scenario-progress"
+    printf 'idle\n' > "$state/native-agent"
+    printf 'Migration stopped on expired credentials\n' >> "$state/native.status"
+    if [ "$scenario" = mixed ]; then
+      printf 'working: checking the next step\n' >> "$state/native.status"
+    fi
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 \
+      'FM_FAKE_CREW_STATE=state: idle · source: pane · idle worker'
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "$scenario status span was absorbed"; }
+    assert_grep "signal: $state/native.status" "$out" "$scenario status span did not surface"
+    clear_rotation_stubs
+  done
+  pass 'free-text status surfaces on an idle worker even with later routine progress in the same span'
 }
 
 test_self_announced_close_does_not_rewake_but_next_note_does() {
@@ -1759,38 +1760,299 @@ test_actionable_signal_survives_a_later_routine_append() {
   pass "a captain event hidden behind a later routine append is still surfaced (queue + exit)"
 }
 
-test_context_rotation_wakes_once() {
-  local dir state fakebin out drain_out drain_err status_file notice pid
-  dir=$(make_case "context-rotation-$1"); state="$dir/state"; fakebin="$dir/fakebin"
-  out="$dir/watch.out"; drain_out="$dir/drain.out"; drain_err="$dir/drain.err"
-  status_file="$state/task.status"
-  notice="working [at=1740000000]: $2"
-  printf 'working: setup\n' > "$status_file"
-  prime_status_seen "$state" "$status_file" || fail "could not prime the routine status"
-  printf '%s\n' "$notice" 'working: still compiling' >> "$status_file"
-  export FM_FAKE_CREW_STATE='state: working · source: run-step · validating (running)'
-  watch_bg "$state" "$fakebin" "$out"
+# The worker's own threshold and readiness reports go to the watcher's
+# automatic handoff (bin/fm-context-rotate.sh): a routine rotation sends one
+# steer and relaunches without a supervisor wake, and only a readiness report
+# with no handoff in flight wakes it.
+test_context_rotation_reports_are_handled_silently() {
+  command -v jq >/dev/null 2>&1 || { pass "context report test skipped without jq"; return; }
+  local dir state fakebin out pid now
+  context_case context-rotation-reports
+  now=$(date +%s)
+  printf '%s\n' "working [at=$now]: context rotation at 66%" 'working: still compiling' >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'threshold self-report'
+  [ "$(rotation_sends "$dir")" = 1 ] || fail "the threshold report did not send exactly one handoff steer"
+  grep -F 'Context rotation handoff (66% context)' "$dir/send.log" >/dev/null \
+    || fail "the handoff steer did not carry the reported reading: $(cat "$dir/send.log")"
+  [ "$(rotation_state "$state")" = sent ] || fail "the threshold report did not record the handoff"
+  obey_rotation_handoff "$dir" "$state"
+  printf '%s\n' "working [at=$now]: context rotation ready" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'verified readiness report'
+  grep -F 'native relaunch --note Context rotation ' "$dir/control.log" >/dev/null \
+    || fail "the readiness report did not relaunch the worker: $(cat "$dir/control.log")"
+  [ ! -e "$state/native.rotation-handoff" ] || fail "the completed handoff kept its record"
+  printf '%s\n' "working [at=$now]: context rotation ready" >> "$state/native.status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
   pid=$!
-  wait_for_exit "$pid" 100 || { reap "$pid"; fail "watcher absorbed the context rotation notice"; }
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2> "$drain_err" || fail "drain after context notice failed"
-  assert_grep "$(printf '\tsignal\t')" "$drain_out" "context rotation did not use a signal wake"
-  assert_grep "$2" "$drain_out" "context rotation notice was lost behind a routine update"
-  ack_drain_err "$state" "$drain_err" || fail "could not acknowledge context rotation wake"
-  printf '%s\n' 'working: context rotation at 49%' 'working: discussed context rotation ready' >> "$status_file"
-  watch_bg "$state" "$fakebin" "$out"
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "a readiness report with no handoff in flight did not wake"; }
+  assert_grep 'stale: test:w1:p1 (context rotation for native at ?%: the worker reported ready but no automatic handoff is in flight' \
+    "$out" 'unexpected readiness wake'
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "an unexpected readiness report relaunched the worker again"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the readiness escalation"
+  pass "a routine rotation report hands off and relaunches silently, and an unexpected readiness report wakes once"
+}
+
+test_context_rotation_in_stock_lab_home() (
+  command -v jq >/dev/null 2>&1 || { pass "stock lab rotation skipped without jq"; return; }
+  local dir state fakebin out now name override
+  name=stock-lab-rotation
+  "$ROOT/bin/fm-lab-home.sh" create "$TMP_ROOT/$name" >/dev/null || fail "could not mark the lab home"
+  context_case "$name"
+  for override in "${!FM_@}"; do
+    case "$override" in *_OVERRIDE) unset "$override" ;; esac
+  done
+  unset FM_CONTEXT_ROTATE_SEND_BIN
+  export FM_HOME="$dir" NO_MISTAKES_GATE=1 FM_GATE_REFUSE_BYPASS=0
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 65%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'stock lab threshold report' env -u FM_STATE_OVERRIDE
+  [ "$(rotation_state "$state")" = sent ] || fail "stock lab did not record a sent handoff"
+  local inbox="$state/native.inbox"
+  local -a messages=("$inbox"/*.msg)
+  [ "${#messages[@]}" = 1 ] && [ -f "${messages[0]}" ] || fail "stock lab did not enqueue exactly one steer"
+  grep -F 'Context rotation handoff (65% context)' "${messages[0]}" >/dev/null || fail "wrong stock lab steer"
+  mkdir -p "$dir/data/native"
+  printf 'Next: continue\n' > "$dir/data/native/rotation-notes-1.md"
+  touch "$inbox/handled/${messages[0]##*/}.read"
+  mv "${messages[0]}" "$inbox/handled/"
+  sed 's/^spawn_gen=.*/spawn_gen=s2.1.1/' "$state/native.meta" > "$state/native.replacement-meta"
+  printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'stock lab readiness report' env -u FM_STATE_OVERRIDE
+  grep -Fx 'spawn_gen=s2.1.1' "$state/native.meta" >/dev/null || fail "stock lab did not reach relaunch"
+  [ ! -e "$state/native.rotation-handoff" ] || fail "stock lab kept a completed handoff"
+  pass "stock lab rotation enqueues once and reaches guarded relaunch without a wake"
+)
+
+test_watcher_rotation_ready_after_span_capture() {
+  command -v jq >/dev/null 2>&1 || { pass "rotation append race skipped without jq"; return; }
+  local dir state fakebin out now reader pid record i=0
+  context_case rotation-span-capture
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 66%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'handoff before the append race'
+  obey_rotation_handoff "$dir" "$state"
+  record=$(cat "$state/native.rotation-handoff")
+  printf '%s at=%s\n' "${record% at=*}" "$((now - 2700))" > "$state/native.rotation-handoff"
+  printf 'working: wrapping up\n' >> "$state/native.status"
+  printf 'working [at=%s]: context rotation ready\n' "$now" > "$state/ready-to-append"
+  reader="$fakebin/append-during-span"
+  cat > "$reader" <<'SH'
+#!/usr/bin/env bash
+if [ "$1" = "$FM_STATE_OVERRIDE/native.status" ] && [ -f "$FM_STATE_OVERRIDE/ready-to-append" ]; then
+  cat "$FM_STATE_OVERRIDE/ready-to-append" >> "$1"
+  rm "$FM_STATE_OVERRIDE/ready-to-append"
+fi
+dd if="$1" bs=1 skip="$2" count="$3" 2>/dev/null
+SH
+  chmod +x "$reader"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_STATUS_SPAN_READER="$reader"
   pid=$!
-  wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "watcher surfaced a routine status after acknowledgment"; }
+  while [ ! -s "$dir/control.log" ] && [ "$i" -lt 100 ]; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+    i=$((i + 1))
+  done
+  if [ ! -s "$dir/control.log" ] || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "readiness appended during classification woke: $(cat "$out")"
+  fi
   reap "$pid"
-  unset FM_FAKE_CREW_STATE
-  pass "one rotation $1 report wakes the supervisor while subsequent routine status is absorbed"
+  [ ! -e "$state/ready-to-append" ] && [ "$(grep -c . "$dir/control.log")" = 1 ] \
+    || fail 'readiness appended after the captured endpoint was lost'
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail 'the append race queued a wake'
+  clear_rotation_stubs
+  pass 'readiness appended during the bounded read at the deadline is handled in the next poll'
+}
+
+test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop() {
+  command -v jq >/dev/null 2>&1 || { pass "rotation deadline and Stop test skipped without jq"; return; }
+  local dir state fakebin out now record
+  context_case rotation-deadline-stop
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 66%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'handoff before the worker yields'
+  obey_rotation_handoff "$dir" "$state"
+  claude_turn_arm "$state" native
+  claude_turn_start "$state" native
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail "could not publish old Stop"
+  printf 'idle\n' > "$state/native-agent"
+  record=$(cat "$state/native.rotation-handoff")
+  printf '%s at=%s\n' "${record% at=*}" "$((now - 2700))" > "$state/native.rotation-handoff"
+  expect_context_silent "$state" "$fakebin" "$out" 'readiness at the deadline with the old Stop marker'
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail 'readiness at the deadline did not relaunch'
+  [ ! -e "$state/native.rotation-handoff" ] || fail 'deadline handling retained the completed handoff'
+  clear_rotation_stubs
+  pass 'readiness at the deadline wins and its verified old Stop marker stays silent'
+}
+
+test_watcher_rotation_absorbs_late_old_stop_after_restart() {
+  command -v jq >/dev/null 2>&1 || { pass "late rotation Stop test skipped without jq"; return; }
+  local dir state fakebin out now old_busy pid
+  context_case rotation-late-stop
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 66%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'handoff before the late Stop'
+  obey_rotation_handoff "$dir" "$state"
+  claude_turn_arm "$state" native
+  old_busy=$(cat "$state/native.busy-gen")
+  sed 's/^spawn_gen=s1\.1\.1$/spawn_gen=s2.1.1/' "$state/native.meta" > "$state/native.replacement-meta"
+  printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'rotation without a Stop in the final scan'
+  [ "$(grep -c . "$dir/control.log")" = 1 ] || fail 'readiness did not relaunch'
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_arm "$state" native
+  if "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --gen "$old_busy" \
+    --source claude-hook --event stop --notify-turn-end 2>/dev/null; then
+    fail 'the retired hook wrote a notification for the replacement'
+  fi
+  [ ! -e "$state/native.turn-ended" ] || fail 'the rejected Stop wrote a marker'
+  touch "$state/native.turn-ended"
+  expect_context_silent "$state" "$fakebin" "$out" 'late legacy Stop from the rotation'
+  claude_turn_start "$state" native
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail "could not publish replacement Stop"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the replacement Stop was swallowed'; }
+  assert_grep "signal: $state/native.turn-ended" "$out" 'the replacement Stop did not surface'
+  clear_rotation_stubs
+  pass 'a retired Claude Stop stays silent after watcher restart and the replacement Stop surfaces'
+}
+
+test_non_claude_turn_end_coalescing_and_rotation() {
+  command -v jq >/dev/null 2>&1 || { pass "non-Claude turn-end test skipped without jq"; return; }
+  local dir state fakebin out harness old_gen new_gen now pid
+  for harness in codex pi omp; do
+    context_case "rotation-notify-$harness"
+    sed "s/^harness=claude$/harness=$harness/" "$state/native.meta" > "$dir/native.meta"
+    mv "$dir/native.meta" "$state/native.meta"
+    printf 'idle\n' > "$state/native-agent"
+    case "$harness" in
+      codex) old_gen=s1.1.1 ;;
+      *) old_gen=$("$ROOT/bin/fm-busy-event.sh" arm "$state" native) || fail "could not arm $harness" ;;
+    esac
+    now=$(date +%s)
+    printf 'working [at=%s]: context rotation at 66%%\nresolved: preflight passed\n' "$now" >> "$state/native.status"
+    "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$old_gen" || fail "$harness could not notify"
+    expect_context_silent "$state" "$fakebin" "$out" "$harness current turn end with progress"
+    [ "$(cat "$state/.seen-native_turn-ended")" = "$(seen_sig "$state/native.turn-ended")" ] \
+      || fail "$harness current turn end was not classified"
+    obey_rotation_handoff "$dir" "$state"
+    sed 's/^spawn_gen=.*/spawn_gen=s2.1.1/' "$state/native.meta" > "$state/native.replacement-meta"
+    printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+    "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$old_gen" || fail "$harness could not notify before rotation"
+    expect_context_silent "$state" "$fakebin" "$out" "$harness readiness with old turn end"
+    [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "$harness readiness did not relaunch"
+    case "$harness" in
+      codex) new_gen=s2.1.1 ;;
+      *) new_gen=$("$ROOT/bin/fm-busy-event.sh" arm "$state" native) || fail "could not rearm $harness" ;;
+    esac
+    if "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$old_gen" 2>/dev/null; then
+      fail "$harness old writer notified the replacement"
+    fi
+    "$ROOT/bin/fm-busy-event.sh" notify "$state" native --gen "$new_gen" || fail "$harness replacement could not notify"
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+    pid=$!
+    wait_for_exit "$pid" 100 || { reap "$pid"; fail "$harness bare replacement turn end was swallowed"; }
+    assert_grep "signal: $state/native.turn-ended" "$out" "$harness bare replacement turn end did not surface"
+    clear_rotation_stubs
+  done
+  pass 'Codex, Pi, and Oh My Pi coalesce routine turn ends and preserve fresh bare notifications after rotation'
+}
+
+test_agy_background_step_defers_idle_inbox_escalation() {
+  command -v jq >/dev/null 2>&1 || { pass "Antigravity inbox test skipped without jq"; return; }
+  local dir state fakebin out pid
+  context_case agy-inbox-background
+  sed 's/^harness=claude$/harness=agy/' "$state/native.meta" > "$dir/agy.meta"
+  mv "$dir/agy.meta" "$state/native.meta"
+  printf 'idle\n' > "$state/native-agent"
+  FM_STATE_OVERRIDE="$state" bash -c '
+    . "$1/bin/fm-task-inbox-lib.sh"
+    rec=$(fm_task_inbox_write "$2" native "please continue") || exit 1
+    for n in 1 2 3; do fm_task_inbox_record_ring "$2" native "$rec" || exit 1; done
+  ' _ "$ROOT" "$state" || fail 'could not stage the exhausted Antigravity inbox ladder'
+  printf '%s\n' '>' '──── ctx 4% ──' '● [13:23:15] checking the build running' \
+    '────────' '? for shortcuts' > "$state/native-screen"
+  FM_TASK_INBOX_GRACE_SECS=0 expect_context_silent "$state" "$fakebin" "$out" 'Antigravity background step'
+  printf '%s\n' '- [13:23:15] migration still running' '────────' '>' \
+    '──── ctx 4% ──' '? for shortcuts' > "$state/native-screen"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_TASK_INBOX_GRACE_SECS=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'an idle Antigravity worker never escalated'; }
+  assert_grep 'still unhandled after 3 doorbell delivery attempts with an idle pane' "$out" 'the idle Antigravity alert was lost'
+  clear_rotation_stubs
+  pass 'Antigravity holds the idle inbox escalation while a background step is running'
 }
 
 context_case() {  # <name> - sets the caller's dir, state, fakebin and out
   dir=$(make_case "$1"); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
   install_fake_herdr "$fakebin" "$state"
+  install_rotation_stubs "$dir"
   printf 'working\n' > "$state/native-agent"
   context_status "$state" 'working: compiling'
   context_meta "$state" s1.1.1
+}
+
+# Recording send and relaunch stubs for the automatic handoff. The send stub
+# writes the steer into the real inbox through the production library, so the
+# handoff record can name it; both log one line per call under the case dir.
+install_rotation_stubs() {  # <case-dir>
+  local dir=$1
+  cat > "$dir/fakebin/fm-rotate-send" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FM_TEST_SEND_LOG"
+# shellcheck disable=SC1091
+. "$FM_TEST_ROOT/bin/fm-task-inbox-lib.sh"
+record=$(fm_task_inbox_write "$FM_STATE_OVERRIDE" "$1" "$2") || exit 1
+[ "${FM_SEND_PRINT_INBOX_RECORD:-0}" != 1 ] || printf 'inbox-record: %s\n' "${record##*/}"
+SH
+  cat > "$dir/fakebin/fm-rotate-control" <<'SH'
+#!/usr/bin/env bash
+# shellcheck disable=SC1091
+. "$FM_TEST_ROOT/bin/fm-gate-refuse-lib.sh"
+fm_refuse_if_gate_agent
+state=${FM_STATE_OVERRIDE:-$FM_HOME/state}
+printf '%s\n' "$*" >> "$FM_TEST_CONTROL_LOG"
+if [ -f "$state/$1.replacement-meta" ]; then
+  mv "$state/$1.replacement-meta" "$state/$1.meta"
+fi
+SH
+  chmod +x "$dir/fakebin/fm-rotate-send" "$dir/fakebin/fm-rotate-control"
+  : > "$dir/send.log"
+  : > "$dir/control.log"
+  FM_CONTEXT_ROTATE_SEND_BIN="$dir/fakebin/fm-rotate-send"
+  FM_CONTEXT_ROTATE_CONTROL_BIN="$dir/fakebin/fm-rotate-control"
+  FM_TEST_SEND_LOG="$dir/send.log"
+  FM_TEST_CONTROL_LOG="$dir/control.log"
+  FM_TEST_ROOT="$ROOT"
+  export FM_CONTEXT_ROTATE_SEND_BIN FM_CONTEXT_ROTATE_CONTROL_BIN FM_TEST_SEND_LOG FM_TEST_CONTROL_LOG FM_TEST_ROOT
+}
+
+clear_rotation_stubs() {
+  unset FM_CONTEXT_ROTATE_SEND_BIN FM_CONTEXT_ROTATE_CONTROL_BIN FM_TEST_SEND_LOG FM_TEST_CONTROL_LOG FM_TEST_ROOT
+}
+
+rotation_sends() { grep -c . "$1/send.log" 2>/dev/null || true; }  # <case-dir>
+
+rotation_state() {  # <state> [task] - the handoff record's state, or nothing
+  sed -n 's/.* state=\([a-z]*\) .*/\1/p' "$1/${2:-native}.rotation-handoff" 2>/dev/null
+}
+
+# Act as a worker that obeyed the latest handoff steer: write the notes it
+# names, create the read receipt, and move the instruction into handled/.
+obey_rotation_handoff() {  # <case-dir> <state>
+  local dir=$1 inbox="$2/native.inbox" notes msg
+  notes=$(grep -o '/[^ ]*/rotation-notes-[0-9]*\.md' "$dir/send.log" | tail -1)
+  [ -n "$notes" ] || fail "no handoff steer named a notes path"
+  msg=$(grep -lF -- "$notes" "$inbox"/*.msg 2>/dev/null | tail -1)
+  [ -n "$msg" ] || fail "the handoff steer is not in the inbox"
+  mkdir -p "${notes%/*}"
+  printf '%s\n' '## Summary' 'next: continue' > "$notes"
+  : > "$inbox/handled/${msg##*/}.read"
+  mv "$msg" "$inbox/handled/"
 }
 
 context_meta() {  # <state> <spawn-generation> [task] [pane]
@@ -1810,30 +2072,41 @@ context_screen() {  # <state> <cell> [screen]
   printf '%s\n' "$rule" '❯' "$rule" "  Opus | $2 | 7d 17%" > "$1/${3:-native-screen}"
 }
 
-expect_context_wake() {  # <state> <fakebin> <out> <percent> <message> [pane]
-  local pid
-  watch_bg "$1" "$2" "$3" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+# A crossing hands the worker off without a wake: exactly one new steer naming
+# the reading, and a sent handoff record.
+expect_context_handoff() {  # <case-dir> <state> <fakebin> <out> <percent> <message>
+  local dir=$1 state=$2 before pid i=0
+  before=$(rotation_sends "$dir")
+  watch_bg "$state" "$3" "$4" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
   pid=$!
-  wait_for_exit "$pid" 100 || fail "$5: no wake"
-  grep -F "stale: test:${6:-w1:p1} (context $4% used by native:" "$3" | grep -F 'stuck-crewmate-recovery' >/dev/null \
-    || fail "$5: unexpected wake: $(cat "$3")"
-  [ "$(grep -c "context $4% used" "$1/.wake-queue")" -eq 1 ] || fail "$5: not queued exactly once"
-  ack_stopped_cycle "$1" || fail "$5: could not acknowledge the wake"
+  while [ "$(rotation_sends "$dir")" = "$before" ] && [ "$i" -lt 100 ]; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+    i=$((i + 1))
+  done
+  wait_poll_cycle "$state" "$pid" || { reap "$pid"; fail "$6: woke: $(cat "$4")"; }
+  reap "$pid"
+  [ ! -s "$4" ] && [ ! -s "$state/.wake-queue" ] || fail "$6: queued a wake"
+  [ "$(rotation_sends "$dir")" = "$((before + 1))" ] || fail "$6: did not send exactly one handoff steer"
+  tail -1 "$dir/send.log" | grep -F "Context rotation handoff ($5% context)" >/dev/null \
+    || fail "$6: the steer did not carry the reading: $(tail -1 "$dir/send.log")"
+  [ "$(rotation_state "$state")" = sent ] || fail "$6: the handoff was not recorded as sent"
 }
 
-expect_context_silent() {  # <state> <fakebin> <out> <message>
-  local pid
-  watch_bg "$1" "$2" "$3" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+expect_context_silent() {  # <state> <fakebin> <out> <message> [env command prefix...]
+  local state=$1 fakebin=$2 out=$3 message=$4 pid
+  shift 4
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0 "$@"
   pid=$!
-  if ! wait_poll_cycle "$1" "$pid" || ! wait_poll_cycle "$1" "$pid"; then
-    reap "$pid"; fail "$4: woke: $(cat "$3")"
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "$message: woke: $(cat "$out")"
   fi
   reap "$pid"
-  [ ! -s "$3" ] && [ ! -s "$1/.wake-queue" ] || fail "$4: queued a wake"
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail "$message: queued a wake"
 }
 
 # The watcher reads a live worker's context itself, through the real reader
-# against a fake Herdr screen: one threshold wake per spawn generation.
+# against a fake Herdr screen: one silent handoff per spawn generation.
 test_watcher_context_threshold() {
   command -v jq >/dev/null 2>&1 || { pass "watcher context test skipped without jq"; return; }
   local dir state fakebin out
@@ -1842,9 +2115,9 @@ test_watcher_context_threshold() {
   expect_context_silent "$state" "$fakebin" "$out" "unknown reading"
   rm -f "$state/native-screen"
   expect_context_silent "$state" "$fakebin" "$out" "failed read"
-  context_screen "$state" 'ctx 49%'
+  context_screen "$state" 'ctx 64%'
   expect_context_silent "$state" "$fakebin" "$out" "below the threshold"
-  context_screen "$state" 'ctx 50%'
+  context_screen "$state" 'ctx 65%'
   context_status "$state" 'paused: waiting for the suite'
   expect_context_silent "$state" "$fakebin" "$out" "paused worker"
   context_status "$state" 'done: PR https://github.com/example/test/pull/7 checks green'
@@ -1852,16 +2125,19 @@ test_watcher_context_threshold() {
   context_status "$state" 'working: compiling'
   printf 'idle\n' > "$state/native-agent"
   expect_context_silent "$state" "$fakebin" "$out" "idle worker with a working status"
+  [ "$(rotation_sends "$dir")" = 0 ] || fail "a worker below the threshold, waiting, finished, or idle was handed off"
   printf 'working\n' > "$state/native-agent"
-  expect_context_wake "$state" "$fakebin" "$out" 50 "first crossing"
+  expect_context_handoff "$dir" "$state" "$fakebin" "$out" 65 "first crossing"
   context_screen "$state" 'ctx 69%'
   expect_context_silent "$state" "$fakebin" "$out" "staying above the threshold"
-  context_screen "$state" 'ctx 71%'
-  expect_context_silent "$state" "$fakebin" "$out" "context rising further after the wake"
+  context_screen "$state" 'ctx 79%'
+  expect_context_silent "$state" "$fakebin" "$out" "context rising further after the handoff"
+  [ "$(rotation_sends "$dir")" = 1 ] || fail "a session already handed off was sent another steer"
   context_meta "$state" s2.1.1
-  context_screen "$state" 'ctx 62%'
-  expect_context_wake "$state" "$fakebin" "$out" 62 "relaunched worker first sampled above the threshold"
-  pass "the watcher wakes once per worker session at or above the context threshold and is silent without a reading"
+  context_screen "$state" 'ctx 66%'
+  expect_context_handoff "$dir" "$state" "$fakebin" "$out" 66 "relaunched worker first sampled above the threshold"
+  clear_rotation_stubs
+  pass "the watcher hands a worker off once per session at or above the context threshold, silently, and is silent without a reading"
 }
 
 # A read that never returns is cut off, so the poll keeps running.
@@ -1889,24 +2165,20 @@ test_watcher_context_self_report() {
   local dir state fakebin out pid
   context_case watcher-context-self-report
   context_meta "$state" s1740000000.1.1
-  printf '%s\n' 'working [at=1740000000]: context rotation at 50%' 'working: still compiling' >> "$state/native.status"
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
-  pid=$!
-  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the self-report did not wake through the status path'; }
-  assert_grep "signal: $state/native.status" "$out" 'unexpected self-report wake'
-  ack_stopped_cycle "$state" || fail 'could not acknowledge the self-report'
-  context_screen "$state" 'ctx 57%'
+  printf '%s\n' 'working [at=1740000000]: context rotation at 66%' 'working: still compiling' >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'current-session self-report'
+  [ "$(rotation_sends "$dir")" = 1 ] || fail 'the self-report did not start exactly one handoff'
+  context_screen "$state" 'ctx 67%'
   expect_context_silent "$state" "$fakebin" "$out" 'screen reading after a current-session report'
-  grep -Fx 's1740000000.1.1 50' "$state/native.context-rotation" >/dev/null || fail 'the qualifying reading did not record that the session was reported'
+  [ "$(rotation_sends "$dir")" = 1 ] || fail 'a screen reading repeated the handoff a self-report started'
   context_meta "$state" s1740000001.1.1
-  context_screen "$state" 'ctx 62%'
-  expect_context_wake "$state" "$fakebin" "$out" 62 'replacement reading with the old report retained'
-  printf '%s\n' 'working [at=1740000001]: context rotation at 63%' >> "$state/native.status"
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
-  pid=$!
-  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the later self-report did not wake through the status path'; }
-  assert_grep "signal: $state/native.status" "$out" 'unexpected wake for the later self-report'
-  pass "only a prior current-session self-report suppresses the screen wake"
+  context_screen "$state" 'ctx 68%'
+  expect_context_handoff "$dir" "$state" "$fakebin" "$out" 68 'replacement reading with the old report retained'
+  printf '%s\n' 'working [at=1740000001]: context rotation at 69%' >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'later self-report while its handoff is in flight'
+  [ "$(rotation_sends "$dir")" = 2 ] || fail 'a self-report during an in-flight handoff sent another steer'
+  clear_rotation_stubs
+  pass "a self-report and a screen reading share one silent handoff per worker session"
 }
 
 test_watcher_context_samples_before_wake() {
@@ -1916,21 +2188,20 @@ test_watcher_context_samples_before_wake() {
   context_meta "$state" s1.1.1 second w1:p2
   printf 's1.1.1 0\n' > "$state/native.context-rotation"
   printf 's1.1.1 0\n' > "$state/second.context-rotation"
-  context_screen "$state" 'ctx 51%'
-  context_screen "$state" 'ctx 57%' second-screen
+  context_screen "$state" 'ctx 66%'
+  context_screen "$state" 'ctx 70%' second-screen
   printf 'needs-decision: pending sibling signal\n' > "$state/second.status"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
   pid=$!
-  wait_for_exit "$pid" 100 || { reap "$pid"; fail "no wake for the context batch"; }
-  assert_grep 'stale: test:w1:p1 (context 51% used by native:' "$out" 'the sibling signal preempted the context wake'
-  assert_grep 'context 51% used by native:' "$state/.wake-queue" 'the first pane crossing was not queued'
-  assert_grep 'context 57% used by second:' "$state/.wake-queue" 'the first pane crossing preempted the second read'
-  ack_stopped_cycle "$state" || fail 'could not acknowledge the context batch'
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
-  pid=$!
-  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the pending sibling signal was lost'; }
-  assert_grep "signal: $state/second.status" "$out" 'the sibling signal did not surface after re-arm'
-  pass "every due context reading runs before either a context or a status wake ends the poll"
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "no wake for the sibling decision"; }
+  assert_grep "signal: $state/second.status" "$out" 'the sibling decision did not surface'
+  [ "$(rotation_state "$state")" = sent ] || fail 'the first pane crossing was not handed off before the poll ended'
+  [ "$(rotation_state "$state" second)" = deferred ] \
+    || fail 'the second pane crossing was not read before the poll ended, or was handed off despite its open decision'
+  [ "$(rotation_sends "$dir")" = 1 ] || fail 'the batch did not send exactly the one eligible handoff'
+  assert_no_grep 'context rotation for' "$state/.wake-queue" 'a routine handoff queued a wake'
+  clear_rotation_stubs
+  pass "every due context reading is handed off or deferred before a status wake ends the poll"
 }
 
 test_watcher_context_discards_raced_generation() {
@@ -1940,8 +2211,8 @@ test_watcher_context_discards_raced_generation() {
   context_meta "$state" s2.1.1 native w1:p2
   mv "$state/native.meta" "$state/native-relaunch"
   context_meta "$state" s1.1.1
-  context_screen "$state" 'ctx 55%'
-  context_screen "$state" 'ctx 62%' second-screen
+  context_screen "$state" 'ctx 66%'
+  context_screen "$state" 'ctx 70%' second-screen
   printf 's1.1.1 0\n' > "$state/native.context-rotation"
   set_mtime "$(( $(date +%s) - 7200 ))" "$state/native.context-rotation"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=3600
@@ -1950,7 +2221,9 @@ test_watcher_context_discards_raced_generation() {
   reap "$pid"
   [ ! -e "$state/native-relaunch" ] || fail 'the pane read never raced a relaunch'
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail 'the old generation reading was published'
-  expect_context_wake "$state" "$fakebin" "$out" 62 'replacement reading' w1:p2
+  [ "$(rotation_sends "$dir")" = 0 ] || fail 'the old generation reading was handed off'
+  expect_context_handoff "$dir" "$state" "$fakebin" "$out" 70 'replacement reading'
+  clear_rotation_stubs
   pass "a relaunch during capture discards the raced reading and samples the replacement"
 }
 
@@ -1961,14 +2234,16 @@ test_watcher_context_discards_finished_worker() {
   context_meta "$state" s1.1.1 second w1:p2
   printf 's1.1.1 0\n' > "$state/native.context-rotation"
   printf 's1.1.1 0\n' > "$state/second.context-rotation"
-  context_screen "$state" 'ctx 55%'
+  context_screen "$state" 'ctx 66%'
   context_screen "$state" 'ctx 49%' second-screen
   printf 'done: work finished while the sibling was sampled\n' > "$state/finish-on-second-read"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
   pid=$!
   wait_for_exit "$pid" 100 || { reap "$pid"; fail 'the completion did not wake the supervisor'; }
   assert_grep "signal: $state/native.status" "$out" 'a stale context reading preempted the completion signal'
-  assert_no_grep 'context 55% used by native:' "$state/.wake-queue" 'a finished worker received a context wake'
+  [ "$(rotation_sends "$dir")" = 0 ] && [ ! -e "$state/native.rotation-handoff" ] \
+    || fail 'a finished worker was handed off for context rotation'
+  clear_rotation_stubs
   pass 'a worker finishing during the batch surfaces its completion'
 }
 
@@ -1993,6 +2268,66 @@ test_context_busy_probe_is_passive() {
     || fail 'the busy probe did not leave the stopped server alone'
   [ "$out" = unknown ] || fail "a stopped server appeared busy: $out"
   pass 'the context busy probe honors semantic records and never starts a stopped Herdr server'
+}
+
+# A status-only routine report never needs the supervisor by itself, even from
+# a worker the watcher cannot prove busy.
+test_routine_progress_is_absorbed() {
+  command -v jq >/dev/null 2>&1 || { pass "routine progress test skipped without jq"; return; }
+  local dir state fakebin out pid line
+  context_case routine-progress
+  for line in 'working [at=1]: branch created, inspecting the world format' \
+    'resolved [at=2]: targeted build finished; fixing a wait and re-running'; do
+    printf '%s\n' "$line" >> "$state/native.status"
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+    pid=$!
+    if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+      reap "$pid"; fail "routine progress '$line' woke: $(cat "$out")"
+    fi
+    reap "$pid"
+    [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail "routine progress '$line' queued a wake"
+  done
+  clear_rotation_stubs
+  pass 'status-only working and resolved progress from a worker without busy proof is absorbed'
+}
+
+test_routine_progress_and_claude_stop_are_absorbed_together() {
+  command -v jq >/dev/null 2>&1 || { pass "coalesced progress test skipped without jq"; return; }
+  local dir state fakebin out pid line
+  context_case routine-progress-stop
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_arm "$state" native
+  for line in 'working: checking the rollout' 'resolved: the preflight passed'; do
+    claude_turn_start "$state" native
+    printf '%s\n' "$line" >> "$state/native.status"
+    "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+      --source claude-hook --event stop --notify-turn-end || fail 'could not publish the current Stop'
+    expect_context_silent "$state" "$fakebin" "$out" "$line with a current Stop"
+    [ "$(cat "$state/.seen-native_turn-ended")" = "$(seen_sig "$state/native.turn-ended")" ] \
+      || fail "the Stop coalesced with '$line' was not consumed"
+  done
+  claude_turn_start "$state" native
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail 'could not publish a bare Stop'
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'a bare current Stop borrowed already-classified progress'; }
+  assert_grep "signal: $state/native.turn-ended" "$out" 'the bare current Stop did not surface'
+  clear_rotation_stubs
+  context_case routine-progress-stale-stop
+  printf 'idle\n' > "$state/native-agent"
+  claude_turn_arm "$state" native
+  claude_turn_start "$state" native
+  "$ROOT/bin/fm-busy-event.sh" apply "$state" native idle --current-gen \
+    --source claude-hook --event stop --notify-turn-end || fail 'could not publish a Stop before replacement'
+  claude_turn_arm "$state" native
+  printf 'working: reviewing local changes\n' >> "$state/native.status"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail 'routine progress incorrectly vouched for a stale Stop'; }
+  assert_grep "$state/native.turn-ended" "$out" 'a stale Stop without rotation attribution did not surface'
+  clear_rotation_stubs
+  pass 'routine progress absorbs a coalesced current Claude Stop while bare and unattributed Stops surface'
 }
 
 # A status log only grows: a long-lived task's status log can pass a megabyte
@@ -3172,7 +3507,7 @@ test_pi_family_inner_turn_end_after_done_surfaces
 test_turn_end_trailing_done_exceptions_surface
 test_turn_end_after_explicit_typed_followup_surfaces
 test_turn_ended_not_working_surfaced
-test_working_note_not_working_surfaced
+test_free_text_progress_surfaces
 test_self_announced_close_does_not_rewake_but_next_note_does
 test_self_announced_close_after_open_decisions_fold_does_not_rewake
 test_folded_worker_decision_without_home_append_still_wakes
@@ -3186,8 +3521,13 @@ test_pending_reply_escalation_signal_payload_marked_for_branch_exclusion
 test_ordinary_blocked_signal_payload_remains_branch_eligible
 test_routine_signal_payload_not_marked_needs_decision
 test_actionable_signal_survives_a_later_routine_append
-test_context_rotation_wakes_once threshold 'context rotation at 50%'
-test_context_rotation_wakes_once handoff 'context rotation ready'
+test_context_rotation_reports_are_handled_silently
+test_context_rotation_in_stock_lab_home || exit $?
+test_watcher_rotation_ready_after_span_capture
+test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop
+test_watcher_rotation_absorbs_late_old_stop_after_restart
+test_non_claude_turn_end_coalescing_and_rotation
+test_agy_background_step_defers_idle_inbox_escalation
 test_watcher_context_threshold
 test_watcher_context_hung_read_is_bounded
 test_watcher_context_self_report
@@ -3195,6 +3535,9 @@ test_watcher_context_samples_before_wake
 test_watcher_context_discards_raced_generation
 test_watcher_context_discards_finished_worker
 test_context_busy_probe_is_passive
+test_routine_progress_is_absorbed
+test_routine_progress_and_claude_stop_are_absorbed_together
+clear_rotation_stubs
 test_keyed_decision_signal_reads_only_the_new_span
 test_release_completion_survives_a_later_routine_append
 test_routine_appends_after_a_classified_event_stay_absorbed

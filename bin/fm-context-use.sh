@@ -8,7 +8,9 @@
 # `unknown` with exit 0 means no reliable reading: the endpoint is gone, the
 # runtime is unrecognized, or its reading is absent. It is never a guess.
 # With --busy, return a reading only for a Herdr worker with positive busy evidence.
-# Use the semantic busy record when present and passive Herdr activity when absent.
+# Use the semantic busy record when present; when absent, use passive Herdr
+# activity or, for agy, the already captured screen's busy or background-step
+# signatures (bin/fm-busy-lib.sh). The probe never starts a stopped server.
 #
 # This file owns the per-runtime parsing. docs/verification/runtime-backends.md
 # ("Worker context use") records the evidence behind each shape:
@@ -44,24 +46,6 @@ parse_claude() {
     NF && closing { footer = $0; closing = 0 }
     END { print footer }' \
     | sed -nE 's/^(.*[|])?[[:space:]]*ctx ([0-9]+)%[[:space:]]*([|].*)?$/\2/p'
-}
-
-parse_agy() {
-  awk '
-    /^[[:blank:]]*>([[:blank:]]|$)/ { composer = 1; rule = ""; next }
-    /^[[:blank:]]*────(─)* ctx [0-9]+% ─(─)*[[:blank:]]*$/ {
-      rule = composer ? $0 : ""
-      below = 0
-      composer = 0
-      next
-    }
-    /^[[:blank:]]*────(─)*[[:blank:]]*$/ { composer = 0; rule = ""; next }
-    NF && rule != "" {
-      if (below++ && status !~ /^[[:blank:]]*press esc again to browse or rewind[[:blank:]]*$/) rule = ""
-      status = $0
-    }
-    END { if (status ~ /^[[:blank:]]*(\? for shortcuts|esc to cancel|auto ·)/) print rule }' \
-    | sed -nE 's/^[[:blank:]]*────(─)* ctx ([0-9]+)% ─(─)*[[:blank:]]*$/\2/p'
 }
 
 parse_pi_omp() {
@@ -100,7 +84,10 @@ context_probe_busy() {  # <task-id> <backend> <target> <harness> <visible-screen
   if record=$(fm_busy_record_read "$STATE" "$1"); then
     fm_busy_is_busy '' "$3" "$4" "$1" "$STATE" "$5"
   elif [ "$record" = missing ]; then
-    fm_backend_source herdr && [ "$(fm_backend_herdr_agent_state "$3" activity)" = working ]
+    { fm_backend_source herdr && [ "$(fm_backend_herdr_agent_state "$3" activity)" = working ]; } \
+      || { [ "$(fm_control_harness_family "$4")" = agy ] \
+        && { printf '%s\n' "$5" | fm_busy_agy_tail_busy \
+          || printf '%s\n' "$5" | fm_busy_agy_tail_background; }; }
   else
     return 1
   fi
@@ -120,7 +107,7 @@ context_use() {  # <task-id>
           case "$family" in
             codex) value=$(printf '%s\n' "$screen" | parse_codex) ;;
             claude) value=$(printf '%s\n' "$screen" | parse_claude) ;;
-            agy) value=$(printf '%s\n' "$screen" | parse_agy) ;;
+            agy) value=$(printf '%s\n' "$screen" | fm_busy_agy_footer) ;;
             *) value=$(printf '%s\n' "$screen" | parse_pi_omp) ;;
           esac
         fi

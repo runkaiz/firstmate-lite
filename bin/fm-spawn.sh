@@ -1537,7 +1537,7 @@ launch_template() {
   # restoring the modal.
   codex)
 
-      printf '%s' 'codex __CODEXMCP____MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox --disable hooks __CODEXSERVICE__ -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+      printf '%s' 'codex __CODEXMCP____MODELFLAG____EFFORTFLAG__--dangerously-bypass-approvals-and-sandbox --disable hooks __CODEXSERVICE__ -c __CODEXNOTIFY__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
 
     ;;
   pi)
@@ -1766,16 +1766,9 @@ fi
 # fresh-session launch rather than refusing, because nothing here is a safety
 # property; it preserves a display and supervision signal.
 relaunch_resume_args() {  # <harness> <backend> <target>
-  local harness=${1-} backend=${2-} target=${3-} identity agent ref flag
-  [ "$backend" = herdr ] || return 0
-  [ -n "$target" ] || return 0
-  fm_backend_herdr_parse_target "$target" || return 0
-  identity=$(fm_backend_herdr_pane_agent_session_ref "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE") || return 0
-  agent=${identity%%$'\t'*}
-  ref=${identity#*$'\t'}
-  flag=$(fm_control_relaunch_resume_flag "$harness" "$agent") || return 0
-  [ -n "$flag" ] && [ -n "$ref" ] || return 0
-  printf -- ' %s %s' "$flag" "$(shell_quote "$ref")"
+  local binding
+  binding=$(fm_control_relaunch_resume_binding "$1" "$2" "$3") || return 0
+  printf -- ' %s %s' "${binding%%$'\t'*}" "$(shell_quote "${binding#*$'\t'}")"
 }
 
 model_flag_for_harness() {
@@ -2976,7 +2969,7 @@ BUSY_GEN=
     # never leave a stale busy record. Claude fires no hook for a manual
     # interrupt: fm-control preserves the adapter-owned state, while the
     # legacy fm-send --key Escape path records idle/fm-interrupt. Stop keeps
-    # the turn-ended NOTIFICATION touch for the watcher. Every
+    # the turn-ended notification for the watcher. Every
     # hook command tolerates a refused event (|| true) so a stale-gen writer
     # can never break Claude's own lifecycle.
     # Canonical Claude launches load generated hooks through a private session
@@ -2992,9 +2985,9 @@ BUSY_GEN=
 
       stop_turnend=
       if [ "$busy_notify_turnend" = true ]; then
-        stop_turnend="; touch $(shell_quote "$TURNEND")"
+        stop_turnend=" --notify-turn-end"
       fi
-      j_stop=$(json_escape "$busy_cmd_prefix idle $busy_suffix --event stop 2>/dev/null || true${stop_turnend}")
+      j_stop=$(json_escape "$busy_cmd_prefix idle $busy_suffix --event stop${stop_turnend} 2>/dev/null || true")
       stop_entry="\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stop\"}]}],"
 
     hooks_json="\"hooks\":{\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_submit\"}]}],${stop_entry}\"StopFailure\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_stopfail\"}]}],\"SessionEnd\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"$j_sessionend\"}]}]}"
@@ -3096,7 +3089,11 @@ export default function (pi: any) {
     if (ctx && typeof ctx.isIdle === "function" && !ctx.isIdle()) return;
     return busyEvent("idle", "agent-settled");
   });
-  pi.on("turn_end", () => { if (notifyTurnEnd) execFile("touch", ["$TURNEND"]); });
+  pi.on("turn_end", () => {
+    if (notifyTurnEnd) execFile("$FM_ROOT/bin/fm-busy-event.sh", [
+      "notify", "$STATE_REAL", "$ID", "--gen", "$BUSY_GEN",
+    ], () => {});
+  });
   // A native harness can make progress inside one Pi turn. This separate
   // marker prevents false wedge alarms without fabricating a completed turn.
   let lastProgress = 0;
@@ -3145,7 +3142,11 @@ export default function (pi: any) {
     if (event && event.willContinue === true) return;
     return busyEvent("idle", "agent-end");
   });
-  pi.on("turn_end", () => { if (notifyTurnEnd) execFile("touch", ["$TURNEND"]); });
+  pi.on("turn_end", () => {
+    if (notifyTurnEnd) execFile("$FM_ROOT/bin/fm-busy-event.sh", [
+      "notify", "$STATE_REAL", "$ID", "--gen", "$BUSY_GEN",
+    ], () => {});
+  });
 }
 EOF
     ;;
@@ -3157,7 +3158,7 @@ EOF
     # firstmate-launched worker. Codex therefore classifies unknown with
     # an explicit reason rather than falling back to idle, and no busy
     # wiring is installed. The turn-end NOTIFICATION marker still rides
-    # the launch command via -c notify=[...] and __TURNEND__.
+    # the launch command via -c notify=[...].
     ;;
   esac
 
@@ -3461,6 +3462,13 @@ else
   LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/,'"attribution":{"commit":"","pr":"","sessionUrl":false}'}
 fi
 LAUNCH=${LAUNCH//__BRIEF__/$sq_brief}
+case "$LAUNCH" in
+  *__CODEXNOTIFY__*)
+    notify_command="$(shell_quote "$FM_ROOT/bin/fm-busy-event.sh") notify $(shell_quote "$STATE_REAL") $(shell_quote "$ID") --gen $SPAWN_GEN"
+    notify_config="notify=[\"bash\",\"-c\",\"$(json_escape "$notify_command")\"]"
+    LAUNCH=${LAUNCH//__CODEXNOTIFY__/"$(shell_quote "$notify_config")"}
+    ;;
+esac
 LAUNCH=${LAUNCH//__TURNEND__/$sq_turnend}
 LAUNCH=${LAUNCH//__PIEXT__/$sq_piext}
 LAUNCH=${LAUNCH//__OMPEXT__/$sq_ompext}

@@ -208,6 +208,65 @@ fm_control_relaunch_resume_flag() {  # <harness> <registered-agent>
   return 0
 }
 
+fm_control_relaunch_resume_binding() {  # <harness> <backend> <target>
+  local harness=$1 backend=$2 target=$3 identity agent ref flag
+  [ "$harness" = pi ] && [ "$backend" = herdr ] && [ -n "$target" ] || return 1
+  fm_backend_source herdr && fm_backend_herdr_parse_target "$target" || return 1
+  identity=$(fm_backend_herdr_pane_agent_session_ref "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE") || return 1
+  agent=${identity%%$'\t'*}
+  ref=${identity#*$'\t'}
+  flag=$(fm_control_relaunch_resume_flag "$harness" "$agent") || return 1
+  [ -n "$flag" ] && [ -n "$ref" ] || return 1
+  printf '%s\t%s' "$flag" "$ref"
+}
+
+fm_control_rotation_deferred() {  # <task> <status-file>
+  local line state source
+  line=$(status_current_line "$2" "$(_fm_status_kind "$2")")
+  status_is_paused_or_captain_held "$line" && return 0
+  status_is_terminal_verb "$line" && return 0
+  line=$(FM_CREW_STATE_NO_FORGE=1 "$FM_CREW_STATE_BIN" "$1" 2>/dev/null) || line=
+  case "$line" in state:*) ;; *) return 1 ;; esac
+  state=${line#state: }; state=${state%% *}
+  source=${line#*source: }; source=${source%% *}
+  case "$state" in
+    parked|blocked|paused|failed|done) return 0 ;;
+    working) [ "$source" = run-step ] && return 0 ;;
+  esac
+  return 1
+}
+
+# shellcheck disable=SC2034 # Shared by fm-control.sh and fm-context-rotate.sh after sourcing.
+FM_CONTROL_ROTATION_DEFERRED_EXIT=75
+
+fm_control_rotation_terminal() {  # <status-file>
+  case "$(status_line_verb "$(last_status_line "$1")")" in
+    done|failed) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+fm_control_rotation_span_allowed() {  # <status-file> <classified-offset>
+  local rc=0 needs_decision=0 _rotation_status_record='' lifecycle_events line
+  status_span_first_actionable_record "$1" "$2" \
+    _rotation_status_record needs_decision lifecycle_events || rc=$?
+  while IFS= read -r line; do
+    case "$(status_line_verb "$line")" in done|failed) return 2 ;; esac
+  done <<< "$lifecycle_events"
+  [ "$rc" -eq 1 ] && [ "$needs_decision" -eq 0 ] && [ -n "$_rotation_status_record" ]
+}
+
+fm_control_rotation_relaunch_allowed() {  # <state> <task> <generation>
+  local dir=$1 task=$2 expected=$3 meta="$1/$2.meta" statusf="$1/$2.status" gen
+  _fm_wake_require_classify || return 1
+  [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 2
+  gen=$(fm_meta_get "$meta" spawn_gen)
+  [ "${gen:-legacy}" = "$expected" ] || return 2
+  fm_control_rotation_terminal "$statusf" && return 2
+  fm_control_rotation_span_allowed "$statusf" "$(fm_wake_signal_seen_size "$dir" "$statusf")" || return $?
+  ! fm_control_rotation_deferred "$task" "$statusf"
+}
+
 # Which named keys a backend adapter can deliver. Every session provider
 # normalizes Escape, Enter, Ctrl+C, and the Ctrl+U composer clear.
 fm_control_backend_supports_key() {  # <backend> <key>

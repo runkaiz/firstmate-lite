@@ -31,7 +31,7 @@ fm_test_fake_herdr_from_metas "$FAKEBIN" "$HOME_DIR/state"
 
 read_use() {
   PATH="$FAKEBIN:$PATH" FM_HOME="$HOME_DIR" FM_FAKE_HERDR_SCREEN="$SCREEN" \
-    FM_FAKE_HERDR_LOG="$LOG" "$HELPER" task
+    FM_FAKE_HERDR_LOG="$LOG" "$HELPER" "$@" task
 }
 
 expect_screen() {  # <harness> <expected> <message> <row>...
@@ -63,8 +63,38 @@ test_screen_runtimes() {
   expect_screen agy 65% "agy busy status row" "$RULE" '>' '──── ctx 65% ──' 'esc to cancel'
   expect_screen agy unknown "agy without a label ignores a quoted rule" \
     "$RULE ctx 92% ──" "$RULE" '>' "$RULE" '? for shortcuts    auto · Model · ▁ 1%(1d)'
+  expect_screen agy 4% "agy background-task panel between the closing rule and status row" \
+    "$RULE" '>' "$RULE$RULE ctx 4% ──" '  ● [13:23:15] sleep 25; echo two running' \
+    '  ● [13:23:40] sleep 25; echo three running' "$RULE$RULE" \
+    '? for shortcuts            auto · Gemini Neon · xhigh · ▆ 72%(6d) · 1 task(s) · /tasks'
+  expect_screen agy 66% "agy queued-messages status row in a wide pane" \
+    "$RULE" '>' "$RULE$RULE ctx 66% ──" 'Press up to edit queued messages'
+  expect_screen agy 66% "agy queued-messages status row in a narrow pane" \
+    "$RULE" '>' '──── ctx 66% ──' 'Press up to edit queued messages'
+  expect_screen agy unknown "agy queued-messages row without a composer" \
+    '──── ctx 66% ──' 'Press up to edit queued messages'
+  expect_screen agy unknown "agy task row after an unlabelled rule is not a panel" \
+    "$RULE" '>' "$RULE" '  ● [13:23:15] sleep 25 running' "$RULE" '? for shortcuts'
   expect_screen other unknown "unrecognized runtime" '  Opus 5.5 | ctx 56% | 7d 17%' "$pi_row"
   pass "screen runtimes report their footer reading or unknown"
+}
+
+test_agy_busy_context_requires_background_panel() {
+  local got
+  use_harness agy
+  printf '%s\n' '>' '──── ctx 4% ──' '● [13:23:15] job running' "$RULE" '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = 4% ] || fail "the background task panel did not permit a busy context reading: $got"
+  printf '%s\n' '- [13:23:15] migration still running' "$RULE" '>' '──── ctx 4% ──' '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = unknown ] || fail "the idle transcript permitted a busy context reading: $got"
+  printf '%s\n' '- 2/6 steps · completed' 'Press up to edit queued messages' "$RULE" '>' '──── ctx 4% ──' '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = unknown ] || fail "transcript steps or queue hint permitted a busy context reading: $got"
+  printf '%s\n' '∙ 2/6 steps · reading' '>' '──── ctx 4% ──' '? for shortcuts' > "$SCREEN"
+  got=$(FM_FAKE_HERDR_AGENT_STATUS=idle read_use --busy)
+  [ "$got" = 4% ] || fail "the progress row beside the composer did not permit a reading: $got"
+  pass "the Antigravity busy context probe requires a running row inside the task panel"
 }
 
 test_codex_context_comes_from_the_worker_footer() {
@@ -113,5 +143,6 @@ test_gone_endpoint_and_read_only() {
 }
 
 test_screen_runtimes
+test_agy_busy_context_requires_background_panel
 test_codex_context_comes_from_the_worker_footer
 test_gone_endpoint_and_read_only

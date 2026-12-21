@@ -487,14 +487,18 @@ test_worker_role_context_rotation_notice() {
   local role notice ready
   role=$(fm_brief_worker_role "$TMP_ROOT/state" context-rule "$ROOT")
   # shellcheck disable=SC2016 # Match the literal Markdown backticks in the notice.
-  notice=$(printf '%s\n' "$role" | sed -n 's/.*append one `\(working .*\)` status line when it first reaches 50% or more.*/\1/p')
-  [ -n "$notice" ] || fail 'worker contract does not ask for one context notice at 50%'
+  notice=$(printf '%s\n' "$role" | sed -n 's/.*append one `\(working .*\)` status line when it first reaches 65% or more.*/\1/p')
+  [ -n "$notice" ] || fail 'worker contract does not ask for one context notice at 65%'
   notice=${notice//<epoch>/1740000000}
-  status_is_captain_relevant "${notice//<N>/50}" || fail 'the emitted notice format must wake firstmate'
+  [ "$(status_context_rotation_event "${notice//<N>/65}")" = 'at 65' ] \
+    || fail 'the emitted notice format must reach the automatic handoff'
+  ! status_is_captain_relevant "${notice//<N>/65}" || fail 'the emitted notice must not wake firstmate by itself'
   # shellcheck disable=SC2016 # Match the literal Markdown backticks in the handoff.
   ready=$(printf '%s\n' "$role" | sed -n 's/.*append `\(working [^`]*\)` and end your turn\..*/\1/p')
-  status_is_captain_relevant "${ready//<epoch>/1740000001}" || fail 'the emitted handoff format must wake firstmate'
-  pass 'worker role emits the actionable context notice at 50%'
+  [ "$(status_context_rotation_event "${ready//<epoch>/1740000001}")" = ready ] \
+    || fail 'the emitted handoff format must reach the automatic handoff'
+  ! status_is_captain_relevant "${ready//<epoch>/1740000001}" || fail 'the emitted handoff must not wake firstmate by itself'
+  pass 'worker role emits the context notice at the default 65% in the format the automatic handoff reads'
 }
 
 test_worker_role_context_rotation_notice

@@ -24,8 +24,10 @@
 #      cleanup when the brief cannot be confirmed to run in the worktree.
 #   5. The primary's workspace hooks run only in its own home; workers do not
 #      arm agy busy wiring.
-#   6. The busy signature is the pinned `esc to cancel` status row alone; the
-#      free-floating `Generating...` word must never read busy on its own.
+#   6. The busy signatures are the pinned `esc to cancel` status row, the
+#      queued-messages row, and a steps row, each surviving the other's loss; the
+#      free-floating `Generating...` word must never read busy on its own, and a
+#      background task-panel row is background evidence, never a busy turn.
 #   7. Herdr's registry already tracks agy, and exit detection proves the
 #      agent at process level before trusting any registration (the shared
 #      post-#4115 contract in bin/backends/herdr.sh): a registered status plus
@@ -509,6 +511,55 @@ test_agy_busy_tail_needs_the_pinned_status_row() {
   FM_BUSY_AGY_REGEX='idle' bash -c '. "$0/bin/fm-busy-lib.sh"; printf "idle\n" | fm_busy_agy_tail_busy' "$ROOT" \
     && fail "an environment override must not change the agy busy signature" || true
   pass "fm-busy-lib: only the pinned esc-to-cancel row carries the agy busy verdict"
+}
+
+# A turn running with queued messages replaces `esc to cancel` with the queued
+# row while Herdr reads idle, so the queued row and the multi-step progress row
+# are independent busy signals: each frame below drops one, and the verdict
+# survives losing either.
+test_agy_busy_tail_survives_losing_one_signal() {
+  local queued steps both statedir verdict
+  queued=$'  Reading the design notes\n>\n──── ctx 66% ──\nPress up to edit queued messages'
+  steps=$'✻ 0/5 steps · Reading file...\n>\n──── ctx 66% ──\n? for shortcuts'
+  both=$'∙ 2/6 steps · Running command...\n  ▸ : Firstmate instruction waiting\n>\n──── ctx 66% ──\nPress up to edit queued messages'
+  printf '%s\n' "$queued" | grep -q 'steps ·' && fail "the queued-only frame must not carry a steps row" || true
+  printf '%s\n' "$steps" | grep -qi 'queued messages\|esc to cancel' && fail "the steps-only frame must not carry a status-row signal" || true
+  printf '%s\n' "$queued" | fm_busy_agy_tail_busy || fail "the queued-messages status row alone must read busy"
+  printf '%s\n' "$steps" | fm_busy_agy_tail_busy || fail "a multi-step progress row alone must read busy"
+  printf '%s\n' "$both" | fm_busy_agy_tail_busy || fail "a frame with both signals must read busy"
+  printf '%s\n' '- 2/6 steps · completed' '>' '──── ctx 66% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_busy && fail "a transcript list item was mistaken for a progress row" || true
+  printf '%s\n' '✻ 2/6 steps · quoted progress' 'The migration finished.' '>' '──── ctx 66% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_busy && fail "a transcript progress glyph away from the composer read busy" || true
+  printf '%s\n' 'Press up to edit queued messages' '>' '──── ctx 66% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_busy && fail "the queue hint in the transcript read busy" || true
+  printf 'echo 2/6 steps · done\n? for shortcuts\n>\n' | fm_busy_agy_tail_busy \
+    && fail "worker prose naming steps must not read busy" || true
+  printf 'notes about queued messages: press up to edit queued messages later\n? for shortcuts\n' | fm_busy_agy_tail_busy \
+    && fail "prose quoting the queued-messages hint mid-line must not read busy" || true
+  printf '⠏  Running command... 9s\n? for shortcuts\n>\n' | fm_busy_agy_tail_busy \
+    && fail "the free-floating Running command spinner alone must not read busy" || true
+  statedir="$TMP_ROOT/classify-queued"; mkdir -p "$statedir"
+  verdict=$(fm_busy_classify '' fake:w1:p1 agy agy-queued "$statedir" "$queued")
+  [ "$verdict" = "busy agy-regex" ] || fail "a queued-messages frame must classify busy agy-regex, got '$verdict'"
+  pass "fm-busy-lib: agy reads busy on the queued-messages row or a steps row, each surviving the other's loss"
+}
+
+# agy 1.6.1 ends its turn between steps while a background task runs: the
+# status row reads `? for shortcuts` and Herdr reads idle, and only the task
+# panel shows work under way. That is background evidence, never a busy turn.
+test_agy_background_task_panel() {
+  local frame
+  frame=$'  Waiting for step 2 (sleep 25; echo two) to finish.\n────────────────\n>\n──── ctx 4% ──\n  ● [13:23:15] sleep 25; echo two running\n────────────────\n? for shortcuts            auto · Gemini Neon · xhigh · 1 task(s) · /tasks'
+  printf '%s\n' "$frame" | fm_busy_agy_tail_background || fail "a running task-panel row must read as a background step"
+  printf '%s\n' "$frame" | fm_busy_agy_tail_busy && fail "a background step must not read as a busy turn" || true
+  printf '%s\n' '- [13:23:15] migration still running' '────────' '>' '──── ctx 4% ──' '? for shortcuts' \
+    | fm_busy_agy_tail_background && fail "a timestamped transcript row above the composer was mistaken for a panel" || true
+  printf '%s\n' '>' '──── ctx 4% ──' '? for shortcuts' '● [13:23:15] job running' \
+    | fm_busy_agy_tail_background && fail "a row below the footer was mistaken for a panel" || true
+  printf '%s\n' '>' '──── ctx 4% ──' '● [13:23:15] job finished' '────────' '? for shortcuts' \
+    | fm_busy_agy_tail_background && fail "a finished task row must not read as a background step" || true
+  pass "fm-busy-lib: an agy task-panel running row is background-step evidence, not a busy turn"
 }
 
 test_agy_busy_signatures_are_harness_scoped() {
@@ -1207,6 +1258,8 @@ test_agy_hook_proof_reacquires_the_lock || exit 1
 test_agy_split_home_installs_a_regular_hook_file
 test_agy_control_mechanics_are_the_verified_ones
 test_agy_busy_tail_needs_the_pinned_status_row
+test_agy_busy_tail_survives_losing_one_signal
+test_agy_background_task_panel
 test_agy_busy_signatures_are_harness_scoped
 test_agy_classify_reports_unknown_when_the_marker_scrolls_out
 test_agy_process_identity_names_the_native_binary_an_agent

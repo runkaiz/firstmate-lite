@@ -551,15 +551,18 @@ test_teardown_closes_the_backlog_item_itself() {
   printf '%s\n' 'pr=https://github.com/example/repo/pull/7' >> "$case_dir/state/task-x1.meta"
   seed_backlog_in_flight "$case_dir"
   printf '%s\n' 's1792922400.123.456 50' > "$case_dir/state/task-x1.context-rotation"
+  printf '%s\n' 'v1 gen=s1792922400.123.456 state=sent percent=66 seq=1' > "$case_dir/state/task-x1.rotation-handoff"
   cat > "$case_dir/fakebin/rm" <<'SH'
 #!/usr/bin/env bash
 "$FM_TEST_REAL_RM" "$@" || exit "$?"
+meta="${FM_TEST_META_DIR}/task-x1.meta"
 for path; do
   case "$path" in
     */task-x1.context-rotation)
-      if [ -f "${path%.context-rotation}.meta" ]; then
-        printf '%s\n' 's1792922400.123.456 0' > "$path"
-      fi
+      [ ! -f "$meta" ] || printf '%s\n' 's1792922400.123.456 0' > "$path"
+      ;;
+    */task-x1.rotation-handoff)
+      [ ! -f "$meta" ] || printf '%s\n' 'v1 gen=s1792922400.123.456 state=deferred' > "$path"
       ;;
   esac
 done
@@ -567,9 +570,12 @@ SH
   chmod +x "$case_dir/fakebin/rm"
 
   add_gh_pr_merged_for_head "$case_dir" "$(git -C "$case_dir/wt" rev-parse HEAD)"
-  out=$(FM_TEST_REAL_RM=$(command -v rm) run_teardown "$case_dir") || fail "teardown failed with a real backlog"
+  out=$(FM_TEST_REAL_RM=$(command -v rm) FM_TEST_META_DIR="$case_dir/state" run_teardown "$case_dir") \
+    || fail "teardown failed with a real backlog"
   assert_absent "$case_dir/state/task-x1.context-rotation" \
     'teardown left a context marker that a poll recreated before metadata removal'
+  assert_absent "$case_dir/state/task-x1.rotation-handoff" \
+    'teardown left a context-rotation handoff record that a poll recreated before metadata removal'
   [ "$(backlog_row_state "$case_dir")" = "done" ] \
     || fail "teardown returned success while its backlog item was still open: $(backlog_row_state "$case_dir")"
   assert_grep 'https://github.com/example/repo/pull/7' "$case_dir/data/backlog.md" \

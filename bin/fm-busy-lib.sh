@@ -297,25 +297,90 @@ fm_busy_stopped_turn() {  # <state-dir> <id> <harness> <turn-ended-us>
 }
 
 # fm_busy_agy_tail_busy: the AGY-only temporary rendered-tail fallback.
-# Consumes the tail on stdin; 0 when AGY's verified busy signature matches:
-# the `esc to cancel` token in the status row the TUI pins to the bottom of
-# the pane while a turn runs (verified live on agy 1.2.0; the idle status row
-# shows `? for shortcuts` instead). The `Generating...` spinner word that
-# renders beside it is deliberately NOT matched: it is a free-floating output
-# line, so ordinary worker output echoing the word would classify an idle
-# worker as busy. agy has no Firstmate worker busy hook, so this is the only
-# pane-side source; it is never armed as a semantic writer
-# (fm_busy_sources_for_harness trusts nothing for agy).
+# Consumes the tail on stdin; 0 when any of AGY's independent busy signatures
+# matches at its rendered position (docs/verification/agy.md):
+#   - the `esc to cancel` token in the status row the TUI pins to the bottom of
+#     the pane while a turn runs (verified live on agy 1.2.0 and 1.6.1; the
+#     idle status row shows `? for shortcuts` instead);
+#   - the `Press up to edit queued messages` status row that replaces it while
+#     a turn runs with queued messages, a state Herdr reports as idle;
+#   - a multi-step progress row such as `✻ 0/5 steps · ...` above the composer.
+# The `Generating...` and `Running command...` spinner words are deliberately
+# NOT matched: they are free-floating output, so ordinary worker output echoing
+# them would classify an idle worker as busy. agy has no Firstmate worker busy
+# hook, so this is the only pane-side source; it is never armed as a semantic
+# writer (fm_busy_sources_for_harness trusts nothing for agy).
 fm_busy_agy_tail_busy() {
-  grep -v '^[[:space:]]*$' | tail -12 \
-    | grep -qiE 'esc[[:space:]]+to[[:space:]]+cancel'
+  fm_busy_agy_footer foreground
+}
+
+# fm_busy_agy_tail_background: 0 when the AGY tail on stdin shows a background
+# task still running: a task-panel row such as `● [13:23:15] <command> running`
+# that agy 1.6.1 renders below the composer's closing rule. Between steps agy
+# ends its turn while that task runs (the status row reads `? for shortcuts`
+# and Herdr reads idle) and resumes on its own when the task finishes, so this
+# is working-on-a-background-step evidence, never a running foreground turn:
+# a doorbell typed then starts a turn rather than queueing.
+fm_busy_agy_tail_background() {
+  fm_busy_agy_footer background
+}
+
+fm_busy_agy_footer() {  # [background|foreground]
+  awk -v mode="${1:-context}" '
+    NF { last = $0 }
+    rule == "" && /^[[:blank:]]*(✻|∙)[[:blank:]]+[0-9]+\/[0-9]+[[:blank:]]+steps[[:blank:]]+·/ {
+      progress = 1; divider = 0; next
+    }
+    rule == "" && progress && /^[[:blank:]]*▸[[:blank:]]/ { next }
+    /^[[:blank:]]*>([[:blank:]]|$)/ {
+      composer = 1; composer_progress = progress
+      rule = ""; status = ""; progress = 0; next
+    }
+    /^[[:blank:]]*────(─)* ctx [0-9]+% ─(─)*[[:blank:]]*$/ {
+      rule = composer ? $0 : ""
+      if (composer) labelled = 1
+      composer = panel = running = 0
+      status = ""
+      next
+    }
+    rule != "" && status == "" && panel < 2 &&
+      /^[[:blank:]]*[^[:blank:][:alnum:]]+[[:blank:]]+\[[0-9][0-9]:[0-9][0-9]:[0-9][0-9]\][[:blank:]]/ {
+      panel = 1
+      if ($0 ~ /^[[:blank:]]*●[[:blank:]].*[[:blank:]]running[[:blank:]]*$/) running = 1
+      next
+    }
+    /^[[:blank:]]*────(─)*[[:blank:]]*$/ {
+      if (rule != "" && panel == 1) { panel = 2; next }
+      if (rule == "" && progress && !divider) { divider = 1; next }
+      composer = 0; rule = ""; progress = 0; next
+    }
+    NF && rule != "" {
+      if (panel == 1 || (status != "" && status !~ /^[[:blank:]]*press esc again to browse or rewind[[:blank:]]*$/))
+        rule = ""
+      status = $0
+    }
+    NF { progress = 0 }
+    END {
+      valid = rule != "" && panel != 1 &&
+        status ~ /^[[:blank:]]*(\? for shortcuts|esc to cancel|[Pp]ress up to edit queued messages|auto ·)/
+      if (mode == "background") exit !(valid && panel == 2 && running)
+      if (mode == "foreground") {
+        if (valid)
+          exit !(composer_progress || status ~ /^[[:blank:]]*(esc to cancel([[:blank:]]|$)|[Pp]ress up to edit queued messages([[:blank:]]|$))/)
+        exit !(!labelled && last ~ /^[[:blank:]]*esc to cancel([[:blank:]]|$)/)
+      }
+      if (valid) {
+        sub(/^.* ctx /, "", rule)
+        sub(/%.*/, "", rule)
+        print rule
+      }
+    }'
 }
 
 # --- launch-prompt signatures (fm_busy_launch_prompt_parked) ----------------
 #
 # Each function consumes a captured pane tail on stdin (the caller's whole
-# tail40, NOT reduced to the last 12 non-blank lines the way the AGY busy
-# footer above is): a bordered dialog box renders many short lines of pure
+# tail40): a bordered dialog box renders many short lines of pure
 # border/padding (`│  ...  │`) that are NOT whitespace-only, so a 12-line
 # non-blank reduction can push the box's own heading text outside the window
 # entirely, silently defeating the match. Matching the full capture avoids that
