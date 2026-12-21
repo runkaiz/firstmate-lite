@@ -306,7 +306,7 @@ args=()
 while IFS= read -r value; do args+=("$value"); done < <(jq -r '.[]' <<< "$config")
 "${args[@]}" '{"type":"agent-turn-complete"}'
 SH
-  launch=$(rg 'notify=' "$CASE_DIR/codex-launch.log" | tail -1)
+  launch=$(grep -F 'notify=' "$CASE_DIR/codex-launch.log" | tail -1)
   [ -n "$launch" ] || fail "spawn did not emit a Codex launch with a notification command"
   PATH="$FAKEBIN_DIR:$PATH" sh -c "$launch" || fail "the generated Codex notification command failed"
   gen=$(sed -n 's/^spawn_gen=//p' "$state/$id.meta")

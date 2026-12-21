@@ -236,6 +236,7 @@ fm_control_rotation_deferred() {  # <task> <status-file>
   return 1
 }
 
+# shellcheck disable=SC2034 # Shared by fm-control.sh and fm-context-rotate.sh after sourcing.
 FM_CONTROL_ROTATION_DEFERRED_EXIT=75
 
 fm_control_rotation_terminal() {  # <status-file>
