@@ -168,7 +168,7 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
     return 0
   fi
   now=$(now_epoch)
-  if FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" fm_control_rotation_deferred "$task" "$statusf"; then
+  if FM_HOME="$FM_HOME" fm_control_rotation_deferred "$task" "$statusf"; then
     record_write "$task" "$gen" deferred "$percent" "$floor" - "$now" || return 1
     return 0
   fi
@@ -186,7 +186,7 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   [ "$(task_generation "$meta")" = "$gen" ] || return 0
   expected_gen=$gen
   [ "$gen" != legacy ] || expected_gen=''
-  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" FM_SEND_IDEMPOTENT=0 FM_SEND_PRINT_INBOX_RECORD=1 \
+  out=$(FM_HOME="$FM_HOME" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" FM_SEND_IDEMPOTENT=0 FM_SEND_PRINT_INBOX_RECORD=1 \
     "$SEND_BIN" "$task" \
     "Context rotation handoff ($percent% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write concise resume notes at $notes covering findings, decisions, current git state, and exact next steps. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
   rc=$?
@@ -218,7 +218,7 @@ cmd_ready() {  # <task> <report-epoch> [generation]
       sent|ready) relaunch_ready "$task" "$gen"; return $? ;;
     esac
   fi
-  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" fm_control_rotation_relaunch_allowed "$STATE" "$task" "$gen" || return 0
+  FM_HOME="$FM_HOME" fm_control_rotation_relaunch_allowed "$STATE" "$task" "$gen" || return 0
   if [ "$r_gen" = "$gen" ] && [ "$r_state" = escalated ]; then
     escalate "$task" "$r_percent" "the worker reported ready after its automatic handoff was escalated; verify the handoff and relaunch it by hand"
   else
@@ -228,7 +228,7 @@ cmd_ready() {  # <task> <report-epoch> [generation]
 
 relaunch_ready() {  # <task> <generation>
   local task=$1 gen=$2 meta="$STATE/$1.meta" notes inbox out rc guard=0 harness busy_gen replacement tmp
-  FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" fm_control_rotation_relaunch_allowed "$STATE" "$task" "$gen" || guard=$?
+  FM_HOME="$FM_HOME" fm_control_rotation_relaunch_allowed "$STATE" "$task" "$gen" || guard=$?
   if [ "$guard" -eq 2 ]; then
     rm -f "$(record_path "$task")"
     return $?
@@ -252,7 +252,7 @@ relaunch_ready() {  # <task> <generation>
   [ "$guard" -eq 0 ] || return 0
   harness=$(fm_meta_get "$meta" harness)
   busy_gen=$(fm_busy_current_gen "$STATE" "$task") || busy_gen=-
-  out=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONTROL_ROTATION_GENERATION="$gen" \
+  out=$(FM_HOME="$FM_HOME" FM_CONTROL_ROTATION_GENERATION="$gen" \
     "$CONTROL_BIN" "$task" relaunch \
     --note "Context rotation $r_seq: read $notes first and continue from its next step." 2>&1)
   rc=$?

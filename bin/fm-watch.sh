@@ -738,8 +738,8 @@ context_rotation_run() {  # <start|ready|sweep> [task] [arg]
   local out rc line key win=''
   [ "$1" = sweep ] || win=$(fm_backend_target_of_meta "$STATE/$2.meta" 2>/dev/null) || win=
   touch "$STATE/.last-watcher-beat"
-  out=$(FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG \
-    "$SCRIPT_DIR/fm-context-rotate.sh" "$@" 2>/dev/null)
+  # Marked lab homes pass the lifecycle guard only with the stock layout.
+  out=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-context-rotate.sh" "$@" 2>/dev/null)
   rc=$?
   touch "$STATE/.last-watcher-beat"
   if [ "$rc" -ne 0 ]; then
@@ -774,7 +774,7 @@ context_rotation_read() {  # <meta>
   win=$(fm_backend_target_of_meta "$meta")
   [ -n "$win" ] || return 0
   context_rotation_write_marker "$task" "$gen" 0 2>/dev/null || return 0
-  FM_STATE_OVERRIDE=$STATE CHECK_TIMEOUT=$CONTEXT_READ_TIMEOUT \
+  FM_HOME="$FM_HOME" CHECK_TIMEOUT=$CONTEXT_READ_TIMEOUT \
     run_check_capture "$SCRIPT_DIR/fm-context-use.sh" --busy "$task" || return 0
   used=${FM_CHECK_RESULT%\%}
   case "$used" in ''|*[!0-9]*) return 0 ;; esac

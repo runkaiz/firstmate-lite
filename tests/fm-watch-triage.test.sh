@@ -744,6 +744,7 @@ install_fake_herdr() {  # <fakebin> <state>
   cat > "$fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
 set -u
+FM_STATE_OVERRIDE=${FM_STATE_OVERRIDE:-$FM_HOME/state}
 args=("$@")
 n=${#args[@]}
 [ "$n" -ge 2 ] && [ "${args[$((n-2))]}" = --session ] && [ "${args[$((n-1))]}" = test ] || exit 1
@@ -1791,6 +1792,37 @@ test_context_rotation_reports_are_handled_silently() {
   pass "a routine rotation report hands off and relaunches silently, and an unexpected readiness report wakes once"
 }
 
+test_context_rotation_in_stock_lab_home() (
+  command -v jq >/dev/null 2>&1 || { pass "stock lab rotation skipped without jq"; return; }
+  local dir state fakebin out now name override
+  name=stock-lab-rotation
+  "$ROOT/bin/fm-lab-home.sh" create "$TMP_ROOT/$name" >/dev/null || fail "could not mark the lab home"
+  context_case "$name"
+  for override in "${!FM_@}"; do
+    case "$override" in *_OVERRIDE) unset "$override" ;; esac
+  done
+  unset FM_CONTEXT_ROTATE_SEND_BIN
+  export FM_HOME="$dir" NO_MISTAKES_GATE=1 FM_GATE_REFUSE_BYPASS=0
+  now=$(date +%s)
+  printf 'working [at=%s]: context rotation at 65%%\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'stock lab threshold report' env -u FM_STATE_OVERRIDE
+  [ "$(rotation_state "$state")" = sent ] || fail "stock lab did not record a sent handoff"
+  local inbox="$state/native.inbox"
+  local -a messages=("$inbox"/*.msg)
+  [ "${#messages[@]}" = 1 ] && [ -f "${messages[0]}" ] || fail "stock lab did not enqueue exactly one steer"
+  grep -F 'Context rotation handoff (65% context)' "${messages[0]}" >/dev/null || fail "wrong stock lab steer"
+  mkdir -p "$dir/data/native"
+  printf 'Next: continue\n' > "$dir/data/native/rotation-notes-1.md"
+  touch "$inbox/handled/${messages[0]##*/}.read"
+  mv "${messages[0]}" "$inbox/handled/"
+  sed 's/^spawn_gen=.*/spawn_gen=s2.1.1/' "$state/native.meta" > "$state/native.replacement-meta"
+  printf 'working [at=%s]: context rotation ready\n' "$now" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'stock lab readiness report' env -u FM_STATE_OVERRIDE
+  grep -Fx 'spawn_gen=s2.1.1' "$state/native.meta" >/dev/null || fail "stock lab did not reach relaunch"
+  [ ! -e "$state/native.rotation-handoff" ] || fail "stock lab kept a completed handoff"
+  pass "stock lab rotation enqueues once and reaches guarded relaunch without a wake"
+)
+
 test_watcher_rotation_ready_after_span_capture() {
   command -v jq >/dev/null 2>&1 || { pass "rotation append race skipped without jq"; return; }
   local dir state fakebin out now reader pid record i=0
@@ -1979,9 +2011,13 @@ record=$(fm_task_inbox_write "$FM_STATE_OVERRIDE" "$1" "$2") || exit 1
 SH
   cat > "$dir/fakebin/fm-rotate-control" <<'SH'
 #!/usr/bin/env bash
+# shellcheck disable=SC1091
+. "$FM_TEST_ROOT/bin/fm-gate-refuse-lib.sh"
+fm_refuse_if_gate_agent
+state=${FM_STATE_OVERRIDE:-$FM_HOME/state}
 printf '%s\n' "$*" >> "$FM_TEST_CONTROL_LOG"
-if [ -f "$FM_STATE_OVERRIDE/$1.replacement-meta" ]; then
-  mv "$FM_STATE_OVERRIDE/$1.replacement-meta" "$FM_STATE_OVERRIDE/$1.meta"
+if [ -f "$state/$1.replacement-meta" ]; then
+  mv "$state/$1.replacement-meta" "$state/$1.meta"
 fi
 SH
   chmod +x "$dir/fakebin/fm-rotate-send" "$dir/fakebin/fm-rotate-control"
@@ -2057,15 +2093,16 @@ expect_context_handoff() {  # <case-dir> <state> <fakebin> <out> <percent> <mess
   [ "$(rotation_state "$state")" = sent ] || fail "$6: the handoff was not recorded as sent"
 }
 
-expect_context_silent() {  # <state> <fakebin> <out> <message>
-  local pid
-  watch_bg "$1" "$2" "$3" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0
+expect_context_silent() {  # <state> <fakebin> <out> <message> [env command prefix...]
+  local state=$1 fakebin=$2 out=$3 message=$4 pid
+  shift 4
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_CHECK_INTERVAL=0 "$@"
   pid=$!
-  if ! wait_poll_cycle "$1" "$pid" || ! wait_poll_cycle "$1" "$pid"; then
-    reap "$pid"; fail "$4: woke: $(cat "$3")"
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "$message: woke: $(cat "$out")"
   fi
   reap "$pid"
-  [ ! -s "$3" ] && [ ! -s "$1/.wake-queue" ] || fail "$4: queued a wake"
+  [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail "$message: queued a wake"
 }
 
 # The watcher reads a live worker's context itself, through the real reader
@@ -3485,6 +3522,7 @@ test_ordinary_blocked_signal_payload_remains_branch_eligible
 test_routine_signal_payload_not_marked_needs_decision
 test_actionable_signal_survives_a_later_routine_append
 test_context_rotation_reports_are_handled_silently
+test_context_rotation_in_stock_lab_home || exit $?
 test_watcher_rotation_ready_after_span_capture
 test_watcher_rotation_ready_beats_timeout_and_absorbs_old_stop
 test_watcher_rotation_absorbs_late_old_stop_after_restart
