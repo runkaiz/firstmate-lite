@@ -7,9 +7,7 @@
 # Printed reason lines:
 #   signal: <file>...      status/turn-end signals, surfaced when a listed status
 #                          span has a captain-relevant event or the batch fails
-#                          signal_crew_absorbable; routine working:, paused:,
-#                          and resolved: progress and context-rotation reports
-#                          never surface on their own
+#                          signal_crew_absorbable (docs/architecture.md)
 #   stale: <window>        a Herdr endpoint whose native agent state shows no
 #                          agent (wedge_dead_record), reported once per agent
 #                          incarnation rather than re-escalated, unless the
@@ -700,12 +698,12 @@ handle_background_wait_stale() {  # <window> <task>
 }
 
 # Hand a worker to bin/fm-context-rotate.sh once its context use reaches the
-# rotation threshold (bin/fm-classify-lib.sh), sampled at most once per spawn
-# generation. state/<task>.context-rotation holds "<generation> <threshold
-# reached or 0>", and its mtime bounds reads to once per CHECK_INTERVAL. A new
-# generation only starts that interval, so a relaunch does not immediately read
-# a possibly stale frame. The helper owns the handoff itself and its
-# idempotence; the watcher only queues the escalations it prints.
+# rotation threshold (bin/fm-classify-lib.sh), with one sampled crossing per
+# spawn generation at the current threshold. state/<task>.context-rotation
+# holds "<generation> <threshold reached or 0>". Its mtime bounds reads to
+# once per CHECK_INTERVAL. A new generation starts that interval, so a
+# relaunch does not immediately read a possibly stale frame. The helper owns
+# the handoff; the watcher queues the escalations it prints.
 context_rotation_generation() {  # <meta>
   local gen
   _fm_meta_get_to gen "$1" spawn_gen

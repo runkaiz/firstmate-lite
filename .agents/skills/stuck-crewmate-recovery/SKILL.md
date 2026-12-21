@@ -66,9 +66,8 @@ Only positive socket refusal or absence is a daemon-down finding; escalate that 
 ## Context rotation
 
 A worker whose context window is filling is healthy, and is replaced with a fresh session at a clean boundary well before the window is nearly full.
-The watcher rotates a worker automatically when its reading or its own report reaches the [configured threshold](../../../docs/configuration.md#worker-context-readings): it sends the handoff steer below and relaunches on the verified readiness report, with no supervisor turn.
-`state/<id>.rotation-handoff` records a handoff in flight, and the [`bin/fm-context-rotate.sh` header](../../../bin/fm-context-rotate.sh) owns when it defers, escalates, or relaunches.
-`bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`; a marked worker with a handoff record in flight needs nothing from you.
+See [worker context readings](../../../docs/configuration.md#worker-context-readings) for when automatic rotation starts and the [`bin/fm-context-rotate.sh` header](../../../bin/fm-context-rotate.sh) for the handoff record and its states.
+`bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`; leave a sent, deferred, or ready `state/<id>.rotation-handoff` record to the watcher unless it escalates.
 Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.
 When a worker reads `unknown`, judge from how long it has run and how many rounds it has taken.
 
@@ -76,7 +75,8 @@ Act on a `context rotation for` wake, which names why the automatic handoff stop
 Fix the named cause first, then complete the handoff by hand.
 
 1. Check the task's steering inbox, its `handled/` directory, and its handoff record before sending, and reuse any rotation handoff still in progress.
-   For a new handoff, send a rotation steer with a distinct notes path and use that path to identify the exact `NNN.msg`.
+   For an escalated handoff with a recorded message, inspect that exact `NNN.msg` and its receipts before sending another steer.
+   For a new manual handoff, send a rotation steer with a distinct notes path and use that path to identify the exact `NNN.msg`.
    Tell the worker to create its read receipt on opening the instruction, finish only its current step, commit, and write resume notes at that path in its report or task data directory.
    Have it move the original message into `handled/`, then append `working [at=<epoch>]: context rotation ready` and end its turn.
    Send it no new work.

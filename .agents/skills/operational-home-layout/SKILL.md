@@ -54,7 +54,7 @@ data/                personal fleet records; LOCAL, gitignored as a whole
 projects/            cloned repos; gitignored; read-only except under hard rule 1's concrete captain-approved project operation exception
 state/               runtime records and signals; gitignored
   <id>.status        append-only wake events, not current-state truth; bin/fm-classify-lib.sh owns their syntax
-  <id>.turn-ended    touched by turn-end hooks
+  <id>.turn-ended    turn-end notification; bin/fm-busy-event.sh owns generation-tagged writes
   <id>.progress      native-harness activity marker; bin/fm-busy-event.sh owns its generation binding and lifecycle
   <id>.busy-state <id>.busy-gen   semantic busy-state record (one line, atomically replaced) and its per-incarnation gen sidecar; bin/fm-busy-event.sh is the only writer and bin/fm-busy-lib.sh owns the record format and classification; arming again replaces the previous incarnation so late events carrying its gen are rejected as stale; removed by retire and teardown
   <id>.claude-settings.json  firstmate-owned per-task Claude settings (busy-state hooks plus the session keys), passed through --settings so a worktree's own .claude/settings.local.json is never edited; written by fm-spawn; removed by relaunch retirement and teardown

@@ -14,7 +14,7 @@
 #       the old gen are rejected as stale from then on.
 #
 #   apply <state-dir> <id> <busy|idle|unknown> (--gen G | --current-gen)
-#         --source S --event E
+#         --source S --event E [--notify-turn-end]
 #       Append one lifecycle event: validate the gen against the armed
 #       sidecar, advance seq under the lock, atomically replace the record.
 #       Adapter wiring passes the exact --gen embedded at arm time, so a
@@ -22,6 +22,14 @@
 #       Claude fm-send --key Escape path (fm-interrupt) and firstmate recovery
 #       paths (fm-recovery) may pass --current-gen to bind to the incarnation
 #       armed right now.
+#       For an idle Claude Stop event, --notify-turn-end publishes
+#       claude-stop:<busy-gen>:<seq> after the idle record under the same lock.
+#
+#   notify <state-dir> <id> --gen G
+#       Publish a turn-end notification without changing busy state.
+#       Pi and Oh My Pi supply the armed busy generation; Codex supplies
+#       spawn_gen from task metadata. The writer checks it under the lock
+#       before replacing the marker so the watcher can attribute the turn.
 #
 #   progress <state-dir> <id> --gen G
 #       Refresh state/<id>.progress for observed native-harness activity under

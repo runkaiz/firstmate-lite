@@ -47,7 +47,7 @@ The watcher rechecks active background waits each poll and clears the wait when 
 When background evidence disappears, the watcher gives Claude the existing signal-grace window to receive the completion notification before waking if the worker stays idle.
 Confirmed endpoint death still wakes immediately.
 A continuing wait uses the declared-wait cadence for reminders.
-[`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers context rotation, paused, background-wait, and trailing-`done:` signals, as well as rechecks and recovery suppression for deliberately stopped workers.
+[`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers rotation and routine-progress coalescing, bare turn ends, declared waits, background waits, trailing-`done:` signals, and recovery suppression for deliberately stopped workers.
 No-change heartbeats are also benign.
 Separately from heartbeat backoff, the watcher poll runs `bin/fm-inactive-reconcile.sh` on its own bounded cadence, while locked session start sends the same bounded local scan through `bin/fm-startup-network.sh`'s deferred worker so current-state reads never block the digest.
 In each home the scan considers only that home's long-inactive direct ordinary crewmates, excludes captain-held work, and accepts only `done` or `failed` from `bin/fm-crew-state.sh`.
@@ -121,11 +121,11 @@ Terminal verbs remain captain-relevant, while a nonterminal progress verb cannot
 
 The watcher starts the [context-read interval](configuration.md#environment-variables) when it first observes a Herdr worker's spawn generation so it does not immediately read a stale frame after relaunch.
 Each due probe passively reads the worker's screen and requires positive busy evidence, skipping tasks that are done, failed, paused, captain-held, or handed off to CI-only waiting.
-The watcher completes all due probes in that poll before publishing context wakes or scanning for new status signals.
+The watcher completes all due probes in that poll before acting on crossings or scanning for new status signals.
 Before publishing a reading, it rechecks the worker's generation, pane, and declared lifecycle status.
-A screen reading at or above the [rotation threshold](configuration.md#worker-context-readings), or the worker's own crossing report, starts one automatic handoff per spawn generation through [`bin/fm-context-rotate.sh`](../bin/fm-context-rotate.sh), and the worker's readiness report relaunches it into a fresh session, both without a supervisor turn.
-The watcher hands the new status spans of a batch to that helper before classifying the batch, so neither report is captain-relevant and the replacement's busy record can absorb the trailing turn-end.
-Only a handoff that cannot proceed or stalls queues a `stale:` wake, handled through the [context rotation procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation); the helper's header owns which conditions defer, escalate, or relaunch.
+[`bin/fm-context-rotate.sh`](../bin/fm-context-rotate.sh) owns the generation-bound [automatic handoff](configuration.md#worker-context-readings), with regressions in [`tests/fm-context-rotate.test.sh`](../tests/fm-context-rotate.test.sh).
+During batch classification the watcher sends crossing and readiness events from newly read status spans to the helper, then consumes the retired worker's turn-end marker using the rotation's stop attribution before applying the ordinary signal rules.
+Rotation failures queue a `stale:` wake for the [manual recovery procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation).
 
 The shared latest-event read takes the most recent line that leads with a recognized verb, a legacy token, or an unrecognized status prefix, so a bad declaration stays visible as itself while continuation prose and trailing blank lines after a multi-line record cannot hide a declared wait.
 The watcher decides a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.

@@ -68,7 +68,7 @@ Isolated runs in untrusted `/tmp` directories never reached the workspace until 
 One run left unanswered for several minutes wrote its file to agy's scratch directory instead of the workspace once finally answered.
 The mechanism behind the difference was not established; path, backend, and latency were all varied across runs without isolating a single cause.
 The spawn therefore does not depend on it: after pre-registration, `bin/fm-spawn.sh` runs a post-launch readiness gate (`agy_wait_for_working`) as the backstop.
-It polls the pane capture, answers the dialog with a single Enter the first time the `Do you trust the contents of this project?` text renders, and reports success only once `fm_busy_classify` returns a busy verdict for the pane (Herdr's native `working` status or the pinned `esc to cancel` status row).
+The gate answers the first `Do you trust the contents of this project?` dialog with a single Enter and requires a busy verdict from `fm_busy_classify` before reporting success.
 Because Herdr's native `working` verdict is known to coexist with an unanswered dialog, the gate is strict about order: a busy verdict counts as ready only when the worktree was pre-registered before launch or the dialog has already been seen and answered; on an unregistered path it keeps polling for the dialog instead of accepting the early busy verdict.
 When the brief cannot be confirmed to run within the window (an answered dialog never turns busy, a pre-trusted pane never turns busy, or an unregistered pane never shows the dialog), the spawn fails, records `failed:` in the task status, and closes the endpoint so no orphan worker survives outside task control.
 `tests/fm-agy-harness.test.sh` covers the helper's registration and scope refusals against a throwaway store, and drives a fake pane whose dialog decision reads the store the spawn just wrote: the pre-trusted launch with no dialog, a dialog that renders anyway answered exactly once, the premature busy verdict on an unregistered path waiting for the dialog, and both fail-and-close paths.
@@ -109,13 +109,8 @@ The completed turn showed the reply, then the idle composer:
 ? for shortcuts                                                         Gemini 3.8 Flash · low
 ```
 
-`fm_busy_agy_tail_busy` and the delivery guard in `bin/fm-composer-lib.sh` match the `esc to cancel` token alone: the TUI pins that status row to the bottom of the pane for the whole turn, and the idle row replaces it with `? for shortcuts`.
-The `Generating...` spinner word is deliberately not a signal: it is a free-floating output line, so ordinary worker output such as `Generating report...` would otherwise classify an idle worker as busy or acknowledge a submit that did not land.
-No busy phase without the status row was observed live; every captured mid-turn frame carried it.
-`fm_busy_classify` reports `unknown agy-regex` when the token is absent, because a long turn can scroll the marker out of the captured tail.
-The signature is hardcoded with no environment override, so a stray variable can never change worker-state classification.
-On that capture Herdr's own registry agreed throughout: `agent get` reported `agent_status=working` mid-turn and `idle` after, so on Herdr the native verdict carries busy with no new code.
-agy 1.6.1 no longer agrees, as recorded below, so the rendered row remains the fallback whenever Herdr reads `idle`.
+Every captured mid-turn frame on agy 1.2.0 carried the pinned `esc to cancel` row, and Herdr's `agent get` reported `agent_status=working` mid-turn and `idle` after.
+[`bin/fm-busy-lib.sh`](../../bin/fm-busy-lib.sh) owns the current worker activity signatures, while [`bin/fm-composer-lib.sh`](../../bin/fm-composer-lib.sh) owns the delivery acknowledgement signature.
 
 ### Background steps and the task panel
 
@@ -150,8 +145,7 @@ Every frame showed foreground or background activity, so the context probe can r
 The watcher uses that background evidence to defer an idle-pane escalation while the background step runs.
 The task-panel `running` row is background-step evidence, not a foreground turn: the doorbell submitted mid-turn did not queue, and agy acknowledged it inside the running turn.
 The `Press up to edit queued messages` status row and the line-leading `<glyph> N/M steps ·` progress row that replace `esc to cancel` while messages queue, and the `▸ : Firstmate instruction waiting...` row that lists a queued doorbell, come from a live report on agy 1.5.x and did not render on 1.6.1.
-`fm_busy_agy_tail_busy` recognizes the queue hint in the status footer and a `✻` or `∙` progress row adjacent to the composer.
-The steering ladder gives a busy pane showing the queued doorbell the wider budget before a stuck-busy wake.
+See [steering-inbox settings](../configuration.md#environment-variables) for the busy budget.
 [`tests/fm-agy-harness.test.sh`](../../tests/fm-agy-harness.test.sh) pins each busy signal surviving the loss of the others and the task-panel row, [`tests/fm-context-use.test.sh`](../../tests/fm-context-use.test.sh) pins the reading with a task panel and with the queued-message rows at wide and narrow widths, and [`tests/fm-task-inbox.test.sh`](../../tests/fm-task-inbox.test.sh) pins the longer steering budget while a busy pane shows the doorbell queued.
 
 ## Interrupt and exit

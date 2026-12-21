@@ -9,9 +9,8 @@ Antigravity's `agy` TUI, verified end to end on 2026-09-10 with agy 1.2.0 on Lin
 |---|---|
 | Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` on the worker verification build and `antigravity` on the 1.5.21 primary verification build. |
 | Launch | `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions`, with the resolved absolute binary; the brief auto-submits with no extra Enter. The spawn pre-registers the worktree in agy's trust store first, then waits for a busy turn (answering the folder-trust dialog if it renders anyway) before reporting success. |
-| Busy state | Workers have no hook or plugin writer, so nothing is armed and no record is seeded; on Herdr the native `working` status classifies busy, and otherwise, including a Herdr `idle` that a running agy 1.6.1 turn can show, the `agy-regex` rendered-tail fallback in `../../../../../bin/fm-busy-lib.sh` does. |
-| Rendered tail | Busy status row carries `esc to cancel` on the left; the idle row shows `? for shortcuts` instead. The `Generating...` word beside the braille spinner is free-floating output and is not a signal. |
-| Turn end | For workers, completion arrives through the worker status protocol and, on Herdr, the native return to `idle`. |
+| Busy state | See [worker busy state and turn end](#worker-busy-state-and-turn-end). |
+| Turn end | Read the worker's status report for the outcome because Herdr can report `idle` mid-turn. |
 | Context use | See the [worker context reader](../../../../../bin/fm-context-use.sh). |
 | Exit | `/quit`, one Enter; the process exits. |
 | Interrupt | Single `Escape`, which prints the Interrupted row and leaves an idle composer with no repollution, so no clear key follows. |
@@ -29,7 +28,8 @@ Automated cleanup refuses while a same-width copy of the composer box is visible
 
 Every task worktree is a path agy has never seen, so an unregistered launch stops on `Do you trust the contents of this project?` with the safe choice `Yes, I trust this folder` preselected, and an unanswered dialog sends the turn into agy's scratch directory instead of the worktree.
 There is no launch flag that suppresses the dialog, but agy honours a `trustedWorkspaces` entry in the captain's own `~/.gemini/antigravity-cli/settings.json` written ahead of launch (verified live), so `../../../../../bin/fm-spawn.sh` pre-registers the worktree through `../../../../../bin/fm-agy-trust.sh` before launch, the claude shape: the helper refuses anything but a linked worktree of the spawning project, records both the logical pane path and its resolved form because agy compares the logical cwd, and preserves every other key in the store.
-The post-launch readiness gate is the backstop: it answers a dialog that renders anyway with a single Enter, then requires a busy verdict (Herdr's native `working` status or the pinned `esc to cancel` row) before the spawn reports success, and on a path that was not pre-registered it never counts a busy verdict as ready until the dialog has been answered, because Herdr's native verdict can precede the dialog.
+The post-launch readiness gate is the backstop: it answers a dialog that renders anyway with a single Enter, then requires a busy verdict before the spawn reports success.
+On a path that was not pre-registered it requires the dialog to be answered first, because Herdr's native busy verdict can precede the dialog.
 A pane whose brief cannot be confirmed to run in the worktree fails the spawn, records the failure in the task status, and closes the endpoint.
 Never steer into a pane still showing the dialog; a spawn that reported success has already cleared it.
 
@@ -47,9 +47,8 @@ The same names identify the live lock owner through `../../../../../bin/fm-sessi
 ## Worker busy state and turn end
 
 `../../../../../bin/fm-spawn.sh` arms no busy generation for agy and writes no sidecar, exactly because no writer could ever clear a seeded record.
-`fm_busy_agy_tail_busy` matches the pinned `esc to cancel` status row, or the queued-message status row or multi-step progress row agy 1.5.x renders in its place, hardcoded with no environment override, and `fm_busy_classify` reports `unknown agy-regex` rather than idle when none is present, because a long turn can scroll the marker out of the captured tail.
-`fm_busy_agy_tail_background` reads agy 1.6.1's task-panel `running` row as a background step between turns, which permits a context reading and prevents an idle-pane escalation.
-The steering ladder can still ring because a doorbell starts a turn in this frame.
+Herdr's native `working` status classifies busy.
+Otherwise [`bin/fm-busy-lib.sh`](../../../../../bin/fm-busy-lib.sh) owns rendered busy and background evidence, including how to interpret a native `idle` during an ongoing turn or background step.
 The [verification record](../../../../../docs/verification/agy.md#background-steps-and-the-task-panel) holds the live frames.
 Teardown removes nothing agy-specific because the spawn leaves nothing behind.
 

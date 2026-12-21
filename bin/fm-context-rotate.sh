@@ -11,8 +11,8 @@
 # queue, naming the concrete failure and pointing at the manual Context
 # rotation procedure in stuck-crewmate-recovery. Exit 2 is a usage error and
 # exit 1 an internal failure the watcher reports itself.
-# FM_HOME must name the home; FM_STATE_OVERRIDE and FM_DATA_OVERRIDE relocate
-# state/ and data/ as for every other script.
+# Use the caller's home layout for lifecycle helpers. Pass only inherited
+# overrides so a stock marked lab stays eligible for the lifecycle guard.
 #
 # State: state/<task-id>.rotation-handoff holds one line per task:
 #   v1 gen=<spawn-gen> state=<sent|deferred|ready|escalated> percent=<N> seq=<N> msg=<NNN.msg|-> at=<epoch>
@@ -27,7 +27,7 @@
 #         decision or bin/fm-crew-state.sh shows a no-mistakes step executing, a
 #         parked gate, or a blocked, paused, or failed state. Escalates once
 #         when the adapter's relaunch would resume the bound conversation
-#         (fm_control_relaunch_resume_flag), since only a fresh session rotates.
+#         (fm_control_relaunch_resume_binding), since only a fresh session rotates.
 #         Otherwise sends the standard handoff steer through bin/fm-send.sh with
 #         notes at data/<task-id>/rotation-notes-<seq>.md (the next unused seq)
 #         and records the exact inbox message it created.
@@ -38,11 +38,13 @@
 #         rotation is deferred. Then relaunches through
 #         `bin/fm-control.sh <task-id> relaunch --note`, pointing the
 #         replacement at the notes, and removes the record. A report with no
-#         handoff in flight, a failed check, or a failed relaunch escalates and
-#         preserves every file.
+#         handoff in flight, a failed check, or a failed relaunch escalates
+#         with the available notes and inbox evidence left for recovery.
 # sweep   Drops records for retired tasks and replaced generations, retries
-#         deferred starts and ready relaunches every 300 seconds, and escalates once a sent handoff
-#         has waited 2700 seconds for readiness.
+#         deferred starts and ready relaunches every 300 seconds, and escalates
+#         once a sent handoff has waited 2700 seconds for readiness and pending
+#         status has been classified. A raised threshold can retire a deferred
+#         crossing and let the current worker be sampled again.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

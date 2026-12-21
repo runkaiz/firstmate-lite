@@ -350,8 +350,9 @@ The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
 Configure your Claude Code status line to print `.context_window.used_percentage` rounded down as a whole-number `ctx <N>%` cell, either alone or separated from other cells by `|`.
 The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each runtime is read.
 
-A worker whose reading, or its own report, reaches the context-rotation threshold is handed off to a fresh session by the watcher without a supervisor turn.
-The [`bin/fm-context-rotate.sh` header](../bin/fm-context-rotate.sh) owns that handoff and the failures that still wake the supervisor.
+When an eligible Herdr screen reading or a worker's own report reaches the threshold, the watcher coordinates a handoff to a fresh session without a supervisor turn.
+Handoffs can defer around active validation steps or open decisions, and workers whose relaunch would resume a bound conversation, such as a session-bound Pi worker on Herdr, require manual recovery.
+The [`bin/fm-context-rotate.sh` header](../bin/fm-context-rotate.sh) owns the handoff and its escalation conditions.
 The threshold defaults to 65 percent.
 The optional local, gitignored `config/context-rotation-percent` file overrides it with one whole number from 20 through 80; a missing file or any other value means the default.
 
