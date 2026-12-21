@@ -1,0 +1,39 @@
+Native unexplained Codex turn end
+turn-end:s1797812440.2967362.30759:3226167.1023
+
+1797812675	2	signal	rotate-codex.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.turn-ended
+1797812675	3	signal	rotate-codex.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.turn-ended
+
+Routine Codex turn with calm setting enabled
+working: checking the disposable data
+resolved: disposable check finished
+Native marker: turn-end:s1797812725.3289862.26494:3325018.5099
+
+Classified marker: turn-end:s1797812725.3289862.26494:3325018.5099
+No wake queued.
+[2026-12-20T16:26:31-0800] absorbed benign signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.turn-ended
+
+The native writer rejected a new notification from the retired generation.
+
+=== Replay of the already-persisted old Codex notification ===
+Replayed marker: turn-end:s1797812440.2967362.30759:3226167.1023
+turn-end:s1797812440.2967362.30759:3226167.1023
+No wake queued.
+
+blocked [at=1797812882]: the required disposable fixture is missing
+1797812885	7	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status
+1797812885	8	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status
+wake annotation: latest wake-EVENT observed at drain, not current state: rotate-codex.status: blocked [at=1797812882]: the required disposable fixture is missing
+rotate-codex blocked: the required disposable fixture is missing
+
+needs-decision [at=1797812886 key=lab-choice]: select the disposable fixture name
+1797812888	9	signal	rotate-codex.status	needs-decision: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status
+1797812888	10	signal	rotate-codex.status	needs-decision: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status
+wake annotation: latest wake-EVENT observed at drain, not current state: rotate-codex.status: needs-decision [at=1797812886 key=lab-choice]: select the disposable fixture name
+rotate-codex needs-decision: select the disposable fixture name
+
+done [at=1797812890]: ready in branch fm/rotate-codex
+1797812892	11	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status
+1797812892	12	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status
+wake annotation: latest wake-EVENT observed at drain, not current state: rotate-codex.status: done [at=1797812890]: ready in branch fm/rotate-codex
+rotate-codex done [at=1797812890]: ready in branch fm/rotate-codex

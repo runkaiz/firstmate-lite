@@ -1,0 +1,72 @@
+
+=== bare ===
+working [at=1797811706]: checking the disposable fixture
+resolved [at=1797811706]: routine probe finished
+Turn end written and observed: turn-end:s1797811467.2467822.18766:2636688.23884
+turn-end:s1797811467.2467822.18766:2636688.23884No wake queued after routine update and turn end; monitor still running.
+working [at=1797811706]: checking the disposable fixture
+resolved [at=1797811706]: routine probe finished
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-bare/state/rotate-codex.turn-ended
+1797811714	1	signal	rotate-codex.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-bare/state/rotate-codex.turn-ended
+1797811714	2	signal	rotate-codex.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-bare/state/rotate-codex.turn-ended
+
+=== blocked ===
+working [at=1797811715]: checking the disposable fixture
+resolved [at=1797811715]: routine probe finished
+Turn end written and observed: turn-end:s1797811467.2467822.18766:2643406.6384
+turn-end:s1797811467.2467822.18766:2643406.6384No wake queued after routine update and turn end; monitor still running.
+working [at=1797811715]: checking the disposable fixture
+resolved [at=1797811715]: routine probe finished
+blocked [at=1797811718]: disposable input is unavailable
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-blocked/state/rotate-codex.status
+1797811723	1	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-blocked/state/rotate-codex.status
+1797811723	2	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-blocked/state/rotate-codex.status
+
+=== decision ===
+working [at=1797811724]: checking the disposable fixture
+resolved [at=1797811724]: routine probe finished
+Turn end written and observed: turn-end:s1797811467.2467822.18766:2647674.22044
+turn-end:s1797811467.2467822.18766:2647674.22044No wake queued after routine update and turn end; monitor still running.
+working [at=1797811724]: checking the disposable fixture
+resolved [at=1797811724]: routine probe finished
+needs-decision [at=1797811728 key=lab-choice]: choose the lab fixture name
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-decision/state/rotate-codex.status
+1797811732	1	signal	rotate-codex.status	needs-decision: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-decision/state/rotate-codex.status
+1797811732	2	signal	rotate-codex.status	needs-decision: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-decision/state/rotate-codex.status
+
+=== done ===
+working [at=1797811733]: checking the disposable fixture
+resolved [at=1797811733]: routine probe finished
+Turn end written and observed: turn-end:s1797811467.2467822.18766:2656464.6331
+turn-end:s1797811467.2467822.18766:2656464.6331No wake queued after routine update and turn end; monitor still running.
+working [at=1797811733]: checking the disposable fixture
+resolved [at=1797811733]: routine probe finished
+done [at=1797811737]: disposable report is ready
+signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-done/state/rotate-codex.status
+1797811741	1	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-done/state/rotate-codex.status
+1797811741	2	signal	rotate-codex.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/active-codex-done/state/rotate-codex.status
+
+=== Native Codex turn through the production notify command with the default grace ===
+working: routine native Codex progress
+resolved: routine native Codex progress complete
+turn-end:s1797812002.2466809.2:2841095.11688
+turn-end:s1797812002.2466809.2:2841095.11688
+No supervisor wake queued.
+
+• OK
+
+  Worked for 9s • 16:13
+
+
+
+
+
+
+
+
+
+
+› Ask Codex to do anything
+
+  Context 99% left · weekly 42% left · GPT-6.2-Sol medium
+  ← for agents · ? for shortcuts

@@ -1,0 +1,31 @@
+
+=== pi: initial unexplained turn end remains actionable ===
+1797812831	1	signal	qa-pi-29013.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/pi-ops/state/qa-pi-29013.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/pi-ops/state/qa-pi-29013.turn-ended
+1797812831	2	signal	qa-pi-29013.status	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/pi-ops/state/qa-pi-29013.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/pi-ops/state/qa-pi-29013.turn-ended
+1797812831	3	signal	qa-pi-29013.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/pi-ops/state/qa-pi-29013.status /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/pi-ops/state/qa-pi-29013.turn-ended
+
+=== omp: initial unexplained turn end remains actionable ===
+1797812831	1	signal	qa-omp-29013.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/omp-ops/state/qa-omp-29013.turn-ended
+1797812831	2	signal	qa-omp-29013.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/omp-ops/state/qa-omp-29013.turn-ended
+
+=== pi native routine turn ===
+{"agent":"pi","agent_status":"done","session_bound":true}
+working: checking the disposable data
+resolved: disposable check finished
+Native marker: turn-end:g1797812779.3342225.10793:3444157.8060
+Classified marker: turn-end:g1797812779.3342225.10793:3444157.8060
+No wake queued.
+
+=== omp native routine turn ===
+{"agent":"omp","agent_status":"done","session_bound":true}
+working: checking the disposable data
+resolved: disposable check finished
+Native marker: turn-end:g1797812778.3338729.27937:3444376.28526
+Classified marker: turn-end:g1797812778.3338729.27937:3444376.28526
+No wake queued.
+
+=== Resume-bound Pi with an invalid threshold override ===
+64%: no handoff or wake.
+v1 gen=s1797812779.3336731.6943 state=escalated percent=65 seq=0 msg=- at=1797812989
+1797812989	4	stale	fm-lab-quiet-stock-2962884-29013:w7:p2	stale: fm-lab-quiet-stock-2962884-29013:w7:p2 (context rotation for qa-pi-29013 at 65%: the worker's relaunch resumes its bound pi conversation, so it needs a fresh session arranged by hand; follow the Context rotation section of stuck-crewmate-recovery)
+No handoff delivered to the resume-bound session.

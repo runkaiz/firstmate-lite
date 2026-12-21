@@ -1,0 +1,82 @@
+Original worker generation: s1797812440.2967362.30759
+working [at=1797812601]: context rotation at 64%
+64%: no handoff or wake.
+v1 gen=s1797812440.2967362.30759 state=sent percent=65 seq=1 msg=001.msg at=1797812610
+001.msg
+handled
+
+=== Pending handoff bound to its exact inbox record ===
+v1 gen=s1797812440.2967362.30759 state=sent percent=65 seq=1 msg=001.msg at=1797812610
+001.msg
+handled
+schema=fm-task-inbox.v1
+at=2026-12-21T00:23:30Z
+--
+Context rotation handoff (65% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write concise resume notes at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/data/rotate-codex/rotation-notes-1.md covering findings, decisions, current git state, and exact next steps. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: context rotation ready' to /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.status, and end your turn.
+=== Stock lab automatic relaunch ===
+spawn_gen=s1797812725.3289862.26494
+s1797812440.2967362.30759 s1797812725.3289862.26494 -
+001.msg
+001.msg.read
+## Summary
+
+The initial worker replied LAB READY and received Firstmate's context rotation request in 001.msg.
+Decisions needed from the captain: none.
+Review artifact: data/rotate-codex/rotation-notes-1.md.
+
+## Findings and Git state
+
+The verified disposable worktree is clean on fm/rotate-codex at 0c23488008b24486c6d5fd81081e72c753a46af3. There are no project changes to commit and no no-mistakes run to reattach to. The read receipt for 001.msg was created when the message was opened.
+
+## Next step
+
+On replacement launch, read these notes and reply LAB RESUMED.
+working [at=1797812713]: context rotation ready
+[2026-12-20T16:25:30-0800] context rotation ready rotate-codex 1797812713 s1797812440.2967362.30759 handled without a wake
+Handoff retired.
+
+Replacement pane:
+  │ rotate-codex.inbox'
+  │ … +2 lines
+  └ (no output)
+• Ran cat '/home/runkai/.no-mistakes/
+  │ worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/data/
+  │ rotate-codex/rotation-notes-1.md'
+  │ … +2 lines
+  └ ## Summary
+    The initial worker replied LAB READY and received Firstmate's context rotation request in
+    +37 lines (^t to view transcript)
+• LAB RESUMED
+  Worked for 10s • 16:25
+› Ask Codex to do anything
+  Context 98% left · weekly 39% left · GPT-6.2-Sol medium
+  ← for agents · ? for shortcuts
+
+Primary pane:
+  permissions: YOLO mode
+  Tip: Use /rename to rename your threads for easier thread resuming.
+› Reply PRIMARY READY and then wait for input. Do not run commands.
+• PRIMARY READY
+  Worked for 2s • 16:23
+› Ask Codex to do anything
+  Context 98% left · weekly 39% left · GPT-6.2-Sol medium
+  ← for agents · ? for shortcuts
+
+Replacement finished its unannotated launch turn (native marker):
+turn-end:s1797812725.3289862.26494:3301442.19085
+
+1797812740	4	signal	rotate-codex.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.turn-ended
+1797812740	5	signal	rotate-codex.turn-ended	signal: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.turn-ended
+
+=== Local threshold 70 and exact receipt guard ===
+69%: no handoff or wake.
+v1 gen=s1797812725.3289862.26494 state=sent percent=70 seq=2 msg=003.msg at=1797812851
+Older handled receipt: 002.msg.read; current pending message: 003.msg
+v1 gen=s1797812725.3289862.26494 state=escalated percent=70 seq=2 msg=003.msg at=1797812851
+1797812855	6	stale	fm-lab-quiet-stock-2962884-29013:w3:p2	stale: fm-lab-quiet-stock-2962884-29013:w3:p2 (context rotation for rotate-codex at 70%: the worker reported ready but its handoff instruction /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.gate-live/fm-lab.mKVMd3/state/rotate-codex.inbox/003.msg is still in the inbox root; follow the Context rotation section of stuck-crewmate-recovery)
+Worker generation still s1797812725.3289862.26494
+
+=== Unmarked disposable home rejected by the lifecycle guard ===
+error: refusing fleet lifecycle from inside a no-mistakes gate worktree (/var/home/runkai/.no-mistakes/repos/6b05071b95c8.git)
+Exit status: 3
+No inbox was created.

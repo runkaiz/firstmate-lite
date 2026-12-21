@@ -1,0 +1,52 @@
+Old incarnation: s1797811621.2582957.23155
+working [at=1797811635]: lab ready
+working [at=1797811661]: context rotation at 64%
+64% classified without handoff or wake; watcher running=yes
+Handoff after back-to-back 65% and 68% reports:
+working [at=1797811635]: lab ready
+working [at=1797811661]: context rotation at 64%
+working [at=1797811667]: context rotation at 65%
+working [at=1797811667]: context rotation at 68%
+v1 gen=s1797811621.2582957.23155 state=escalated percent=65 seq=1 msg=- at=1797811671
+Incarnation after failed handoff: s1797811621.2582957.23155
+working [at=1797811635]: lab ready
+working [at=1797811661]: context rotation at 64%
+working [at=1797811667]: context rotation at 65%
+working [at=1797811667]: context rotation at 68%
+v1 gen=s1797811621.2582957.23155 state=escalated percent=65 seq=1 msg=- at=1797811671
+stale: fm-lab-quiet-live-2466816-16835:w2:p5 (context rotation for rotate-agy at 65%: the handoff steer could not be sent (error: refusing fleet lifecycle from inside a no-mistakes gate worktree (/var/home/runkai/.no-mistakes/repos/6b05071b95c8.git)); follow the Context rotation section of stuck-crewmate-recovery)
+1797811671	1	stale	fm-lab-quiet-live-2466816-16835:w2:p5	stale: fm-lab-quiet-live-2466816-16835:w2:p5 (context rotation for rotate-agy at 65%: the handoff steer could not be sent (error: refusing fleet lifecycle from inside a no-mistakes gate worktree (/var/home/runkai/.no-mistakes/repos/6b05071b95c8.git)); follow the Context rotation section of stuck-crewmate-recovery)
+
+=== Configured threshold 70% ===
+working [at=1797811774]: context rotation at 69%
+69% classified without handoff or wake.
+working [at=1797811774]: context rotation at 69%
+working [at=1797811776]: context rotation at 70%
+v1 gen=s1797811621.2582957.23155 state=escalated percent=70 seq=1 msg=- at=1797811780
+stale: fm-lab-quiet-live-2466816-16835:w2:p5 (context rotation for rotate-agy at 70%: the handoff steer could not be sent (error: refusing fleet lifecycle from inside a no-mistakes gate worktree (/var/home/runkai/.no-mistakes/repos/6b05071b95c8.git)); follow the Context rotation section of stuck-crewmate-recovery)
+
+=== Invalid threshold 81% falls back to 65% ===
+working [at=1797811800]: context rotation at 64%
+64% classified without handoff or wake.
+working [at=1797811800]: context rotation at 64%
+working [at=1797811803]: context rotation at 65%
+v1 gen=s1797811621.2582957.23155 state=escalated percent=65 seq=1 msg=- at=1797811807
+stale: fm-lab-quiet-live-2466816-16835:w2:p5 (context rotation for rotate-agy at 65%: the handoff steer could not be sent (error: refusing fleet lifecycle from inside a no-mistakes gate worktree (/var/home/runkai/.no-mistakes/repos/6b05071b95c8.git)); follow the Context rotation section of stuck-crewmate-recovery)
+
+=== Direct lifecycle preflight on the same marked home ===
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/rotate-home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no live watcher process holds this home lock (last beat: 157s ago).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/rotate-home/state/rotate-agy.inbox/001.msg and the watcher will re-ring
+Direct steer receipt:
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/rotate-home/state/rotate-agy.inbox:
+001.msg
+handled
+
+/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAARFGAW6ZR3MCYC0G842QDT/.quiet-test/rotate-home/state/rotate-agy.inbox/handled:
