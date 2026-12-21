@@ -1765,6 +1765,7 @@ EOF
   # hook land seconds apart, and reporting them as separate actionable wakes
   # costs a full firstmate turn each. The re-scan also picks up a newer
   # signature for an already-pending file (last write wins below).
+  rotation_poll_epoch=''
   fm_epoch_seconds_to rotation_poll_epoch
   pending=$(scan_signals)
   if [ -n "$pending" ]; then
@@ -1790,7 +1791,7 @@ EOF
   fi
   for handoff in "$STATE"/*.rotation-handoff; do
     [ -f "$handoff" ] || continue
-    context_rotation_run sweep "$rotation_poll_epoch"
+    context_rotation_run sweep "${rotation_poll_epoch:?missing rotation poll epoch}"
     break
   done
   if [ -n "$pending" ]; then

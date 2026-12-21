@@ -268,8 +268,11 @@ relaunch_ready() {  # <task> <generation>
     claude*|codex*|pi|omp)
       replacement=$(task_generation "$meta")
       tmp="$STATE/$task.rotation-stop.tmp.$$"
-      printf '%s %s %s\n' "$gen" "$replacement" "$busy_gen" > "$tmp" &&
-        mv -f "$tmp" "$STATE/$task.rotation-stop" || { rm -f "$tmp"; return 1; }
+      if ! printf '%s %s %s\n' "$gen" "$replacement" "$busy_gen" > "$tmp" ||
+        ! mv -f "$tmp" "$STATE/$task.rotation-stop"; then
+        rm -f "$tmp"
+        return 1
+      fi
       ;;
   esac
   rm -f "$(record_path "$task")"
