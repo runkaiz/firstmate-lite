@@ -63,13 +63,10 @@
 # fm_brief_intent_overlay it is a distinctly titled launch section that states
 # its own precedence, so a brief or project instruction that authors a
 # conflicting role is superseded rather than duplicated.
-# The optional code root argument is passed only when the task's project is
-# Firstmate itself, and is the Firstmate checkout that holds
-# .agents/skills/firstmate-coding-guidelines/SKILL.md. It adds the
-# Firstmate-only project guidance, naming that file as the fallback for a
-# session that does not register the skill; the Claude launch grants the skills
-# directory that holds it. Without it the role never names the skill, because a
-# worker in another project's worktree cannot load it.
+# See fm-spawn.sh for when to pass the optional Firstmate checkout path.
+# With that path, the role includes Firstmate's project guidance and names
+# the skill file as a fallback for sessions that do not register the skill.
+# The Claude launch grants access to the skills directory holding that file.
 # fm_ship_rule_one owns the mode-specific first ship safety rule shared by an
 # ordinary ship brief and the durable contract written during scout promotion.
 # It takes the same optional trailing forge argument, because the rule that keeps
