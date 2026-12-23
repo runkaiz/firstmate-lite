@@ -1,0 +1,11 @@
+$ bin/fm-brief.sh firstmate-ship firstmate --herdr-lab --mode local-only --intent-file <intent> --spec-file <spec>
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home/data/firstmate-ship/brief.md (ship, mode=local-only)
+$ bin/fm-spawn.sh firstmate-ship firstmate --harness omp --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+notice: firstmate-ship ships mode=local-only while the standing posture for firstmate is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 5c2da91)
+HEAD is now at 5c2da91 no-mistakes(review): Require confirmed Firstmate lineage for worker guidance
+native allocation task=firstmate-ship source_ref=refs/heads/main base=5c2da91a5716ff09873b3eb77b16635ebf31b97b worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/firstmate-ship/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned firstmate-ship harness=omp kind=ship mode=local-only yolo=off window=fm-lab-brief-roles-3866530-8028:w2:p4 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/firstmate-ship/worktree

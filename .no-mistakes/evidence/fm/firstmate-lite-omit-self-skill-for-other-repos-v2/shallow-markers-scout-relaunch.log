@@ -1,0 +1,6 @@
+$ bin/fm-control.sh shallow-markers-scout relaunch --note <progress>
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+relaunched shallow-markers-scout harness=omp from=omp model=default effort=default backend=herdr endpoint=fm-lab-brief-roles-3866530-8028:w2:pA worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/shallow-markers-scout/worktree

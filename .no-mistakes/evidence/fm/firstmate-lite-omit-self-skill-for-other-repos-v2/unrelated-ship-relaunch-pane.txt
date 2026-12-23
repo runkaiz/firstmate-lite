@@ -1,0 +1,35 @@
+
+                               ████████████
+                                  ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                  ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                  ▒▒  ██                  █
+                                      ██       v19.8.12
+
+           Tip: Hit a Codex rate limit? `/usage reset` spends a saved reset credit
+                              to immediately restore your quota
+
+ Error: No model selected.
+
+ Use /login, set an API key environment variable, or create
+ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/
+ fm-home/home/.omp/agent/agent.db
+
+ Then use /model to select a model.
+
+❯ When it is implemented and committed, append `done [at=<epoch>]: ready in branch
+  fm/unrelated-ship` to the status file and stop.
+  The configured merge authority approves the ready branch, then firstmate merges it into
+  local `main` through the guarded fast-forward path.
+
+  ## Progress note (2026-12-23T21:46:59Z)
+
+  This task was relaunched. Continue from here; the local copy and every
+  uncommitted change are exactly as the previous worker left them.
+
+  First, check your instruction inbox: list /home/runkai/.no-mistakes/worktrees/6b05071b95c8/
+  01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home/state/unrelated-ship.inbox/*.msg.
+  Follow the receipt and completion instructions in the Current worker role contract
+  for each message in numeric order. A steer sent before the relaunch survives there.
+
+  The initial launch is complete. Reply only with BRIEF_RECEIVED and take no other action.
+ π · ⬢ no-model · 🌳 unrelated/worktree · ⑂ detached · ◫ 12K/? ⟲

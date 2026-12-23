@@ -1,0 +1,15 @@
+$ git diff --name-only 891213d1 HEAD
+.agents/skills/firstmate-coding-guidelines/SKILL.md
+CONTRIBUTING.md
+bin/fm-dod-lib.sh
+bin/fm-spawn.sh
+docs/configuration.md
+tests/fm-dod-lib.test.sh
+tests/fm-spawn-dispatch-profile.test.sh
+tests/fm-task-delivery.test.sh
+
+$ git diff --exit-code 891213d1 HEAD -- tests/fm-watch-triage.test.sh
+Exit status 0
+
+$ git ls-tree -r --name-only HEAD | rg <stray OMP runtime paths>
+No matching tracked paths

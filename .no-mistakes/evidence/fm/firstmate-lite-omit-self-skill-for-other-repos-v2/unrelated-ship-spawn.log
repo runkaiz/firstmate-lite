@@ -1,0 +1,10 @@
+$ bin/fm-brief.sh unrelated-ship unrelated --herdr-lab --mode local-only --intent-file <intent> --spec-file <spec>
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home/data/unrelated-ship/brief.md (ship, mode=local-only)
+$ bin/fm-spawn.sh unrelated-ship unrelated --harness omp --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home
+notice: unrelated-ship ships mode=local-only while the standing posture for unrelated is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD a61ac9e)
+HEAD is now at a61ac9e Independent second commit
+native allocation task=unrelated-ship source_ref=refs/heads/main base=a61ac9e0b956c37698dfcb5d0a18a06c88844633 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/unrelated-ship/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned unrelated-ship harness=omp kind=ship mode=local-only yolo=off window=fm-lab-brief-roles-3866530-8028:w2:p2 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/unrelated-ship/worktree

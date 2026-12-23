@@ -1,0 +1,35 @@
+
+                               ████████████
+                                  ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                  ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                  ▒▒  ██                  █
+                                      ██       v19.8.12
+
+           Tip: `/shake` rips heavy tool results out of context to reclaim tokens
+                 without a full /compact — `/shake images` drops just images
+
+ Error: No model selected.
+
+ Use /login, set an API key environment variable, or create
+ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/
+ fm-home/home/.omp/agent/agent.db
+
+ Then use /model to select a model.
+
+❯ status file and stop.
+  If your findings reveal work that should ship (e.g. you reproduced a bug and the fix is
+  clear), say so in the report; firstmate may promote this task in place, and you would then
+  receive mode-specific ship instructions as a follow-up message.
+
+  ## Progress note (2026-12-23T21:47:09Z)
+
+  This task was relaunched. Continue from here; the local copy and every
+  uncommitted change are exactly as the previous worker left them.
+
+  First, check your instruction inbox: list /home/runkai/.no-mistakes/worktrees/6b05071b95c8/
+  01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home/state/shallow-markers-scout.inbox/*.msg.
+  Follow the receipt and completion instructions in the Current worker role contract
+  for each message in numeric order. A steer sent before the relaunch survives there.
+
+  The initial launch is complete. Reply only with BRIEF_RECEIVED and take no other action.
+ π · ⬢ no-model · 🌳 shallow-markers/worktree · ⑂ detached · ◫ 12K/? ⟲

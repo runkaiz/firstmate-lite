@@ -1,0 +1,11 @@
+$ bin/fm-brief.sh firstmate-scout firstmate --herdr-lab --scout --intent-file <intent> --spec-file <spec>
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home/data/firstmate-scout/brief.md (scout)
+$ bin/fm-spawn.sh firstmate-scout firstmate --harness omp --scout 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+warn: project "firstmate" not in registry; defaulting to no-mistakes off
+Preparing worktree (detached HEAD 5c2da91)
+HEAD is now at 5c2da91 no-mistakes(review): Require confirmed Firstmate lineage for worker guidance
+native allocation task=firstmate-scout source_ref=refs/heads/main base=5c2da91a5716ff09873b3eb77b16635ebf31b97b worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/firstmate-scout/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned firstmate-scout harness=omp kind=scout window=fm-lab-brief-roles-3866530-8028:w2:p5 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/firstmate-scout/worktree

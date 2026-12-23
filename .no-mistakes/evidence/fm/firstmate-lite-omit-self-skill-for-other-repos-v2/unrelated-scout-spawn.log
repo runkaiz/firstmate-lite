@@ -1,0 +1,17 @@
+$ bin/fm-brief.sh unrelated-scout unrelated --herdr-lab --scout --intent-file <intent> --spec-file <spec>
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home/data/unrelated-scout/brief.md (scout)
+$ bin/fm-spawn.sh unrelated-scout unrelated --harness omp --scout 
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision according to the session-start block for this harness; do not use shell &.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+warn: project "unrelated" not in registry; defaulting to no-mistakes off
+Preparing worktree (detached HEAD a61ac9e)
+HEAD is now at a61ac9e Independent second commit
+native allocation task=unrelated-scout source_ref=refs/heads/main base=a61ac9e0b956c37698dfcb5d0a18a06c88844633 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/unrelated-scout/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned unrelated-scout harness=omp kind=scout window=fm-lab-brief-roles-3866530-8028:w2:p3 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/unrelated-scout/worktree

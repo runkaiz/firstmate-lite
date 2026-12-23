@@ -1,0 +1,34 @@
+
+                               ████████████
+                                  ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                  ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                  ▒▒  ██                  █
+                                      ██       v19.8.12
+
+           Tip: Use /tan to fork the current conversation into a background agent
+
+ Error: No model selected.
+
+ Use /login, set an API key environment variable, or create
+ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/
+ fm-home/home/.omp/agent/agent.db
+
+ Then use /model to select a model.
+
+❯ worker role contract; an empty or absent inbox needs no action.
+
+  # Definition of done
+  Write your findings to `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10
+  GME9HVYZ/.fm-lab.Yb3QkU/fm-home/data/unrelated-scout/report.md`.
+  Use the report format in the current worker role contract.
+  The report must stand alone: what you did, what you found, the evidence (commands run,
+  output, file:line references), and what you recommend.
+  Before reporting done, read and follow `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01
+  MAJDBXGK9AC9YM10GME9HVYZ/.agents/skills/captain-hold-lifecycle/SKILL.md` and pass its
+  shared completion gate for the report and any visual review.
+  When the report is complete, append `done [at=<epoch>]: {one-line conclusion}` to the
+  status file and stop.
+  If your findings reveal work that should ship (e.g. you reproduced a bug and the fix is
+  clear), say so in the report; firstmate may promote this task in place, and you would then
+  receive mode-specific ship instructions as a follow-up message.
+ π · ⬢ no-model · 🌳 unrelated/worktree · ⑂ detached · ◫ 12K/? ⟲

@@ -1,0 +1,11 @@
+$ bin/fm-brief.sh shallow-markers-ship shallow-markers --herdr-lab --mode local-only --intent-file <intent> --spec-file <spec>
+scaffolded: /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home/data/shallow-markers-ship/brief.md (ship, mode=local-only)
+$ bin/fm-spawn.sh shallow-markers-ship shallow-markers --harness omp --mode local-only --yolo off
+fm-gate-refuse: gate agent lifecycle permitted only against lab home /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/fm-home
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+notice: shallow-markers-ship ships mode=local-only while the standing posture for shallow-markers is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD 6646223)
+HEAD is now at 6646223 Copy both Firstmate marker paths
+native allocation task=shallow-markers-ship source_ref=refs/heads/main base=6646223ca205171ccac3acdf8bf3d4051741b0ef worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/shallow-markers-ship/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned shallow-markers-ship harness=omp kind=ship mode=local-only yolo=off window=fm-lab-brief-roles-3866530-8028:w2:p6 worktree=/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/copies/shallow-markers-ship/worktree

@@ -1,0 +1,35 @@
+
+                               ████████████
+                                  ██  ██       ▄▀▀▄ █▀▄▀▄ █▀▀▄
+                                  ██  ██       ▀▄▄▀ █ █ █ █▄▄▀
+                                  ▒▒  ██                  █
+                                      ██       v19.8.12
+
+          Tip: Start your prompt with `!` to run it as bash — `!!` runs it without
+                                adding the output to context
+
+ Error: No model selected.
+
+ Use /login, set an API key environment variable, or create
+ /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAJDBXGK9AC9YM10GME9HVYZ/.fm-lab.Yb3QkU/
+ fm-home/home/.omp/agent/agent.db
+
+ Then use /model to select a model.
+
+❯ add sections, headings, or pointers alongside it.
+
+  # Definition of done
+  Delivery contract: mode=local-only
+  Ship branch: fm/unrelated-ship
+  This task ships **local-only**: no remote, no PR, no pipeline.
+  The task is complete only when committed on your branch `fm/unrelated-ship`. Do NOT push,
+  do NOT open a PR, do NOT merge.
+  A `done:` is accepted when the named head is on this project's shared local branch, not
+  only on a detached copy; the check tests that head, not merely that a branch moved.
+  Keep your branch a clean fast-forward onto the current default branch - if `main` has
+  advanced, rebase onto it so the eventual merge stays a fast-forward.
+  When it is implemented and committed, append `done [at=<epoch>]: ready in branch
+  fm/unrelated-ship` to the status file and stop.
+  The configured merge authority approves the ready branch, then firstmate merges it into
+  local `main` through the guarded fast-forward path.
+ π · ⬢ no-model · 🌳 unrelated/worktree · ⑂ detached · ◫ 12K/? ⟲
