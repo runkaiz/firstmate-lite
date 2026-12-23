@@ -1006,7 +1006,7 @@ EOF
 }
 
 test_spawn_refreshes_legacy_worker_roles() {
-  local rec home proj fakebin kind id out brief project_kind first_line
+  local rec home proj fakebin kind id out brief project_kind first_line alternates
   rec=$(make_home worker-roles)
   IFS='|' read -r home proj fakebin <<EOF
 $rec
@@ -1014,11 +1014,15 @@ EOF
   # AGENTS.md and its import are instruction inputs, not implementation-source
   # assertions: launching a worker must never rewrite either project's files.
   cp "$ROOT/AGENTS.md" "$home/AGENTS.md"
+  # Borrowing the code root's objects gives the project Firstmate's lineage.
+  alternates="$proj/.git/objects/info/alternates"
   for project_kind in firstmate unrelated; do
     if [ "$project_kind" = firstmate ]; then
       cp "$ROOT/AGENTS.md" "$proj/AGENTS.md"
+      printf '%s/objects\n' "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)" > "$alternates"
     else
       printf 'Use this project coding standard.\n' > "$proj/AGENTS.md"
+      rm -f -- "$alternates"
     fi
     printf '@AGENTS.md\n' > "$proj/CLAUDE.md"
     cp "$proj/AGENTS.md" "$proj/agents-before"
@@ -1036,9 +1040,17 @@ EOF
       first_line=$(sed -n '1p' "$brief")
       [ "$first_line" = '# Current worker role contract' ] ||
         fail "$project_kind $kind did not put worker identity first"
-      assert_grep 'follow this brief instead of that supervisor contract' "$brief" "$project_kind $kind omitted worker authority"
       assert_grep "$home/state/$id.inbox" "$brief" "$project_kind $kind omitted its exact steering inbox"
-      assert_grep 'When this task works on Firstmate itself' "$brief" "$project_kind $kind made the exception unconditional"
+      if [ "$project_kind" = firstmate ]; then
+        assert_grep 'follow this brief instead of that supervisor contract' "$brief" "$kind omitted worker authority over Firstmate's AGENTS.md"
+        # shellcheck disable=SC2016 # Match the literal Markdown backticks.
+        assert_grep '`CONTRIBUTING.md` and `firstmate-coding-guidelines` for Firstmate changes' "$brief" "$kind omitted Firstmate's coding guidance"
+        assert_grep "read \`$ROOT/.agents/skills/firstmate-coding-guidelines/SKILL.md\` instead" "$brief" "$kind omitted the skill file fallback"
+      else
+        assert_no_grep 'firstmate-coding-guidelines' "$brief" "$kind named a Firstmate skill to another project's worker"
+        assert_no_grep 'When this task works on Firstmate itself' "$brief" "$kind gave another project Firstmate's AGENTS.md guidance"
+        assert_no_grep 'CONTRIBUTING.md' "$brief" "$kind gave another project Firstmate's contributor guidance"
+      fi
       assert_grep 'Project instructions still govern the work wherever they do not conflict with this worker identity' "$brief" "$project_kind $kind displaced project guidance"
       ! grep -q '^This section supersedes every earlier brief instruction about your role' "$brief" ||
         fail "$project_kind $kind revoked the brief's own role for a task that is not Firstmate"
@@ -1049,6 +1061,49 @@ EOF
   done
   cmp -s "$ROOT/AGENTS.md" "$home/AGENTS.md" || fail "worker spawn changed the primary contract"
   pass "fm-spawn: every legacy worker receives scoped role instructions without changing project or primary instructions"
+}
+
+test_spawn_scopes_worker_roles_with_unknown_lineage() {
+  local rec home proj fakebin project_kind shallow id brief lineage out
+  rec=$(make_home shallow-worker-roles)
+  IFS='|' read -r home proj fakebin <<< "$rec"
+  local skill=.agents/skills/firstmate-coding-guidelines/SKILL.md
+  git -C "$proj" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+    commit --allow-empty -qm second || fail 'could not extend project history'
+  for project_kind in unrelated firstmate; do
+    if [ "$project_kind" = firstmate ]; then
+      mkdir -p "$proj/bin" "$proj/${skill%/*}"
+      cp "$ROOT/bin/fm-dod-lib.sh" "$proj/bin/"
+      cp "$ROOT/$skill" "$proj/$skill"
+      git -C "$proj" add bin/fm-dod-lib.sh "$skill" || fail 'could not stage Firstmate fixture markers'
+      git -C "$proj" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
+        commit -qm 'Firstmate checkout markers' || fail 'could not commit Firstmate fixture markers'
+    fi
+    shallow="$proj-shallow-$project_kind"
+    git clone -q --depth 1 "file://$proj" "$shallow" || fail "could not shallow-clone $project_kind fixture"
+    lineage=0
+    (
+      # shellcheck source=/dev/null
+      . "$ROOT/bin/fm-role-lib.sh"
+      fm_role_self_repo "$shallow" "$ROOT"
+    ) || lineage=$?
+    [ "$lineage" -eq 2 ] || fail "$project_kind fixture must have unknown lineage (got $lineage)"
+    id="roles-shallow-$project_kind"
+    write_brief "$home" "$id" local-only
+    out=$(run_spawn "$home" "$fakebin" "$id" "$shallow" codex --mode local-only --yolo off)
+    brief="$home/data/$id/launch-brief.md"
+    assert_present "$brief" "$project_kind shallow launch did not render its brief: $out"
+    if [ "$project_kind" = firstmate ]; then
+      assert_grep 'follow this brief instead of that supervisor contract' "$brief" 'unknown Firstmate lineage lost worker authority'
+      assert_grep 'CONTRIBUTING.md' "$brief" 'unknown Firstmate lineage lost contributor guidance'
+      assert_grep "read \`$ROOT/$skill\` instead" "$brief" 'unknown Firstmate lineage lost the skill fallback'
+    else
+      assert_no_grep 'AGENTS.md' "$brief" 'unrelated shallow project received Firstmate AGENTS.md guidance'
+      assert_no_grep 'CONTRIBUTING.md' "$brief" 'unrelated shallow project received Firstmate contributor guidance'
+      assert_no_grep 'firstmate-coding-guidelines' "$brief" 'unrelated shallow project received the Firstmate skill'
+    fi
+  done
+  pass 'fm-spawn: unknown lineage requires Firstmate checkout markers for Firstmate guidance'
 }
 
 # The forge binding is orthogonal to the mode and to +yolo, exactly as +yolo is
@@ -1216,6 +1271,7 @@ EOF
 
 test_authorized_intent_keeps_words_without_composed_address
 test_spawn_refreshes_legacy_worker_roles
+test_spawn_scopes_worker_roles_with_unknown_lineage
 
 # --branch-prefix never touches the default "<mode> <yolo>" output (order- and
 # presence-independent), defaults an unregistered/plain project to the legacy

@@ -63,12 +63,13 @@
 # fm_brief_intent_overlay it is a distinctly titled launch section that states
 # its own precedence, so a brief or project instruction that authors a
 # conflicting role is superseded rather than duplicated.
-# The code root argument is the Firstmate checkout that holds
-# .agents/skills/firstmate-coding-guidelines/SKILL.md. A worker in a Firstmate
-# worktree loads that skill by name from its own checkout. A worker whose
-# session does not register the skill, such as one in another project's
-# worktree, cannot, so the role also names the file as the fallback to read;
-# the Claude launch grants the skills directory that holds it.
+# The optional code root argument is passed only when the task's project is
+# Firstmate itself, and is the Firstmate checkout that holds
+# .agents/skills/firstmate-coding-guidelines/SKILL.md. It adds the
+# Firstmate-only project guidance, naming that file as the fallback for a
+# session that does not register the skill; the Claude launch grants the skills
+# directory that holds it. Without it the role never names the skill, because a
+# worker in another project's worktree cannot load it.
 # fm_ship_rule_one owns the mode-specific first ship safety rule shared by an
 # ordinary ship brief and the durable contract written during scout promotion.
 # It takes the same optional trailing forge argument, because the rule that keeps
@@ -83,8 +84,8 @@
 # shellcheck source=bin/fm-brief-heading-lib.sh
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-brief-heading-lib.sh"
 
-fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
-  local root=$3 inbox="$1/$2.inbox"
+fm_brief_worker_role() {  # <state-dir> <task-id> [<self-repo-code-root>]
+  local root=${3:-} inbox="$1/$2.inbox"
   cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
@@ -97,8 +98,16 @@ As soon as you open an instruction, create its empty read receipt in the inbox's
 For NNN.msg, run `: > "$FM_TASK_INBOX/handled/NNN.msg.read"`, using the exact inbox path above if the variable is unset.
 Move the original NNN.msg into handled/ only after acting on it.
 Never inspect or change any other home's endpoint namespace; this authorization is limited to the exact task paths named by this brief.
+EOF
+  if [ -n "$root" ]; then
+    cat <<'EOF'
 When this task works on Firstmate itself, the repository root `AGENTS.md` (also imported by `CLAUDE.md`) is project content and the supervisor contract for the firstmate managing you: follow this brief instead of that supervisor contract.
 Project instructions still govern the work wherever they do not conflict with this worker identity, including `CONTRIBUTING.md` and `firstmate-coding-guidelines` for Firstmate changes.
+EOF
+  else
+    printf 'Project instructions still govern the work wherever they do not conflict with this worker identity.\n'
+  fi
+  cat <<'EOF'
 Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.
 Its requirements are authoritative over the instructions' summary; if they conflict, stop and raise `needs-decision` through the task's status protocol rather than silently choosing either version.
 EOF
@@ -115,7 +124,8 @@ Keep the section to 15 lines or fewer, including the heading.
 State the verdict or result, decisions needed from the captain (or "none"), and paths to any review artifacts.
 Put supporting detail under later headings.
 EOF
-  printf "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`%s/.agents/skills/firstmate-coding-guidelines/SKILL.md\` instead.\n" "$root"
+  [ -z "$root" ] ||
+    printf "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`%s/.agents/skills/firstmate-coding-guidelines/SKILL.md\` instead.\n" "$root"
 }
 
 # Closed-set gate shared by every forge-aware renderer and bin/fm-brief.sh, so a

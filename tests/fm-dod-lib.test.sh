@@ -447,10 +447,10 @@ test_fenced_and_indented_captain_lines_are_not_intent
 test_pr_based_dod_draft_check_uses_native_gh
 test_promotion_keeps_the_recorded_base_branch
 
-# The launch role is the generated text a worker receives. It must keep the
-# skill name, so a session that registers the skill loads it by name, and must
-# name the skill file as the fallback for a session where the name does not
-# resolve.
+# The launch role is the generated text a worker receives. For a task on
+# Firstmate itself it must keep the skill name, so a session that registers the
+# skill loads it by name, and must name the skill file as the fallback for a
+# session where the name does not resolve.
 test_worker_role_names_skill_and_fallback_file() {
   local role_file path
   role_file="$TMP_ROOT/worker-role.txt"
@@ -467,6 +467,19 @@ test_worker_role_names_skill_and_fallback_file() {
 }
 
 test_worker_role_names_skill_and_fallback_file
+
+test_worker_role_omits_firstmate_guidance_for_other_projects() {
+  local role
+  role=$(fm_brief_worker_role "$TMP_ROOT/state" other-project)
+  assert_not_contains "$role" 'firstmate-coding-guidelines' "another project's worker role names an unavailable skill"
+  assert_not_contains "$role" 'CONTRIBUTING.md' "another project's worker role names Firstmate's contributor guide"
+  assert_not_contains "$role" 'AGENTS.md' "another project's worker role describes Firstmate's AGENTS.md"
+  assert_contains "$role" 'Project instructions still govern the work wherever they do not conflict with this worker identity.' \
+    "another project's worker role lost project guidance"
+  pass "worker role omits Firstmate-only guidance for other projects"
+}
+
+test_worker_role_omits_firstmate_guidance_for_other_projects
 
 test_worker_role_requires_full_sources_and_conflict_escalation() {
   local role
