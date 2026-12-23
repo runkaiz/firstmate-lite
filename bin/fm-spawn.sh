@@ -58,6 +58,9 @@
 #   Ship/scout launches always put fm-dod-lib.sh's current worker role scope
 #   first in the private launch-brief overlay, including the exact task-owned
 #   steering inbox. This never rewrites a project's instruction files.
+#   On spawn and relaunch, Firstmate-specific guidance requires confirmed
+#   Firstmate lineage from fm_role_self_repo.
+#   See test_spawn_scopes_worker_roles_with_unknown_lineage in tests/fm-task-delivery.test.sh.
 #        fm-spawn.sh <task-id> --relaunch [--harness <name>] [--model <name>] [--effort <level>]
 #   --relaunch launches a replacement agent for an EXISTING task into that
 #   task's own recorded worktree, reusing its recorded endpoint when that
@@ -1970,8 +1973,12 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   SOURCE_BRIEF=$BRIEF
   BRIEF="$DATA/$ID/launch-brief.md"
   BRIEF_TMP="$DATA/$ID/.launch-brief.md.${BASHPID:-$$}"
+  SELF_REPO_ROOT=
+  if fm_role_self_repo "$PROJ_ABS" "$FM_ROOT"; then
+    SELF_REPO_ROOT=$FM_ROOT
+  fi
   {
-    fm_brief_worker_role "$STATE" "$ID" "$FM_ROOT" &&
+    fm_brief_worker_role "$STATE" "$ID" "$SELF_REPO_ROOT" &&
       printf '\nBrowser tools (%s): %s\n\n' "$HARNESS" "$BROWSER_MCP_INSTRUCTION" &&
       cat "$SOURCE_BRIEF" &&
       if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
