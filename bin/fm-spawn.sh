@@ -58,10 +58,8 @@
 #   Ship/scout launches always put fm-dod-lib.sh's current worker role scope
 #   first in the private launch-brief overlay, including the exact task-owned
 #   steering inbox. This never rewrites a project's instruction files.
-#   On spawn and relaunch, Firstmate-specific guidance requires matching
-#   Firstmate lineage. If lineage is unknown, the target project must contain
-#   both bin/fm-dod-lib.sh and .agents/skills/firstmate-coding-guidelines/SKILL.md.
-#   This fallback scopes launch guidance only; it grants no publication authority.
+#   On spawn and relaunch, Firstmate-specific guidance requires confirmed
+#   Firstmate lineage from fm_role_self_repo.
 #   See test_spawn_scopes_worker_roles_with_unknown_lineage in tests/fm-task-delivery.test.sh.
 #        fm-spawn.sh <task-id> --relaunch [--harness <name>] [--model <name>] [--effort <level>]
 #   --relaunch launches a replacement agent for an EXISTING task into that
@@ -1977,10 +1975,6 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   BRIEF_TMP="$DATA/$ID/.launch-brief.md.${BASHPID:-$$}"
   SELF_REPO_ROOT=
   if fm_role_self_repo "$PROJ_ABS" "$FM_ROOT"; then
-    SELF_REPO_ROOT=$FM_ROOT
-  elif [ "$?" -eq 2 ] &&
-    [ -f "$PROJ_ABS/bin/fm-dod-lib.sh" ] &&
-    [ -f "$PROJ_ABS/.agents/skills/firstmate-coding-guidelines/SKILL.md" ]; then
     SELF_REPO_ROOT=$FM_ROOT
   fi
   {

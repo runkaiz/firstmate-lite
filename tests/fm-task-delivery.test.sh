@@ -1070,8 +1070,8 @@ test_spawn_scopes_worker_roles_with_unknown_lineage() {
   local skill=.agents/skills/firstmate-coding-guidelines/SKILL.md
   git -C "$proj" -c user.name='Firstmate Tests' -c user.email='tests@example.invalid' \
     commit --allow-empty -qm second || fail 'could not extend project history'
-  for project_kind in unrelated firstmate; do
-    if [ "$project_kind" = firstmate ]; then
+  for project_kind in without-markers with-markers; do
+    if [ "$project_kind" = with-markers ]; then
       mkdir -p "$proj/bin" "$proj/${skill%/*}"
       cp "$ROOT/bin/fm-dod-lib.sh" "$proj/bin/"
       cp "$ROOT/$skill" "$proj/$skill"
@@ -1093,17 +1093,11 @@ test_spawn_scopes_worker_roles_with_unknown_lineage() {
     out=$(run_spawn "$home" "$fakebin" "$id" "$shallow" codex --mode local-only --yolo off)
     brief="$home/data/$id/launch-brief.md"
     assert_present "$brief" "$project_kind shallow launch did not render its brief: $out"
-    if [ "$project_kind" = firstmate ]; then
-      assert_grep 'follow this brief instead of that supervisor contract' "$brief" 'unknown Firstmate lineage lost worker authority'
-      assert_grep 'CONTRIBUTING.md' "$brief" 'unknown Firstmate lineage lost contributor guidance'
-      assert_grep "read \`$ROOT/$skill\` instead" "$brief" 'unknown Firstmate lineage lost the skill fallback'
-    else
-      assert_no_grep 'AGENTS.md' "$brief" 'unrelated shallow project received Firstmate AGENTS.md guidance'
-      assert_no_grep 'CONTRIBUTING.md' "$brief" 'unrelated shallow project received Firstmate contributor guidance'
-      assert_no_grep 'firstmate-coding-guidelines' "$brief" 'unrelated shallow project received the Firstmate skill'
-    fi
+    assert_no_grep 'AGENTS.md' "$brief" "$project_kind shallow project received Firstmate AGENTS.md guidance"
+    assert_no_grep 'CONTRIBUTING.md' "$brief" "$project_kind shallow project received Firstmate contributor guidance"
+    assert_no_grep 'firstmate-coding-guidelines' "$brief" "$project_kind shallow project received the Firstmate skill"
   done
-  pass 'fm-spawn: unknown lineage requires Firstmate checkout markers for Firstmate guidance'
+  pass 'fm-spawn: unknown lineage omits Firstmate guidance even with checkout markers'
 }
 
 # The forge binding is orthogonal to the mode and to +yolo, exactly as +yolo is
