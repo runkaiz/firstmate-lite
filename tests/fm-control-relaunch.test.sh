@@ -795,7 +795,8 @@ test_ten_rotations_replay_only_the_latest_pointer() {
         # Steering between rotations: an ask appended to the brief, an ordinary
         # relaunch note, and prose that merely looks like a pointer.
         printf '\nMid-task ask: also cover the empty input.\n%s\n' "$human" >> "$brief"
-        out=$(run_control "$dir" rl40 relaunch --note 'Firstmate note: keep the public name.'); rc=$?
+        printf '%s\n' 'Firstmate note: keep the public name.' '~~~~markdown' 'Unclosed Markdown excerpt.' > "$dir/manual-note"
+        out=$(run_control "$dir" rl40 relaunch --note-file "$dir/manual-note"); rc=$?
         expect_code 0 "$rc" "an ordinary relaunch should succeed"$'\n'"$out"
         assert_grep 'rotation-notes-3.md first' "$launch" "an ordinary relaunch dropped the latest checkpoint pointer"
         ;;
@@ -804,9 +805,12 @@ test_ten_rotations_replay_only_the_latest_pointer() {
     esac
   done
   for steer in 'Mid-task ask: also cover the empty input.' "$human" \
-    'Firstmate note: keep the public name.' 'Exercise relaunch behavior for rl40.'; do
+    'Firstmate note: keep the public name.' 'Exercise relaunch behavior for rl40.' \
+    '~~~~markdown' 'Unclosed Markdown excerpt.'; do
     [ "$(grep -cxF -- "$steer" "$launch")" = 1 ] || fail "ten rotations lost or repeated steering: $steer"
   done
+  assert_no_grep 'firstmate:relaunch-record:' "$launch" "launch leaked internal note framing"
+  grep -qxF '~~~~' "$launch" || fail "the unclosed note left later instructions inside its fence"
   [ "$size" = "$first_size" ] || fail "the launch still grows with each rotation: $first_size to $size bytes"
   [ "$(grep -c '^Context rotation [0-9]*: read .*/rl40/rotation-notes-' "$brief")" = 3 ] || fail "the brief lost legacy rotation history"
   [ "$(grep -c '^Context rotation [0-9]*: read ' "$notes")" = 10 ] || fail "the relaunch notes lost rotation history"
@@ -1507,7 +1511,7 @@ test_spawn_relaunch_of_promoted_scout_uses_the_recorded_branch() {
 }
 
 test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
-  local dir home id brief launch out mode rule wt
+  local dir home id brief launch out mode rule wt scout_line ship_line followup_line
   for mode in no-mistakes direct-PR local-only; do
     id="rl-promoted-${mode}"
     dir=$(new_case "promoted-scout-$mode" "$id")
@@ -1544,6 +1548,8 @@ test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
     printf '%s' "$wt" > "$dir/fake/cwd"
     fm_test_herdr_seed "$dir/fakebin" "$id" "" "$wt"
 
+    out=$(run_control "$dir" "$id" relaunch --note 'Continue scouting and deliver a report only.') \
+      || fail "$mode: scout relaunch should succeed before promotion: $out"
     out=$(FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
       "$PROMOTE" "$id" --mode "$mode" --yolo off 2>&1) \
       || fail "$mode: scout promotion should succeed: $out"
@@ -1556,6 +1562,19 @@ test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
     out=$(run_spawn "$dir" "$id" --relaunch) \
       || fail "$mode: promoted scout relaunch should succeed: $out"
     launch="$home/data/$id/launch-brief.md"
+    scout_line=$(grep -nFx 'Continue scouting and deliver a report only.' "$launch" | cut -d: -f1)
+    ship_line=$(grep -nFx '# Current delivery mode contract' "$launch" | cut -d: -f1)
+    [ -n "$scout_line" ] && [ "$scout_line" -lt "$ship_line" ] \
+      || fail "$mode: old scout note must precede the ship contract on direct relaunch"
+    out=$(run_control "$dir" "$id" relaunch --note 'Continue the ship implementation from its last commit.') \
+      || fail "$mode: ship relaunch should succeed after promotion: $out"
+    scout_line=$(grep -nFx 'Continue scouting and deliver a report only.' "$launch" | cut -d: -f1)
+    ship_line=$(grep -nFx '# Current delivery mode contract' "$launch" | cut -d: -f1)
+    followup_line=$(grep -nFx 'Continue the ship implementation from its last commit.' "$launch" | cut -d: -f1)
+    [ -n "$scout_line" ] && [ -n "$followup_line" ] &&
+      [ "$scout_line" -lt "$ship_line" ] && [ "$ship_line" -lt "$followup_line" ] \
+      || fail "$mode: replay reordered notes around the ship contract"
+    assert_no_grep 'firstmate:notes-before-promotion:' "$launch" "$mode: launch leaked internal promotion framing"
     assert_grep "This task is now kind=ship with mode=$mode" "$launch" \
       "$mode: the replacement launch did not receive the promoted task identity"
     assert_grep 'Any earlier "Never push" or scout-only delivery language in this file is superseded' "$launch" \

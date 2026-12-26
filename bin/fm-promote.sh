@@ -57,6 +57,8 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 
 # shellcheck source=bin/fm-dod-lib.sh
 . "$SCRIPT_DIR/fm-dod-lib.sh"
+# shellcheck source=bin/fm-control-lib.sh
+. "$SCRIPT_DIR/fm-control-lib.sh"
 # shellcheck source=bin/fm-role-lib.sh
 . "$SCRIPT_DIR/fm-role-lib.sh"
 # shellcheck source=bin/fm-pr-lib.sh
@@ -325,7 +327,6 @@ $PROMOTION_SHIP_SPEC
 EOF
   # The running worker launched as a scout, so it has no pipeline drive rule; a
   # relaunch gets the replacement runtime's rule from bin/fm-spawn.sh instead.
-  printf '%s\n\n' 'Keep declaring waits by rule 4 and use only the general wait procedure for your current runtime.'
   if [ "$MODE" = no-mistakes ]; then
     printf '%s\n\n' 'For pipeline waits and timeouts, the pipeline drive and recovery instructions below supersede all earlier wait instructions.'
     fm_worker_drive_block "$(fm_dod_meta_value "$META" harness)"
@@ -341,9 +342,15 @@ TMP=
 # worker is launched from brief.md. Publish the same explicit precedence contract
 # there so a later relaunch cannot revive the original scout delivery rules.
 BRIEF_REPLACEMENT="$DATA/$ID/.brief.md.promote.${BASHPID:-$$}"
+RELAUNCH_NOTES="$DATA/$ID/$FM_CONTROL_RELAUNCH_NOTES_BASENAME"
+NOTES_BEFORE_PROMOTION=0
+if [ -f "$RELAUNCH_NOTES" ]; then
+  NOTES_BEFORE_PROMOTION=$(awk 'END { print NR }' "$RELAUNCH_NOTES")
+fi
 {
   cat "$SCOUT_BRIEF"
   printf '\n\n'
+  printf '%s%s -->\n' "$FM_CONTROL_PROMOTION_NOTES_PREFIX" "$NOTES_BEFORE_PROMOTION"
   printf '# Current ship Firstmate spec\n%s\n\n' "$PROMOTION_SHIP_SPEC"
   promote_delivery_contract
 } > "$BRIEF_REPLACEMENT" || {

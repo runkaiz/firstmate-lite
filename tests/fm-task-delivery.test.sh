@@ -386,6 +386,8 @@ STUB
     assert_grep "# Definition of done" "$payload" \
       "$mode: promoted worker did not receive a Definition of done"
     assert_no_grep '# Waiting' "$payload" "$mode: promotion repeated the general wait procedure"
+    assert_no_grep 'use only the general wait procedure for your current runtime' "$payload" \
+      "$mode: promotion repeated already delivered general wait guidance"
     assert_grep "pwd -P" "$payload" \
       "$mode: promoted worker was not told to verify its physical worktree"
     assert_grep "git rev-parse --show-toplevel" "$payload" \

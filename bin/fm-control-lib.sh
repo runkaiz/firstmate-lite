@@ -244,6 +244,8 @@ FM_CONTROL_ROTATION_DEFERRED_EXIT=75
 # every other progress note stays unmarked. The launch keeps only the latest
 # pointer across relaunch notes and legacy brief.md history.
 FM_CONTROL_RELAUNCH_NOTES_BASENAME=relaunch-notes.md
+FM_CONTROL_RELAUNCH_RECORD_PREFIX='<!-- firstmate:relaunch-record:'
+FM_CONTROL_PROMOTION_NOTES_PREFIX='<!-- firstmate:notes-before-promotion:'
 FM_CONTROL_ROTATION_POINTER_START='<!-- firstmate:rotation-pointer:start -->'
 FM_CONTROL_ROTATION_POINTER_END='<!-- firstmate:rotation-pointer:end -->'
 
@@ -257,7 +259,8 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
       fi
   } |
     LC_ALL=C FM_REPLAY_DRIVE_RECOVERY="$FM_NM_DRIVE_RECOVERY" awk -v task="$2" -v pipeline="$3" \
-      -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" '
+      -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" \
+      -v record_prefix="$FM_CONTROL_RELAUNCH_RECORD_PREFIX" -v promotion_prefix="$FM_CONTROL_PROMOTION_NOTES_PREFIX" '
     function line(i, expected) {
       return plain[i] && text[i] == expected
     }
@@ -270,6 +273,9 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
     }
     function remove(from, to,    i) {
       for (i = from; i <= to; i++) drop[i] = 1
+    }
+    function emit(from, to,    i) {
+      for (i = from; i <= to && i <= NR; i++) if (!(i in drop)) print text[i]
     }
     function ends_with(value, suffix) {
       return length(value) >= length(suffix) && substr(value, length(value) - length(suffix) + 1) == suffix
@@ -340,8 +346,18 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
     }
     $0 == "!" { history_at = NR; next }
     {
-      plain[NR] = substr($0, 1, 1) == "+"
       text[NR] = substr($0, 2)
+      if (NR <= record_end) {
+        plain[NR] = automatic
+      } else if (history_at && index(text[NR], record_prefix) == 1 &&
+                 substr(text[NR], length(record_prefix) + 1) ~ /^(manual|rotation):[1-9][0-9]* -->$/) {
+        split(substr(text[NR], length(record_prefix) + 1), record, ":")
+        automatic = record[1] == "rotation"
+        record_end = NR + (record[2] + 0)
+        drop[NR] = 1
+      } else {
+        plain[NR] = substr($0, 1, 1) == "+"
+      }
     }
     END {
       for (i = 1; i <= NR; i++) {
@@ -373,6 +389,11 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
           }
         }
         if (history_at && i > history_at) continue
+        if (index(text[i], promotion_prefix) == 1 && line(i + 1, "# Current ship Firstmate spec") &&
+            substr(text[i], length(promotion_prefix) + 1) ~ /^(0|[1-9][0-9]*) -->$/) {
+          promotion_at = i
+          notes_before = substr(text[i], length(promotion_prefix) + 1) + 0
+        }
         if (section == "# Rules") {
           n = block(i, "   Follow the Definition of done for no-mistakes drive calls and their recovery." \
             "\n   For other jobs that finish on their own and may outlast one tool call:" \
@@ -450,7 +471,15 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
         remove(older_daemon_from + 1, older_daemon_to)
       }
       if (legacy_daemon_from && !(pipeline && legacy_drive_recovery)) remove(legacy_daemon_from, legacy_daemon_to)
-      for (i = 1; i <= NR; i++) if (i != history_at && !(i in drop)) print text[i]
+      brief_end = history_at ? history_at - 1 : NR
+      if (promotion_at) {
+        emit(1, promotion_at - 1)
+        if (history_at) emit(history_at + 1, history_at + notes_before)
+        emit(promotion_at + 1, brief_end)
+      } else {
+        emit(1, brief_end)
+      }
+      if (history_at) emit(history_at + notes_before + 1, NR)
     }
   '
 )

@@ -165,6 +165,8 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-busy-lib.sh"
 # shellcheck source=bin/fm-control-lib.sh
 . "$SCRIPT_DIR/fm-control-lib.sh"
+# shellcheck source=bin/fm-brief-heading-lib.sh
+. "$SCRIPT_DIR/fm-brief-heading-lib.sh"
 # shellcheck source=bin/fm-pr-lib.sh
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
@@ -929,7 +931,7 @@ safe_checkpoint() {
 # An automatic rotation's note is marked so the launch replays only the latest
 # (bin/fm-control-lib.sh fm_control_render_brief).
 record_note() {
-  local stamp last_byte rotation=${FM_CONTROL_ROTATION_GENERATION:-}
+  local stamp last_byte record lines closer kind=manual rotation=${FM_CONTROL_ROTATION_GENERATION:-}
   [ -n "$NOTE" ] || return 0
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf '%s\n' "$NOTE" > "$NOTE_FILE"
@@ -938,21 +940,23 @@ record_note() {
       cp -p "$NOTES_PRIOR" "$RELAUNCH_NOTES_TMP" \
         || die "could not stage task $ID's relaunch notes"
       last_byte=$(tail -c 1 "$NOTES_PRIOR")
+      printf -v record '%s\n' '' "## Progress note ($stamp)" '' \
+        "This task was relaunched. Continue from here; the local copy and every" \
+        "uncommitted change are exactly as the previous worker left them." '' \
+        "First, check your instruction inbox: list $STATE/$ID.inbox/*.msg." \
+        "Follow the receipt and completion instructions in the Current worker role contract" \
+        "for each message in numeric order. A steer sent before the relaunch survives there." '' "$NOTE"
+      if [ -n "$rotation" ]; then
+        kind=rotation
+        record="$FM_CONTROL_ROTATION_POINTER_START"$'\n'"$record$FM_CONTROL_ROTATION_POINTER_END"$'\n'
+      else
+        closer=$(fm_brief_heading_parse - "" close-fence <<< "$NOTE")
+        [ -z "$closer" ] || record+="$closer"$'\n'
+      fi
+      lines=$(printf '%s' "$record" | awk 'END { print NR }')
       {
-        [ -z "$last_byte" ] || echo
-        [ -z "$rotation" ] || printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START"
-        echo
-        echo "## Progress note ($stamp)"
-        echo
-        echo "This task was relaunched. Continue from here; the local copy and every"
-        echo "uncommitted change are exactly as the previous worker left them."
-        echo
-        echo "First, check your instruction inbox: list $STATE/$ID.inbox/*.msg."
-        echo "Follow the receipt and completion instructions in the Current worker role contract"
-        echo "for each message in numeric order. A steer sent before the relaunch survives there."
-        echo
-        printf '%s\n' "$NOTE"
-        [ -z "$rotation" ] || printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_END"
+        [ -z "$last_byte" ] || printf '\n'
+        printf '%s%s:%s -->\n%s' "$FM_CONTROL_RELAUNCH_RECORD_PREFIX" "$kind" "$lines" "$record"
       } >> "$RELAUNCH_NOTES_TMP" &&
         mv -f -- "$RELAUNCH_NOTES_TMP" "$RELAUNCH_NOTES" \
         || die "could not publish the progress note for task $ID"

@@ -82,6 +82,7 @@ Ordinary steering-inbox messages remain preserved for recovery.
    A ship or scout relaunch requires `--note`, because the replacement inherits the local copy but none of the conversation.
    The relaunch transaction owns `data/<id>/relaunch-notes.md`, which it publishes atomically so progress notes and intent edits to `brief.md` can proceed independently.
    The launch reads both, replaying only the latest automatic rotation pointer across legacy brief history and relaunch notes.
+   On a promoted task, scout-time notes precede the ship instructions and subsequent relaunch notes follow them.
 4. **Stop the old agent** through the `exit` verb, with its postcondition.
 5. **Launch the replacement** through its single owner, `bin/fm-spawn.sh --relaunch`, which reuses the recorded worktree instead of creating one, adopts the recorded endpoint when it still exists, clears the previous harness's per-task wiring, and arms a fresh busy generation.
    When the recorded endpoint is proven gone rather than merely idle or unreachable - which only Herdr can establish - the launch owner creates one fresh endpoint in that same worktree and the republished record rebinds the task to it - see [Reclaiming a task whose endpoint is gone](#reclaiming-a-task-whose-endpoint-is-gone).
