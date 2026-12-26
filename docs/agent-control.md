@@ -53,7 +53,7 @@ Removing a worktree, closing an endpoint, or discarding work stays with [`bin/fm
 
 **`resume` is not a verb.**
 It is not deterministic across the verified adapters: codex resumes only from a session id printed at exit, and claude, pi, omp, and agy have no verified general pane-resume contract.
-`relaunch` uses the brief on disk - not a harness-private session - as the durable instruction when the backend can prove the old agent stopped and the composer is empty.
+`relaunch` rebuilds the worker's instructions from the task files through the [relaunch transaction](#transactional-relaunch), once the backend can prove the old agent stopped and the composer is empty.
 A relaunch does take one session reference when the endpoint's own runtime recorded it - see [the relaunch transaction](#transactional-relaunch) - but that is a relaunch input, not a caller-facing verb.
 
 ### Stop receipts
@@ -67,7 +67,7 @@ Ordinary steering-inbox messages remain preserved for recovery.
 
 ## Transactional relaunch
 
-`relaunch` replaces the runtime identity and runs as a transaction with a journal at `state/<id>.control-relaunch`, the prior record preserved beside it, and a ship or scout's prior instructions preserved when a progress note is appended.
+`relaunch` replaces the runtime identity and runs as a transaction with a journal at `state/<id>.control-relaunch`, with the prior task record and relaunch notes preserved beside it.
 
 1. **Resolve the profile.**
    An explicit `--harness`, `--model`, or `--effort` wins.
@@ -79,9 +79,10 @@ Ordinary steering-inbox messages remain preserved for recovery.
 2. **Safe checkpoint.**
    The recorded worktree must exist and be a worktree root; its head and dirty state are recorded.
 3. **Record the note.**
-   A ship or scout relaunch requires `--note`, because the replacement inherits the local copy but none of the conversation.
+   A ship or scout relaunch requires a progress note so the replacement has a durable account of the interrupted work.
    The relaunch transaction owns `data/<id>/relaunch-notes.md`, which it publishes atomically so progress notes and intent edits to `brief.md` can proceed independently.
-   The launch reads both, replaying only the latest automatic rotation pointer across legacy brief history and relaunch notes.
+   The launch reads both, replaying only the latest recognized automatic rotation pointer across legacy brief history and relaunch notes while preserving the files on disk.
+   New manual relaunch notes are identified separately and replay in order.
    On a promoted task, scout-time notes precede the ship instructions and subsequent relaunch notes follow them.
 4. **Stop the old agent** through the `exit` verb, with its postcondition.
 5. **Launch the replacement** through its single owner, `bin/fm-spawn.sh --relaunch`, which reuses the recorded worktree instead of creating one, adopts the recorded endpoint when it still exists, clears the previous harness's per-task wiring, and arms a fresh busy generation.
@@ -140,7 +141,7 @@ The worktree and the task's records are unaffected either way.
 
 ### Failure and rollback
 
-- A refusal **before** the agent is stopped leaves the durable record and the instructions byte-identical.
+- A refusal **before** the agent is stopped preserves the prior task record and restores the prior relaunch notes without overwriting edits to the source brief.
 - A launch failure **after** the agent is stopped restores the prior durable record, keeps the progress note so a later recovery still has it, marks the journal `failed:launching`, and reports plainly that no agent is running and where the work is preserved.
 - If the launch owner already published the new record but no running agent can be confirmed, the new record is kept: the task is recorded on the new harness with no agent confirmed, which is exactly what recovery reconciles.
   Rewriting it back to the old harness would be a second, worse inaccuracy.
@@ -174,5 +175,6 @@ The empirical basis for each adapter's value is the `harness-adapters` skill's v
 ## Verification
 
 - `tests/fm-control.test.sh` - the adapter contract for its verified-harness lane (adapters outside the lane pin their control mechanics in their own harness suites), the backend capability matrix, exact-id scoping, the closed verb list, the busy, idle, dead, and idempotent lifecycle cases, and marker non-regression, all against a stubbed session provider.
-- `tests/fm-control-relaunch.test.sh` - the relaunch transaction: identity preservation, harness switching, the progress note, checkpoint refusals, rollback after a failed launch, and the endpoint-absence proof both verbs share - the Herdr reclaim of a destroyed endpoint.
+- `tests/fm-control-relaunch.test.sh` covers identity preservation, harness switching, checkpoint refusals, failed-launch recovery, and the Herdr endpoint-absence proof.
+- The same suite covers ten successive rotations, steering replay, and preservation of notes and concurrent intent edits when a pending gate defers rotation.
 - `tests/fm-control-herdr-smoke.test.sh` - the state-verified backend against the real herdr binary, on an isolated throwaway lab session.

@@ -352,7 +352,8 @@ The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each run
 
 When an eligible Herdr screen reading or a worker's own report reaches the threshold, the watcher coordinates a handoff to a fresh session without a supervisor turn.
 Handoffs can defer around active validation steps or open decisions, and workers whose relaunch would resume a bound conversation, such as a session-bound Pi worker on Herdr, require manual recovery.
-The [`bin/fm-context-rotate.sh` header](../bin/fm-context-rotate.sh) owns the handoff and its escalation conditions.
+The [rotation handoff](../bin/fm-context-rotate.sh) asks the worker for a self-contained checkpoint of about 2 KB, with room for safety-critical details.
+See the [relaunch transaction](agent-control.md#transactional-relaunch) for how the next session reads it.
 The threshold defaults to 65 percent.
 The optional local, gitignored `config/context-rotation-percent` file overrides it with one whole number from 20 through 80; a missing file or any other value means the default.
 

@@ -760,9 +760,8 @@ The portable regressions in `tests/fm-watch-triage.test.sh` pin each signal alon
 
 ## Waiting-worker command ceilings
 
-The `# Waiting` section of each ship and scout launch records the selected harness's command ceiling.
-See [waiting-worker configuration](../configuration.md#waiting-worker-spends-no-turns-configwait-no-turns) for how the flag affects that section.
-Those bounds were read from the installed vendor code on 2026-09-11, macOS arm64, with Pi 0.85.1, codex-cli 0.154.0, and Claude Code 2.1.268.
+See [waiting-worker configuration](../configuration.md#waiting-worker-spends-no-turns-configwait-no-turns) for when the launch renders this guidance.
+The limits below were read from the installed vendor code on 2026-09-11, macOS arm64, with Pi 0.85.1, codex-cli 0.154.0, and Claude Code 2.1.268.
 
 ```sh
 grep -n "Timeout in seconds" "$(npm root -g)/@earendil-works/pi-coding-agent/dist/core/tools/bash.js"
@@ -778,7 +777,8 @@ Non-empty writes default to 250 ms and cap at 30000 ms; empty polls wait 5000-30
 =120000,ARo=600000;
 ```
 
-Pi's bash tool runs a command with no time limit unless the call passes `timeout`, so the brief asks for at most 2700 seconds, which stays under the watcher's 3600-second busy-turn bound.
+Pi's bash tool runs a command with no time limit unless the call passes `timeout`.
+The launch guidance keeps that timeout below the watcher's 3600-second busy-turn bound.
 Codex yields a still-running command back to the model, and one empty `write_stdin` poll then waits up to 300000 ms.
 Claude Code's Bash tool defaults to 120000 ms and accepts at most 600000 ms; `BASH_DEFAULT_TIMEOUT_MS` and `BASH_MAX_TIMEOUT_MS` override those two values.
 
@@ -793,9 +793,10 @@ sleep 40; echo "checked at $(date +%s)"              # rc=0
 
 An earlier `sleep 60` chained ahead of a status check was refused before execution, with a message pointing at `Monitor` with an until-loop and at `run_in_background: true`, and adding "Do not chain shorter sleeps to work around this block".
 That refusal does not establish a blanket ban on foreground waits; the separate calls above succeeded.
-The [shared pause rules](../../bin/fm-brief.sh) own the current worker wait policy, and the [shared driving block](../../bin/fm-dod-lib.sh) owns pipeline reattachment and gate handling.
+The [worker wait and drive blocks](../../bin/fm-dod-lib.sh) own the current runtime procedures and pipeline recovery.
 Verified on 2026-11-20 on Linux with Claude Code 2.1.329: a worker started `date +%s; sleep 20; echo "bg-probe exited at $(date +%s)"` with `run_in_background: true` and ended its turn, and a task notification with `<status>completed</status>` and exit code 0 started its next turn, whose output file read `1795166663` then `bg-probe exited at 1795166683`.
-The generated brief and shared pipeline-driving prompt contracts are covered by `tests/fm-brief.test.sh` and `tests/fm-dod-lib.test.sh`, including the Claude-only native-wait exception with and without the wait flag; rerun these commands after upgrading any of the three harnesses and update the numbers in the brief when they move.
+`tests/fm-dod-lib.test.sh` covers wait and drive rendering with and without the flag, and `tests/fm-task-delivery.test.sh` checks complete launch overlays across delivery modes.
+Rerun the vendor probes above after upgrading any of the three harnesses and update the wait renderer if a bound changes.
 
 ## Herdr
 
