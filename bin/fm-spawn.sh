@@ -1991,7 +1991,7 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
         printf '\n' && fm_worker_drive_block "$HARNESS"
       fi &&
       printf '\n' &&
-      fm_control_render_brief "$SOURCE_BRIEF" "$STATE" "$ID" "$PIPELINE_WORKER" &&
+      fm_control_render_brief "$SOURCE_BRIEF" "$ID" "$PIPELINE_WORKER" &&
       if [ "$PIPELINE_WORKER" = 1 ]; then
         fm_brief_intent_overlay "$CAPTAIN_INTENT"
       fi

@@ -385,6 +385,7 @@ STUB
       || fail "$mode: promoted worker did not receive the machine-readable delivery contract"
     assert_grep "# Definition of done" "$payload" \
       "$mode: promoted worker did not receive a Definition of done"
+    assert_no_grep '# Waiting' "$payload" "$mode: promotion repeated the general wait procedure"
     assert_grep "pwd -P" "$payload" \
       "$mode: promoted worker was not told to verify its physical worktree"
     assert_grep "git rev-parse --show-toplevel" "$payload" \
@@ -437,9 +438,8 @@ STUB
 
   grep -qx '# Pipeline drive calls' "$payload" \
     || fail "promoted no-mistakes worker did not receive its runtime's drive rule"
-  assert_grep 'in place of all earlier runtime wait instructions' "$payload" \
+  assert_grep 'pipeline drive and recovery instructions below supersede all earlier wait instructions' "$payload" \
     "promoted worker was not told which wait procedures take precedence"
-  assert_grep 'For a non-pipeline job' "$payload" "promoted general wait rules include pipeline calls"
 
   payload="$TMP_ROOT/promote-dod/payload-promote-dod-direct-pr"
   assert_grep "supersede the scout delivery rules and report-based Definition of done" "$payload" \

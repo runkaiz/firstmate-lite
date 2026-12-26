@@ -1969,7 +1969,8 @@ rm -f "$STATE/$ID.turn-ended" "$STATE/$ID.progress" \
   "$(fm_wake_signal_seen_path "$STATE" "$STATE/$ID.turn-ended")" \
   "$STATE/$ID.pi-ext.ts" "$STATE/$ID.omp-ext.ts" \
   "$STATE/$ID.control-relaunch" "$STATE/$ID.control-relaunch.meta-prior" \
-  "$STATE/$ID.control-relaunch.brief-prior" "$STATE/$ID.control-relaunch.note" \
+  "$STATE/$ID.control-relaunch.brief-prior" "$STATE/$ID.control-relaunch.notes-prior" \
+  "$STATE/$ID.control-relaunch.note" \
   "$STATE/$ID.reconcile-nudged" \
   "$STATE/$ID.claude-settings.json"
 # The steering inbox (bin/fm-task-inbox-lib.sh) is runtime state for the

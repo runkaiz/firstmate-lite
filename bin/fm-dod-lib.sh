@@ -417,6 +417,18 @@ fm_ask_user_live_surface_only() {  # <status-file> <key>
   ' "$file"
 }
 
+IFS= read -r -d '' FM_NM_DRIVE_RECOVERY <<'EOF' || true
+Make every drive call as your `# Pipeline drive calls` instructions say.
+Only a drive call's return reports the green PR: `no-mistakes axi status` never reports `checks-passed` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
+
+When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status` once each.
+If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing.
+A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
+Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running `no-mistakes axi run` without flags, and never resend the same `respond`, which could answer the next gate unread.
+Reattached, once checks are green it returns `checks-passed` immediately; if it refuses because no run is active, read the finished outcome from `no-mistakes axi status`.
+EOF
+FM_NM_DRIVE_RECOVERY=${FM_NM_DRIVE_RECOVERY%$'\n'}
+
 fm_nm_driving_block() {  # <forge> <task-id>
   local ci_command
   printf -v ci_command 'FM_HOME=%q FM_STATE_OVERRIDE=%q %q arm %q' "${FM_HOME:-${FM_ROOT:-}}" "${STATE:-${FM_HOME:-${FM_ROOT:-}}/state}" "${BASH_SOURCE[0]%/*}/fm-procevent-ci.sh" "${2:-}"
@@ -430,14 +442,7 @@ The \`--intent\` string you pass must be self-sufficient: with the codebase, it 
 Where it refers to a report, decision, or PR, write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer.
 
 Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.
-Make every drive call as your \`# Pipeline drive calls\` instructions say.
-Only a drive call's return reports the green PR: \`no-mistakes axi status\` never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
-
-When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each.
-If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing.
-A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
-Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`, which could answer the next gate unread.
-Reattached, once checks are green it returns \`checks-passed\` immediately; if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`.
+$FM_NM_DRIVE_RECOVERY
 
 CI-only handoff (always enabled): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
 Then do not reattach; delegate the next drive return using \`$ci_command\`.
