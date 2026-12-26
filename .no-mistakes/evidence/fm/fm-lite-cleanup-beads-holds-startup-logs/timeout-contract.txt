@@ -1,0 +1,9 @@
+stdin: sample stdin
+working directory: .slice4-bound.pAmB2S
+sample stderr
+Command exit: 7
+SIGTERM exit: 143
+TERM-ignoring child started
+Deadline exit: 124
+No child output appeared after its deadline.
+No eligible timeout program exit: 1

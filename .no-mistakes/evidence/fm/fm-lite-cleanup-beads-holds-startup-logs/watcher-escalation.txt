@@ -1,0 +1,2 @@
+stale: fm-lab-slice4-escalatio-3604395-28568:w2:p1 (unread firstmate instruction: <lab-home>/state/waiting.inbox/001.msg still unhandled after 3 doorbell delivery attempts with an idle pane; inspect the worker)
+stale: fm-lab-slice4-escalatio-3604395-28568:w2:p1 (herdr: agent missing - the recorded endpoint is gone, recovery required - reconcile this record, and check for unlanded work before any cleanup)

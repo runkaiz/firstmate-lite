@@ -1,0 +1,40 @@
+
+native startup digest
+compact backlog listing (tasks-axi; done rows omitted; every in-flight, held, and blocked row shown in full; ready queued bounded to 2; task bodies omitted)
+
+in flight:
+tasks[1]{id,title,state,kind,repo,notes_file,blocked_by,hold_kind,hold_reason}:
+  active,Active scout,in_flight,scout,sample,active/notes.md,none,captain,"Choose scope (wide), then confirm."
+
+held (including parked ideas and outcomes; an in-flight item that is also held appears in both groups):
+tasks[2]{id,title,state,kind,repo,notes_file,blocked_by,hold_kind,hold_reason}:
+  active,Active scout,in_flight,scout,sample,active/notes.md,none,captain,"Choose scope (wide), then confirm."
+  held,Held item,queued,ship,sample,held/notes.md,none,captain,"Which layout (A, B)?"
+
+blocked queued:
+tasks[1]{id,title,state,kind,repo,notes_file,blocked_by,hold_kind,hold_reason}:
+  blocked,Blocked followup,queued,scout,sample,"-",active,"-","-"
+
+ready queued (candidates; reconcile accepted scope and worker ownership):
+ready[3]{id,title,state,kind,repo,notes_file}:
+  ready-z,First ready item,queued,ship,sample,"-"
+  ready-a,Second ready item,queued,ship,sample,"-"
+(shown 2 of 3 ready queued item(s))
+(1 more queued - bin/fm-tasks-axi.sh ready)
+Full task bodies remain available on demand: bin/fm-tasks-axi.sh show <id> --full when compatible tasks-axi is available, or data/backlog.md.
+
+manual startup digest
+compact backlog listing (manual backend; done rows omitted; every in-flight, held, and blocked title line kept; other queued bounded to 2; indented task bodies omitted)
+## In flight
+- [ ] active - Active scout (repo: sample) (kind: scout) (hold: "Choose scope (wide), then confirm.") (hold-kind: captain)
+## Queued
+- [ ] blocked - Blocked followup blocked-by: active - waits for scout (repo: sample) (kind: scout)
+- [ ] held - Held item (repo: sample) (kind: ship) (hold: "Which layout (A, B)?") (hold-kind: captain)
+- [ ] ready-z - First ready item (repo: sample) (kind: ship)
+- [ ] ready-a - Second ready item (repo: sample) (kind: ship)
+(shown 1 in-flight, 2 held or blocked queued, 2 of 3 other queued title line(s); 1 done row(s) omitted)
+(1 more queued - raise FM_SESSION_START_QUEUED_LIMIT or read data/backlog.md for the rest)
+Full task bodies remain available on demand: bin/fm-tasks-axi.sh show <id> --full when compatible tasks-axi is available, or data/backlog.md.
+native startup-groups opened data/backlog.md
+native startup-groups opened data/backlog.md
+Queue loads for this startup: Store.load called

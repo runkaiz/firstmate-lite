@@ -1,0 +1,18 @@
+call-a
+fm-captain-hold: origin review has no completed captain-call inventory; existing origin-linked tasks: call-a
+complete: review captain-call inventory reviewed (call-a)
+verified: review captain-call inventory (call-a)
+call-a
+call-b
+tasks[2]{id,title,state,kind,repo,notes_file}:
+  call-a,Select rollout,queued,captain,sample,call-a/notes.md
+  call-b,Select rollout,queued,captain,sample,call-b/notes.md
+legacy-decision-older
+complete: legacy captain-call inventory reviewed (older)
+verified: legacy captain-call inventory (legacy-decision-older)
+complete: clean captain-call inventory reviewed
+verified: clean captain-call inventory (none)
+native queue supports Markdown only; backend selected by <lab-home>/.tasks.toml requires an explicit compatible export before activation
+native queue supports Markdown only; backend selected by <lab-home>/.tasks.toml requires an explicit compatible export before activation
+fm-captain-hold: captain-held task first-review-call was held for origin first-review, not next-review; inventory recorded for next-review: next-review-call; inventory recorded for first-review: first-review-call; reuse a registered id for next-review, and hold a new task only for a call none of them carries
+fm-captain-hold: cannot move first-review-call from origin first-review to next-review: its attested inventory names first-review-call; keep first-review-call with first-review and use a separate task for any independent call in next-review

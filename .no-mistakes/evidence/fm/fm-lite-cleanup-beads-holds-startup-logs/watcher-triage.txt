@@ -1,0 +1,10 @@
+{
+  "agent_status": "blocked"
+}
+Repeated watcher polls produced one paused-wait log entry before the cadence was due.
+[2026-12-25T20:42:38-0800] absorbed stale (paused, awaiting external, age 3s): fm-lab-slice4-watcher-3584037-4087:w1:p1
+[2026-12-25T20:42:45-0800] absorbed stale (paused, awaiting external, age 7201s): fm-lab-slice4-watcher-3584037-4087:w1:p1
+[2026-12-25T20:42:48-0800] absorbed stale (paused, declared time reached, age 3s): fm-lab-slice4-watcher-3584037-4087:w1:p1
+stale: fm-lab-slice4-watcher-3584037-4087:w1:p1 (paused 7201s, awaiting external - declared pause, rechecked on a long cadence not a wedge; confirm the wait still holds)
+stale: fm-lab-slice4-watcher-3584037-4087:w1:p1 (paused 3s, awaiting external - the declared clearing time has passed, rechecked on a long cadence not a wedge; confirm the wait cleared)
+signal: <lab-home>/state/waiting.status

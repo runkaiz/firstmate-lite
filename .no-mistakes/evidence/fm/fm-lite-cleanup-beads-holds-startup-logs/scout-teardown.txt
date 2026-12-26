@@ -1,0 +1,20 @@
+teardown: finished worker stopped through task control: endpoint-gone clean-scout harness=codex backend=herdr endpoint=fm-lab-slice4-teardown-3579249-30277:w2:p1 worktree=<lab-copies>/clean-scout/worktree
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab-home>
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-captain-hold: origin clean-scout has no completed captain-call inventory
+REFUSED: scout task clean-scout has not passed the captain-call completion gate.
+Inventory its report and any visual review through bin/fm-captain-hold.sh before teardown.
+complete: clean-scout captain-call inventory reviewed
+verified: clean-scout captain-call inventory (none)
+teardown: finished worker stopped through task control: endpoint-gone clean-scout harness=codex backend=herdr endpoint=fm-lab-slice4-teardown-3579249-30277:w2:p1 worktree=<lab-copies>/clean-scout/worktree
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab-home>
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+teardown clean-scout complete (window fm-lab-slice4-teardown-3579249-30277:w2:p1, worktree <lab-copies>/clean-scout/worktree)
+Backlog: clean-scout is closed in <lab-home>/data/backlog.md. Run bin/fm-tasks-axi.sh ready for dependency-cleared candidates, check date gates, and dispatch only work whose blockers are gone and date is due.
+verified: clean-scout captain-call inventory (none)

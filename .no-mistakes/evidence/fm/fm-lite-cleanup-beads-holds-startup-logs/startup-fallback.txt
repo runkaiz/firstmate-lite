@@ -1,0 +1,9 @@
+tasks-axi compact listing failed; falling back to title-line rendering.
+error: duplicate active identity: duplicate
+compact backlog listing (fallback; done rows omitted; every in-flight, held, and blocked title line kept; other queued bounded to 20; indented task bodies omitted)
+## In flight
+## Queued
+- [ ] duplicate - First visible task (repo: sample) (kind: ship)
+- [ ] duplicate - Second visible task (repo: sample) (kind: ship)
+(shown 0 in-flight, 0 held or blocked queued, 2 of 2 other queued title line(s); 0 done row(s) omitted)
+Full task bodies remain available on demand: bin/fm-tasks-axi.sh show <id> --full when compatible tasks-axi is available, or data/backlog.md.
