@@ -6,15 +6,18 @@
 # ordinary prose, so bin/fm-captain-hold.sh encodes the reason where it writes
 # it and every reader that shows it decodes it again, instead of banning the
 # characters. Stored reasons use the reserved fm-hold-v1: prefix followed by
-# base64-encoded UTF-8 text. Unmarked reasons are plain text. Readers decode only
+# base64-encoded reason bytes. Unmarked reasons are plain text. Readers decode only
 # the hold-reason field, once, and keep line breaks in quoted output strings.
 #
 # Source this file; it defines functions only.
 
 # fm_hold_reason_encode <reason>: print the storable form, no trailing newline.
 fm_hold_reason_encode() {
-  printf '%s' "$1" | perl -MMIME::Base64=encode_base64 -0777 -ne \
-    'print "fm-hold-v1:", encode_base64($_, "")'
+  printf '%s' "$1" | python3 -I -c '
+import base64, sys
+
+sys.stdout.buffer.write(b"fm-hold-v1:" + base64.b64encode(sys.stdin.buffer.read()))
+'
 }
 
 # fm_hold_reason_decode_stream [toon|markdown|json]: decode marked reason fields.

@@ -3892,6 +3892,24 @@ SH
   pass "completion and verification compare backend identities for entries and current or stored origins"
 }
 
+test_native_hold_preserves_malformed_reason_bytes() {
+  local home out
+  home=$(make_home reason-invalid-utf8)
+  mkdir -p "$home/without-mime/MIME"
+  printf 'die "MIME::Base64 unavailable";\n' > "$home/without-mime/MIME/Base64.pm"
+  PERL5LIB="$home/without-mime:$PERL5LIB" run_captain "$home" hold sample-raw-reason \
+    --title "Record original reason bytes" --reason $'\xff\n\n' >/dev/null \
+    || fail "native hold could not store raw reason bytes without MIME::Base64"
+  out=$(tasks_in "$home" show sample-raw-reason) || fail "could not read the stored hold"
+  assert_equals '  hold_reason: "fm-hold-v1:/woK"' "$(printf '%s\n' "$out" | grep '^  hold_reason: ')" \
+    "the stored reason lost malformed UTF-8 or trailing newlines"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" show sample-raw-reason) \
+    || fail "public show failed on a held task with malformed UTF-8"
+  assert_equals '  hold_reason: "fm-hold-v1:/woK"' "$(printf '%s\n' "$out" | grep '^  hold_reason: ')" \
+    "public show changed the stored marker for malformed UTF-8"
+  pass "native hold stores malformed UTF-8 and trailing newlines without MIME::Base64"
+}
+
 # tasks-axi refuses parentheses and line breaks in a hold reason and stores the
 # rest on one markdown line. The reason is encoded where it is written and
 # decoded wherever it is shown, so prose with every awkward character survives.
@@ -4053,6 +4071,7 @@ test_native_hold_refuses_unsupported_adapter_without_forking() {
 }
 
 test_native_hold_refuses_unsupported_adapter_without_forking
+test_native_hold_preserves_malformed_reason_bytes
 test_hold_reason_round_trips_awkward_characters
 test_hold_origins_precede_backend_holds
 test_historical_self_inventory_has_workable_repair

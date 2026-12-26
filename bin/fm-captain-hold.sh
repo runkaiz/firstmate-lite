@@ -871,8 +871,6 @@ command_hold() {
   done
   validate_slug task-id "$id"
   [ -n "$reason" ] || fail "reason must not be empty"
-  # bin/fm-hold-reason-lib.sh owns the storage constraint and reversible encoding.
-  stored_reason=$(fm_hold_reason_encode "$reason") || fail "could not encode the hold reason"
   if [ -n "$origin" ]; then
     validate_slug origin-id "$origin"
   fi
@@ -895,6 +893,7 @@ command_hold() {
   esac
   acquire_task_control_lock "$id"
   require_tasks_axi
+  stored_reason=$(fm_hold_reason_encode "$reason") || fail "could not encode the hold reason"
   if task_show "$id"; then
     show=$TASK_SHOW_OUTPUT
     state=$(show_field "$show" state)
