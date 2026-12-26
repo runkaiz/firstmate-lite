@@ -951,6 +951,26 @@ test_pi_malformed_home_refuses_before_provisioning() {
   pass "Pi refuses a malformed UTF-8 home path before provisioning"
 }
 
+test_pi_extension_preserves_del_in_config_path() {
+  local id=profile-pi-del rec config out
+  rec=$(make_spawn_case profile-pi-del pi "$id")
+  read_case_record "$rec"
+  config="$HOME_DIR/config-"$'\x7f'
+  mv "$HOME_DIR/config" "$config" || fail "could not create the Pi config fixture"
+  mkdir -p "$HOME_DIR/user-home"
+
+  out=$(FM_ROOT_OVERRIDE='' FM_HOME="$HOME_DIR" HOME="$HOME_DIR/user-home" \
+    FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
+    FM_PROJECTS_OVERRIDE="$HOME_DIR/projects" FM_CONFIG_OVERRIDE="$config" \
+    FM_SPAWN_NO_GUARD=1 FM_BACKEND=herdr HERDR_SESSION=fm-test \
+    FM_FAKE_LAUNCH_LOG="$LAUNCH_LOG" PATH="$FAKEBIN_DIR:$PATH" \
+    "$SPAWN" "$id" "$PROJ_DIR" --mode no-mistakes --yolo off 2>&1)
+  expect_code 0 "$?" "Pi spawn with a DEL-containing config path failed: $out"
+  LC_ALL=C grep -Fxq "const excludeFile = \"$config/crew-exclude-tools\";" "$HOME_DIR/state/$id.pi-ext.ts" \
+    || fail "the generated Pi extension did not preserve the exclude path's literal DEL byte"
+  pass "Pi preserves literal DEL in the generated extension"
+}
+
 test_pi_worker_launch_omits_seeded_home_approve() {
   local rec id out status launch
   id=profile-pi-worker-no-approve-z8f
@@ -1330,7 +1350,9 @@ args = data['argv']
 server = None
 if harness == 'claude':
     if '--mcp-config' in args:
-        server = json.loads(args[args.index('--mcp-config') + 1])['mcpServers']['browser']
+        raw = args[args.index('--mcp-config') + 1]
+        server = json.loads(raw)['mcpServers']['browser']
+        assert raw.count('\x7f') == command.count('\x7f') + config.count('\x7f'), raw
     assert '--settings' in args
 elif harness == 'codex':
     overrides = [args[i+1] for i, v in enumerate(args) if v == '-c']
@@ -1365,7 +1387,7 @@ PYTHON
 
 test_browser_mcp_attaches_to_supported_launches() {
   local harness kind rec id out pinned invalid
-  pinned="pinned \"café\" config's-"$'\xef\xbf\xbd'
+  pinned="pinned \"café\" config's-"$'\xef\xbf\xbd\x7f'
   invalid=pinned-$'\xff'
   for harness in claude codex; do
     for kind in ship scout; do
@@ -2044,6 +2066,7 @@ test_pi_threads_model_and_max_effort
 test_pi_tui_mode_probe_is_safe_for_old_and_new_pi
 test_pi_missing_binary_refuses_before_endpoint_or_metadata
 test_pi_malformed_home_refuses_before_provisioning
+test_pi_extension_preserves_del_in_config_path
 test_pi_worker_launch_omits_seeded_home_approve
 test_pi_exclude_tools_reach_ship_and_scout_launches
 test_pi_exclude_tools_worker_registry_reports

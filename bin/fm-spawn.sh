@@ -1373,8 +1373,8 @@ shell_quote() {
   printf "'"
 }
 
-# Print one argument as a JSON string that is also a valid TOML basic string and
-# TypeScript literal. Text that is not valid UTF-8 has no faithful JSON form, so
+# Print one argument as a JSON string and TypeScript literal.
+# Text that is not valid UTF-8 has no faithful JSON form, so
 # it is refused rather than launched with a different path.
 json_quote() {  # <text>
   printf '%s' "$1" | node -e '
@@ -1386,7 +1386,7 @@ json_quote() {  # <text>
       console.error("error: cannot quote text that is not valid UTF-8");
       process.exit(1);
     }
-    process.stdout.write(JSON.stringify(text).replace(/\x7f/g, "\\u007f"));
+    process.stdout.write(JSON.stringify(text));
   '
 }
 
@@ -1673,7 +1673,8 @@ if [ "$BROWSER_MCP_CONFIG_PRESENT" = 1 ] && [ "$RAW_LAUNCH" != 1 ]; then
       CLAUDE_MCP_FLAG="--mcp-config $(shell_quote "{\"mcpServers\":{\"browser\":{\"args\":[$browser_mcp_arg],\"command\":$browser_mcp_command}}}") "
       ;;
     codex)
-      CODEX_MCP_FLAG="-c $(shell_quote "mcp_servers.browser={command=$browser_mcp_command,args=[$browser_mcp_arg],enabled=true}") "
+      browser_mcp_toml="mcp_servers.browser={command=$browser_mcp_command,args=[$browser_mcp_arg],enabled=true}"
+      CODEX_MCP_FLAG="-c $(shell_quote "${browser_mcp_toml//$'\x7f'/\\u007f}") "
       ;;
     esac
     BROWSER_MCP_INSTRUCTION='This launch configures the pinned browser MCP server. Use its browser tools; if they are unavailable, report the connection failure instead of installing or fetching a browser tool.'
