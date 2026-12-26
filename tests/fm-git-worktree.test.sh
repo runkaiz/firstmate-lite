@@ -109,7 +109,7 @@ test_preservation_refuses_uninspectable_entries() {
 }
 
 test_preservation_budget_limits() {
-  local copy="$TMP_ROOT/budget/copy" kept="$TMP_ROOT/budget/kept" out n
+  local copy="$TMP_ROOT/budget/copy" kept="$TMP_ROOT/budget/kept" out n directory_size many_size
   mkdir -p "$copy/many" "$kept"
   truncate_to() { perl -e 'open my $f, ">", $ARGV[0] or die $!; truncate($f, $ARGV[1]) or die $!' "$1" "$2"; }
   truncate_to "$copy/limit" $((64 * 1024 * 1024))
@@ -125,16 +125,20 @@ test_preservation_budget_limits() {
   for n in 1 2 3; do : > "$copy/many/$n"; done
   ln "$copy/many/1" "$copy/many/hard"
   ln -s "$copy/limit" "$copy/many/link"
+  directory_size=$(perl -e 'my @s = lstat($ARGV[0]) or die $!; print $s[7]' "$copy/many") \
+    || fail 'could not stat the budget fixture directory'
+  [ "$directory_size" -ge 4096 ] || directory_size=4096
+  many_size=$((directory_size + 5 * 4096))
   : > "$copy/a"
   : > "$copy/b"
   # An already moved path is sized from its preserved location.
   truncate_to "$kept/moved" 8192
   if out=$(fm_git_worktree_preservation_budget "$copy" "$kept" limit b many a moved empty 2>&1); then fail 'oversize was accepted'; fi
-  assert_contains "$out" '  67108864 bytes  limit
-  24576 bytes  many
+  assert_contains "$out" "  67108864 bytes  limit
+  $many_size bytes  many
   8192 bytes  moved
   4096 bytes  a
-  4096 bytes  b' 'budget must charge every entry, not follow links, and rank ties by name'
+  4096 bytes  b" 'budget must charge every entry, not follow links, and rank ties by name'
   assert_not_contains "$out" 'empty' 'budget must list only the five largest paths'
   pass 'preservation budget charges every entry and refuses above exactly 64 MiB'
 }

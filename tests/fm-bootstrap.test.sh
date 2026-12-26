@@ -813,7 +813,7 @@ test_routine_bootstrap_contract_runs_under_system_bash() {
 # split is a PARTITION: `skip` plus `only` together do exactly what `all` does,
 # with no step dropped and no step run twice.
 test_network_phase_partitions_the_run() {
-  local case_dir fakebin all_out skip_out only_out combined
+  local case_dir fakebin all_out skip_out only_out combined phase_path
   case_dir="$TMP_ROOT/network-phase"
   mkdir -p "$case_dir/home/config"
   printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
@@ -826,18 +826,19 @@ test_network_phase_partitions_the_run() {
 exit 1
 SH
   chmod +x "$fakebin/gh"
+  phase_path="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)"
 
-  all_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  all_out=$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$all_out" "MISSING: node (install:" "the unsplit run lost its local diagnostic"
   assert_contains "$all_out" "NEEDS_GH_AUTH" "the unsplit run lost its network diagnostic"
 
-  skip_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  skip_out=$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_NETWORK=skip "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$skip_out" "MISSING: node (install:" "the local half lost its own diagnostic"
   assert_not_contains "$skip_out" "NEEDS_GH_AUTH" "the local half still made a network call"
 
-  only_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  only_out=$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_NETWORK=only "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$only_out" "NEEDS_GH_AUTH" "the network half lost its own diagnostic"
   assert_not_contains "$only_out" "MISSING: node" "the network half repeated the local half's work"
@@ -848,10 +849,30 @@ SH
 
   # A typo must never silently drop a safety sweep, so anything unrecognized
   # resolves to the complete run.
-  [ "$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  [ "$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_NETWORK=sikp "$ROOT/bin/fm-bootstrap.sh")" = "$all_out" ] \
     || fail "an unrecognized FM_BOOTSTRAP_NETWORK value did not fall back to the complete run"
   pass "bootstrap: FM_BOOTSTRAP_NETWORK partitions one run into local and network halves"
+
+  mkdir -p "$case_dir/blocked" "$case_dir/home/state" "$case_dir/home/data"
+  printf 'die "blocked\n";\n' > "$case_dir/blocked/Cwd.pm"
+  printf '%s\n' '- local [local-only] - fixture' > "$case_dir/home/data/projects.md"
+  fm_write_meta "$case_dir/home/state/in-flight.meta" 'kind=ship' 'mode=direct-PR'
+  run_with_cwd_blocked() {
+    PATH="$phase_path" PERL5LIB="$case_dir/blocked" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+      FM_BOOTSTRAP_NETWORK="$1" "$ROOT/bin/fm-bootstrap.sh" 2>&1
+  }
+  all_out=$(run_with_cwd_blocked all) || fail "unsplit bootstrap failed with Cwd blocked: $all_out"
+  skip_out=$(run_with_cwd_blocked skip) || fail "local bootstrap failed with Cwd blocked: $skip_out"
+  only_out=$(run_with_cwd_blocked only) || fail "network bootstrap failed with Cwd blocked: $only_out"
+  assert_equals "NEEDS_GH_AUTH" "$only_out" "network-only bootstrap should report expired authentication"
+  assert_contains "$(printf '%s\n' "$skip_out" | head -n 1)" 'MISSING: perl modules Cwd' \
+    "local bootstrap must report Perl readiness before other diagnostics"
+  assert_contains "$skip_out" 'MISSING: node (install:' "a Perl failure masked another local tool diagnostic"
+  assert_equals 1 "$(printf '%s\n' "$skip_out" | grep -c '^MISSING: perl')" \
+    "local bootstrap repeated the Perl diagnostic"
+  assert_equals "$skip_out"$'\n'"$only_out" "$all_out" "failed Perl preflight broke the phase partition"
+  pass "bootstrap retains local tools and network auth diagnostics with a missing Perl module"
 }
 
 test_network_sweeps_recheck_lock_ownership() {

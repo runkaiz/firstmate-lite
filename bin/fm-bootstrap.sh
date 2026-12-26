@@ -283,8 +283,10 @@ perl_preflight() {
   return 1
 }
 
+BOOTSTRAP_PERL_READY=
 if local_phase; then
-  perl_preflight || exit 0
+  BOOTSTRAP_PERL_READY=1
+  perl_preflight || BOOTSTRAP_PERL_READY=0
 fi
 
 missing_tool_diagnostic() {
@@ -308,6 +310,7 @@ missing_tool_diagnostic() {
 # Missing/unsafe/unknown input stays conservative. No live project is mutated.
 workflow_delivery_tools() {
   local names name posture mode kind meta need_github=0 need_validation=0
+  local record_perl_ready=$BOOTSTRAP_PERL_READY
   if [ ! -f "$DATA/projects.md" ] || [ ! -r "$DATA/projects.md" ] || [ -L "$DATA/projects.md" ]; then
     need_github=1; need_validation=1
   else
@@ -324,8 +327,19 @@ workflow_delivery_tools() {
       esac
     done <<< "$names"
   fi
+  if ! local_phase && [ "$need_github" = 1 ]; then
+    printf '%s\n' gh
+    return 0
+  fi
   for meta in "$STATE"/*.meta; do
     [ -e "$meta" ] || [ -L "$meta" ] || continue
+    if [ -z "$record_perl_ready" ]; then
+      record_perl_ready=1
+      perl_preflight >/dev/null || record_perl_ready=0
+    fi
+    if [ "$record_perl_ready" = 0 ]; then
+      need_github=1; need_validation=1; break
+    fi
     if [ ! -f "$meta" ] || [ ! -r "$meta" ] || [ -L "$meta" ]; then
       need_github=1; need_validation=1; continue
     fi
@@ -632,7 +646,7 @@ startup_memory_budget_setup() {
 # This is the first mutating sweep at a locked session boundary. Detect-only
 # sessions never touch state, and the deferred network pass never repeats it:
 # the local pass that ran first already closed that window.
-if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ] && local_phase; then
+if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ] && [ "$BOOTSTRAP_PERL_READY" = 1 ]; then
   BOOTSTRAP_BACKLOG_GATE_KIND=none
   if [ -e "$STATE" ] || [ -L "$STATE" ]; then
     if ! fm_backlog_directory_present "$STATE" "state directory"; then
@@ -791,7 +805,7 @@ local_phase && detect_local_config
 # Native reservations survive interrupted allocation and archived registrations.
 # Report them through the existing startup diagnostic pass; never infer an
 # endpoint or automatically restore/delete the record or its copy.
-if local_phase; then
+if [ "$BOOTSTRAP_PERL_READY" = 1 ]; then
   for orphan_reservation in "$STATE/"*.git-worktree; do
     [ -e "$orphan_reservation" ] || [ -L "$orphan_reservation" ] || continue
     orphan_meta=${orphan_reservation%.git-worktree}.meta
@@ -821,7 +835,7 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
     fi
   fi
 
-  if local_phase && command -v jq >/dev/null 2>&1 \
+  if [ "$BOOTSTRAP_PERL_READY" = 1 ] && command -v jq >/dev/null 2>&1 \
     && [ -d "$DATA" ] && [ -x "$SCRIPT_DIR/fm-contributions.sh" ]; then
     "$SCRIPT_DIR/fm-contributions.sh" arm --if-owned >/dev/null \
       || echo "MISSING: contribution observation could not be armed; coverage is unconfirmed"
