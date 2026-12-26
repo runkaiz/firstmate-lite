@@ -47,6 +47,7 @@ say "yes" or 'no' \\slash /path
 first (north)\nsecond (south)\r\n\tthird\n\n
 bell\x07 and escape\x1b
 \xef\xbf\xbd is a real character
+\xef\xb7\x8f \xef\xb7\xb0 \xef\xbf\xbd \xf4\x8f\xbf\xbd
 fm-hold-v1:bm9ydGg=
 REASONS
   assert_every_form 'empty payload' 'fm-hold-v1:' '""'
@@ -63,6 +64,21 @@ test_undecodable_reasons_keep_their_stored_text() {
     assert_every_form "$stored" "$stored" "$stored"
   done
   pass "invalid UTF-8, malformed base64, empty markers and trailing bytes keep the stored text"
+}
+
+test_noncharacter_reasons_keep_their_stored_text() {
+  local plane point payload stored
+  local points=(64976 65007)
+  for ((plane = 0; plane <= 16; plane++)); do
+    points+=("$((plane * 0x10000 + 0xfffe))" "$((plane * 0x10000 + 0xffff))")
+  done
+  for point in "${points[@]}"; do
+    payload=$(jq -nr --argjson point "$point" '[97, $point, 98] | implode | @base64') \
+      || fail "could not construct the noncharacter fixture for $point"
+    stored="fm-hold-v1:$payload"
+    assert_every_form "$(printf 'U+%04X' "$point")" "$stored" "$stored"
+  done
+  pass "Unicode noncharacters keep the stored reason in every form"
 }
 
 test_streams_pass_other_bytes_through() {
@@ -123,6 +139,7 @@ test_shown_strings_decode_to_exact_bytes() {
 
 test_marked_reasons_decode
 test_undecodable_reasons_keep_their_stored_text
+test_noncharacter_reasons_keep_their_stored_text
 test_streams_pass_other_bytes_through
 test_manual_markdown_needs_no_python
 test_unknown_format_uses_toon

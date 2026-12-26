@@ -25,8 +25,8 @@ sys.stdout.buffer.write(b"fm-hold-v1:" + base64.b64encode(sys.stdin.buffer.read(
 # (toon) uses the native queue's Python, the fleet snapshot (json) uses its jq,
 # and hand-kept Markdown stays on Perl so a manual home needs no Python.
 # All three keep the stored text of a payload that is not canonical base64 of
-# valid UTF-8. Historical literals with valid base64 and UTF-8 remain
-# indistinguishable from encoded reasons.
+# valid UTF-8 without Unicode noncharacters. Historical literals that meet
+# these conditions remain indistinguishable from encoded reasons.
 fm_hold_reason_decode_stream() {
   case "${1:-toon}" in
     markdown) fm_hold_reason_decode_markdown ;;
@@ -51,7 +51,7 @@ fm_hold_reason_decode_markdown() {
       return $value unless encode_base64($bytes, "") eq $payload;
       my $copy = $bytes;
       return $value unless utf8::decode($copy)
-        && $copy !~ /[^\x{0}-\x{d7ff}\x{e000}-\x{10ffff}]/;
+        && $copy !~ /[^\x{0}-\x{d7ff}\x{e000}-\x{10ffff}]|\p{Noncharacter_Code_Point}/;
       $bytes =~ s/(["\\\x00-\x1f])/$short{$1} \/\/ sprintf("\\u%04x", ord $1)/ge;
       return "\"$bytes\"";
     }
@@ -77,7 +77,9 @@ fm_hold_reason_decode_json() {
         . as $stored
         | .[("fm-hold-v1:" | length):] as $payload
         | (try ($payload | @base64d) catch null) as $decoded
-        | if $decoded != null and ($decoded | @base64) == $payload then $decoded else $stored end
+        | if $decoded != null and ($decoded | @base64) == $payload
+             and ($decoded | any(explode[]; (. >= 64976 and . <= 65007) or . % 65536 >= 65534) | not)
+          then $decoded else $stored end
       else . end;
     .records |= map(if has("hold_reason") then .hold_reason |= decode_reason else . end)
   '
@@ -104,6 +106,8 @@ def decode_field(raw):
             return raw
         decoded = data.decode("utf-8")
     except ValueError:
+        return raw
+    if any(0xFDD0 <= point <= 0xFDEF or point % 0x10000 >= 0xFFFE for point in map(ord, decoded)):
         return raw
     return json.dumps(decoded, ensure_ascii=False)
 
