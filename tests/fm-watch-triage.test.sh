@@ -861,9 +861,11 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
   export FM_FAKE_CREW_STATE='state: paused · source: status-log · full suite running in the background'
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
   pid=$!
-  if ! wait_poll_cycle "$state" "$pid"; then
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
     reap "$pid"; fail "a fresh declared paused: wait woke firstmate before its cadence: $(cat "$out")"
   fi
+  absorbed_lines "$state" 'absorbed stale (paused, awaiting external' 1 \
+    || { reap "$pid"; fail "an unchanged declared wait was not logged exactly once: $(cat "$state/.watch-triage.log")"; }
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "a fresh declared wait surfaced"; }
   set_mtime "$(( $(date +%s) - 7200 ))" "$state/native.status"
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "an overdue declared paused: wait never re-surfaced"; }
@@ -878,8 +880,52 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
   grep -F 'declared clearing time has passed' "$out" >/dev/null \
     || fail "a passed until time did not re-surface its recheck: $(cat "$out")"
   ! grep -q '^signal:' "$out" || fail "the paused: status write itself surfaced as a signal wake: $(cat "$out")"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the until-time recheck"
+
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "a just-rechecked wait woke firstmate again: $(cat "$out")"
+  fi
+  reap "$pid"
+  absorbed_lines "$state" 'absorbed stale (paused, declared time reached' 1 \
+    || fail "a changed declaration was not logged exactly once: $(cat "$state/.watch-triage.log")"
   unset FM_FAKE_CREW_STATE
   pass "an absorbed paused: signal keeps the bounded cadence and until-time rechecks"
+}
+
+absorbed_lines() {  # <state> <text> <expected-count>
+  [ "$(grep -cF "$2" "$1/.watch-triage.log" 2>/dev/null || true)" = "$3" ]
+}
+
+# A dead agent stays reported once, and its absorbed repeats are logged once,
+# across polls and across a watcher restart.
+test_herdr_dead_agent_repeat_is_logged_once() {
+  command -v jq >/dev/null 2>&1 || { pass "Herdr dead-agent log test skipped without jq"; return; }
+  local dir state fakebin out pid run
+  dir=$(make_case herdr-dead-log-once); state="$dir/state"; fakebin="$dir/fakebin"; out="$dir/watch.out"
+  fm_write_meta "$state/native.meta" "window=test:w1:p1" "backend=herdr" "kind=ship" "spawn_gen=s100.1.2"
+  install_fake_herdr "$fakebin" "$state"
+  printf 'working [at=1]: building\n' > "$state/native.status"
+  printf '%s' "$(seen_sig "$state/native.status")" > "$state/.seen-native_status"
+  printf 'missing\n' > "$state/native-presence"
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+  pid=$!
+  wait_for_exit "$pid" 100 || { reap "$pid"; fail "a missing endpoint was never reported"; }
+  grep -q 'herdr: agent missing' "$out" || fail "the missing endpoint report was lost: $(cat "$out")"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the missing endpoint"
+  for run in first restarted; do
+    watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0
+    pid=$!
+    if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+      reap "$pid"; fail "the $run watcher reported the same dead agent again: $(cat "$out")"
+    fi
+    reap "$pid"
+    absorbed_lines "$state" 'already reported once' 1 \
+      || fail "the $run watcher did not keep one dead-agent log line: $(cat "$state/.watch-triage.log")"
+    ack_stopped_cycle "$state" >/dev/null 2>&1 || true
+  done
+  pass "a dead agent's absorbed repeats are logged once across polls and restarts"
 }
 
 # A finished task whose worker task control stopped (worker_stopped= for its
@@ -3492,6 +3538,7 @@ test_paused_signal_with_captain_relevant_event_surfaced
 test_paused_signal_with_unproven_sibling_surfaced
 test_herdr_unreadable_pause_signals_surface
 test_herdr_paused_wait_still_resurfaces_on_cadence
+test_herdr_dead_agent_repeat_is_logged_once
 test_herdr_stopped_finished_endpoint_absorbed
 test_background_wait_turn_end_absorbed
 test_background_wait_footer_absorbed

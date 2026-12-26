@@ -387,6 +387,33 @@ class QueueTests(unittest.TestCase):
         self.call("start", "followup")
         self.assertEqual(self.task("followup")["state"], "in_flight")
 
+    def test_startup_groups_match_the_separate_listings(self):
+        self.file.write_text(
+            "## In flight\n"
+            "- [ ] active - Active, with comma (repo: project) (kind: ship) (hold: Pick one) (hold-kind: captain)\n"
+            "  BODY-LINE\n"
+            "## Queued\n"
+            "- [ ] later - Later (priority: 3)\n"
+            "- [ ] waits - Waits blocked-by: active\n"
+            "- [ ] first - tasks[9]{id}: lookalike (priority: 0)\n"
+            "- [ ] parked - Parked (kind: idea) (hold: idea only) (hold-kind: parked)\n"
+            "## Done\n"
+            "- [x] landed - DONE-LINE\n"
+        )
+        fields = ("--fields", "blocked_by,hold_kind,hold_reason")
+        separate = "".join(self.call(*args).stdout for args in (
+            ("list", "--state", "in_flight", *fields),
+            ("list", "--state", "held", *fields),
+            ("list", "--state", "queued", "--blocked", *fields),
+            ("ready",),
+        ))
+        combined = self.call("startup-groups", *fields).stdout
+        self.assertEqual(combined, separate)
+        self.assertEqual(combined.count("  active,"), 2)
+        self.assertLess(combined.index("  first,"), combined.index("  later,"))
+        self.assertNotIn("BODY-LINE", combined)
+        self.assertNotIn("DONE-LINE", combined)
+
     def test_removed_commands_and_flags_refuse_without_rewriting(self):
         self.file.write_text("## Queued\n- [ ] stable - Original (kind: ship, repo: project)\n\n  Accepted intent\n")
         archive = self.file.parent / "done-archive.md"

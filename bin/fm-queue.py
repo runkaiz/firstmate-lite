@@ -769,6 +769,8 @@ def parser():
   authorize <id> --body-file PATH [--kind ship|scout|task]
   show/view <id> [--full | --history]    list [--state STATE] [--fields a,b]
   ready [--repo NAME] [--include-held]
+  startup-groups [--fields a,b]   in-flight, held, blocked queued and ready
+       tables, in that order, from one load
   update/edit <id> [--body-file PATH] [--title TEXT] [--priority 0-4]
   hold <id> --reason TEXT [--kind captain|external|load|parked|future]
        [--until YYYY-MM-DD | --when CONDITION]   unhold <id>
@@ -801,6 +803,42 @@ add/create --start because fm-spawn owns the worker binding.
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--version", "-V", action="version", version=VERSION)
     return p
+
+
+def listing(store, options, verb):
+    tasks = store.active.tasks()
+    if options.repo:
+        tasks = [task for task in tasks if task.meta.get("repo") == options.repo]
+    if options.kind:
+        tasks = [task for task in tasks if task.meta.get("kind", "task") == options.kind]
+    if options.hold_kind:
+        tasks = [task for task in tasks if task.meta.get("hold-kind") == options.hold_kind]
+    if options.state:
+        tasks = [task for task in tasks if task.held()] if options.state == "held" else [task for task in tasks if task.state == options.state]
+    if options.blocked:
+        tasks = [task for task in tasks if task.blocked(store.all)]
+    held = [task for task in tasks if task.held()]
+    if verb == "ready":
+        tasks = [task for task in tasks if task.state == "queued" and not task.held() and not task.blocked(store.all) and task.meta.get("kind") not in ("idea", "outcome")]
+        tasks.sort(key=lambda task: int(task.meta.get("priority", "2")))
+    if options.limit is not None:
+        require(options.limit >= 0, "limit must be nonnegative")
+        tasks = tasks[:options.limit]
+    if options.json:
+        print(json.dumps({"tasks": [task.data(store.all) for task in tasks]}, ensure_ascii=False))
+    else:
+        fields = list(dict.fromkeys(["id", "title", "state", "kind", "repo", "notes_file"] + (options.fields.split(",") if options.fields else [])))
+        table("ready" if verb == "ready" else "tasks", tasks, fields, store.all)
+        if verb == "ready" and options.include_held:
+            table("held", held, fields, store.all)
+
+
+def startup_groups(store, options):
+    fields = options.fields
+    for verb, state, blocked in (("list", "in_flight", False), ("list", "held", False), ("list", "queued", True), ("ready", None, False)):
+        options.state, options.blocked = state, blocked
+        options.fields = fields if verb == "list" else None
+        listing(store, options, verb)
 
 
 def execute(options, stores):
@@ -853,32 +891,12 @@ def execute(options, stores):
             atomic(backup / "manifest.json", json.dumps(manifest, indent=2))
         print(json.dumps({"ok": True, "records": len(store.active.tasks()) + len(store.past.tasks()), "identities": len(store.all), "ambiguous_histories": sorted(store.ambiguous), "format": "compatible-markdown", "rewrite_required": False, "activated": False}))
         return
+    if verb == "startup-groups":
+        require(not items and not options.json, "startup-groups takes no task IDs and prints tables only")
+        startup_groups(store, options)
+        return
     if verb in ("list", "ready"):
-        tasks = store.active.tasks()
-        if options.repo:
-            tasks = [task for task in tasks if task.meta.get("repo") == options.repo]
-        if options.kind:
-            tasks = [task for task in tasks if task.meta.get("kind", "task") == options.kind]
-        if options.hold_kind:
-            tasks = [task for task in tasks if task.meta.get("hold-kind") == options.hold_kind]
-        if options.state:
-            tasks = [task for task in tasks if task.held()] if options.state == "held" else [task for task in tasks if task.state == options.state]
-        if options.blocked:
-            tasks = [task for task in tasks if task.blocked(store.all)]
-        held = [task for task in tasks if task.held()]
-        if verb == "ready":
-            tasks = [task for task in tasks if task.state == "queued" and not task.held() and not task.blocked(store.all) and task.meta.get("kind") not in ("idea", "outcome")]
-            tasks.sort(key=lambda task: int(task.meta.get("priority", "2")))
-        if options.limit is not None:
-            require(options.limit >= 0, "limit must be nonnegative")
-            tasks = tasks[:options.limit]
-        if options.json:
-            print(json.dumps({"tasks": [task.data(store.all) for task in tasks]}, ensure_ascii=False))
-        else:
-            fields = list(dict.fromkeys(["id", "title", "state", "kind", "repo", "notes_file"] + (options.fields.split(",") if options.fields else [])))
-            table("ready" if verb == "ready" else "tasks", tasks, fields, store.all)
-            if verb == "ready" and options.include_held:
-                table("held", held, fields, store.all)
+        listing(store, options, verb)
         return
     if verb == "prune":
         require(options.state in (None, "done"), "only completed work may be archived")

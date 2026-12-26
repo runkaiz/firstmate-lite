@@ -456,15 +456,6 @@ print_backlog_manual_compact() {
   ' "$path" | fm_hold_reason_decode_stream markdown
 }
 
-# Legacy listings may close with a help block. This section composes
-# four listings, so keeping them would repeat the same pointers four times, once
-# per group, each carrying this home's full backlog path. The section prints one
-# equivalent pointer of its own (print_backlog_pointer), so the per-group help
-# blocks stop at their `help[` header instead.
-strip_axi_help() {
-  awk '/^help\[/ { exit } { print }'
-}
-
 # Bound the dispatchable-now listing without rewriting the tool's own rendering:
 # `tasks-axi ready` rows are the indented lines under its ready[N]{...} header,
 # and every other line it prints (its count and metadata lines) passes
@@ -491,31 +482,30 @@ print_ready_queued_bounded() {
   '
 }
 
+# One table of the startup-groups output. Rows are indented, so only a table's
+# own header can open the next group.
+startup_group() {  # <groups> <1-based index>
+  printf '%s\n' "$1" | awk -v want="$2" '/^(tasks|ready)\[/ { group++ } group == want'
+}
+
 print_backlog_tasks_axi_compact() {
-  local path=$1 in_flight held blocked ready err
-  if ! in_flight=$("$FM_QUEUE_CLI" list --file "$path" --state in_flight --fields "$BACKLOG_FIELDS" 2>&1); then
-    err=$in_flight
-  elif ! held=$("$FM_QUEUE_CLI" list --file "$path" --state held --fields "$BACKLOG_FIELDS" 2>&1); then
-    err=$held
-  elif ! blocked=$("$FM_QUEUE_CLI" list --file "$path" --state queued --blocked --fields "$BACKLOG_FIELDS" 2>&1); then
-    err=$blocked
-  elif ! ready=$("$FM_QUEUE_CLI" ready --file "$path" 2>&1); then
-    err=$ready
-  else
+  local path=$1 groups
+  if groups=$("$FM_QUEUE_CLI" startup-groups --file "$path" --fields "$BACKLOG_FIELDS" 2>&1); then
+    groups=$(printf '%s\n' "$groups" | fm_hold_reason_decode_stream)
     printf 'compact backlog listing (tasks-axi; done rows omitted; every in-flight, held, and blocked row shown in full; ready queued bounded to %s; task bodies omitted)\n' \
       "$QUEUED_LIMIT"
     printf '\nin flight:\n'
-    printf '%s\n' "$in_flight" | fm_hold_reason_decode_stream | strip_axi_help
+    startup_group "$groups" 1
     printf '\nheld (including parked ideas and outcomes; an in-flight item that is also held appears in both groups):\n'
-    printf '%s\n' "$held" | fm_hold_reason_decode_stream | strip_axi_help
+    startup_group "$groups" 2
     printf '\nblocked queued:\n'
-    printf '%s\n' "$blocked" | fm_hold_reason_decode_stream | strip_axi_help
+    startup_group "$groups" 3
     printf '\nready queued (candidates; reconcile accepted scope and worker ownership):\n'
-    print_ready_queued_bounded "$ready"
+    print_ready_queued_bounded "$(startup_group "$groups" 4)"
     return 0
   fi
   printf 'tasks-axi compact listing failed; falling back to title-line rendering.\n'
-  printf '%s\n' "$err"
+  printf '%s\n' "$groups"
   print_backlog_manual_compact "$path" "fallback"
 }
 

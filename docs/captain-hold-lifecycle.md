@@ -50,7 +50,7 @@ It works in this order:
 
 1. It uses an existing task, or creates one when nothing exists to hold.
 2. It records the task's UTC hold-set timestamp as the leading line of the task body.
-3. When `--origin` is supplied, it records the origin on the task, replacing any previous association.
+3. When `--origin` is supplied, it records the origin on the task, replacing any previous association and first naming a replaced origin and its recorded inventory on stderr.
 4. It invokes the native queue's hold operation.
 5. It verifies the hold and timestamp.
 
@@ -108,7 +108,7 @@ A review without a task record can complete against the surviving report and dur
 Before recording completion, `complete` verifies every listed task against the native queue.
 The origin is never its own inventory entry, so a hold that failed cannot be vouched for by the origin row.
 For a historical inventory that names its own origin, hold a separate captain task with `--origin`, replace only the invalid entry in the final `decision_keys=` line of the origin metadata with that task id while preserving all other entries, and re-run `complete`.
-An entry whose recorded origin differs from the one being completed is refused.
+An entry whose recorded origin differs from the one being completed is refused, naming both origins and the inventory recorded for each.
 An entry with no recorded origin, such as a hold made before origins were recorded or without `--origin`, is accepted on the durability check alone and named in the output.
 
 With a non-empty inventory, `complete` appends a `captain-held [key=<key>]` transfer event for every still-open keyed status decision.
@@ -374,9 +374,9 @@ Three legacy inputs are resolved in place:
 - A channel key that names no task resolves the same way when the source's binding carries a concrete legacy origin.
 - Resolution records written by the old script are recognized wherever a record is read.
 
-### Legacy ids on the Beads backend
+### Unsupported storage
 
-The old Beads migration helpers are unreachable through the native queue's backend resolver.
+An id that resolves to no task on an unsupported backend is refused with the backend resolver's diagnostic, never reported as an absent task.
 See [existing-home compatibility and activation](queue.md#existing-homes-and-reversibility) before handling a home whose legacy identities live in another adapter.
 
 ## Verification record
@@ -442,10 +442,10 @@ Both paths use the native queue's [shown-field decoder](../bin/fm-tasks-axi-lib.
 
 The second case checks the stored bytes after cleanup rewrites a retained body, with separate fixtures for an accented character and a bare body ending in Unicode whitespace.
 
-### Markdown-to-beads migration family
+### Unsupported-adapter refusal
 
-The retained migration fixtures skip under the native backend and provide no current Beads compatibility evidence.
-`tests/fm-backlog-atomicity.test.sh` and `tests/fm-queue.test.sh` cover unsupported-adapter refusal instead.
+`hold`, `verify`, and `answers` refuse an unsupported adapter without changing the backlog.
+`tests/fm-backlog-atomicity.test.sh` and `tests/fm-queue.test.sh` cover the same refusal in the transition library and the queue.
 
 ### Reconcile coverage
 

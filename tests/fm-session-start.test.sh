@@ -95,10 +95,9 @@ SH
 }
 
 # make_fake_tasks_axi_compact <fakebin>: a tasks-axi boundary that answers the
-# four group filters the startup listing composes (in-flight, held, blocked
-# queued, and the dispatchable ready set) and REFUSES anything the recovery
-# listing must never ask for: a body field, an unfiltered whole-backlog listing,
-# or done rows. FM_FAKE_TASKS_AXI_READY sizes the ready set so the queued bound
+# one grouped read the startup listing makes (in-flight, held, blocked queued,
+# and the dispatchable ready set) and REFUSES a body field or any other listing.
+# FM_FAKE_TASKS_AXI_READY sizes the ready set so the queued bound
 # can be driven past its limit.
 make_fake_tasks_axi_compact() {
   local fakebin=$1
@@ -114,12 +113,7 @@ require_file() {
   exit 9
 }
 task_header() {
-  printf 'count: %s\n' "$1"
   printf 'tasks[%s]{id,state,kind,repo,title,blocked_by,hold_kind,hold_reason}:\n' "$1"
-}
-list_help() {
-  printf 'help[1]:\n'
-  printf '%s\n' '  - Run `tasks-axi show <id> --full` for full notes on a task'
 }
 case "${1:-}" in
   --version|-v|-V)
@@ -138,21 +132,7 @@ case "${1:-}" in
       exit 0
     fi
     ;;
-  ready)
-    require_file "$@"
-    printf 'count: %s\n' "$ready_count"
-    printf 'ready[%s]{id,state,kind,repo,title}:\n' "$ready_count"
-    i=1
-    while [ "$i" -le "$ready_count" ]; do
-      printf '  ready-%s,queued,ship,firstmate,Ready item %s\n' "$i" "$i"
-      i=$((i + 1))
-    done
-    printf 'ready_public_followups: 0 delivery-ready obligations\n'
-    printf 'help[1]:\n'
-    printf '%s\n' '  - Run `tasks-axi start <id>` to dispatch one of these'
-    exit 0
-    ;;
-  list)
+  startup-groups)
     case "$*" in
       *'--fields '*'body'*|*'--fields='*'body'*)
         printf '%s\n' 'unexpected body field requested' >&2
@@ -160,29 +140,19 @@ case "${1:-}" in
         ;;
     esac
     require_file "$@"
-    case "$*" in
-      *'--state done'*)
-        printf '%s\n' 'startup recovery must never list done rows' >&2
-        exit 9
-        ;;
-      *'--state in_flight'*)
-        task_header 1
-        printf '%s\n' '  compact-startup,in_flight,ship,firstmate,Compact startup digest,none,captain,captain choice pending'
-        ;;
-      *'--state held'*)
-        task_header 1
-        printf '%s\n' '  held-queued,queued,ship,firstmate,Held queued work,none,captain,captain choice pending'
-        ;;
-      *'--state queued'*'--blocked'*)
-        task_header 1
-        printf '%s\n' '  blocked-followup,queued,scout,firstmate,Follow compact startup,compact-startup,"-","-"'
-        ;;
-      *)
-        printf '%s\n' 'startup recovery must not request an unfiltered whole-backlog listing' >&2
-        exit 9
-        ;;
-    esac
-    list_help
+    task_header 1
+    printf '%s\n' '  compact-startup,in_flight,ship,firstmate,Compact startup digest,none,captain,captain choice pending'
+    task_header 1
+    printf '%s\n' '  held-queued,queued,ship,firstmate,Held queued work,none,captain,captain choice pending'
+    task_header 1
+    printf '%s\n' '  blocked-followup,queued,scout,firstmate,Follow compact startup,compact-startup,"-","-"'
+    printf 'ready[%s]{id,state,kind,repo,title}:\n' "$ready_count"
+    i=1
+    while [ "$i" -le "$ready_count" ]; do
+      printf '  ready-%s,queued,ship,firstmate,Ready item %s\n' "$i" "$i"
+      i=$((i + 1))
+    done
+    printf 'ready_public_followups: 0 delivery-ready obligations\n'
     exit 0
     ;;
 esac
@@ -1355,7 +1325,7 @@ EOF
   probes=$(grep -c -- 'update --help' "$log" || true)
   [ "$probes" -eq 0 ] \
     || fail "native startup probed external update features: $(cat "$log")"
-  assert_grep 'ready --file' "$log" "the backlog listing never ran, so the verdict was not actually reused"
+  assert_grep 'startup-groups --file' "$log" "the backlog listing never ran, so the verdict was not actually reused"
   pass "session start: native queue reads run without external compatibility probes"
 }
 
@@ -1429,21 +1399,10 @@ EOF
     "compact digest omitted the full-body lookup pointer"
   assert_contains "$out" "ready_public_followups: 0 delivery-ready obligations" \
     "the composed listing dropped a real signal from the dispatchable set"
-  # One section pointer, not one repeated help block per composed group.
-  assert_not_contains "$out" "help[1]:" \
-    "the composed listing repeated tasks-axi's per-group help block"
-
-  # The fake refuses a body field, an unfiltered listing, and a done listing, so
-  # a clean render already proves those were never asked for; pin the group
-  # filters the listing is built from.
-  assert_grep "--state in_flight --fields blocked_by,hold_kind,hold_reason" "$log" \
-    "session start did not ask tasks-axi for the in-flight group"
-  assert_grep "--state held --fields blocked_by,hold_kind,hold_reason" "$log" \
-    "session start did not ask tasks-axi for the held group"
-  assert_grep "--state queued --blocked --fields blocked_by,hold_kind,hold_reason" "$log" \
-    "session start did not ask tasks-axi for the blocked queued group"
-  assert_grep "ready --file $home/data/backlog.md" "$log" \
-    "session start did not ask tasks-axi for the dispatchable queued set"
+  [ "$(grep -Ec '^(startup-groups|list|ready|snapshot)( |$)' "$log")" -eq 1 ] \
+    || fail "the backlog listing read the queue more than once: $(cat "$log")"
+  assert_grep "startup-groups --file $home/data/backlog.md --fields blocked_by,hold_kind,hold_reason" "$log" \
+    "session start did not make the one grouped queue read"
 
   pass "compatible tasks-axi backlog rendering drops done rows and keeps every in-flight, held, and blocked row"
 }

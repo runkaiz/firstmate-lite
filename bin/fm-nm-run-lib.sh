@@ -20,18 +20,24 @@
 # `no-mistakes "$@"` specialization. The bounded
 # form preserves stdout, stderr, and exit status; the checked form discards
 # stderr, while fm_nm_run keeps the fail-open query contract for read-only callers.
+#
+# bin/fm-timeout-lib.sh owns which mechanism this host has and the perl watchdog.
+# The timeout/gtimeout arm stays in the foreground here because fm_run_timed
+# backgrounds that runner, which would detach the stdin callers feed their
+# command. A host with no mechanism is refused with 1 rather than using
+# fm_run_timed's bash fallback, which backgrounds the command too.
+if ! command -v fm_run_timed >/dev/null 2>&1; then
+  # shellcheck source=bin/fm-timeout-lib.sh
+  . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-timeout-lib.sh"
+fi
 fm_nm_bounded() {  # <dir> <timeout_secs> <command> <args...>
-  local dir=$1 timeout_secs=$2 have_timeout=none
+  local dir=$1 timeout_secs=$2 mechanism
   shift 2
-  if command -v timeout >/dev/null 2>&1; then have_timeout=timeout
-  elif command -v gtimeout >/dev/null 2>&1; then have_timeout=gtimeout
-  elif command -v perl >/dev/null 2>&1; then have_timeout=perl
-  fi
-  case "$have_timeout" in
-    timeout)  ( cd "$dir" && timeout "$timeout_secs" "$@" ) ;;
-    gtimeout) ( cd "$dir" && gtimeout "$timeout_secs" "$@" ) ;;
-    perl)     ( cd "$dir" && perl -e 'my $t = shift; my $pid = fork; die "fork failed" unless defined $pid; if (!$pid) { setpgrp(0, 0); exec @ARGV } local $SIG{ALRM} = sub { kill "TERM", -$pid; select undef, undef, undef, 0.2; kill "KILL", -$pid; exit 124 }; alarm $t; waitpid $pid, 0; exit($? >> 8)' "$timeout_secs" "$@" ) ;;
-    *)        return 1 ;;
+  mechanism=$(fm_timeout_mechanism)
+  case "$mechanism" in
+    timeout|gtimeout) ( cd "$dir" && "$mechanism" "$timeout_secs" "$@" ) ;;
+    perl)             ( cd "$dir" && fm_run_timed "$timeout_secs" "$@" ) ;;
+    *)                return 1 ;;
   esac
 }
 

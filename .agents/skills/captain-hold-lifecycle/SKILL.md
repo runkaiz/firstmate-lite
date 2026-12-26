@@ -27,6 +27,9 @@ A completed investigation and an ended visual review use this same owner and com
 For Lavish reviews, use `bin/fm-review-page.sh` to open or poll with concise output, and consult its `--help` for the invocation.
 Read each poll result in full and stop polling if it reports that the session ended, including when final feedback arrived with the end.
 Run the command in the originating work's authoritative `FM_HOME`; a question already held anywhere is never re-registered as a second row.
+The scout alone makes the initial registration of its report's calls, before it reports done; firstmate runs `bin/fm-captain-hold.sh verify <origin-id>` and reuses the ids it prints.
+Firstmate registers a call only when no printed task carries that question, such as one first exposed by a later visual review, or when the scout can no longer finish its own registration.
+Compare the questions themselves: matching prose or answers never make two independent decisions one row.
 Do not close a captain-held task merely because the originating investigation completed, its report was archived, its visual review ended, or its task was torn down.
 Holding the work item the question gates is safe for exactly that reason: cleanup keeps such a row open with the finished work's deliverable recorded and returns it to the queue, so it still reads as the captain's own call.
 Only `answer` with the captain's words or an evidence-backed `reconcile close` may resolve it.
@@ -61,8 +64,8 @@ The absence of a routed work item is not a divergence and the guard never requir
 ## Operating sequence
 
 1. Use [scout completion's report-reading procedure](../scout-completion/SKILL.md) for investigation results and complete the visual review before declaring either complete.
-2. Inventory only genuine unresolved choices that require the captain, and find the task each one gates.
-3. Hold that task - or create one captain-held task for the review's open questions - with a concise reason carrying the question and options.
+2. Inventory only genuine unresolved choices that require the captain; as firstmate, start from the ids `verify` prints for the origin.
+3. For a choice no registered task carries, hold the task it gates - or create one captain-held task for the review's open questions - with a concise reason carrying the question and options.
 4. Run `complete` with the full captain-held inventory for that review pass.
 5. Relay the choices to the captain as decisions from Ahoy's Needs you section under `AGENTS.md` section 9; do not use the word hold in captain chat.
 6. Close each call only through `answer` (or a channel that feeds `answers`), close a source-requested moot call through evidence-backed `reconcile close`, record a still-active reconciliation through `reconcile note`, use `--until` or `--when` when the captain defers it, or confirm a channel already closed it.

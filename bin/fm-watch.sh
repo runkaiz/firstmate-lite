@@ -510,7 +510,7 @@ clear_write_tracking() {  # <window-key>
 # re-report on every poll.
 # Returns 0 when it has handled the window, 1 when there is nothing to report.
 wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallback-id> <task> [agent-state]
-  local win=$1 since_file=$2 label=$3 age=$4 hash=$5 task=$6 key marker agent_state=${7:-} detail reason gen id verdict
+  local win=$1 since_file=$2 label=$3 age=$4 hash=$5 task=$6 key marker agent_state=${7:-} detail reason gen id verdict reported
   key=$(window_key "$win")
   marker="$STATE/.dead-reported-$key"
   if [ -z "$agent_state" ]; then
@@ -528,7 +528,12 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallba
   fi
   verdict=$agent_state
   [ "$(window_backend "$win")" != herdr ] || verdict=gone
-  if [ "$(cat "$marker" 2>/dev/null || true)" = "$verdict $id" ]; then
+  reported=$(cat "$marker" 2>/dev/null || true)
+  # The marker also records that the first repeat was logged, so later polls of
+  # the same dead agent add no further log lines.
+  [ "$reported" != "$verdict $id logged" ] || return 0
+  if [ "$reported" = "$verdict $id" ]; then
+    printf '%s %s logged' "$verdict" "$id" > "$marker"
     triage_log "absorbed $label (agent $agent_state, already reported once, idle ${age}s): $win"
     return 0
   fi
@@ -570,7 +575,9 @@ stopped_finished_endpoint() {  # <task>
 # clock, a token counter) cannot keep resetting the cadence the way a hash-tied
 # timer would. The bounded re-surface itself is the shared resurface_absorbed
 # above, throttled by this window's own .paused-resurfaced-<key> marker. Flags
-# the key paused.
+# the key paused in .paused-<key>, whose content names the absorb last logged, so
+# the triage log gains a line when the declaration, its state, or its recheck
+# changes rather than on every poll.
 #
 # The recheck distinguishes the declared dependency from a captain decision:
 # the legacy external-wait wording for paused: (bin/fm-classify-lib.sh), and the
@@ -578,9 +585,10 @@ stopped_finished_endpoint() {  # <task>
 # wording; a caller that reached the bounded cadence off pause tracking alone, with
 # no declaring verb left on the log, keeps the external-wait wording it always had.
 handle_paused_stale() {  # <window> <task>
-  local win=$1 task=$2 key statusf mtime age detail reason declaration last until now min_age
+  local win=$1 task=$2 key statusf mtime age detail reason declaration last until now min_age throttle
   key=$(window_key "$win")
-  : > "$STATE/.paused-$key"
+  throttle="$STATE/.paused-resurfaced-$key"
+  [ -e "$STATE/.paused-$key" ] || : > "$STATE/.paused-$key"
   statusf="$STATE/$task.status"
   mtime=$(stat_mtime "$statusf")
   case "$mtime" in ''|*[!0-9]*) mtime=$(date +%s) ;; esac
@@ -594,7 +602,8 @@ handle_paused_stale() {  # <window> <task>
     reason="captain-held ${age}s, awaiting the captain - verified hold transfer, rechecked on a long cadence not a wedge; answer the held decision or release the hold"
   elif until=$(status_paused_until "$last"); then
     if [ "$now" -lt "$until" ] && [ "$age" -lt "$PAUSE_RESURFACE_SECS" ]; then
-      triage_log "absorbed stale (paused until $(( until - now ))s from now, declared time not reached): $win"
+      log_paused_absorb "$key" "$declaration not-reached" \
+        "absorbed stale (paused until $(( until - now ))s from now, declared time not reached): $win"
       return 0
     elif [ "$now" -lt "$until" ]; then
       detail="paused, declared time beyond recheck cadence"
@@ -611,8 +620,16 @@ handle_paused_stale() {  # <window> <task>
     detail="paused, awaiting external"
     reason="paused ${age}s, awaiting external - declared pause, rechecked on a long cadence not a wedge; confirm the wait still holds"
   fi
-  resurface_absorbed "$win" "$STATE/.paused-resurfaced-$key" "$age" "stale: $win ($reason)" "$declaration" "$min_age"
-  triage_log "absorbed stale ($detail, age ${age}s): $win"
+  resurface_absorbed "$win" "$throttle" "$age" "stale: $win ($reason)" "$declaration" "$min_age"
+  log_paused_absorb "$key" "$declaration $detail $(stat_mtime "$throttle" 2>/dev/null || true)" \
+    "absorbed stale ($detail, age ${age}s): $win"
+}
+
+log_paused_absorb() {  # <window-key> <absorb-state> <message>
+  local marker="$STATE/.paused-$1"
+  [ "$(cat "$marker" 2>/dev/null || true)" != "$2" ] || return 0
+  printf '%s' "$2" > "$marker"
+  triage_log "$3"
 }
 
 clear_pause_state() {  # <window-key>
