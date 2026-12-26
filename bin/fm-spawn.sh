@@ -27,8 +27,8 @@
 #   placeholders, an empty Task, an incomplete pair of Task subsections, or a
 #   `## Captain's intent` line opening with a Captain label or address.
 #   Every ship or scout spawn renders `launch-brief.md`; for a no-mistakes ship
-#   it also carries the current `--intent` contract and the extracted captain
-#   intent. A legacy mixed Task is accepted there only under bin/fm-dod-lib.sh's
+#   it also carries the current `--intent` contract, with the captain words
+#   extracted only from a legacy mixed Task. A legacy mixed Task is accepted there only under bin/fm-dod-lib.sh's
 #   provenance-marking rules; unmarked legacy Tasks stop for migration rather
 #   than becoming intent. That library owns the parsing and intent rules. When
 #   the explicit mode carries less rigor than the project's standing posture, a
@@ -57,7 +57,10 @@
 #   nothing changes.
 #   Ship/scout launches always put fm-dod-lib.sh's current worker role scope
 #   first in the private launch-brief overlay, including the exact task-owned
-#   steering inbox. This never rewrites a project's instruction files.
+#   steering inbox, followed by only the selected harness's wait procedure and,
+#   for a no-mistakes ship, its pipeline drive rule. The brief follows with only
+#   the latest automatic rotation pointer (bin/fm-control-lib.sh).
+#   This never rewrites a project's instruction files.
 #   On spawn and relaunch, Firstmate-specific guidance requires confirmed
 #   Firstmate lineage from fm_role_self_repo.
 #   See test_spawn_scopes_worker_roles_with_unknown_lineage in tests/fm-task-delivery.test.sh.
@@ -1956,9 +1959,8 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
     exit 1
   fi
   if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
-    if fm_brief_task_heading_present "$BRIEF" "## Captain's intent"; then
-      CAPTAIN_INTENT=$(fm_brief_task_heading_body "$BRIEF" "## Captain's intent")
-    else
+    CAPTAIN_INTENT=
+    if ! fm_brief_task_heading_present "$BRIEF" "## Captain's intent"; then
       LEGACY_TASK_BODY=$(fm_brief_heading_body "$BRIEF" "# Task")
       CAPTAIN_INTENT=$(fm_brief_marked_captain_words "$LEGACY_TASK_BODY")
       if [ -z "$(printf '%s' "$CAPTAIN_INTENT" | tr -d '[:space:]')" ]; then
@@ -1990,14 +1992,23 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   BRIEF="$DATA/$ID/launch-brief.md"
   BRIEF_TMP="$DATA/$ID/.launch-brief.md.${BASHPID:-$$}"
   SELF_REPO_ROOT=
+  PIPELINE_WORKER=0
+  if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
+    PIPELINE_WORKER=1
+  fi
   if fm_role_self_repo "$PROJ_ABS" "$FM_ROOT"; then
     SELF_REPO_ROOT=$FM_ROOT
   fi
   {
     fm_brief_worker_role "$STATE" "$ID" "$SELF_REPO_ROOT" &&
       printf '\nBrowser tools (%s): %s\n\n' "$HARNESS" "$BROWSER_MCP_INSTRUCTION" &&
-      cat "$SOURCE_BRIEF" &&
-      if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
+      fm_worker_wait_block "$HARNESS" &&
+      if [ "$PIPELINE_WORKER" = 1 ]; then
+        printf '\n' && fm_worker_drive_block "$HARNESS"
+      fi &&
+      printf '\n' &&
+      fm_control_render_brief "$SOURCE_BRIEF" "$ID" "$PIPELINE_WORKER" &&
+      if [ "$PIPELINE_WORKER" = 1 ]; then
         fm_brief_intent_overlay "$CAPTAIN_INTENT"
       fi
   } >"$BRIEF_TMP" || {

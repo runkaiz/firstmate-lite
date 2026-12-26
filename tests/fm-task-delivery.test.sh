@@ -62,6 +62,17 @@ fill_brief_subsections() {  # <file> <intent> <spec>
   printf '%s\n' "$content" > "$file"
 }
 
+# The words a structured no-mistakes launch authorizes for --intent: its closing
+# contract must select the Task subsection, whose words appear only there.
+launch_intent() {  # <launch-brief>
+  # shellcheck disable=SC2016 # Match literal Markdown backticks.
+  assert_grep "Use as \`--intent\` the whole body of \`## Captain's intent\` under \`# Task\`" "$1" \
+    "the launch does not select the Captain's intent subsection"
+  assert_no_grep '## Captain intent authorized for --intent' "$1" "the launch repeats the Captain's intent"
+  # shellcheck source=bin/fm-brief-heading-lib.sh
+  (. "$ROOT/bin/fm-brief-heading-lib.sh" && fm_brief_task_heading_body "$1" "## Captain's intent")
+}
+
 run_spawn() {  # <home> <fakebin> <spawn-args...>
   local home=$1 fakebin=$2
   shift 2
@@ -374,6 +385,9 @@ STUB
       || fail "$mode: promoted worker did not receive the machine-readable delivery contract"
     assert_grep "# Definition of done" "$payload" \
       "$mode: promoted worker did not receive a Definition of done"
+    assert_no_grep '# Waiting' "$payload" "$mode: promotion repeated the general wait procedure"
+    assert_no_grep 'use only the general wait procedure for your current runtime' "$payload" \
+      "$mode: promotion repeated already delivered general wait guidance"
     assert_grep "pwd -P" "$payload" \
       "$mode: promoted worker was not told to verify its physical worktree"
     assert_grep "git rev-parse --show-toplevel" "$payload" \
@@ -423,6 +437,11 @@ STUB
     "promoted no-mistakes worker did not receive the --yes prohibition"
   assert_grep "It is banned fleet-wide" "$payload" \
     "promoted no-mistakes worker did not receive the fleet-wide ban wording"
+
+  grep -qx '# Pipeline drive calls' "$payload" \
+    || fail "promoted no-mistakes worker did not receive its runtime's drive rule"
+  assert_grep 'pipeline drive and recovery instructions below supersede all earlier wait instructions' "$payload" \
+    "promoted worker was not told which wait procedures take precedence"
 
   payload="$TMP_ROOT/promote-dod/payload-promote-dod-direct-pr"
   assert_grep "supersede the scout delivery rules and report-based Definition of done" "$payload" \
@@ -709,11 +728,9 @@ EOF
   out=$(run_spawn "$home" "$fakebin" "$id" "$proj" claude --mode no-mistakes --yolo off)
   assert_present "$home/data/$id/launch-brief.md" \
     "migrated subsection brief did not receive the current launch contract"
-  authorized=$(awk '$0 == "## Captain intent authorized for --intent" { emit=1; next } emit && /^$/ { exit } emit { print }' "$home/data/$id/launch-brief.md")
-  assert_contains "$authorized" "Fix the migrated dispatch boundary." \
-    "migrated launch contract omitted Captain's intent"
-  assert_not_contains "$authorized" "Preserve the existing compatibility path." \
-    "migrated launch contract included Firstmate spec in intent"
+  authorized=$(launch_intent "$home/data/$id/launch-brief.md")
+  [ "$authorized" = "Fix the migrated dispatch boundary." ] \
+    || fail "migrated launch contract did not select exactly Captain's intent: $authorized"
   assert_grep "supersedes every earlier brief instruction about constructing \`--intent\`" \
     "$home/data/$id/launch-brief.md" \
     "migrated launch contract did not supersede its stale mixed-Task DoD"
@@ -943,7 +960,7 @@ EOF
   fill_brief_subsections "$home/data/$id/brief.md" "$words" 'This build constraint must not become intent.'
   out=$(run_spawn "$home" "$fakebin" "$id" "$proj" claude --mode no-mistakes --yolo off)
   assert_present "$home/data/$id/launch-brief.md" "plain intent was not serialized"
-  authorized=$(awk '$0 == "## Captain intent authorized for --intent" { emit=1; next } emit { print }' "$home/data/$id/launch-brief.md")
+  authorized=$(launch_intent "$home/data/$id/launch-brief.md")
   [ "$authorized" = "$words" ] || fail "authorized --intent must contain exactly the request, without headings, address, or contract prose: $authorized"
 
   # The request itself may discuss an address spelling. It is data, not an
@@ -954,7 +971,7 @@ EOF
   printf '# Task\n## Captain'"'"'s intent\n%s\n\n## Firstmate spec\nDo not paraphrase.\n\n# Definition of done\nDelivery contract: mode=no-mistakes\n' "$words" > "$home/data/intent-literal/brief.md"
   out=$(run_spawn "$home" "$fakebin" intent-literal "$proj" claude --mode no-mistakes --yolo off)
   assert_not_contains "$out" "operator-address line" "labels mentioned mid-line were refused as address"
-  authorized=$(awk '$0 == "## Captain intent authorized for --intent" { emit=1; next } emit { print }' "$home/data/intent-literal/launch-brief.md")
+  authorized=$(launch_intent "$home/data/intent-literal/launch-brief.md")
   [ "$authorized" = "$words" ] || fail "literal words in the request were scrubbed"
 
   # A body line that opens with operator address is refused, never rewritten.
@@ -1061,6 +1078,68 @@ EOF
   done
   cmp -s "$ROOT/AGENTS.md" "$home/AGENTS.md" || fail "worker spawn changed the primary contract"
   pass "fm-spawn: every legacy worker receives scoped role instructions without changing project or primary instructions"
+}
+
+# The whole launch a worker reads, for every kind and with this home's waiting
+# and proactive flags on: the brief defers waits, inbox, and browser text to the
+# launch, so the launch must carry each exactly once, for its own runtime only.
+# The ceilings are each launch's own text (task words excluded, home paths one
+# character); a rise needs a deliberate change here after looking for text to
+# tighten.
+# shellcheck disable=SC2016 # Literal Markdown backticks.
+test_launch_overlay_is_complete_and_within_budget() {
+  local rec home proj fakebin kind harness budget id launch text size count
+  rec=$(make_home launch-budget)
+  IFS='|' read -r home proj fakebin <<< "$rec"
+  : > "$home/config/wait-no-turns"
+  printf 'on\n' > "$home/config/proactive"
+  while read -r kind harness budget; do
+    id="launch-$kind-$harness"
+    if [ "$kind" = scout ]; then set -- --scout; else set -- --mode "$kind"; fi
+    FM_HOME="$home" "$BRIEF" "$id" proj "$@" >/dev/null || fail "$kind: scaffold failed"
+    fill_brief_subsections "$home/data/$id/brief.md" 'KEEP-INTENT' 'KEEP-SPEC'
+    [ "$kind" = scout ] || set -- "$@" --yolo off
+    run_spawn "$home" "$fakebin" "$id" "$proj" "$harness" "$@" >/dev/null
+    launch="$home/data/$id/launch-brief.md"
+    assert_present "$launch" "$kind $harness: no launch was rendered"
+    for text in KEEP-INTENT KEEP-SPEC '# Waiting' '# Rules' '# Definition of done' 'HARD SAFETY GATE' \
+      "$home/state/$id.inbox" 'handled/NNN.msg.read' 'handle its `*.msg` files in numeric order' \
+      'fixed heading `## Summary`' 'Never stop, restart, or update the `no-mistakes` daemon' \
+      'never create, remove, prune, move, or reassign a worktree' "$home/state/$id.status" \
+      'Browser tools (' 'without waiting for a human'; do
+      count=$(grep -cF -- "$text" "$launch")
+      [ "$count" -ge 1 ] || fail "$kind $harness: launch lost: $text"
+    done
+    for text in KEEP-INTENT KEEP-SPEC '# Waiting' 'in numeric order' 'autonomous worker agent'; do
+      count=$(grep -F -- "$text" "$launch" | grep -vcF 'For non-pipeline waits, follow')
+      [ "$count" = 1 ] || fail "$kind $harness: launch states $count times: $text"
+    done
+    if [ "$harness" = claude ]; then
+      assert_no_grep 'write_stdin' "$launch" "$kind: a Claude launch carries Codex wait text"
+    else
+      assert_no_grep 'run_in_background' "$launch" "$kind: a Codex launch carries Claude wait text"
+    fi
+    if [ "$kind" = no-mistakes ]; then
+      grep -qx '# Pipeline drive calls' "$launch" || fail "$harness: the pipeline launch lost its drive rule"
+    else
+      assert_no_grep '# Pipeline drive calls' "$launch" "$kind: a launch without a pipeline carries its drive rule"
+      assert_no_grep 'axi run' "$launch" "$kind: a launch without a pipeline carries pipeline recovery"
+    fi
+    text=$(cat "$launch")
+    text=${text//"$home"/H}
+    text=${text//"$ROOT"/R}
+    size=$(printf '%s\n' "$text" | wc -c | tr -d ' ')
+    printf '# launch size: %s %s %s bytes\n' "$kind" "$harness" "$size"
+    [ "$size" -le "$budget" ] || fail "$kind $harness launch is $size bytes, over its $budget-byte budget"
+  done <<'ROWS'
+no-mistakes claude 16250
+no-mistakes codex 16150
+direct-PR claude 10700
+local-only claude 10400
+scout claude 8900
+scout codex 8900
+ROWS
+  pass "fm-spawn: each launch carries its safety contract once, for its own runtime, within budget"
 }
 
 test_spawn_scopes_worker_roles_with_unknown_lineage() {
@@ -1266,6 +1345,7 @@ EOF
 test_authorized_intent_keeps_words_without_composed_address
 test_spawn_refreshes_legacy_worker_roles
 test_spawn_scopes_worker_roles_with_unknown_lineage
+test_launch_overlay_is_complete_and_within_budget
 
 # --branch-prefix never touches the default "<mode> <yolo>" output (order- and
 # presence-independent), defaults an unregistered/plain project to the legacy

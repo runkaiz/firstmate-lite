@@ -28,9 +28,11 @@
 #         parked gate, or a blocked, paused, or failed state. Escalates once
 #         when the adapter's relaunch would resume the bound conversation
 #         (fm_control_relaunch_resume_binding), since only a fresh session rotates.
-#         Otherwise sends the standard handoff steer through bin/fm-send.sh with
-#         notes at data/<task-id>/rotation-notes-<seq>.md (the next unused seq)
-#         and records the exact inbox message it created.
+#         Otherwise sends the standard handoff steer through bin/fm-send.sh and
+#         records the exact inbox message it created. The steer asks for one
+#         compact, self-contained checkpoint of about 2 KB at
+#         data/<task-id>/rotation-notes-<seq>.md (the next unused seq); earlier
+#         notes stay on disk for lookup, never as required reading.
 # ready   The worker reported `context rotation ready`. A report stamped before
 #         the current session started is ignored. Otherwise verifies the sent
 #         handoff: non-empty notes, handled/<msg> and handled/<msg>.read
@@ -190,7 +192,7 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   [ "$gen" != legacy ] || expected_gen=''
   out=$(FM_HOME="$FM_HOME" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" FM_SEND_IDEMPOTENT=0 FM_SEND_PRINT_INBOX_RECORD=1 \
     "$SEND_BIN" "$task" \
-    "Context rotation handoff ($percent% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write concise resume notes at $notes covering findings, decisions, current git state, and exact next steps. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
+    "Context rotation handoff ($percent% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write one compact, self-contained resume checkpoint at $notes. Aim for about 2 KB, going over only for detail that would be unsafe to lose. Cover the branch and HEAD, dirty files, critical decisions and mid-task instructions still in force, open decisions or gates, test evidence (commands and results), owned resources and any active validation run, and the exact next action. Restate what still matters from earlier rotation notes instead of telling your replacement to read them; they stay on disk, so cite one by path only for optional detail. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
   rc=$?
   [ -f "$meta" ] && [ "$(task_generation "$meta")" = "$gen" ] || return 0
   if [ "$rc" -ne 0 ]; then
@@ -256,7 +258,7 @@ relaunch_ready() {  # <task> <generation>
   busy_gen=$(fm_busy_current_gen "$STATE" "$task") || busy_gen=-
   out=$(FM_HOME="$FM_HOME" FM_CONTROL_ROTATION_GENERATION="$gen" \
     "$CONTROL_BIN" "$task" relaunch \
-    --note "Context rotation $r_seq: read $notes first and continue from its next step." 2>&1)
+    --note "Context rotation $r_seq: read $notes first and continue from its next action. Open earlier rotation notes only for a detail it points to." 2>&1)
   rc=$?
   [ "$rc" -ne "$FM_CONTROL_ROTATION_DEFERRED_EXIT" ] || return 0
   if [ "$rc" -ne 0 ]; then

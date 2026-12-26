@@ -121,7 +121,7 @@ obey_handoff() {  # <case-dir>
 }
 
 test_start_sends_once_and_records() {
-  local dir out out2 msg
+  local dir out out2 msg want
   dir=$(make_rotate_case start-once)
   printf 'old\n' > "$dir/home/data/t1/rotation-notes-1.md"
   printf 'old\n' > "$dir/home/data/t1/rotation-notes-2.md"
@@ -132,6 +132,12 @@ test_start_sends_once_and_records() {
     || fail "the steer did not name the next unused notes path: $(cat "$dir/send.log")"
   grep -F "working [at=<epoch>]: context rotation ready" "$dir/send.log" >/dev/null \
     || fail "the steer did not give the readiness report line"
+  for want in 'self-contained resume checkpoint' 'about 2 KB' 'unsafe to lose' HEAD 'dirty files' \
+    'mid-task instructions still in force' 'open decisions or gates' 'test evidence' 'owned resources' \
+    'active validation run' 'exact next action' 'instead of telling your replacement to read them' \
+    'stop at its next gate or outcome'; do
+    grep -F "$want" "$dir/send.log" >/dev/null || fail "the steer does not ask for: $want"
+  done
   [ "$(record_field "$dir" state)" = sent ] || fail "start did not record a sent handoff: $(record_of "$dir")"
   [ "$(record_field "$dir" gen)" = "$GEN" ] || fail "the record does not name the current session"
   [ "$(record_field "$dir" seq)" = 3 ] || fail "the record does not name the notes sequence"
@@ -281,7 +287,7 @@ test_ready_relaunches_after_verifying() {
   notes="$dir/home/data/t1/rotation-notes-1.md"
   out=$(rotate "$dir" ready t1 "$((SPAWN_EPOCH + 100))") || fail "ready exited nonzero"
   [ -z "$out" ] || fail "verified readiness did not complete silently: $out"
-  [ "$(cat "$dir/control.log")" = "t1 relaunch --note Context rotation 1: read $notes first and continue from its next step." ] \
+  [ "$(cat "$dir/control.log")" = "t1 relaunch --note Context rotation 1: read $notes first and continue from its next action. Open earlier rotation notes only for a detail it points to." ] \
     || fail "ready did not relaunch with a note naming the notes: $(cat "$dir/control.log")"
   [ -z "$(record_of "$dir")" ] || fail "a completed handoff left its record behind"
   [ -s "$notes" ] || fail "the relaunch removed the resume notes"

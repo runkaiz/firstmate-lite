@@ -342,6 +342,12 @@ Captain: still fenced
   assert_equals "Preserve the real ask after the fence closes." "$words" \
     "the marker after a closed fence, or inside a longer fence, was misread"
 
+  # shellcheck disable=SC2016 # The invalid fence needs literal backticks.
+  words=$(fm_brief_marked_captain_words '```echo `date`
+[captain] Preserve the ask after the invalid opener.')
+  assert_equals "Preserve the ask after the invalid opener." "$words" \
+    "an invalid backtick opener hid authorized intent"
+
   id=promote-fenced-captain
   meta="$home/state/$id.meta"
   printf 'window=fm-%s\nkind=scout\nworktree=/tmp/wt\n' "$id" > "$meta"
@@ -516,55 +522,83 @@ test_worker_role_context_rotation_notice() {
 
 test_worker_role_context_rotation_notice
 
-test_pipeline_driving_prompt_scopes_native_waits_to_claude() {
-  local flag config output native other previous_native=''
-  for flag in absent present; do
-    config="$TMP_ROOT/native-wait-$flag/config"
-    mkdir -p "$config"
-    if [ "$flag" = present ]; then
-      : > "$config/wait-no-turns"
-    fi
-    output=$(CONFIG="$config" fm_dod_block no-mistakes native-wait-task fm/native-wait-task) \
-      || fail "$flag: no-mistakes DOD failed to render"
-    native=$(printf '%s\n' "$output" | awk '
-      /^In Claude Code, start every drive\/wait call/ { active = 1 }
-      /^For harnesses other than Claude Code:/ { active = 0 }
-      active { print }
-    ')
-    other=$(printf '%s\n' "$output" | awk '
-      /^CI-only handoff / { active = 0 }
-      active { print }
-      /^For harnesses other than Claude Code:/ { active = 1 }
-    ')
-    assert_contains "$native" "every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls" \
-      "$flag: Claude must start both drive commands natively"
-    assert_contains "$native" "End your turn and read its return on the exit wake." \
-      "$flag: Claude must wait for the native wake before handling the drive return"
-    assert_contains "$native" "Do not poll the background task, re-issue a blocking wait, or start another drive while it runs." \
-      "$flag: Claude must leave its active background drive alone until the exit wake"
-    assert_contains "$output" "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
-      "$flag: rule 4 must govern drive waits and treat reattachment as a retry"
-    assert_contains "$output" "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
-      "$flag: elapsed waits must reattach without repeating a gate response"
-    assert_contains "$output" "run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each. If rule 7 confirms daemon failure, report it and stop. Otherwise apply the CI-only handoff below when it qualifies" \
-      "$flag: drive recovery must check daemon health before the CI handoff"
-    assert_contains "$output" "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff." \
-      "$flag: an interrupted CI arm without an ownership result must stop the drive and reach Firstmate"
-    if [ -n "$previous_native" ]; then
-      assert_equals "$previous_native" "$native" "$flag: native wait guidance changed with the flag"
-    fi
-    previous_native=$native
-    if [ "$flag" = present ]; then
-      assert_contains "$other" "Use one foreground drive call at a time" "$flag: other harnesses lost foreground driving"
-    else
-      assert_contains "$other" "Always background the drive call, including reattachments" "$flag: other harnesses lost background driving or reattachment"
-    fi
-    assert_contains "$output" "When the decision comes back, feed it to the gate with \`no-mistakes axi respond\`" \
-      "$flag: native waits changed gate decision handling"
+test_pipeline_recovery_is_runtime_neutral() {
+  local output text
+  output=$(CONFIG="$TMP_ROOT/none" fm_dod_block no-mistakes drive-task fm/drive-task) \
+    || fail "no-mistakes DOD failed to render"
+  for text in \
+    "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
+    "Make every drive call as your \`# Pipeline drive calls\` instructions say." \
+    "and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each." \
+    "append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing." \
+    "A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure." \
+    "Otherwise apply the CI-only handoff below when it qualifies" \
+    "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
+    "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff." \
+    "When the decision comes back, feed it to the gate with \`no-mistakes axi respond\`"; do
+    assert_contains "$output" "$text" "pipeline contract lost: $text"
   done
-  pass "pipeline driving prompt scopes Claude native waits with and without the wait flag"
+  for text in 'Claude Code' run_in_background 'foreground drive' 'background the drive'; do
+    assert_not_contains "$output" "$text" "pipeline contract names a runtime: $text"
+  done
+  pass "the pipeline Definition of done keeps recovery and defers the drive to the launch"
 }
 
-test_pipeline_driving_prompt_scopes_native_waits_to_claude
+# shellcheck disable=SC2016 # Literal Markdown backticks.
+test_wait_and_drive_text_match_the_runtime() {
+  local flag config harness wait drive foreign
+  for flag in absent present; do
+    config="$TMP_ROOT/runtime-wait-$flag/config"
+    mkdir -p "$config"
+    [ "$flag" = absent ] || : > "$config/wait-no-turns"
+    for harness in claude claude-latest codex pi omp agy; do
+      wait=$(CONFIG="$config" fm_worker_wait_block "$harness") || fail "$harness: wait text failed"
+      drive=$(CONFIG="$config" fm_worker_drive_block "$harness") || fail "$harness: drive text failed"
+      assert_contains "$wait" 'For a non-pipeline job' "$harness: general wait instructions include pipeline calls"
+      assert_contains "$wait" 'stop the service and verify its resources are released' "$harness: lost service cleanup"
+      if [ "$flag" = present ]; then
+        assert_contains "$wait" 'end your turn at once and check nothing' "$harness: a decision wait must end the turn"
+        # shellcheck disable=SC2016 # Match literal Markdown backticks.
+        assert_contains "$wait" '`gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`' "$harness: lost external waits"
+        assert_contains "$wait" 'Never spend turns on `sleep`' "$harness: lost the sleep-poll ban"
+        assert_contains "$wait" 'Do not poll or list the inbox while waiting' "$harness: lost the inbox-poll ban"
+      else
+        assert_not_contains "$wait" 'end your turn at once' "$harness: the absent flag added no-turn waiting"
+        assert_not_contains "$wait" 'Do not poll or list the inbox' "$harness: the absent flag added the inbox line"
+      fi
+      case "$harness" in
+        claude*)
+          assert_contains "$wait" "use the Bash tool's \`run_in_background\`, declare the wait, and end your turn for the exit wake" "$harness: lost its native wait"
+          assert_contains "$wait" 'up to 600000 ms' "$harness: lost its foreground ceiling"
+          assert_contains "$wait" "background a separate readiness check and end your turn for the check's exit wake" "$harness: lost its readiness wake"
+          assert_contains "$drive" "(\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls" "$harness: lost its native drive"
+          assert_contains "$drive" 'Do not poll the background task, re-issue a blocking wait, or start another drive while it runs.' "$harness: may disturb its drive"
+          foreign='write_stdin|2700 seconds|at most 10 minutes|one blocking tool call|foreground drive|Always background' ;;
+        *)
+          assert_contains "$wait" 'use one blocking call at the longest timeout allowed' "$harness: lost its blocking wait"
+          assert_contains "$wait" 'If that wait times out, repeat it at once without text, a status append, or a check' "$harness: lost scoped silent retries"
+          if [ "$flag" = present ]; then
+            assert_contains "$drive" 'Use one foreground drive call at a time.' "$harness: lost its foreground drive"
+          else
+            assert_contains "$drive" 'Always background the drive call, including reattachments' "$harness: lost its background drive"
+          fi
+          case "$harness" in
+            codex) foreign='run_in_background|2700 seconds|600000|at most 10 minutes'
+              assert_contains "$wait" 'polls of up to 300000 ms' "codex: lost its ceiling" ;;
+            pi) foreign='run_in_background|write_stdin|600000|at most 10 minutes'
+              assert_contains "$wait" 'at most 2700 seconds' "pi: lost its ceiling" ;;
+            *) foreign='run_in_background|write_stdin|600000|2700 seconds'
+              assert_contains "$wait" 'at most 10 minutes' "$harness: lost the default ceiling" ;;
+          esac ;;
+      esac
+      ! printf '%s\n%s\n' "$wait" "$drive" | grep -qE "$foreign" \
+        || fail "$flag $harness: received another runtime's wait text"
+    done
+  done
+  pass "each runtime receives only its own wait and pipeline drive procedure"
+}
+
+test_pipeline_recovery_is_runtime_neutral
+test_wait_and_drive_text_match_the_runtime
 
 echo "all fm-dod-lib tests passed"

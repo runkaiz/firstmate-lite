@@ -196,6 +196,9 @@ control_cleanup() {
      && declare -F relaunch_rollback >/dev/null 2>&1; then
     relaunch_rollback || true
   fi
+  if [ -n "${RELAUNCH_NOTES_TMP:-}" ]; then
+    rm -f -- "$RELAUNCH_NOTES_TMP"
+  fi
   # Remove the dialog file while the lock is still held: once it is released,
   # the next lifecycle command for this task writes the same path.
   if [ -n "${FM_COMPOSER_DIALOG_SINK:-}" ]; then
@@ -701,20 +704,21 @@ do_exit() {
 # --- transactional relaunch -------------------------------------------------
 #
 # The transaction's durable record is state/<id>.control-relaunch, with the
-# prior metadata and brief preserved beside it. Every failure path runs through
-# relaunch_rollback (an EXIT trap, so a refusal raised deep inside a shared
+# prior metadata and relaunch notes preserved beside it.
+# Every failure path runs through relaunch_rollback (an EXIT trap, so a refusal raised deep inside a shared
 # helper is covered too) and leaves either the pre-relaunch durable record or a
 # concrete, named partial state - never a task whose record claims an agent
 # that is not running.
 
 JOURNAL="$STATE/$ID.control-relaunch"
 META_PRIOR="$JOURNAL.meta-prior"
-BRIEF_PRIOR="$JOURNAL.brief-prior"
+NOTES_PRIOR="$JOURNAL.notes-prior"
 NOTE_FILE="$JOURNAL.note"
 RELAUNCH_META_PUBLISHED=0
 RELAUNCH_AGENT_CONFIRMED=0
 RELAUNCH_TX=
-RELAUNCH_BRIEF=
+RELAUNCH_NOTES=
+RELAUNCH_NOTES_TMP=
 PRIOR_HARNESS=$HARNESS
 PRIOR_RECORDED_HARNESS=$RECORDED_HARNESS
 PRIOR_MODEL=
@@ -759,11 +763,9 @@ relaunch_rollback() {
   RELAUNCH_ACTIVE=0
   case "$RELAUNCH_PHASE" in
     checkpoint|noted)
-      # The old agent was never touched. Restore the instructions byte-exact so
+      # The old agent was never touched. Restore the relaunch notes byte-exact so
       # a refused relaunch leaves nothing behind.
-      if [ -n "$RELAUNCH_BRIEF" ] && [ -f "$BRIEF_PRIOR" ]; then
-        cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF" 2>/dev/null || true
-      fi
+      restore_relaunch_notes || true
       journal_write "failed:$RELAUNCH_PHASE" "rollback=instructions-restored" || true
       echo "error: relaunch of $ID was refused before its agent was touched; nothing changed" >&2
       ;;
@@ -771,11 +773,9 @@ relaunch_rollback() {
       state=$(agent_state 2>/dev/null || printf unknown)
       case "$state" in
         alive)
-          if [ -n "$RELAUNCH_BRIEF" ] && [ -f "$BRIEF_PRIOR" ]; then
-            cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF" 2>/dev/null || true
-          fi
+          restore_relaunch_notes || true
           journal_write "failed:$RELAUNCH_PHASE" "rollback=instructions-restored-agent-alive" || true
-          echo "error: relaunch of $ID failed while stopping the old agent, which is still running; its original instructions were restored" >&2
+          echo "error: relaunch of $ID failed while stopping the old agent, which is still running; its previous relaunch notes were restored" >&2
           ;;
         dead)
           journal_write "failed:$RELAUNCH_PHASE" "rollback=prior-record-kept-agent-dead" || true
@@ -784,14 +784,10 @@ relaunch_rollback() {
         *)
           # The old agent was NOT proven stopped, so no replacement is coming
           # and the agent that may still be reading these instructions is the
-          # original one. The note exists to brief a replacement; leaving it in
-          # a possibly-live agent's brief would be an unrequested edit to a
-          # running task. Restore byte-exact, exactly as the alive case does.
-          if [ -n "$RELAUNCH_BRIEF" ] && [ -f "$BRIEF_PRIOR" ]; then
-            cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF" 2>/dev/null || true
-          fi
+          # original one. Restore the previous relaunch notes, as in the alive case.
+          restore_relaunch_notes || true
           journal_write "failed:$RELAUNCH_PHASE" "rollback=instructions-restored-agent-state-$state" || true
-          echo "error: relaunch of $ID failed while stopping the old agent and its state is '$state', so it was not proven stopped; its original instructions were restored and the durable record was retained for recovery" >&2
+          echo "error: relaunch of $ID failed while stopping the old agent and its state is '$state', so it was not proven stopped; its previous relaunch notes were restored and the durable record was retained for recovery" >&2
           ;;
       esac
       ;;
@@ -816,6 +812,15 @@ relaunch_rollback() {
       ;;
   esac
   return 0
+}
+
+restore_relaunch_notes() {
+  if [ -s "$NOTES_PRIOR" ]; then
+    cp -p "$NOTES_PRIOR" "$RELAUNCH_NOTES_TMP" &&
+      mv -f -- "$RELAUNCH_NOTES_TMP" "$RELAUNCH_NOTES"
+  else
+    rm -f -- "$RELAUNCH_NOTES"
+  fi
 }
 
 resolve_relaunch_profile() {
@@ -921,29 +926,34 @@ safe_checkpoint() {
 # ship or scout, whose only record of the interrupted reasoning is the
 # conversation about to be discarded - into the instructions the replacement
 # actually reads.
+# An automatic rotation's note is marked so the launch replays only the latest
+# (bin/fm-control-lib.sh fm_control_render_brief).
 record_note() {
-  local stamp
+  local stamp last_byte record lines kind=manual rotation=${FM_CONTROL_ROTATION_GENERATION:-}
   [ -n "$NOTE" ] || return 0
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf '%s\n' "$NOTE" > "$NOTE_FILE"
   case "$KIND" in
     ship|scout)
-      cp -p "$RELAUNCH_BRIEF" "$BRIEF_PRIOR" \
-        || die "could not preserve task $ID's instructions before recording the progress note"
-      {
-        echo
-        echo "## Progress note ($stamp)"
-        echo
-        echo "This task was relaunched. Continue from here; the local copy and every"
-        echo "uncommitted change are exactly as the previous worker left them."
-        echo
-        echo "First, check your instruction inbox: list $STATE/$ID.inbox/*.msg."
-        echo "Follow the receipt and completion instructions in the Current worker role contract"
-        echo "for each message in numeric order. A steer sent before the relaunch survives there."
-        echo
-        printf '%s\n' "$NOTE"
-      } >> "$RELAUNCH_BRIEF" \
-        || die "could not append the progress note to task $ID's instructions"
+      cp -p "$NOTES_PRIOR" "$RELAUNCH_NOTES_TMP" \
+        || die "could not stage task $ID's relaunch notes"
+      last_byte=$(tail -c 1 "$NOTES_PRIOR")
+      printf -v record '%s\n' '' "## Progress note ($stamp)" '' \
+        "This task was relaunched. Continue from here; the local copy and every" \
+        "uncommitted change are exactly as the previous worker left them." '' \
+        "First, check your instruction inbox: list $STATE/$ID.inbox/*.msg." \
+        "Follow the receipt and completion instructions in the Current worker role contract" \
+        "for each message in numeric order. A steer sent before the relaunch survives there." '' "$NOTE"
+      if [ -n "$rotation" ]; then
+        kind=rotation
+      fi
+      lines=$(printf '%s' "$record" | awk 'END { print NR }')
+      if ! {
+        [ -z "$last_byte" ] || printf '\n'
+        printf '%s%s:%s -->\n%s' "$FM_CONTROL_RELAUNCH_RECORD_PREFIX" "$kind" "$lines" "$record"
+      } >> "$RELAUNCH_NOTES_TMP" || ! mv -f -- "$RELAUNCH_NOTES_TMP" "$RELAUNCH_NOTES"; then
+        die "could not publish the progress note for task $ID"
+      fi
       ;;
   esac
 }
@@ -957,9 +967,10 @@ do_relaunch() {
 
   case "$KIND" in
     ship|scout)
-      RELAUNCH_BRIEF="$DATA/$ID/brief.md"
-      [ -f "$RELAUNCH_BRIEF" ] \
-        || die "task $ID has no instructions at $RELAUNCH_BRIEF; refusing to relaunch a worker with nothing to work from"
+      RELAUNCH_NOTES="$DATA/$ID/$FM_CONTROL_RELAUNCH_NOTES_BASENAME"
+      RELAUNCH_NOTES_TMP="$RELAUNCH_NOTES.tmp"
+      [ -f "$DATA/$ID/brief.md" ] \
+        || die "task $ID has no instructions at $DATA/$ID/brief.md; refusing to relaunch a worker with nothing to work from"
       [ "$NOTE_SET" = 1 ] && [ -n "$NOTE" ] \
         || die "relaunch of a $KIND task requires --note (or --note-file): the replacement worker inherits the local copy but none of the conversation, so it must be told what happened"
       ;;
@@ -976,6 +987,11 @@ do_relaunch() {
   fi
   safe_checkpoint
   cp -p "$META" "$META_PRIOR" || die "could not preserve task $ID's durable record before relaunching"
+  if [ -e "$RELAUNCH_NOTES" ]; then
+    cp -p "$RELAUNCH_NOTES" "$NOTES_PRIOR"
+  else
+    : > "$NOTES_PRIOR"
+  fi || die "could not preserve task $ID's relaunch notes"
   RELAUNCH_ACTIVE=1
   journal_write checkpoint "${CHECKPOINT_LINES[@]}" "$note_line"
 

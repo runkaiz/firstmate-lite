@@ -239,6 +239,262 @@ fm_control_rotation_deferred() {  # <task> <status-file>
 # shellcheck disable=SC2034 # Shared by fm-control.sh and fm-context-rotate.sh after sourcing.
 FM_CONTROL_ROTATION_DEFERRED_EXIT=75
 
+# Relaunch notes and historical rotation markers.
+FM_CONTROL_RELAUNCH_NOTES_BASENAME=relaunch-notes.md
+FM_CONTROL_RELAUNCH_RECORD_PREFIX='<!-- firstmate:relaunch-record:'
+FM_CONTROL_PROMOTION_NOTES_PREFIX='<!-- firstmate:notes-before-promotion:'
+FM_CONTROL_ROTATION_POINTER_START='<!-- firstmate:rotation-pointer:start -->'
+FM_CONTROL_ROTATION_POINTER_END='<!-- firstmate:rotation-pointer:end -->'
+
+fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
+  set -o pipefail
+  local brief=$1 notes="${1%/*}/$FM_CONTROL_RELAUNCH_NOTES_BASENAME"
+  {
+    fm_brief_heading_parse "$brief" "" tagged &&
+      if [ -f "$notes" ]; then
+        printf '!\n' && fm_brief_heading_parse "$notes" "" tagged
+      fi
+  } |
+    LC_ALL=C FM_REPLAY_DRIVE_RECOVERY="$FM_NM_DRIVE_RECOVERY" awk -v task="$2" -v pipeline="$3" \
+      -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" \
+      -v record_prefix="$FM_CONTROL_RELAUNCH_RECORD_PREFIX" -v promotion_prefix="$FM_CONTROL_PROMOTION_NOTES_PREFIX" "$FM_BRIEF_FENCE_AWK"'
+    function line(i, expected) {
+      return plain[i] && text[i] == expected
+    }
+    function block(i, expected,    first_end, parts, n, j) {
+      first_end = index(expected, "\n")
+      if (!line(i, substr(expected, 1, first_end - 1))) return 0
+      n = split(expected, parts, "\n")
+      for (j = 2; j <= n; j++) if (!line(i + j - 1, parts[j])) return 0
+      return n
+    }
+    function remove(from, to,    i) {
+      for (i = from; i <= to; i++) drop[i] = 1
+    }
+    function select_rotation(from, to) {
+      if (last_from) remove(last_from, last_to)
+      last_from = from
+      last_to = to
+    }
+    function emit(from, to,    i) {
+      for (i = from; i <= to && i <= NR; i++) {
+        if (!(i in drop)) print text[i]
+        if (i in close_after) print close_after[i]
+      }
+    }
+    function ends_with(value, suffix) {
+      return length(value) >= length(suffix) && substr(value, length(value) - length(suffix) + 1) == suffix
+    }
+    function legacy_pointer(note, action,    seq, path) {
+      if (!match(note, /^Context rotation [0-9]+: read /)) return 0
+      seq = substr(note, 18, RLENGTH - 24)
+      path = substr(note, RLENGTH + 1)
+      return ends_with(path, "/" task "/rotation-notes-" seq ".md first and continue from its " action)
+    }
+    function older_pause(i,    pause_clause) {
+      if (!match(text[i + 1], /append the `[^`]+` line once/)) return 0
+      pause_clause = substr(text[i + 1], RSTART, RLENGTH)
+      return block(i, "   Wait on a long-running command, validation run, or queued resource lock with one blocking tool call at the longest timeout your shell tool allows (unless this brief says to background that job); make any paused declaration once before the first blocking wait; if that call times out, your very next tool call must be the identical wait (same command and arguments), with no text, status append, or other check in between, even if you forgot the initial paused declaration - never catch up on pause bookkeeping after a timeout; post no progress or \"still waiting\" text between waits; report once when the result arrives." \
+        "\n   In Claude Code, this brief says to background such a job: start any command expected to outlast one tool call - a resource-locked run, a validation or test suite, a GPU or other lock wait, including no-mistakes pipeline waits - with the Bash tool\047s `run_in_background`, " pause_clause ", and end your turn; Claude Code wakes you when the command exits, so then read its output and continue, and never poll it or re-issue a blocking wait meanwhile." \
+        "\n   That exit wake fits only a job that finishes on its own (a suite, a build, a pipeline drive call); for a long-lived service you must use (a server, runtime, emulator, or anything else that keeps running until stopped), background its launcher, background-wait only until the service is ready (a readiness check such as its port answering), then use it, stop it, and verify its resources are released - never wait for such a service to exit.")
+    }
+    function older_wait(i) {
+      return block(i, "# Waiting" \
+        "\nEvery turn you take resends your whole context, so a wait must cost no turns." \
+        "\nAfter you append `needs-decision:` or `blocked:`, end your turn at once: do not check the inbox, the status file, or anything else, because the answer arrives as a terminal message that starts your next turn." \
+        "\nThe Definition of done owns the CI-only handoff below; once confirmed, end the turn instead of reissuing a wait." \
+        "\nIn harnesses other than Claude Code, wait on other external work - a pipeline gate, PR checks before handoff, a heavy-test slot - with ONE blocking shell command that returns when the state changes: `no-mistakes axi run` or `respond` with `--wait`, `gh pr checks <pr> --watch`, or `until <condition>; do sleep 30; done` for anything else." \
+        "\nNever spend turns on `sleep` followed by a status check, and never background a command in order to poll it." \
+        "\nIn Claude Code, run any such command expected to outlast one tool call - the `until` loop included - with `run_in_background` and end your turn, as the status-reporting rule says, because Claude Code wakes you when it exits; never chain `sleep` ahead of a check to stay in the foreground." \
+        "\nBound that command by what your harness lets one command run: in Pi pass the bash tool a `timeout` of at most 2700 seconds, because Pi sets none by default; in Claude Code pass the Bash tool its maximum `timeout` of 600000 ms, because its default is 2 minutes; in Codex keep waiting on a still-running command with empty `write_stdin` polls of up to 300000 ms; elsewhere pass your shell tool its largest timeout and assume at most 10 minutes." \
+        "\nGive any `--wait` a duration a little under that bound." \
+        "\nIn harnesses other than Claude Code, when the bound passes with nothing changed, run the same blocking command again, with no status check in between other than the one that decides the CI-only handoff." \
+        "\nThe one exception is `respond`: it sent its answer before it began waiting, so reattach with `no-mistakes axi run --wait` instead, and never send the same `respond` again, because it would answer whichever gate parks next without you reading it." \
+        "\nFor foreground waits, a wait your shell can watch this way needs no `paused:` line, except your own pipeline run, a long foreground command, or your own validation round, which you declare once just before its blocking hold: append `paused:` once just before its first blocking command, then stay in the command, and never append it again as you reissue that command.")
+    }
+    function older_daemon(i) {
+      return block(i, "   - The `no-mistakes` daemon - one instance serving every lane/home, so stopping, restarting, or" \
+        "\n     updating it kills other lanes\047 in-flight pipeline runs; only firstmate manages the daemon." \
+        "\n     Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and" \
+        "\n     `no-mistakes axi status`. If the daemon socket refuses connections or is missing, append" \
+        "\n     `blocked [at=<epoch>]: {the daemon error}` and stop even when the local run record still says running or" \
+        "\n     fixing, because that record can be stale after the daemon exits. A run record failed with a" \
+        "\n     daemon error is also a real block." \
+        "\n     Only after ruling out socket refusal, if the run is still running or fixing, reattach and keep" \
+        "\n     going. A drive-call error, timeout, slow read, or generic unreachability is NOT a daemon error:" \
+        "\n     the daemon accepts `respond` immediately and runs the round in the background, so a killed or" \
+        "\n     timed-out call was only waiting for a read while the run kept working.")
+    }
+    function older_drive(i,    n, m) {
+      n = block(i, "In Claude Code, start every drive/wait call (`no-mistakes axi run` or `no-mistakes axi respond`) with the Bash tool\047s `run_in_background`, including reattachment calls." \
+        "\nDeclare that wait using the brief\047s status-reporting rule once, then end your turn; Claude Code wakes you when the command exits." \
+        "\nDo not poll the background task or re-issue a blocking wait while it runs." \
+        "\nOn wake, read the returned output and handle its gate or outcome using the rules below." \
+        "\nOnly a drive call\047s return reports the green PR: `no-mistakes axi status` shows progress but never reports `checks-passed` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome." \
+        "\nIf the call returned without a gate or outcome because its wait elapsed, or it was killed or timed out, run `no-mistakes axi status` once and apply the CI-only handoff below when it qualifies; otherwise reattach with `no-mistakes axi run` without flags using `run_in_background` again, never resend the same `respond`, and end your turn until its exit wake; once checks are green it returns `checks-passed` immediately, and if it refuses because no run is active, read the finished outcome from `no-mistakes axi status`." \
+        "\n" \
+        "\nFor harnesses other than Claude Code:")
+      if (!n) return 0
+      m = block(i + n, "Drive the run with ONE foreground `no-mistakes axi run` and let it block." \
+        "\nIt bounds its own hold for you: `--wait` (default 8m) exists precisely so a harness with a ten-minute command cap gets a structured return instead of being killed mid-hold." \
+        "\nDeclare that wait using the brief\047s status-reporting rule before the foreground drive call." \
+        "\nNever background a wait, and never arm a timer to stand in for one: a backgrounded call returns in milliseconds, so it does not wait at all, and every timer left behind fires later as a paid wake for nothing." \
+        "\nOnly a drive call\047s return reports the green PR: `no-mistakes axi status` shows progress but never reports `checks-passed` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome." \
+        "\nWhenever a drive call returns without a gate or an outcome - its own wait elapsed, or it was killed or timed out - that is not a failure: run `no-mistakes axi status` once and apply the CI-only handoff below when it qualifies; otherwise reattach at once by re-running `no-mistakes axi run` without flags, and issue the same foreground call again, one at a time, until a gate or outcome comes back; once checks are green it returns `checks-passed` immediately, and if it refuses because no run is active, read the finished outcome from `no-mistakes axi status`.")
+      if (!m) m = block(i + n, "One drive call blocks until the next gate or outcome, which routinely outlives what your harness lets a single command run: Claude Code kills a command at ten minutes maximum, while one fix round is capped around thirty minutes and up to three rounds chain." \
+        "\nSo background the drive call instead of sitting in one blocking hold your harness will kill, and read its return when it finishes." \
+        "\nDeclare that wait using the brief\047s status-reporting rule before waiting on the backgrounded drive call." \
+        "\nWhere a harness\047s own command limit is not established, assume it bounds commands and use that same backgrounded shape." \
+        "\nOnly a drive call\047s return reports the green PR: `no-mistakes axi status` shows progress but never reports `checks-passed` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome." \
+        "\nWhenever a drive call returns without a gate or an outcome - its own wait elapsed, or it was killed or timed out - run `no-mistakes axi status` once and apply the CI-only handoff below when it qualifies; otherwise reattach at once by re-running `no-mistakes axi run` without flags, backgrounded the same way; once checks are green it returns `checks-passed` immediately, and if it refuses because no run is active, read the finished outcome from `no-mistakes axi status`.")
+      return m ? n + m : 0
+    }
+    $0 == "!" { history_at = NR; next }
+    {
+      text[NR] = substr($0, 2)
+      if (NR <= record_end) {
+        if (manual) {
+          scan_fence(text[NR])
+          if (NR == record_end && fenced && fence_closer != "") close_after[NR] = fence_closer
+        }
+        next
+      }
+      if (history_at && index(text[NR], record_prefix) == 1 &&
+                 substr(text[NR], length(record_prefix) + 1) ~ /^(manual|rotation):[1-9][0-9]* -->$/) {
+        split(substr(text[NR], length(record_prefix) + 1), record, ":")
+        record_end = NR + (record[2] + 0)
+        manual = record[1] == "manual"
+        fenced = 0
+        if (!manual) rotation_from[record_end] = NR + 1
+        drop[NR] = 1
+      } else {
+        plain[NR] = substr($0, 1, 1) == "+"
+      }
+    }
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (i in rotation_from) select_rotation(rotation_from[i], i)
+        if (!plain[i]) continue
+        if (text[i] ~ /^# /) {
+          previous_section = section
+          section = text[i]
+        }
+        if (text[i] ~ /^## Progress note \([0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+Z\)$/ &&
+            line(i - 1, "") && block(i + 1, "\nThis task was relaunched. Continue from here; the local copy and every" \
+              "\nuncommitted change are exactly as the previous worker left them.\n") &&
+            plain[i + 5] && index(text[i + 5], "First, check your instruction inbox: list ") == 1 &&
+            block(i + 6, "Follow the receipt and completion instructions in the Current worker role contract" \
+              "\nfor each message in numeric order. A steer sent before the relaunch survives there.\n") &&
+            plain[i + 9] && text[i + 9] != "") {
+          marked = line(i - 2, start)
+          closed = line(i + 10, end)
+          legacy_inbox = (!history_at || i < history_at) && ends_with(text[i + 5], "/" task ".inbox/*.msg.")
+          if (marked && !closed && legacy_inbox && (legacy_pointer(text[i + 9], "next step.") ||
+              legacy_pointer(text[i + 9], "next action. Open earlier rotation notes only for a detail it points to."))) {
+            remove(i - 2, i + 9)
+          } else if ((marked && closed) ||
+                     (!marked && legacy_inbox && legacy_pointer(text[i + 9], "next step.") &&
+                      (i + 9 == NR || i + 10 == history_at || line(i + 10, "") || line(i + 10, start)))) {
+            select_rotation(marked ? i - 2 : i - 1, marked ? i + 10 : i + 9)
+            if (marked) drop[last_from] = drop[last_to] = 1
+          }
+        }
+        if (history_at && i > history_at) continue
+        if (index(text[i], promotion_prefix) == 1 && line(i + 1, "# Current ship Firstmate spec") &&
+            substr(text[i], length(promotion_prefix) + 1) ~ /^(0|[1-9][0-9]*) -->$/) {
+          promotion_at = i
+          notes_before = substr(text[i], length(promotion_prefix) + 1) + 0
+        }
+        if (section == "# Rules") {
+          n = block(i, "   Follow the Definition of done for no-mistakes drive calls and their recovery." \
+            "\n   For other jobs that finish on their own and may outlast one tool call:" \
+            "\n   - In Claude Code, use the Bash tool\047s `run_in_background`, declare the wait, and end your turn for the exit wake. While it runs, never poll or re-issue the wait." \
+            "\n   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check." \
+            "\n   For a long-lived service, background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check\047s exit wake. After use, stop the service and verify its resources are released.")
+          if (!n) n = older_pause(i)
+          if (n) {
+            text[i] = "   For non-pipeline waits, follow `# Waiting`."
+            remove(i + 1, i + n - 1)
+          }
+          n = block(i, "   - The `no-mistakes` daemon: stopping, restarting, or updating it kills other lanes\047 runs, so only firstmate manages it." \
+              "\n     Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status`." \
+              "\n     If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing." \
+              "\n     Otherwise, if the run is still running or fixing, reattach and keep going as directed by the Definition of done. A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.")
+          if (n) { legacy_daemon_from = i + 1; legacy_daemon_to = i + n - 1 }
+          n = older_daemon(i)
+          if (n) { older_daemon_from = i; older_daemon_to = i + n - 1 }
+        }
+        n = block(i, "# Waiting\nEvery turn you take resends your whole context, so a wait must cost no turns." \
+          "\nAfter you append `needs-decision:` or `blocked:`, end your turn at once and check nothing: the answer arrives as a terminal message that starts your next turn." \
+          "\nFor external conditions, use rule 4 to run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`." \
+          "\nNever spend turns on `sleep` followed by a status check, and never background a command in order to poll it." \
+          "\nFor foreground waits, Pi needs a `timeout` of at most 2700 seconds and Claude Code allows a `timeout` of up to 600000 ms. If Codex yields a session, block on empty `write_stdin` polls of up to 300000 ms. Elsewhere assume at most 10 minutes.")
+        if (line(i, "# Waiting") && previous_section == "# Rules") {
+          if (!n) n = older_wait(i)
+          if (n) remove(i, i + n - 1)
+        }
+        if (line(i, "# Firstmate instruction inbox") &&
+            (previous_section == "# Rules" || previous_section == "# Waiting") &&
+            plain[i + 1] && index(text[i + 1], "Firstmate steers you through durable message files in ") == 1) {
+          n = line(i + 2, "When a terminal message says one is waiting, or at a natural checkpoint when you are unsure, handle its `*.msg` files in numeric order by the receipt steps in the Current worker role contract; an empty or absent inbox needs no action.")
+          if (!n) {
+            inbox_path = substr(text[i + 1], length("Firstmate steers you through durable message files in ") + 1)
+            sub(/\.$/, "", inbox_path)
+            n = block(i + 2, "When a terminal message says an instruction is waiting there - and at any natural checkpoint when you are unsure - list " inbox_path "/*.msg and follow the receipt and completion instructions in the Current worker role contract for each message in numeric order." \
+              "\nAn empty or absent inbox needs no action.")
+          }
+          if (n) {
+            remove(i, i + n + 1)
+            if (line(i + n + 2, "Do not poll or list the inbox while waiting; a waiting instruction rings.")) drop[i + n + 2] = 1
+          }
+        }
+        if (section == "# Definition of done") {
+          n = older_drive(i)
+          if (n && pipeline) {
+            text[i] = "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.\n" ENVIRON["FM_REPLAY_DRIVE_RECOVERY"]
+            remove(i + 1, i + n - 1)
+            drive_recovery_moved = 1
+          }
+          if (line(i, "When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status` once each."))
+            drive_recovery_moved = 1
+          n = block(i, "A killed or timed-out call is never evidence the daemon died: the daemon accepts your response immediately and runs the round in the background, so the call was only ever waiting for a read while the run kept working." \
+            "\nReattach and keep going rather than reporting the pipeline blocked; rule 7 owns the checks that decide when a pipeline block is real.")
+          if (n && pipeline) remove(i, i + n - 1)
+          n = block(i, "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
+            "\nIn Claude Code, start every drive/wait call (`no-mistakes axi run` or `no-mistakes axi respond`) with the Bash tool\047s `run_in_background`, including reattachment calls. End your turn and read its return on the exit wake." \
+            "\nDo not poll the background task, re-issue a blocking wait, or start another drive while it runs." \
+            "\nFor harnesses other than Claude Code:")
+          if (n) {
+            m = block(i + n, "Use one foreground drive call at a time. When starting `no-mistakes axi run`, set `--wait` (default 8m) below your command limit." \
+              "\nDo not substitute a timer for the drive.")
+            if (!m) m = line(i + n, "Always background the drive call, including reattachments, and read its return when it finishes.")
+            if (m) {
+              text[i + 1] = "Make every drive call as your `# Pipeline drive calls` instructions say."
+              remove(i + 2, i + n + m - 1)
+            }
+          }
+          if (index(text[i], "When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - run `no-mistakes daemon status` and `no-mistakes axi status` once each. If rule 7 confirms daemon failure, report it and stop.") == 1)
+            legacy_drive_recovery = 1
+        }
+      }
+      if (older_daemon_from && (!pipeline || drive_recovery_moved)) {
+        text[older_daemon_from] = "   - Never stop, restart, or update the `no-mistakes` daemon: that kills other lanes\047 runs, so only firstmate manages it."
+        remove(older_daemon_from + 1, older_daemon_to)
+      }
+      if (legacy_daemon_from && !(pipeline && legacy_drive_recovery)) remove(legacy_daemon_from, legacy_daemon_to)
+      brief_end = history_at ? history_at - 1 : NR
+      if (promotion_at) {
+        emit(1, promotion_at - 1)
+        if (history_at) emit(history_at + 1, history_at + notes_before)
+        emit(promotion_at + 1, brief_end)
+      } else {
+        emit(1, brief_end)
+      }
+      if (history_at) emit(history_at + notes_before + 1, NR)
+    }
+  '
+)
+
 fm_control_rotation_terminal() {  # <status-file>
   case "$(status_line_verb "$(last_status_line "$1")")" in
     done|failed) return 0 ;;

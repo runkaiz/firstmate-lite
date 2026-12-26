@@ -340,11 +340,11 @@ A task's project counts as the firstmate repository when it shares the code root
 ## Waiting worker spends no turns (config/wait-no-turns)
 
 The optional local, gitignored `config/wait-no-turns` presence flag opts this home into keeping a waiting worker from spending turns until it is answered.
-With it present, ship and scout briefs add the `# Waiting` section and tell workers to rely on the terminal notification for new instructions while waiting.
-The flag also selects foreground no-mistakes drive instructions for harnesses other than Claude Code.
-With the file absent, generated briefs omit the waiting section and the no-poll inbox line, and the drive instructions use background calls.
-With or without the flag, [rule 4](../bin/fm-brief.sh) governs non-pipeline waits, including Claude Code's separate readiness wake for long-lived services.
-The [no-mistakes Definition of done](../bin/fm-dod-lib.sh) governs pipeline drive calls and recovery in every harness.
+Every ship and scout launch carries a `# Waiting` section with only the selected harness's wait procedure, and a no-mistakes ship launch adds that harness's pipeline drive rule.
+With the flag present, that section also tells workers to end the turn on a decision, to wait on commands that return by themselves, and to rely on the terminal notification for new instructions.
+The flag also selects foreground no-mistakes drive instructions for harnesses other than Claude Code; without it, those instructions use background calls.
+The flag is read at each launch and relaunch, so changing it affects workers launched afterward, and a promotion's drive rule reads it when the scout is promoted.
+With or without the flag, [rule 4](../bin/fm-brief.sh) governs how a worker declares a wait, and the [no-mistakes Definition of done](../bin/fm-dod-lib.sh) governs pipeline recovery.
 The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
 
 ## Worker context readings
@@ -354,7 +354,8 @@ The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each run
 
 When an eligible Herdr screen reading or a worker's own report reaches the threshold, the watcher coordinates a handoff to a fresh session without a supervisor turn.
 Handoffs can defer around active validation steps or open decisions, and workers whose relaunch would resume a bound conversation, such as a session-bound Pi worker on Herdr, require manual recovery.
-The [`bin/fm-context-rotate.sh` header](../bin/fm-context-rotate.sh) owns the handoff and its escalation conditions.
+The [rotation handoff](../bin/fm-context-rotate.sh) asks the worker for a self-contained checkpoint of about 2 KB, with room for safety-critical details.
+See the [relaunch transaction](agent-control.md#transactional-relaunch) for how the next session reads it.
 The threshold defaults to 65 percent.
 The optional local, gitignored `config/context-rotation-percent` file overrides it with one whole number from 20 through 80; a missing file or any other value means the default.
 
