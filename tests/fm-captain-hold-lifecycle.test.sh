@@ -867,6 +867,48 @@ EOF
   pass "resolved findings and decision-like prose do not create captain-held tasks"
 }
 
+test_relaunched_scout_requires_its_own_attestation() {
+  local home id=sample-relaunched-review prior verified
+  for prior in none "$id-call"; do
+    home=$(make_home "relaunch-$prior")
+    mkdir -p "$home/data/$id"
+    tasks_in "$home" add "$id" "Scout sample" --kind scout --repo sample --start >/dev/null \
+      || fail "could not create the initial scout"
+    write_origin_meta "$home" "$id"
+    printf 'done: initial report complete\n' > "$home/state/$id.status"
+    printf '# Initial report\n' > "$home/data/$id/report.md"
+    if [ "$prior" = none ]; then
+      run_captain "$home" complete "$id" --none >/dev/null || fail "could not attest the initial empty inventory"
+    else
+      complete_through_sibling "$home" "$id" >/dev/null || fail "could not attest the initial call"
+      printf 'Keep the original recommendation.\n' > "$home/answer.txt"
+      run_captain "$home" answer "$prior" --decision-file "$home/answer.txt" >/dev/null \
+        || fail "could not resolve the initial call"
+    fi
+    run_teardown "$home" "$id" >/dev/null 2> "$home/teardown.err" \
+      || fail "initial scout teardown failed: $(cat "$home/teardown.err")"
+    verified=$(run_captain "$home" verify "$id") || fail "the report-only inventory did not verify"
+    assert_contains "$verified" "($prior)" "the report-only inventory lost its original attestation"
+
+    tasks_in "$home" done "$id" --report "data/$id/report.md" --no-prune >/dev/null \
+      || fail "could not record the completed scout report"
+    tasks_in "$home" reopen "$id" >/dev/null || fail "could not reopen the scout"
+    tasks_in "$home" start "$id" >/dev/null || fail "could not restart the scout"
+    write_origin_meta "$home" "$id"
+    printf 'spawn_gen=relaunched-%s\n' "$id" >> "$home/state/$id.meta"
+    printf 'done: replacement report complete\n' > "$home/state/$id.status"
+    printf '# Replacement report\n\nRecommendations only.\n' > "$home/data/$id/report.md"
+    if verified=$(run_captain "$home" verify "$id" 2>&1); then
+      fail "the relaunched scout inherited the prior $prior attestation"
+    fi
+    assert_contains "$verified" "no completed captain-call inventory" "verification did not require a new attestation"
+    run_captain "$home" complete "$id" --none >/dev/null || fail "could not attest the replacement report"
+    verified=$(run_captain "$home" verify "$id") || fail "the replacement attestation did not verify"
+    assert_contains "$verified" "(none)" "the replacement inventory carried forward an earlier call"
+  done
+  pass "relaunched scouts attest independently of surviving report inventories"
+}
+
 test_terminal_single_owner_status_decision_does_not_block_empty_inventory() {
   local home id open
   home=$(make_home stale-terminal-decision)
@@ -3872,6 +3914,7 @@ test_deferral_leaves_captains_call_until_due
 test_out_of_band_close_is_recordable
 test_visual_review_uses_shared_completion_owner
 test_none_inventory_and_resolved_prose_do_not_create_holds
+test_relaunched_scout_requires_its_own_attestation
 test_terminal_single_owner_status_decision_does_not_block_empty_inventory
 test_local_reconcile_preserves_resolution_across_failed_retirement
 test_bound_channel_answers_close_at_answer_time

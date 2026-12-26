@@ -612,7 +612,7 @@ write_hold_origin() {  # <task-id> <shown-body> <origin-or-empty>
 
 origin_inventory_meta() {  # <origin>
   local live="$STATE/$1.meta" report="$DATA/$1/captain-call-inventory.meta"
-  if [ -f "$report" ] && [ "$(meta_value "$live" decisions_reviewed)" != 1 ]; then
+  if [ ! -e "$live" ] && [ -f "$report" ]; then
     printf '%s' "$report"
   else
     printf '%s' "$live"
