@@ -51,6 +51,7 @@ The run navigated to a data URL, evaluated its title, and wrote a screenshot int
 No process with that directory as its cwd remained after the run.
 The Claude run above is the live browser proof; it does not establish live browser behavior for other runtimes.
 The spawn regression entry point is `bash tests/fm-spawn-dispatch-profile.test.sh --browser-mcp`: it executes generated launches against argument-capture processes and checks the resulting server configuration, retained permissions/effort/hooks, missing-pin behavior, invalid-pin refusals, and worker availability instructions.
+The argument-capture cases check exact paths containing a backslash and an ampersand for Claude and Codex on ship and scout launches and relaunches.
 Set `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` on that command to additionally consume the generated overrides with the installed `codex mcp get browser --json`, without starting a model session.
 On 2026-11-01, installed `codex --version` reported `codex-cli 0.165.0`; its `--help` and `mcp get --help` expose per-launch TOML overrides.
 The focused regression with `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` exited 0 on that date, including Codex consuming the generated override and returning the enabled stdio server with the exact launcher and pin-file argument.
@@ -79,6 +80,7 @@ ok - native scout: divergent local history, interrupted allocation recovery, one
 
 The real attached-viewer check interrupts the launcher after allocation but before endpoint/metadata publication, then verifies one allocation and one marker worker on recovery.
 The portable checks cover foreign reservations, path collisions, primary-root refusal, fast-forward recovery, creation interruptions, changed source/branch refusals and preservation of dirty, untracked, ignored and unlanded content.
+The worktree regression also checks preservation manifest bytes, refusal when entries cannot be inspected, and the preservation budget boundary.
 These checks submit no model prompts.
 The [configuration guide](../configuration.md#task-worktree-allocator-configworktree-allocator) records the native cleanup contract's supported limits and points to the cleanup owners.
 

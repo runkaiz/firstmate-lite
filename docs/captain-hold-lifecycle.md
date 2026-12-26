@@ -437,14 +437,10 @@ The suite does not test the accepted merge-to-cleanup re-hold window or asynchro
 
 Two of the suite's cases pin how a task body is read back rather than any decision behavior, because both paths that read one are otherwise silent when they get it wrong.
 
-The first case covers holding a task that carries a body, and cleanup's retention of a captain-held row.
-A shown body arrives as a JSON-encoded string, and both paths decode it with the Python the native queue already requires.
-The suite blocks `JSON::PP` and `File::Find` for every Perl it starts and probes that the block works, so it behaves the same on a minimal system Perl and a complete one.
+The first case covers holding a task that carries a body and cleanup's retention of a captain-held row when `JSON::PP` and `File::Find` are unavailable.
+Both paths use the native queue's [shown-field decoder](../bin/fm-tasks-axi-lib.sh) for JSON-encoded body text.
 
-The second case covers a retained body's non-ASCII characters, which survive cleanup's rewrite as their exact UTF-8 bytes.
-The case asserts bytes rather than decoded strings.
-A codepoint at or below U+00FF is the one a stream with no raw layer emits as a single latin-1 byte, and comparing decoded strings cannot see that.
-It uses one row per character class, because any character above U+00FF makes the whole string print as UTF-8 and would mask the latin-1 case in a mixed body.
+The second case checks the stored bytes after cleanup rewrites a retained body, with separate fixtures for an accented character and a bare body ending in Unicode whitespace.
 
 ### Markdown-to-beads migration family
 

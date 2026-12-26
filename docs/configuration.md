@@ -176,6 +176,7 @@ A symlinked target is refused, and bootstrap continues to report a code-root sha
 
 The automatic transition gate does not apply to `config/backlog-backend=manual` or a home without a backlog file.
 A manual home keeps its file hand-edited and receives the existing completion reminder.
+Reading hold reasons from that Markdown uses Perl and works without the native queue's Python runtime.
 Absent configuration, `native`, or the legacy `tasks-axi` value selects the native queue; the legacy value never invokes the external tool.
 An unreadable configuration, unsupported adapter, unresolvable data directory, control byte, corrupt record or ambiguous identity is an actionable refusal rather than a silent fallback.
 Neither a configuration compatibility check nor merging this code authorizes rewriting or activating an existing operating home.
@@ -210,7 +211,8 @@ The [library's classifier](../bin/fm-git-worktree-lib.sh) owns the recognised na
 A refusal for uncertain or unlanded work can still close a verified idle local endpoint when the copy has no other processes, while retaining the copy and task records for retry.
 For a finished worker, see the [watcher's endpoint recovery policy](architecture.md#event-driven-supervision).
 Teardown summarizes uncertain leftover roots and offers an explicit preservation command.
-Before moving any new artifacts, teardown enforces the library's preservation budget and reports the largest paths if the request exceeds it.
+Leftover preservation requires Node.js and refuses cleanup if an artifact cannot be inspected.
+Before moving any new artifacts, teardown enforces the [preservation budget](../bin/fm-git-worktree-lib.sh) and reports the largest paths if the request exceeds it.
 The [worker brief scaffold](../bin/fm-brief.sh) routes reports, logs and small evidence to task data and bulky regenerable output to temporary storage or a shared cache.
 Use the existing guarded entry points and the [runtime verification record](verification/runtime-backends.md#native-git-task-copies) to assess a candidate before activation.
 
@@ -561,6 +563,7 @@ For a new worker, these checks run before its endpoint, local copy, or task reco
 Only exact tool names are accepted, not wildcard patterns.
 Firstmate checks syntax and runtime support before launch but never runs `pi mcp list` or otherwise connects to servers to validate names.
 When its first agent run starts, after Pi's startup tool-loading boundary, the worker extension compares the launch's exclusion list with its own loaded-tool registry and appends a timestamped warning note to `state/<task-id>.status` naming the configuration file and every unmatched entry for the supervisor.
+Pi template launches require valid UTF-8 in the configuration and status paths used by that extension.
 The check runs before worker actions so it cannot supersede a terminal status emitted during the turn.
 An unmatched entry is reported as **unverified**, not valid: Pi versions that omit excluded tools from the registry cannot distinguish a correct exclusion from a typo, and a server that has not connected cannot verify its tools either.
 Names present in the registry produce no report; unknown or unverified names do not refuse the launch.
@@ -620,6 +623,7 @@ The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and rec
 The optional local, gitignored `config/browser-mcp` pins this machine's worker browser tooling by the absolute paths and SHA-256 hashes of the chrome-devtools-mcp entry file and Chrome for Testing executable.
 When the file exists, `fm-spawn.sh` verifies the pins and attaches [`bin/fm-browser-mcp.sh`](../bin/fm-browser-mcp.sh) to each supported worker launch and relaunch (runtime table below) as the `browser` MCP server.
 Invalid pins refuse supported template launches before the worker starts; a hash mismatch names the drifted file and both hashes.
+The launcher and pin-file paths passed to Claude or Codex must be valid UTF-8.
 Without the file, Firstmate supplies no browser server, and worker instructions disclose that limitation.
 The launcher never runs `npx` or downloads anything.
 The hashes cover those two files, not the complete install or its dependencies, so keep the dedicated version-pinned installation unchanged between deliberate updates.
@@ -932,9 +936,10 @@ An unknown or removed resolved backend emits `BACKEND_INVALID` and blocks dispat
 Compatibility checks apply when the corresponding workflow above is selected.
 
 - A missing native queue or Python runtime reports `MISSING: native queue`; automatic lifecycle mutation stays refused, while a manual-backend home keeps its backlog hand-edited.
-- If Perl is missing, bootstrap reports `MISSING: perl` and directs you to your platform's package manager.
-- Before validating or reconciling task records, local bootstrap checks the Perl modules it uses and reports `MISSING: perl modules <names>` with the interpreter's path if any are unavailable.
-- A minimal system Perl can pass without `JSON::PP` or `File::Find`.
+- Local bootstrap checks Perl before validating or reconciling task records and skips that work and other Perl-dependent setup if the check fails.
+- The diagnostic directs you to your platform's package manager if Perl is missing, or names the selected interpreter and missing modules so you can repair that installation or select a complete Perl on `PATH`.
+- A minimal system Perl can pass without `JSON::PP` or `File::Find` if it can load [the modules bootstrap checks](../bin/fm-bootstrap.sh).
+- Network-only bootstrap skips the Perl check, and a failed Perl check leaves delivery-based network selection unchanged.
 - An absent or too-old `quota-axi` reports `MISSING: quota-axi (install: npm install -g quota-axi)`; firstmate cannot resolve a profile array without a compatible binary.
 
 **Checkout diagnostics**

@@ -28,7 +28,7 @@ This repository *is* the first mate: a set of instructions, skills, and small sc
 On a Linux machine you need:
 
 - A supported coding agent, logged in to its own account; the walkthrough below uses Claude Code.
-- `git`, `lsof`, Perl, Node.js, and Python 3.9+ for the built-in backlog.
+- The [command-line tools for your workflow](docs/configuration.md#toolchain), including the core tools and built-in backlog prerequisites.
 - [Herdr](https://herdr.dev) (the terminal workspace where workers get their own tabs) and `jq`.
   Each worker gets its own isolated copy of your project through `git worktree`, so no extra copy tool is needed.
 - For the default GitHub workflow: the `gh` CLI, logged in with `gh auth login`, and `no-mistakes` (the review-and-ship pipeline).
@@ -36,7 +36,6 @@ On a Linux machine you need:
 You do not have to get this list perfect.
 On its first start the first mate checks what is missing, prints install commands or manual instructions, and asks before installing anything.
 Local-only work needs neither GitHub login nor `no-mistakes`; plain PRs need GitHub tooling without the validation pipeline.
-The full list per workflow lives in [the toolchain reference](docs/configuration.md#toolchain).
 
 ### 2. Install it
 
