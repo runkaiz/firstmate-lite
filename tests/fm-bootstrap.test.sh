@@ -278,6 +278,86 @@ ROWS
   pass "bootstrap reports tasks-axi/quota-axi bootstrap contracts"
 }
 
+test_bootstrap_checks_perl_modules() {
+  local dir="$TMP_ROOT/perl-modules" home fakebin out tool
+  home="$dir/home"
+  mkdir -p "$home/config" "$home/data"
+  printf '%s\n' manual > "$home/config/backlog-backend"
+  printf '%s\n' '- local [local-only] - fixture' > "$home/data/projects.md"
+  fakebin=$(make_fake_toolchain "$dir")
+  run_perl_bootstrap() {
+    FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_BOOTSTRAP_DETECT_ONLY=1 "$ROOT/bin/fm-bootstrap.sh"
+  }
+  out=$(
+    export PATH="$fakebin:$BASE_PATH"
+    fm_test_minimal_perl "$dir/minimal" && run_perl_bootstrap
+  ) || fail "the minimal Perl fixture or bootstrap failed: $out"
+  [ -z "$out" ] || fail "a Perl without JSON::PP and File::Find was reported: $out"
+
+  mkdir -p "$dir/blocked/Digest" "$dir/blocked/Time"
+  printf 'die "blocked\\n";\n' | tee "$dir/blocked/Digest/SHA.pm" > "$dir/blocked/Time/HiRes.pm"
+  out=$(PERL5LIB="$dir/blocked" PATH="$fakebin:$BASE_PATH" run_perl_bootstrap)
+  assert_equals "MISSING: perl modules Digest::SHA Time::HiRes (interpreter: $(PATH="$fakebin:$BASE_PATH" command -v perl); install them for that perl with the platform's package manager, or put a complete perl first on PATH)" \
+    "$out" "missing Perl modules must name the modules and the interpreter"
+
+  printf '#!/bin/sh\nexit 1\n' > "$fakebin/perl"
+  chmod +x "$fakebin/perl"
+  out=$(PATH="$fakebin:$BASE_PATH" run_perl_bootstrap)
+  assert_contains "$out" "(interpreter: $fakebin/perl;" "a perl that cannot run must be reported by path"
+  rm "$fakebin/perl"
+
+  mkdir "$dir/no-perl"
+  for tool in /usr/bin /bin; do
+    ln -sf "$tool"/* "$dir/no-perl/" 2>/dev/null
+  done
+  rm -f "$dir/no-perl/perl"
+  out=$(PATH="$fakebin:$dir/no-perl" run_perl_bootstrap 2>/dev/null)
+  assert_equals "MISSING: perl (use the platform's package manager to install Perl)" "$out" \
+    "an absent Perl must be reported once with installation guidance"
+  pass "bootstrap names missing Perl modules with their interpreter and accepts a minimal Perl"
+}
+
+test_bootstrap_checks_perl_before_task_records() {
+  local dir="$TMP_ROOT/perl-preflight" home fakebin interpreter suffix out
+  home="$dir/home"
+  mkdir -p "$home/config" "$home/state" "$home/data" "$dir/blocked"
+  printf 'die "blocked\n";\n' > "$dir/blocked/Cwd.pm"
+  printf '%s\n' '- local [local-only] - fixture' > "$home/data/projects.md"
+  fakebin=$(make_fake_toolchain "$dir")
+  interpreter=$(PATH="$fakebin:$BASE_PATH" command -v perl) || fail "fixture Perl is missing"
+
+  for suffix in meta backlog-close; do
+    printf 'kind=ship\nmode=local-only\n' > "$home/state/sample.$suffix"
+    out=$(PATH="$fakebin:$BASE_PATH" PERL5LIB="$dir/blocked" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
+      FM_BOOTSTRAP_DETECT_ONLY=0 FM_BOOTSTRAP_NETWORK=skip "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
+      || fail "bootstrap failed before reporting missing Cwd for $suffix: $out"
+    assert_contains "$out" 'MISSING: perl modules Cwd' "missing Cwd was not reported for $suffix"
+    assert_contains "$out" "(interpreter: $interpreter;" "the Perl diagnostic for $suffix omitted the interpreter"
+    assert_equals 1 "$(printf '%s\n' "$out" | wc -l | tr -d '[:space:]')" \
+      "bootstrap must report the missing module once before checking $suffix"
+    assert_absent "$home/config/startup-memory-budget" "bootstrap mutated setup without Cwd"
+    [ -f "$home/state/sample.$suffix" ] || fail "bootstrap removed the $suffix record without Cwd"
+    rm "$home/state/sample.$suffix"
+  done
+
+  out=$(PATH="$fakebin:$BASE_PATH" PERL5LIB="$dir/blocked" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_BOOTSTRAP_NETWORK=only "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
+    || fail "network-only bootstrap failed with Cwd blocked: $out"
+  [ -z "$out" ] || fail "network-only bootstrap reported a local preflight problem: $out"
+  pass "Perl preflight precedes worker and pending-close checks and stays local"
+}
+
+test_bootstrap_refuses_to_install_perl() {
+  local dir="$TMP_ROOT/perl-install" fakebin out status=0
+  fakebin=$(fm_fakebin "$dir")
+  printf '#!/usr/bin/env bash\nprintf "brew was invoked\\n"\n' > "$fakebin/brew"
+  chmod +x "$fakebin/brew"
+  out=$(PATH="$fakebin:$BASE_PATH" "$ROOT/bin/fm-bootstrap.sh" install perl 2>&1) || status=$?
+  assert_equals 1 "$status" "bootstrap accepted Perl as an installer target"
+  assert_equals 'error: unknown tool perl' "$out" "bootstrap did not refuse Perl before calling the package manager"
+  pass "bootstrap refuses the Perl installer target"
+}
+
 test_bootstrap_requires_only_selected_workflow_tools() {
   local dir home fakebin out tool bash_env
   dir="$TMP_ROOT/selected-workflow"; home="$dir/home"
@@ -733,7 +813,7 @@ test_routine_bootstrap_contract_runs_under_system_bash() {
 # split is a PARTITION: `skip` plus `only` together do exactly what `all` does,
 # with no step dropped and no step run twice.
 test_network_phase_partitions_the_run() {
-  local case_dir fakebin all_out skip_out only_out combined
+  local case_dir fakebin all_out skip_out only_out combined phase_path gh_calls
   case_dir="$TMP_ROOT/network-phase"
   mkdir -p "$case_dir/home/config"
   printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
@@ -743,21 +823,23 @@ test_network_phase_partitions_the_run() {
   rm -f "$fakebin/node"
   cat > "$fakebin/gh" <<'SH'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FM_TEST_GH_CALLS:-/dev/null}"
 exit 1
 SH
   chmod +x "$fakebin/gh"
+  phase_path="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)"
 
-  all_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  all_out=$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$all_out" "MISSING: node (install:" "the unsplit run lost its local diagnostic"
   assert_contains "$all_out" "NEEDS_GH_AUTH" "the unsplit run lost its network diagnostic"
 
-  skip_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  skip_out=$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_NETWORK=skip "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$skip_out" "MISSING: node (install:" "the local half lost its own diagnostic"
   assert_not_contains "$skip_out" "NEEDS_GH_AUTH" "the local half still made a network call"
 
-  only_out=$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  only_out=$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_NETWORK=only "$ROOT/bin/fm-bootstrap.sh")
   assert_contains "$only_out" "NEEDS_GH_AUTH" "the network half lost its own diagnostic"
   assert_not_contains "$only_out" "MISSING: node" "the network half repeated the local half's work"
@@ -768,10 +850,42 @@ SH
 
   # A typo must never silently drop a safety sweep, so anything unrecognized
   # resolves to the complete run.
-  [ "$(PATH="$fakebin:$(fm_test_base_path_sans "$BASE_PATH" node)" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+  [ "$(PATH="$phase_path" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     FM_BOOTSTRAP_NETWORK=sikp "$ROOT/bin/fm-bootstrap.sh")" = "$all_out" ] \
     || fail "an unrecognized FM_BOOTSTRAP_NETWORK value did not fall back to the complete run"
   pass "bootstrap: FM_BOOTSTRAP_NETWORK partitions one run into local and network halves"
+
+  mkdir -p "$case_dir/blocked" "$case_dir/home/state" "$case_dir/home/data"
+  printf 'die "blocked\n";\n' > "$case_dir/blocked/Cwd.pm"
+  printf '%s\n' '- local [local-only] - fixture' > "$case_dir/home/data/projects.md"
+  fm_write_meta "$case_dir/home/state/in-flight.meta" 'kind=ship' 'mode=direct-PR'
+  gh_calls="$case_dir/gh.calls"
+  run_with_cwd_blocked() {
+    PATH="$phase_path" PERL5LIB="$case_dir/blocked" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
+      FM_TEST_GH_CALLS="$gh_calls" FM_BOOTSTRAP_NETWORK="$1" "$ROOT/bin/fm-bootstrap.sh" 2>&1
+  }
+  all_out=$(run_with_cwd_blocked all) || fail "unsplit bootstrap failed with Cwd blocked: $all_out"
+  skip_out=$(run_with_cwd_blocked skip) || fail "local bootstrap failed with Cwd blocked: $skip_out"
+  only_out=$(run_with_cwd_blocked only) || fail "network bootstrap failed with Cwd blocked: $only_out"
+  assert_equals "NEEDS_GH_AUTH" "$only_out" "network-only bootstrap should report expired authentication"
+  assert_contains "$(printf '%s\n' "$skip_out" | head -n 1)" 'MISSING: perl modules Cwd' \
+    "local bootstrap must report Perl readiness before other diagnostics"
+  assert_contains "$skip_out" 'MISSING: node (install:' "a Perl failure masked another local tool diagnostic"
+  assert_equals 1 "$(printf '%s\n' "$skip_out" | grep -c '^MISSING: perl')" \
+    "local bootstrap repeated the Perl diagnostic"
+  assert_equals "$skip_out"$'\n'"$only_out" "$all_out" "failed Perl preflight broke the phase partition"
+  assert_equals $'auth status\nauth status' "$(cat "$gh_calls")" \
+    "a direct-PR record should select GitHub only in all and only modes"
+  pass "bootstrap retains local tools and network auth diagnostics with a missing Perl module"
+
+  : > "$gh_calls"
+  fm_write_meta "$case_dir/home/state/in-flight.meta" 'kind=ship' 'mode=local-only'
+  all_out=$(run_with_cwd_blocked all) || fail "unsplit local-only bootstrap failed: $all_out"
+  only_out=$(run_with_cwd_blocked only) || fail "network-only bootstrap for a local task failed: $only_out"
+  assert_equals "$skip_out" "$all_out" "a local-only record changed the local diagnostics"
+  assert_equals "" "$only_out" "network-only bootstrap reported a problem for a local-only record"
+  [ ! -s "$gh_calls" ] || fail "a missing Perl module forced a GitHub call for a local-only task"
+  pass "bootstrap leaves GitHub inactive for local-only tasks with a missing Perl module"
 }
 
 test_network_sweeps_recheck_lock_ownership() {
@@ -1027,6 +1141,9 @@ ROWS
 }
 
 test_bootstrap_reporting
+test_bootstrap_checks_perl_modules
+test_bootstrap_checks_perl_before_task_records
+test_bootstrap_refuses_to_install_perl
 test_bootstrap_requires_only_selected_workflow_tools
 test_no_mistakes_min_version
 test_tasks_axi_min_version

@@ -437,17 +437,10 @@ The suite does not test the accepted merge-to-cleanup re-hold window or asynchro
 
 Two of the suite's cases pin how a task body is read back rather than any decision behavior, because both paths that read one are otherwise silent when they get it wrong.
 
-The first case covers holding a task that carries a body, and cleanup's retention of a captain-held row.
-Both work where the installed JSON::PP defaults `allow_nonref` off and therefore rejects the JSON-encoded bare string a shown scalar field arrives as.
-The case forces that older default back off and probes that the simulation really does reject a bare scalar, so it cannot pass vacuously on a lenient library.
-A fleet host does carry such a library, and both failures reproduce on it natively with no shim, so that behavior is observed and not only simulated.
-The case still forces the older default rather than depending on the installed one, which is what makes it deterministic on any host.
+The first case covers holding a task that carries a body and cleanup's retention of a captain-held row when `JSON::PP` and `File::Find` are unavailable.
+Both paths use the native queue's [shown-field decoder](../bin/fm-tasks-axi-lib.sh) for JSON-encoded body text.
 
-The second case covers a retained body's non-ASCII characters, which survive cleanup's rewrite as their exact UTF-8 bytes.
-The case asserts bytes rather than decoded strings.
-A codepoint at or below U+00FF is the one a stream with no raw layer emits as a single latin-1 byte, and comparing decoded strings cannot see that.
-It uses one row per character class, because any character above U+00FF makes the whole string print as UTF-8 and would mask the latin-1 case in a mixed body.
-That latin-1 byte loss also reproduces natively on the fleet host carrying the older library, with no shim.
+The second case checks the stored bytes after cleanup rewrites a retained body, with separate fixtures for an accented character and a bare body ending in Unicode whitespace.
 
 ### Markdown-to-beads migration family
 

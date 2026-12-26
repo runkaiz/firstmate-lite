@@ -6,6 +6,8 @@
 #          exits 0.
 #          Silent = all good.
 #          Lines: "MISSING: <tool> (install: <command>)",
+#                 "MISSING: perl (use the platform's package manager to install Perl)",
+#                 "MISSING: perl modules <names> (interpreter: <path>; <remedy>)",
 #                 "MISSING_MANUAL: <tool> (instructions: <url>)", "NEEDS_GH_AUTH",
 #                 "BACKEND_INVALID: <name> (known: <names>)" or, for a removed
 #                 backend, "BACKEND_INVALID: <name> (removed; switch config/backend
@@ -28,6 +30,7 @@
 #          below; the per-tool owners point there. An installed
 #          essential build below its floor reports MISSING like no-mistakes.
 #          workflow_delivery_tools below owns conditional delivery prerequisites.
+#          Local bootstrap checks Perl before validating or reconciling task state.
 #          The shipped queue and Python are required by automatic backlog work; jq
 #          is required when crew-dispatch.json is configured, and quota-axi when
 #          a rule or the default there is a profile array.
@@ -244,6 +247,47 @@ manual_install_url() {
     *) return 1 ;;
   esac
 }
+
+if [ "${1:-}" = "install" ]; then
+  shift
+  [ $# -gt 0 ] || { echo "usage: fm-bootstrap.sh install <tool>..." >&2; exit 1; }
+  for t in "$@"; do
+    if ! cmd=$(install_cmd "$t"); then
+      instructions=$(manual_install_url "$t") || { echo "error: unknown tool $t" >&2; exit 1; }
+      echo "error: $t requires manual installation (instructions: $instructions)" >&2
+      exit 1
+    fi
+    cmd=${cmd%%  #*}
+    echo "installing $t: $cmd"
+    eval "$cmd"
+  done
+  exit 0
+fi
+
+# Locks, bounded calls and process events run on Perl in every home. Its modules
+# are checked separately from the command, because distributions split them out of
+# the base package. This list is every module bin/ loads. The diagnostic names the
+# interpreter, because PATH may select a different perl than the system one.
+PERL_MODULES=(Cwd Digest::SHA Errno Fcntl MIME::Base64 POSIX Time::HiRes)
+perl_preflight() {
+  local interpreter missing
+  if ! interpreter=$(command -v perl); then
+    echo "MISSING: perl (use the platform's package manager to install Perl)"
+    return 1
+  fi
+  # shellcheck disable=SC2016 # Perl source.
+  missing=$("$interpreter" -e 'print join(" ", grep { !eval "require $_; 1" } @ARGV)' "${PERL_MODULES[@]}" 2>/dev/null) \
+    || missing="${PERL_MODULES[*]}"
+  [ -z "$missing" ] && return 0
+  echo "MISSING: perl modules $missing (interpreter: $interpreter; install them for that perl with the platform's package manager, or put a complete perl first on PATH)"
+  return 1
+}
+
+BOOTSTRAP_PERL_READY=
+if local_phase; then
+  BOOTSTRAP_PERL_READY=1
+  perl_preflight || BOOTSTRAP_PERL_READY=0
+fi
 
 missing_tool_diagnostic() {
   local tool=$1 instructions
@@ -587,26 +631,10 @@ startup_memory_budget_setup() {
   fi
 }
 
-if [ "${1:-}" = "install" ]; then
-  shift
-  [ $# -gt 0 ] || { echo "usage: fm-bootstrap.sh install <tool>..." >&2; exit 1; }
-  for t in "$@"; do
-    if ! cmd=$(install_cmd "$t"); then
-      instructions=$(manual_install_url "$t") || { echo "error: unknown tool $t" >&2; exit 1; }
-      echo "error: $t requires manual installation (instructions: $instructions)" >&2
-      exit 1
-    fi
-    cmd=${cmd%%  #*}
-    echo "installing $t: $cmd"
-    eval "$cmd"
-  done
-  exit 0
-fi
-
 # This is the first mutating sweep at a locked session boundary. Detect-only
 # sessions never touch state, and the deferred network pass never repeats it:
 # the local pass that ran first already closed that window.
-if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ] && local_phase; then
+if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ] && [ "$BOOTSTRAP_PERL_READY" = 1 ]; then
   BOOTSTRAP_BACKLOG_GATE_KIND=none
   if [ -e "$STATE" ] || [ -L "$STATE" ]; then
     if ! fm_backlog_directory_present "$STATE" "state directory"; then
@@ -765,7 +793,7 @@ local_phase && detect_local_config
 # Native reservations survive interrupted allocation and archived registrations.
 # Report them through the existing startup diagnostic pass; never infer an
 # endpoint or automatically restore/delete the record or its copy.
-if local_phase; then
+if [ "$BOOTSTRAP_PERL_READY" = 1 ]; then
   for orphan_reservation in "$STATE/"*.git-worktree; do
     [ -e "$orphan_reservation" ] || [ -L "$orphan_reservation" ] || continue
     orphan_meta=${orphan_reservation%.git-worktree}.meta
@@ -795,7 +823,7 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ]; then
     fi
   fi
 
-  if local_phase && command -v jq >/dev/null 2>&1 \
+  if [ "$BOOTSTRAP_PERL_READY" = 1 ] && command -v jq >/dev/null 2>&1 \
     && [ -d "$DATA" ] && [ -x "$SCRIPT_DIR/fm-contributions.sh" ]; then
     "$SCRIPT_DIR/fm-contributions.sh" arm --if-owned >/dev/null \
       || echo "MISSING: contribution observation could not be armed; coverage is unconfirmed"

@@ -522,52 +522,117 @@ fm_git_worktree_archive_scout_head() { # <copy> <task-data> <head> <base>
     git -C "$copy" -c core.hooksPath=/dev/null checkout --no-overwrite-ignore --no-recurse-submodules --detach "$base"
 }
 
-fm_git_worktree_manifest() { # <path> - sorted custody manifest; unreadable entries fail
-  perl -MFile::Find -MDigest::SHA -e '
-    use strict; use warnings;
-    local $SIG{__WARN__} = sub { die @_ };
-    my $root = shift; my @out;
-    sub esc { my $s = shift; $s =~ s/([\x00-\x1f\\])/sprintf("\\x%02x", ord $1)/ge; $s }
-    sub emit {
-      my ($p, $rel) = @_;
-      my @s = lstat($p) or die "cannot stat $p: $!\n";
-      my $kind = -l _ ? "l:" . esc(readlink($p) // die "cannot read link $p: $!\n")
-        : -d _ ? "d" : -f _ ? "f:$s[7]:" . Digest::SHA->new(256)->addfile($p)->hexdigest : "o";
-      push @out, join("\t", esc($rel), $s[1], $s[2], $kind);
+# Both preservation walkers below share these rules: work on raw path bytes,
+# never follow a symlink, and fail the whole walk on the first entry that cannot
+# be listed or read, so an uninspectable leftover is never treated as absent.
+# A recorded manifest is compared with a later run's, so its bytes are a stored
+# format: fields, escapes and byte order may not change.
+fm_git_worktree_walk() { # <manifest|budget> <path>...
+  local operation=$1
+  shift
+  printf '%s\0' "$@" | node -e '
+    const fs = require("node:fs");
+    const { createHash } = require("node:crypto");
+    const slash = Buffer.from("/");
+    const join = (parent, name) => Buffer.concat([
+      parent, parent[parent.length - 1] === 0x2f ? Buffer.alloc(0) : slash, name,
+    ]);
+    const bytes = (text) => Buffer.from(text, "latin1");
+    const lstat = (path) => fs.lstatSync(path, { bigint: true });
+
+    function* walk(root, info) {
+      const pending = [[root, info]];
+      while (pending.length) {
+        const [path, known] = pending.pop();
+        const entry = known ?? lstat(path);
+        yield [path, entry];
+        if (entry.isDirectory()) {
+          for (const name of fs.readdirSync(path, { encoding: "buffer" })) {
+            pending.push([join(path, name), null]);
+          }
+        }
+      }
     }
-    if (-d $root && !-l $root) {
-      find({ no_chdir => 1, wanted => sub {
-        my $rel = substr($File::Find::name, length $root); emit($File::Find::name, ".$rel");
-      } }, $root);
-    } else { emit($root, ".") }
-    print "$_\n" for sort @out;
-  ' "$1"
+
+    function escape(value) {
+      return value.toString("latin1").replace(/[\x00-\x1f\\]/g,
+        (char) => "\\x" + char.charCodeAt(0).toString(16).padStart(2, "0"));
+    }
+
+    function kind(path, info, block) {
+      if (info.isSymbolicLink()) return "l:" + escape(fs.readlinkSync(path, { encoding: "buffer" }));
+      if (info.isDirectory()) return "d";
+      if (!info.isFile()) return "o";
+      const hash = createHash("sha256");
+      const fd = fs.openSync(path, "r");
+      try {
+        for (let count; (count = fs.readSync(fd, block)) > 0;) {
+          hash.update(block.subarray(0, count));
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+      return "f:" + info.size + ":" + hash.digest("hex");
+    }
+
+    function manifest(root) {
+      const block = Buffer.alloc(1 << 20);
+      const lines = [];
+      for (const [path, info] of walk(root)) {
+        const name = "." + escape(path.subarray(root.length));
+        lines.push([name, info.ino, info.mode, kind(path, info, block)].join("\t"));
+      }
+      process.stdout.write(bytes(lines.sort().join("\n") + "\n"));
+    }
+
+    function budget(copy, preserved, names) {
+      const sizes = new Map();
+      for (const name of names) {
+        let path = join(copy, bytes(name));
+        let rootInfo;
+        try {
+          rootInfo = lstat(path);
+        } catch (error) {
+          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+          path = join(preserved, bytes(name));
+        }
+        let size = 0n;
+        for (const [, info] of walk(path, rootInfo)) {
+          size += info.size > 4096n ? info.size : 4096n;
+        }
+        sizes.set(name, size);
+      }
+      const total = [...sizes.values()].reduce((sum, size) => sum + size, 0n);
+      if (total <= 64n * 1024n * 1024n) return;
+      const largest = [...sizes].sort(([a, aSize], [b, bSize]) => {
+        if (aSize !== bSize) return aSize > bSize ? -1 : 1;
+        return Buffer.compare(bytes(a), bytes(b));
+      }).slice(0, 5);
+      process.stderr.write("REFUSED: untracked preservation exceeds 64 MiB (" + total
+        + " estimated bytes); nothing moved. Largest paths:\n");
+      for (const [name, size] of largest) {
+        process.stderr.write(bytes("  " + size + " bytes  " + name + "\n"));
+      }
+      process.exitCode = 1;
+    }
+
+    const args = fs.readFileSync(0).toString("latin1").slice(0, -1).split("\0");
+    try {
+      if (process.argv[1] === "manifest") manifest(bytes(args[0]));
+      else budget(bytes(args[0]), bytes(args[1]), args.slice(2));
+    } catch (error) {
+      console.error("cannot inspect leftover: " + error.message);
+      process.exitCode = 1;
+    }
+  ' -- "$operation"
+}
+
+fm_git_worktree_manifest() { # <path> - sorted custody manifest; unreadable entries fail
+  fm_git_worktree_walk manifest "$1"
 }
 
 fm_git_worktree_preservation_budget() { # <copy> <preserved-files> <relative-path>...
-  perl -MFile::Find -e '
-    use strict; use warnings;
-    local $SIG{__WARN__} = sub { die @_ };
-    my ($copy, $preserved) = splice @ARGV, 0, 2;
-    my %size;
-    my $total = 0;
-    for my $rel (@ARGV) {
-      my $path = "$copy/$rel";
-      $path = "$preserved/$rel" unless -e $path || -l $path;
-      find({no_chdir => 1, wanted => sub {
-        my @s = lstat($_) or die "cannot size $_: $!\n";
-        # Charge at least one block per entry, including empty files.
-        $size{$rel} += $s[7] > 4096 ? $s[7] : 4096;
-      }}, $path);
-      $total += $size{$rel};
-    }
-    exit 0 if $total <= 64 * 1024 * 1024;
-    print STDERR "REFUSED: untracked preservation exceeds 64 MiB ($total estimated bytes); nothing moved. Largest paths:\n";
-    my @largest = sort { $size{$b} <=> $size{$a} || $a cmp $b } keys %size;
-    splice @largest, 5 if @largest > 5;
-    printf STDERR "  %d bytes  %s\n", $size{$_}, $_ for @largest;
-    exit 1;
-  ' "$@"
+  fm_git_worktree_walk budget "$@"
 }
 
 fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - caller proved identity, landing, quiescence
@@ -687,6 +752,9 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
     preserve_paths+=("$rel")
   done
   if [ "${#preserve_paths[@]}" -gt 0 ]; then
+    command -v node >/dev/null 2>&1 || {
+      fm_git_worktree_error 'preserving leftovers requires node; nothing moved'; return 1
+    }
     if [ "$adds_preservation" = 1 ] && ! fm_git_worktree_preservation_budget "$copy" "$root/files" "${preserve_paths[@]}"; then
       return 1
     fi

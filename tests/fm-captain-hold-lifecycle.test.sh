@@ -19,6 +19,8 @@ TASKS_AXI_BIN=$(command -v tasks-axi || true)
 command -v jq >/dev/null 2>&1 || { echo "skip: jq not found"; exit 0; }
 command -v tasks-axi >/dev/null 2>&1 || { echo "skip: tasks-axi not found"; exit 0; }
 
+fm_test_minimal_perl "$TMP_ROOT/minimal-perl"
+
 make_home() {  # <name>
   local home="$TMP_ROOT/$1" fakebin
   mkdir -p "$home/data" "$home/state" "$home/config" "$home/projects"
@@ -3464,50 +3466,25 @@ SH
   pass "cleanup refuses a ship row when its captain hold cannot be read"
 }
 
-# A shown scalar field is a JSON-encoded bare string, and JSON::PP accepts one
-# only when allow_nonref is on. Recent releases default it on, so this case
-# forces the older default back off for every perl the command spawns - the same
-# rejection a host with JSON::PP 2.27202 produces - then drives both paths that
-# read a body back: holding a task for the captain, and the cleanup that retains
-# a captain-held row with its deliverable.
-test_hold_decodes_a_bare_scalar_body_without_the_nonref_default() {
-  local home shim id show probe scout
-  home=$(make_home nonref-default)
-  shim="$home/no-nonref-default"
-  mkdir -p "$shim"
-  cat > "$shim/FmNoNonrefDefault.pm" <<'PM'
-package FmNoNonrefDefault;
-require JSON::PP;
-my $new = \&JSON::PP::new;
-{
-  no warnings 'redefine';
-  *JSON::PP::new = sub { my $self = $new->(@_); $self->allow_nonref(0); $self };
-}
-1;
-PM
-
-  # Without this the case would pass on any decode path at all, including the
-  # one this regression exists to catch.
-  probe=$(printf '%s' '"probe"' | PERL5LIB="$shim" PERL5OPT=-MFmNoNonrefDefault \
-    perl -MJSON::PP -e 'local $/; eval { decode_json(<STDIN>) };
-      print $@ ? "rejects" : "accepts";')
-  [ "$probe" = rejects ] \
-    || fail "the simulated older default still accepted a bare scalar"
-
-  id=sample-nonref-body
+# A shown body is a JSON-encoded string. This drives both paths that read one
+# back - holding a task for the captain, and the cleanup that retains a
+# captain-held row with its deliverable - on the minimal Perl set up above.
+test_hold_reads_a_body_back_on_a_minimal_perl() {
+  local home id show scout
+  home=$(make_home minimal-perl)
+  id=sample-minimal-body
   tasks_in "$home" add "$id" "Work carrying a body" --kind ship --repo sample \
     --body 'First line of the plan.' >/dev/null \
     || fail "could not create the task carrying a body"
-  PERL5LIB="$shim" PERL5OPT=-MFmNoNonrefDefault \
-    run_captain "$home" hold "$id" --reason "captain go needed" >/dev/null \
-    || fail "a captain hold failed where allow_nonref is not on by default"
+  run_captain "$home" hold "$id" --reason "captain go needed" >/dev/null \
+    || fail "a captain hold failed on a minimal Perl"
   show=$(tasks_in "$home" show "$id" --full) || fail "the held row disappeared"
   assert_contains "$show" "hold_kind: captain" "the hold lost its captain kind"
   assert_contains "$show" "Captain hold set:" "the hold lost its hold-set stamp"
   assert_contains "$show" "First line of the plan." "the hold lost the original body"
 
   # Cleanup reads the same body back to append the finished work's deliverable.
-  scout=sample-nonref-scout
+  scout=sample-minimal-scout
   mkdir -p "$home/data/$scout"
   tasks_in "$home" add "$scout" "Investigate the sample body decode" --kind scout \
     --repo sample --start >/dev/null || fail "could not create the investigation fixture"
@@ -3519,15 +3496,14 @@ PM
     || fail "could not hold the investigation for the captain"
   complete_through_sibling "$home" "$scout" >/dev/null \
     || fail "the completion gate failed with the origin as its own captain call"
-  PERL5LIB="$shim" PERL5OPT=-MFmNoNonrefDefault \
-    run_teardown "$home" "$scout" > "$home/nonref.out" 2> "$home/nonref.err" \
-    || fail "cleanup of a captain-held row failed where allow_nonref is not on by default: $(cat "$home/nonref.err")"
+  run_teardown "$home" "$scout" > "$home/minimal.out" 2> "$home/minimal.err" \
+    || fail "cleanup of a captain-held row failed on a minimal Perl: $(cat "$home/minimal.err")"
   show=$(tasks_in "$home" show "$scout" --full) || fail "the retained row disappeared"
   assert_contains "$show" "hold_kind: captain" "cleanup dropped the captain hold"
   assert_contains "$show" "Deliverable of the finished work: report data/$scout/report.md" \
     "cleanup lost the deliverable it could not decode a body to append to"
   assert_contains "$show" "Captain hold set:" "cleanup lost the hold-set stamp"
-  pass "both body-decoding paths work without the allow_nonref default"
+  pass "both body-decoding paths work on a Perl without JSON::PP"
 }
 
 # Cleanup rewrites a captain-held row's body to append the finished work's
@@ -3562,7 +3538,7 @@ retain_row_with_body() {  # <home> <id> <body>
 }
 
 test_retained_body_keeps_its_utf8_bytes() {
-  local home accented wide narrow_id wide_id stored
+  local home accented wide narrow_id wide_id stored utf8_locale bare_body
   home=$(make_home retain-utf8)
   # Built from escapes so this file stays ASCII and the intended bytes are
   # explicit: U+00E9 is the latin-1-representable case, U+2014 the wider one.
@@ -3584,10 +3560,16 @@ test_retained_body_keeps_its_utf8_bytes() {
 
   # A body carrying a character above U+00FF keeps its bytes and stays quiet.
   wide_id=sample-utf8-wide
-  retain_row_with_body "$home" "$wide_id" "Serve it $wide black, no sugar."
+  utf8_locale=$(locale -a | awk 'tolower($0) ~ /^(c|en_us)\.utf-?8$/ { print; exit }')
+  if [ -n "$utf8_locale" ]; then
+    local LC_ALL="$utf8_locale"
+    export LC_ALL
+  fi
+  bare_body="Serve it $wide black, no sugar."$'\xe2\x80\x83'
+  retain_row_with_body "$home" "$wide_id" "$bare_body"
   stored="$home/data/$wide_id/notes.md"
-  LC_ALL=C grep -qF "$wide" "$stored" \
-    || fail "the retained body lost the UTF-8 bytes of a character above U+00FF"
+  LC_ALL=C grep -qxF "$bare_body" "$stored" \
+    || fail "the retained bare body lost UTF-8 bytes, including trailing Unicode whitespace"
   assert_no_grep "Wide character" "$home/$wide_id.err" \
     "cleanup warned about a wide character instead of writing raw bytes"
 
@@ -3910,6 +3892,24 @@ SH
   pass "completion and verification compare backend identities for entries and current or stored origins"
 }
 
+test_native_hold_preserves_malformed_reason_bytes() {
+  local home out
+  home=$(make_home reason-invalid-utf8)
+  mkdir -p "$home/without-mime/MIME"
+  printf 'die "MIME::Base64 unavailable";\n' > "$home/without-mime/MIME/Base64.pm"
+  PERL5LIB="$home/without-mime:$PERL5LIB" run_captain "$home" hold sample-raw-reason \
+    --title "Record original reason bytes" --reason $'\xff\n\n' >/dev/null \
+    || fail "native hold could not store raw reason bytes without MIME::Base64"
+  out=$(tasks_in "$home" show sample-raw-reason) || fail "could not read the stored hold"
+  assert_equals '  hold_reason: "fm-hold-v1:/woK"' "$(printf '%s\n' "$out" | grep '^  hold_reason: ')" \
+    "the stored reason lost malformed UTF-8 or trailing newlines"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-tasks-axi.sh" show sample-raw-reason) \
+    || fail "public show failed on a held task with malformed UTF-8"
+  assert_equals '  hold_reason: "fm-hold-v1:/woK"' "$(printf '%s\n' "$out" | grep '^  hold_reason: ')" \
+    "public show changed the stored marker for malformed UTF-8"
+  pass "native hold stores malformed UTF-8 and trailing newlines without MIME::Base64"
+}
+
 # tasks-axi refuses parentheses and line breaks in a hold reason and stores the
 # rest on one markdown line. The reason is encoded where it is written and
 # decoded wherever it is shown, so prose with every awkward character survives.
@@ -4071,6 +4071,7 @@ test_native_hold_refuses_unsupported_adapter_without_forking() {
 }
 
 test_native_hold_refuses_unsupported_adapter_without_forking
+test_native_hold_preserves_malformed_reason_bytes
 test_hold_reason_round_trips_awkward_characters
 test_hold_origins_precede_backend_holds
 test_historical_self_inventory_has_workable_repair
@@ -4078,7 +4079,7 @@ test_inventory_compares_backend_identities
 test_origin_is_never_its_own_inventory_entry
 test_complete_refuses_an_entry_held_for_another_origin
 test_uninventoried_report_decision_refuses_completion
-test_hold_decodes_a_bare_scalar_body_without_the_nonref_default
+test_hold_reads_a_body_back_on_a_minimal_perl
 test_retained_body_keeps_its_utf8_bytes
 test_completion_gate_attests_and_transfers
 test_answer_records_and_closes

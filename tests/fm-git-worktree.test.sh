@@ -6,6 +6,142 @@ set -u
 # shellcheck source=bin/fm-git-worktree-lib.sh disable=SC1091
 . "$ROOT/bin/fm-git-worktree-lib.sh"
 TMP_ROOT=$(fm_test_tmproot fm-git-worktree)
+fm_test_minimal_perl "$TMP_ROOT/minimal-perl"
+
+# The manifest is a stored format: an interrupted preservation compares one
+# written earlier with one made now, so these expectations are exact bytes.
+manifest_row() {  # <path> <escaped-name> <kind>
+  printf '%s\t%s\t%s\n' "$2" "$(perl -e 'my @s = lstat($ARGV[0]) or die; print "$s[1]\t$s[2]"' "$1")" "$3"
+}
+file_kind() {  # <path> <size>
+  printf 'f:%s:%s' "$2" "$(perl -MDigest::SHA -e 'print Digest::SHA->new(256)->addfile(*STDIN)->hexdigest' < "$1")"
+}
+test_preservation_manifest_bytes() {
+  local dir="$TMP_ROOT/manifest" name inode raw_path
+  mkdir -p "$dir/sub dir/empty"
+  printf 'hi' > "$dir/plain"
+  chmod 4751 "$dir/plain"
+  ln "$dir/plain" "$dir/hard"
+  : > "$dir/zero"
+  chmod 0600 "$dir/zero"
+  ln -s plain "$dir/link"
+  ln -s 'sub dir' "$dir/linkdir"
+  ln -s $'gone\\\n' "$dir/dangling"
+  mkfifo "$dir/fifo"
+  name=$'sub dir/n\nl "q"\'\\\t'
+  printf 'x' > "$dir/$name"
+  printf 'y' > "$dir/café"
+  {
+    manifest_row "$dir" . d
+    manifest_row "$dir/plain" ./plain "$(file_kind "$dir/plain" 2)"
+    manifest_row "$dir/hard" ./hard "$(file_kind "$dir/hard" 2)"
+    manifest_row "$dir/zero" ./zero "$(file_kind "$dir/zero" 0)"
+    manifest_row "$dir/link" ./link l:plain
+    manifest_row "$dir/linkdir" ./linkdir 'l:sub dir'
+    manifest_row "$dir/dangling" ./dangling 'l:gone\x5c\x0a'
+    manifest_row "$dir/fifo" ./fifo o
+    manifest_row "$dir/sub dir" './sub dir' d
+    manifest_row "$dir/sub dir/empty" './sub dir/empty' d
+    manifest_row "$dir/$name" './sub dir/n\x0al "q"'\''\x5c\x09' "$(file_kind "$dir/$name" 1)"
+    manifest_row "$dir/café" ./café "$(file_kind "$dir/café" 1)"
+    # Not valid UTF-8; some filesystems refuse such a name.
+    if (: > "$dir/"$'bad\xff') 2>/dev/null; then
+      manifest_row "$dir/"$'bad\xff' $'./bad\xff' "$(file_kind "$dir/zero" 0)"
+    fi
+  } | LC_ALL=C sort > "$TMP_ROOT/manifest.want"
+  PATH="$TMP_ROOT/node-only" fm_git_worktree_manifest "$dir" > "$TMP_ROOT/manifest.got" \
+    || fail 'manifest failed with only node on PATH'
+  cmp "$TMP_ROOT/manifest.want" "$TMP_ROOT/manifest.got" || fail 'manifest bytes changed'
+  raw_path="$dir/"$'bad\xff'
+  if [ -f "$raw_path" ]; then
+    manifest_row "$raw_path" . "$(file_kind "$raw_path" 0)" > "$TMP_ROOT/manifest.want.raw"
+    fm_git_worktree_manifest "$raw_path" > "$TMP_ROOT/manifest.got" || fail 'manifest failed for an invalid UTF-8 root'
+    cmp "$TMP_ROOT/manifest.want.raw" "$TMP_ROOT/manifest.got" || fail 'manifest changed the invalid UTF-8 root'
+  fi
+  for name in plain linkdir dangling; do
+    case "$name" in plain) inode=$(file_kind "$dir/plain" 2) ;; linkdir) inode='l:sub dir' ;; *) inode='l:gone\x5c\x0a' ;; esac
+    assert_equals "$(manifest_row "$dir/$name" . "$inode")" "$(fm_git_worktree_manifest "$dir/$name")" \
+      "single-entry manifest of $name changed"
+  done
+  # Same content under a new inode is not the preserved original.
+  cp -p "$dir/plain" "$dir/copy" && mv "$dir/copy" "$dir/plain"
+  fm_git_worktree_manifest "$dir" > "$TMP_ROOT/manifest.got" || fail 'manifest failed after replacement'
+  if cmp -s "$TMP_ROOT/manifest.want" "$TMP_ROOT/manifest.got"; then fail 'manifest ignored a replaced file'; fi
+  pass 'preservation manifest bytes cover links, unusual names, modes, hardlinks and inode identity'
+}
+
+test_preservation_refuses_uninspectable_entries() {
+  local dir="$TMP_ROOT/unreadable" mode out
+  mkdir -p "$dir/copy/keep/locked"
+  printf 'only copy' > "$dir/copy/keep/locked/file"
+  if out=$(fm_git_worktree_manifest "$dir/missing" 2>&1); then fail 'a missing root produced a manifest'; fi
+  if out=$(fm_git_worktree_preservation_budget "$dir/copy" "$dir/kept" gone 2>&1); then fail 'a missing leftover was sized'; fi
+  if [ "$(id -u)" = 0 ]; then
+    echo 'skip: root bypasses file modes; unreadable-entry cases not run'
+    return 0
+  fi
+  for mode in 000 111 444; do
+    chmod "$mode" "$dir/copy/keep/locked"
+    if out=$(fm_git_worktree_manifest "$dir/copy/keep" 2>/dev/null); then fail "mode $mode directory passed the manifest"; fi
+    [ -z "$out" ] || fail "mode $mode directory produced a partial manifest"
+    if out=$(fm_git_worktree_preservation_budget "$dir/copy" "$dir/kept" keep 2>&1); then
+      fail "mode $mode directory passed the budget"
+    fi
+    assert_contains "$out" 'cannot inspect' "mode $mode refusal did not say what was unreadable"
+  done
+  chmod 755 "$dir/copy/keep/locked"
+  chmod 000 "$dir/copy/keep/locked/file"
+  if out=$(fm_git_worktree_manifest "$dir/copy/keep" 2>&1); then fail 'an unreadable file passed the manifest'; fi
+  assert_contains "$out" 'EACCES' 'refusal did not report a permission error'
+  assert_contains "$out" "$dir/copy/keep/locked/file" 'refusal did not name the unreadable file'
+  # End to end: the refusal must leave the leftover where it is.
+  make_case unreadable-preserve
+  allocate unreadable-preserve || fail 'unreadable fixture allocation failed'
+  mkdir "$FM_GIT_WORKTREE_PATH/keep"
+  printf 'only copy' > "$FM_GIT_WORKTREE_PATH/keep/file"
+  chmod 000 "$FM_GIT_WORKTREE_PATH/keep/file"
+  if out=$(fm_git_worktree_preserve "$FM_GIT_WORKTREE_PATH" "$CASE/kept" keep 2>&1); then fail 'an unreadable leftover was preserved'; fi
+  assert_contains "$out" 'it stays in the copy' 'refusal did not say the leftover stayed'
+  assert_absent "$CASE/kept/files/keep" 'an unreadable leftover was moved'
+  chmod 600 "$FM_GIT_WORKTREE_PATH/keep/file"
+  assert_equals 'only copy' "$(cat "$FM_GIT_WORKTREE_PATH/keep/file")" 'refusal lost the unreadable leftover'
+  pass 'preservation refuses entries it cannot list or read and moves nothing'
+}
+
+test_preservation_budget_limits() {
+  local copy="$TMP_ROOT/budget/copy" kept="$TMP_ROOT/budget/kept" out n directory_size many_size
+  mkdir -p "$copy/many" "$kept"
+  truncate_to() { perl -e 'open my $f, ">", $ARGV[0] or die $!; truncate($f, $ARGV[1]) or die $!' "$1" "$2"; }
+  truncate_to "$copy/limit" $((64 * 1024 * 1024))
+  out=$(PATH="$TMP_ROOT/node-only" fm_git_worktree_preservation_budget "$copy" "$kept" limit 2>&1) \
+    || fail "exactly 64 MiB was refused with only node on PATH: $out"
+  [ -z "$out" ] || fail "an accepted budget printed: $out"
+  # One empty file more is one 4096-byte block over.
+  : > "$copy/empty"
+  if out=$(fm_git_worktree_preservation_budget "$copy" "$kept" limit empty 2>&1); then fail 'one block over was accepted'; fi
+  assert_equals "REFUSED: untracked preservation exceeds 64 MiB (67112960 estimated bytes); nothing moved. Largest paths:
+  67108864 bytes  limit
+  4096 bytes  empty" "$out" 'budget refusal text changed'
+  for n in 1 2 3; do : > "$copy/many/$n"; done
+  ln "$copy/many/1" "$copy/many/hard"
+  ln -s "$copy/limit" "$copy/many/link"
+  directory_size=$(perl -e 'my @s = lstat($ARGV[0]) or die $!; print $s[7]' "$copy/many") \
+    || fail 'could not stat the budget fixture directory'
+  [ "$directory_size" -ge 4096 ] || directory_size=4096
+  many_size=$((directory_size + 5 * 4096))
+  : > "$copy/a"
+  : > "$copy/b"
+  # An already moved path is sized from its preserved location.
+  truncate_to "$kept/moved" 8192
+  if out=$(fm_git_worktree_preservation_budget "$copy" "$kept" limit b many a moved empty 2>&1); then fail 'oversize was accepted'; fi
+  assert_contains "$out" "  67108864 bytes  limit
+  $many_size bytes  many
+  8192 bytes  moved
+  4096 bytes  a
+  4096 bytes  b" 'budget must charge every entry, not follow links, and rank ties by name'
+  assert_not_contains "$out" 'empty' 'budget must list only the five largest paths'
+  pass 'preservation budget charges every entry and refuses above exactly 64 MiB'
+}
 
 make_case() {
   CASE="$TMP_ROOT/$1"
@@ -49,6 +185,12 @@ write_native_meta() {  # <meta> <id> <kind>
     "worktree=$WT" "project=$PROJ" "kind=$3" 'mode=local-only' \
     'spawn_gen=s1792922400.123.456' 'allocator=git'
 }
+
+mkdir "$TMP_ROOT/node-only"
+ln -s "$(command -v node)" "$TMP_ROOT/node-only/node"
+test_preservation_manifest_bytes
+test_preservation_refuses_uninspectable_entries
+test_preservation_budget_limits
 
 for layout in xdg home; do
   CASE="$TMP_ROOT/default-$layout"
