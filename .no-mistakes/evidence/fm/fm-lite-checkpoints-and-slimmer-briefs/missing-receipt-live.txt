@@ -1,0 +1,4 @@
+v1 gen=s1798254616.423550.13459 state=sent percent=75 seq=1 msg=001.msg at=1798254661
+stale: fm-lab-slice2-rotate-397526-9028:w3:p2 (context rotation for promo at 75%: the worker reported ready but its handoff instruction or read receipt is missing from <lab>/home/state/promo.inbox/handled; follow the Context rotation section of stuck-crewmate-recovery)
+v1 gen=s1798254616.423550.13459 state=escalated percent=75 seq=1 msg=001.msg at=1798254661
+Generation preserved: s1798254616.423550.13459

@@ -1,0 +1,50 @@
+=== scout ===
+scaffolded: <lab>/home/data/scout/brief.md (scout)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>/home
+warn: no registry at <lab>/home/data/projects.md; defaulting demo to no-mistakes off
+Preparing worktree (detached HEAD d865849)
+HEAD is now at d865849 seed
+native allocation task=scout source_ref=refs/heads/main base=d865849d78e567aa9acf8700a105397f43272456 worktree=<lab>/worktrees/scout/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned scout harness=codex kind=scout window=fm-lab-slice2-live-220976-27115:w2:p2 worktree=<lab>/worktrees/scout/worktree
+spawn rc=0
+jq: parse error: Invalid literal at line 1, column 5
+=== local ===
+scaffolded: <lab>/home/data/local/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>/home
+notice: local ships mode=local-only while the standing posture for demo is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD d865849)
+HEAD is now at d865849 seed
+native allocation task=local source_ref=refs/heads/main base=d865849d78e567aa9acf8700a105397f43272456 worktree=<lab>/worktrees/local/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned local harness=codex kind=ship mode=local-only yolo=off window=fm-lab-slice2-live-220976-27115:w2:p3 worktree=<lab>/worktrees/local/worktree
+spawn rc=0
+jq: parse error: Invalid literal at line 1, column 5
+=== direct ===
+scaffolded: <lab>/home/data/direct/brief.md (ship, mode=direct-PR)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>/home
+notice: direct ships mode=direct-PR while the standing posture for demo is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD d865849)
+HEAD is now at d865849 seed
+native allocation task=direct source_ref=refs/heads/main base=d865849d78e567aa9acf8700a105397f43272456 worktree=<lab>/worktrees/direct/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned direct harness=codex kind=ship mode=direct-PR yolo=off window=fm-lab-slice2-live-220976-27115:w2:p4 worktree=<lab>/worktrees/direct/worktree
+spawn rc=0
+jq: parse error: Invalid literal at line 1, column 5
+=== validation ===
+scaffolded: <lab>/home/data/validation/brief.md (ship, mode=no-mistakes)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>/home
+Preparing worktree (detached HEAD d865849)
+HEAD is now at d865849 seed
+native allocation task=validation source_ref=refs/heads/main base=d865849d78e567aa9acf8700a105397f43272456 worktree=<lab>/worktrees/validation/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned validation harness=codex kind=ship mode=no-mistakes yolo=off window=fm-lab-slice2-live-220976-27115:w2:p5 worktree=<lab>/worktrees/validation/worktree
+spawn rc=0
+jq: parse error: Invalid literal at line 1, column 5
+jq: parse error: Invalid numeric literal at line 2, column 9
+=== held rotation ===
+v1 gen=s1798254391.222762.30063 state=deferred percent=75 seq=0 msg=- at=1798254396
+=== released rotation ===
+v1 gen=s1798254391.222762.30063 state=deferred percent=75 seq=0 msg=- at=1798254397
+=== rotation 1 ===
+v1 gen=s1798254391.222762.30063 state=deferred percent=75 seq=0 msg=- at=1798254397

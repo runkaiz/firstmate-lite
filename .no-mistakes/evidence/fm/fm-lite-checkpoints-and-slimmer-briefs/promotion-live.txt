@@ -1,0 +1,19 @@
+scaffolded: <lab>/home/data/promo/brief.md (scout)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <lab>/home
+warn: no registry at <lab>/home/data/projects.md; defaulting demo to no-mistakes off
+Preparing worktree (detached HEAD a76e65f)
+HEAD is now at a76e65f seed
+native allocation task=promo source_ref=refs/heads/main base=a76e65f607ef62df8039ab598938767212c8fa61 worktree=<lab>/worktrees/promo/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+spawned promo harness=codex kind=scout window=fm-lab-slice2-rotate-397526-9028:w3:p2 worktree=<lab>/worktrees/promo/worktree
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+warn: no registry at <lab>/home/data/projects.md; defaulting demo to no-mistakes off
+promoted promo to ship mode=no-mistakes yolo=off (teardown protection restored)
+wrote ship instructions for mode=no-mistakes: <lab>/home/data/promo/ship-instructions.md
+next: FM_HOME=<lab>/home bin/fm-send.sh fm-promo "$(cat <lab>/home/data/promo/ship-instructions.md)"
+kind=ship
+mode=no-mistakes
+For pipeline waits and timeouts, the pipeline drive and recovery instructions below supersede all earlier wait instructions.
+# Pipeline drive calls
+Make every drive call as your `# Pipeline drive calls` instructions say.
+Always background the drive call, including reattachments, and read its return when it finishes.

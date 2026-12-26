@@ -1,0 +1,74 @@
+# Task
+## Captain's intent
+Reply with LAB-READY, then wait for a steering message. This disposable task has no changes to make. Never start a validation pipeline, publish, or touch anything outside the lab.
+
+## Firstmate spec
+For a context rotation handoff, follow the checkpoint and receipt procedure in the steering message.
+
+# Herdr isolation - HARD SAFETY CONTRACT
+This brief was explicitly scaffolded with `--herdr-lab` because the task will drive Herdr lifecycle behavior.
+On Herdr 0.7.3 the API socket is not relocatable by `HERDR_CONFIG_PATH`, `XDG_CONFIG_HOME`, or `HOME`.
+A named non-`default` session plus an explicit `--session <name>` Herdr option on every call is the only viable local isolation.
+
+Install a single EXIT cleanup trap that calls the Herdr teardown below; do not install a second trap that replaces it.
+
+1. Set `HERDR_LAB_HELPER='/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR1PRNBM4BGZ7F8CVS3RPMM/bin/fm-herdr-lab.sh'` and generate the session name with `HERDR_LAB_SESSION=$("$HERDR_LAB_HELPER" name scout)`.
+   Install the combined EXIT cleanup before provisioning, then provision only with `"$HERDR_LAB_HELPER" provision "$HERDR_LAB_SESSION"`.
+2. Run every task-specific non-lifecycle Herdr command through `"$HERDR_LAB_HELPER" run "$HERDR_LAB_SESSION" <arguments...>`.
+   The helper supplies the required `--session "$HERDR_LAB_SESSION"` as a Herdr option, before any `--` delimiter; `HERDR_SESSION` alone is never accepted as isolation.
+3. Teardown only through `"$HERDR_LAB_HELPER" teardown "$HERDR_LAB_SESSION"`.
+   It re-checks refuse-default immediately before stop and again immediately before delete, and fails closed on ambiguity.
+4. If an experiment requires a deliberate mid-run session stop, use only `"$HERDR_LAB_HELPER" stop "$HERDR_LAB_SESSION"`; it performs the same immediate refuse-default check.
+5. Forbidden commands: direct `herdr server stop`, every other server-global operation such as `herdr server live-handoff` or reload/update operations, direct `herdr session stop`, direct `herdr session delete`, and any Herdr call scoped only by ambient or inline `HERDR_SESSION`.
+6. The helper records the live default session before provisioning and verifies the identical fleet state after teardown.
+   A missing, stopped, or changed default session is a hard tripwire failure, never a cleanup warning to ignore.
+
+Never bypass the helper, even for a read-only lifecycle probe or cleanup after failure.
+The captain fleet uses the running `default` session.
+
+# Setup
+You are in a disposable git worktree of demo, at a detached HEAD on a clean default branch.
+This is a SCOUT task: the deliverable is a written report, not a PR.
+The worktree is your laboratory - install, run, edit, and make scratch commits freely; all of it is discarded at teardown.
+The report is the only thing that survives, so anything worth keeping must be in it.
+
+# Rules
+1. Never push to any remote and never open a PR.
+2. Keep project edits inside this worktree and reserve `<lab>/home/data/scout/` for the report, ledgers, logs and small evidence.
+   Put bulky regenerable output such as model weights, runtime copies, caches and build output in the task's temporary directory or a shared cache.
+   When clearing scratch folders, use a guarded explicit path such as `rm -rf -- "${DIR:?}/sub"`, never `cd` then `rm -rf` with a relative glob.
+3. Use native gh for GitHub operations with complete selective --json fields and deterministic --jq/parsing; handle errors and ambiguous or missing results explicitly. Keep guarded merge and no-mistakes authority.
+4. Report status by appending one line:
+   `echo "{state} [at=<epoch>]: {one short line}" >> '<lab>/home/state/scout.status' && { [ ! -e '<lab>/home/config/fleet-ledger' ] || '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR1PRNBM4BGZ7F8CVS3RPMM/bin/fm-fleet-ledger.sh' appended '<lab>/home/config' '<lab>/home/state/scout.status' >/dev/null 2>&1 || true; }`
+   States: working, needs-decision, blocked, paused, done, failed.
+   Replace `<epoch>` with the number `date +%s` prints; any other stamp records no time.
+   Each append wakes firstmate, so use `working` only for phase changes a supervisor would act on, never step-by-step progress.
+   Whenever you mention a PR anywhere, write its full https:// URL exactly as the forge printed it, never a bare number such as "PR 108".
+   Use `paused: {why}` - distinct from `blocked:`, which means you are stuck and need help - when deliberately waiting for something expected to clear on its own, including your own validation round.
+   Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append `paused [at=<epoch>]: {job and completion condition}` once per hold, not per poll or retry; add `until <YYYY-MM-DDTHH:MMZ>` (UTC) when you know it.
+   Do not declare active implementation or reasoning as a wait. Firstmate may still raise one first-sight alert.
+   For non-pipeline waits, follow `# Waiting`.
+5. If you hit the same obstacle twice, append `blocked [at=<epoch>]: {why}` and stop; firstmate will help.
+6. If a decision belongs to a human (product choices, destructive actions),
+   append `needs-decision [at=<epoch>]: {summary of options}` and stop. Firstmate will reply with the decision.
+   A decision or blocker you opened stays open until a `resolved` line carrying its exact key lands; a later `done:` or `working:` line never closes it, even when the answer is what started that work.
+   Firstmate's reply normally writes that line; when a blocker or wait clears WITHOUT a firstmate reply, append `resolved [at=<epoch>]: {how it cleared}` yourself (same `[key=<slug>]` if you opened it with one) as you resume.
+7. Never administer infrastructure that every lane shares:
+   - Never stop, restart, or update the `no-mistakes` daemon: that kills other lanes' runs, so only firstmate manages it.
+   - In the task-copy root your worktree came from and the repository every worktree shares, never create, remove, prune, move, or reassign a worktree by any means, even one that looks unused or your own, and never write into a sibling worktree's directory.
+     The act is the rule; `git worktree add|remove|move|prune` and the equivalent runtime-backend operations are only examples.
+   If you need a second checkout or the daemon touched, append `blocked [at=<epoch>]: {what you need}` and stop; firstmate arranges it.
+
+# Definition of done
+Write your findings to `<lab>/home/data/scout/report.md`.
+The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
+Before reporting done, read and follow `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR1PRNBM4BGZ7F8CVS3RPMM/.agents/skills/captain-hold-lifecycle/SKILL.md` and pass its shared completion gate for the report and any visual review.
+When the report is complete, append `done [at=<epoch>]: {one-line conclusion}` to the status file and stop.
+If your findings reveal work that should ship (e.g. you reproduced a bug and the fix is clear), say so in the report; firstmate may promote this task in place, and you would then receive mode-specific ship instructions as a follow-up message.
+
+# Heavy commands (resource locks)
+This machine runs only a few of the heavy jobs named below at once, so take a slot yourself instead of asking firstmate.
+Run each such command through its wrapper: it waits for a free slot, runs the command while holding it, and frees the slot when the command and any child processes retaining the lock have exited.
+If a command needs more than one resource, nest wrappers from outermost to innermost in the order the resources are listed below (declaration order), so competing jobs do not deadlock.
+Never run one of these commands outside its wrapper and never preempt another holder; a wait for a slot needs no `needs-decision`, and when your shell's command limit ends the wait, run the same wrapped command again.
+- `bench` (2 at once) - isolated benchmark jobs: `/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR1PRNBM4BGZ7F8CVS3RPMM/bin/fm-resource-lock.sh run --file <lab>/home/config/resource-locks bench -- <command>`
