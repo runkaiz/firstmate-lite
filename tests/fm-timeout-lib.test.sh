@@ -406,21 +406,23 @@ nm_bounded() {  # <path> <seconds> <command...>
 }
 
 test_nm_bounded_keeps_its_contract_on_every_mechanism() {
-  local real arm path out rc empty="$TMP_ROOT/no-mechanism-bin" gnu="$TMP_ROOT/gnu-bin"
+  local real arm path out rc tool empty="$TMP_ROOT/no-mechanism-bin" gnu="$TMP_ROOT/gnu-bin"
   mkdir -p "$empty" "$gnu"
   ln -s "$(command -v bash)" "$empty/bash"
   real=$(command -v timeout || command -v gtimeout || true)
   if [ -n "$real" ]; then
     ln -s "$real" "$gnu/timeout"
     ln -s "$real" "$gnu/gtimeout"
-    ln -s "$(command -v bash)" "$gnu/bash"
-    ln -s "$(command -v sleep)" "$gnu/sleep"
+    for tool in bash sleep mktemp cat rm; do
+      ln -s "$(command -v "$tool")" "$gnu/$tool"
+    done
   fi
-  for arm in perl timeout; do
+  for arm in perl timeout gtimeout; do
     path=$PERL_ONLY
-    if [ "$arm" = timeout ]; then
+    if [ "$arm" != perl ]; then
       [ -n "$real" ] || continue
       path=$gnu
+      [ "$arm" = timeout ] || rm "$gnu/timeout"
     fi
     rc=0
     out=$(printf 'fed\n' | nm_bounded "$path" 5 bash -c 'read -r line; echo "$line $PWD"; echo err >&2; exit 7' 2>&1) || rc=$?
@@ -432,9 +434,12 @@ test_nm_bounded_keeps_its_contract_on_every_mechanism() {
     [ "$rc" -eq 143 ] || fail "the $arm arm did not report a signal death (rc=$rc)"
     rc=0
     rm -f "$TMP_ROOT/nm-survivor"
-    nm_bounded "$path" 1 bash -c '(sleep 2; echo alive > nm-survivor) & sleep 30' 2>/dev/null || rc=$?
+    out=$(nm_bounded "$path" 1 bash -c '
+      (trap "" TERM; echo started; sleep 3; echo alive > nm-survivor) &
+      wait
+    ' 2>/dev/null) || rc=$?
+    [ "$out" = started ] || fail "the $arm arm did not start the TERM-ignoring descendant"
     [ "$rc" -eq 124 ] || fail "the $arm arm did not report its bound as 124 (rc=$rc)"
-    sleep 1.5
     assert_absent "$TMP_ROOT/nm-survivor" "the $arm arm left a descendant running past the bound"
   done
   rc=0

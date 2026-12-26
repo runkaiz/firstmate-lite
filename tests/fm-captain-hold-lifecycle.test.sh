@@ -263,7 +263,7 @@ EOF
 # attests a verified inventory of captain-held task ids, and transfers every
 # still-open status decision to that durable inventory.
 test_completion_gate_attests_and_transfers() {
-  local home id json open before after
+  local home id json open before after verified
   home=$(make_home completion-gate)
   id=sample-systems-review
   mkdir -p "$home/data/$id"
@@ -295,6 +295,12 @@ EOF
     --title "Choose route: north, south" --reason "captain route and access choices pending" \
     --repo sample --origin "$id" >/dev/null \
     || fail "could not register the captain-held task"
+  if run_captain "$home" verify "$id" > "$home/incomplete.out" 2> "$home/incomplete.err"; then
+    fail "an interrupted scout's registration passed as completed"
+  fi
+  assert_grep 'existing origin-linked tasks: sample-route-call' "$home/incomplete.err" \
+    "recovery did not identify the scout's existing call"
+  assert_equals "" "$(cat "$home/incomplete.out")" "an incomplete inventory printed a successful verification"
   run_captain "$home" hold sample-route-call \
     --title "Choose route: north, south" --reason "captain route and access choices pending" \
     --repo sample >/dev/null \
@@ -338,6 +344,9 @@ EOF
     || fail "reviewed investigation teardown failed: $(cat "$home/teardown.err")"
   tasks_in "$home" "done" "$id" --report "data/$id/report.md" --keep 0 >/dev/null \
     || fail "could not archive completed investigation"
+  assert_absent "$home/state/$id.meta" "scout teardown retained its live metadata"
+  verified=$(run_captain "$home" verify "$id") || fail "the archived report lost its inventory"
+  assert_contains "$verified" "(sample-route-call)" "verification after teardown lost the reusable id"
   json=$(run_bearings "$home") || fail "Bearings failed after source teardown and archival"
   printf '%s' "$json" | jq -e '
     (.decisions_open | any(.id == "sample-route-call" and .verb == "captain-hold"))
@@ -802,7 +811,7 @@ test_visual_review_uses_shared_completion_owner() {
 }
 
 test_none_inventory_and_resolved_prose_do_not_create_holds() {
-  local home id json
+  local home id json verified
   home=$(make_home no-false-holds)
   id=sample-resolved-review
   mkdir -p "$home/data/$id"
@@ -822,6 +831,11 @@ EOF
   printf '%s' "$json" | jq -e '
     (.decisions_open | any(.id | startswith("sample-resolved-review")) | not)
   ' >/dev/null || fail "resolved findings or decision-like prose created a false captain call: $json"
+  run_teardown "$home" "$id" >/dev/null 2> "$home/teardown.err" \
+    || fail "recommendations-only scout teardown failed: $(cat "$home/teardown.err")"
+  assert_absent "$home/state/$id.meta" "scout teardown retained its live metadata"
+  verified=$(run_captain "$home" verify "$id") || fail "the report lost its empty attestation after teardown"
+  assert_contains "$verified" "(none)" "the surviving inventory did not attest recommendations only"
   pass "resolved findings and decision-like prose do not create captain-held tasks"
 }
 
@@ -1429,8 +1443,9 @@ test_legacy_identities_keep_working() {
   printf 'Declined: keep the current shape.\n' > "$home/decline.txt"
   run_captain "$home" answer "$id-decision-keep-two" --decision-file "$home/decline.txt" >/dev/null \
     || fail "the second composed identity could not be answered"
-  run_captain "$home" verify "$id" >/dev/null \
+  out=$(run_captain "$home" verify "$id") \
     || fail "legacy short-key metadata did not verify against composed identities"
+  assert_contains "$out" "($id-decision-keep-two,$hold)" "legacy verification did not print the actual row ids"
 
   # A concrete-origin binding (a pre-collapse record) makes short channel keys
   # resolve through the composed identity.
@@ -3341,8 +3356,10 @@ test_complete_refuses_an_entry_held_for_another_origin() {
   assert_equals sample-own-call "$out" "repeating a hold for the same origin reported a conflict"
   out=$(run_captain "$home" hold sample-own-call --reason "captain must decide" --origin "$other" 2>&1) \
     || fail "could not move a hold to another origin"
-  assert_contains "$out" "was recorded for origin $id and is being moved to $other; inventory recorded for $id: sample-own-call" \
-    "moving a hold between origins did not report the conflicting origin and its inventory"
+  assert_contains "$out" "was recorded for origin $id and is being moved to $other; inventory recorded for $id: sample-own-call; inventory recorded for $other: none" \
+    "moving a hold between origins did not report both inventories"
+  assert_contains "$out" "origin-linked tasks: sample-other-call" \
+    "moving a call did not report the destination's unattested call"
 
   tasks_in "$home" add sample-old-call "Call held before origins were recorded" --kind captain --repo sample >/dev/null \
     || fail "could not create the older call"
@@ -3356,7 +3373,7 @@ test_complete_refuses_an_entry_held_for_another_origin() {
 }
 
 test_hold_origins_precede_backend_holds() {
-  local home phase timing failure id shown origin until_args=()
+  local home phase timing failure id shown origin before until_args=()
   for phase in new active released; do
     for timing in plain dated; do
       home=$(make_home "origin-failure-$phase-$timing")
@@ -3405,6 +3422,7 @@ SH
       until_args=()
       [ "$timing" != dated ] || until_args=(--until 2099-01-01)
       for failure in lookup write hold; do
+        before=$(cat "$home/data/backlog.md")
         : > "$home/fail-$failure"
         if run_captain "$home" hold "$id" --title "Separate call" --reason "Choose for B" \
           --origin origin-b ${until_args[@]+"${until_args[@]}"} > "$home/hold.out" 2> "$home/hold.err"; then
@@ -3419,10 +3437,18 @@ SH
         else
           assert_absent "$home/before-backend-hold" "$phase $timing origin $failure failure reached the backend hold"
         fi
+        if [ "$failure" = lookup ]; then
+          assert_equals "$before" "$(cat "$home/data/backlog.md")" "origin lookup failure changed the queue"
+          if [ "$phase" = new ]; then
+            assert_absent "$home/data/$id/notes.md" "origin lookup failure created the new task body"
+          fi
+        fi
         shown=$(tasks_in "$home" show "$id" --full)
         assert_not_contains "$shown" 'Captain hold origin: origin-b' \
           "$phase $timing origin $failure failure published the new association"
-        if [ "$phase" = active ]; then
+        if [ "$phase" = new ] && [ "$failure" = lookup ]; then
+          assert_contains "$shown" 'code: NOT_FOUND' "origin lookup failure created a task"
+        elif [ "$phase" = active ]; then
           assert_contains "$shown" 'held: yes' "an origin $failure failure lifted an existing hold"
         else
           assert_contains "$shown" 'held: no' "$phase $timing origin $failure failure left the task held"

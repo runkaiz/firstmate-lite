@@ -20,25 +20,14 @@
 # `no-mistakes "$@"` specialization. The bounded
 # form preserves stdout, stderr, and exit status; the checked form discards
 # stderr, while fm_nm_run keeps the fail-open query contract for read-only callers.
-#
-# bin/fm-timeout-lib.sh owns which mechanism this host has and the perl watchdog.
-# The timeout/gtimeout arm stays in the foreground here because fm_run_timed
-# backgrounds that runner, which would detach the stdin callers feed their
-# command. A host with no mechanism is refused with 1 rather than using
-# fm_run_timed's bash fallback, which backgrounds the command too.
 if ! command -v fm_run_timed >/dev/null 2>&1; then
   # shellcheck source=bin/fm-timeout-lib.sh
   . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-timeout-lib.sh"
 fi
 fm_nm_bounded() {  # <dir> <timeout_secs> <command> <args...>
-  local dir=$1 timeout_secs=$2 mechanism
+  local dir=$1 timeout_secs=$2
   shift 2
-  mechanism=$(fm_timeout_mechanism)
-  case "$mechanism" in
-    timeout|gtimeout) ( cd "$dir" && "$mechanism" "$timeout_secs" "$@" ) ;;
-    perl)             ( cd "$dir" && fm_run_timed "$timeout_secs" "$@" ) ;;
-    *)                return 1 ;;
-  esac
+  ( cd "$dir" && fm_run_timed --no-bash "$timeout_secs" "$@" )
 }
 
 fm_nm_run_bounded() {  # <dir> <timeout_secs> <args...>

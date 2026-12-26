@@ -769,7 +769,7 @@ def parser():
   authorize <id> --body-file PATH [--kind ship|scout|task]
   show/view <id> [--full | --history]    list [--state STATE] [--fields a,b]
   ready [--repo NAME] [--include-held]
-  startup-groups [--fields a,b]   in-flight, held, blocked queued and ready
+  startup-groups   in-flight, held, blocked queued and ready
        tables, in that order, from one load
   update/edit <id> [--body-file PATH] [--title TEXT] [--priority 0-4]
   hold <id> --reason TEXT [--kind captain|external|load|parked|future]
@@ -834,7 +834,7 @@ def listing(store, options, verb):
 
 
 def startup_groups(store, options):
-    fields = options.fields
+    fields = "blocked_by,hold_kind,hold_reason"
     for verb, state, blocked in (("list", "in_flight", False), ("list", "held", False), ("list", "queued", True), ("ready", None, False)):
         options.state, options.blocked = state, blocked
         options.fields = fields if verb == "list" else None
@@ -892,7 +892,6 @@ def execute(options, stores):
         print(json.dumps({"ok": True, "records": len(store.active.tasks()) + len(store.past.tasks()), "identities": len(store.all), "ambiguous_histories": sorted(store.ambiguous), "format": "compatible-markdown", "rewrite_required": False, "activated": False}))
         return
     if verb == "startup-groups":
-        require(not items and not options.json, "startup-groups takes no task IDs and prints tables only")
         startup_groups(store, options)
         return
     if verb in ("list", "ready"):
@@ -1114,7 +1113,14 @@ def execute(options, stores):
 
 def main():
     require(sys.version_info >= (3, 9), "native queue requires Python 3.9 or newer")
-    options = parser().parse_intermixed_args()
+    cli = parser()
+    options = cli.parse_intermixed_args()
+    if options.command == "startup-groups":
+        require(not options.items and all(
+            value == cli.get_default(name)
+            for name, value in vars(options).items()
+            if name not in ("command", "items", "file", "backend")
+        ), "startup-groups accepts only queue selection options")
     source = Store(options.file, options.backend)
     paths = [source.path]
     if options.command == "mv" and options.to:

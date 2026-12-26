@@ -10,7 +10,7 @@
 #       "gtimeout", "perl", or "bash". Set FM_TIMEOUT_MECHANISM_OVERRIDE=bash
 #       to force the dependency-free fallback.
 #
-#   fm_run_timed <seconds> <command> [args...]
+#   fm_run_timed [--no-bash] <seconds> <command> [args...]
 #       Runs the command with a hard bound. Exit status is the command's own,
 #       except 124, which means the bound was hit (GNU timeout's convention,
 #       reproduced by the perl and bash fallbacks), and a command killed by
@@ -21,7 +21,8 @@
 #       exit, and is reported as 124 too. Only 137 raised by GNU/BSD timeout's
 #       own KILL escalation, with no status recorded by the bounded command,
 #       also collapses into 124: there it means the bound fired, not that the
-#       command chose to die.
+#       command chose to die. --no-bash returns 1 without running the command
+#       when neither timeout, gtimeout, nor perl is available.
 #
 #   fm_exec_timed <seconds> <grace-seconds> <command> [args...]
 #       Replaces the calling shell with the bounded command, so it must be the
@@ -100,7 +101,7 @@ fm_run_bash_timeout() {
     command_rc=$?
     printf '%s\n' "$command_rc" > "$command_status"
     exit "$command_rc"
-  ) &
+  ) <&0 &
   child_pid=$!
   (
     set +m
@@ -149,7 +150,7 @@ fm_run_external_timeout() {
     command_rc=$?
     printf "%s\n" "$command_rc" > "$status_file"
     exit "$command_rc"
-  ' _ "$status_file" "$@" &
+  ' _ "$status_file" "$@" <&0 &
   runner_pid=$!
   if wait "$runner_pid"; then
     runner_rc=0
@@ -178,8 +179,13 @@ fm_run_external_timeout() {
   esac
 }
 
-fm_run_timed() {  # <seconds> <command...>
-  local seconds=$1
+fm_run_timed() {  # [--no-bash] <seconds> <command...>
+  local allow_bash=1 seconds
+  if [ "$1" = --no-bash ]; then
+    allow_bash=0
+    shift
+  fi
+  seconds=$1
   shift
   case "$(fm_timeout_mechanism)" in
     timeout) fm_run_external_timeout timeout "$seconds" "$@" ;;
@@ -188,7 +194,10 @@ fm_run_timed() {  # <seconds> <command...>
       perl -e 'my $t = shift; my $pid = fork; die "fork failed" unless defined $pid; if (!$pid) { setpgrp(0, 0); exec @ARGV } local $SIG{ALRM} = sub { kill "TERM", -$pid; select undef, undef, undef, 0.2; kill "KILL", -$pid; exit 124 }; alarm $t; waitpid $pid, 0; exit(($? & 127) ? 128 + ($? & 127) : $? >> 8)' \
         "$seconds" "$@"
       ;;
-    bash) fm_run_bash_timeout "$seconds" "$@" ;;
+    bash)
+      [ "$allow_bash" = 1 ] || return 1
+      fm_run_bash_timeout "$seconds" "$@"
+      ;;
     *) return 124 ;;
   esac
 }

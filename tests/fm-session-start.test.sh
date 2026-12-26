@@ -96,7 +96,7 @@ SH
 
 # make_fake_tasks_axi_compact <fakebin>: a tasks-axi boundary that answers the
 # one grouped read the startup listing makes (in-flight, held, blocked queued,
-# and the dispatchable ready set) and REFUSES a body field or any other listing.
+# and the dispatchable ready set) and refuses other listings.
 # FM_FAKE_TASKS_AXI_READY sizes the ready set so the queued bound
 # can be driven past its limit.
 make_fake_tasks_axi_compact() {
@@ -133,12 +133,6 @@ case "${1:-}" in
     fi
     ;;
   startup-groups)
-    case "$*" in
-      *'--fields '*'body'*|*'--fields='*'body'*)
-        printf '%s\n' 'unexpected body field requested' >&2
-        exit 9
-        ;;
-    esac
     require_file "$@"
     task_header 1
     printf '%s\n' '  compact-startup,in_flight,ship,firstmate,Compact startup digest,none,captain,captain choice pending'
@@ -1401,8 +1395,8 @@ EOF
     "the composed listing dropped a real signal from the dispatchable set"
   [ "$(grep -Ec '^(startup-groups|list|ready|snapshot)( |$)' "$log")" -eq 1 ] \
     || fail "the backlog listing read the queue more than once: $(cat "$log")"
-  assert_grep "startup-groups --file $home/data/backlog.md --fields blocked_by,hold_kind,hold_reason" "$log" \
-    "session start did not make the one grouped queue read"
+  grep -Fxq "startup-groups --file $home/data/backlog.md" "$log" \
+    || fail "session start did not make the one grouped queue read: $(cat "$log")"
 
   pass "compatible tasks-axi backlog rendering drops done rows and keeps every in-flight, held, and blocked row"
 }

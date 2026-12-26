@@ -407,12 +407,19 @@ class QueueTests(unittest.TestCase):
             ("list", "--state", "queued", "--blocked", *fields),
             ("ready",),
         ))
-        combined = self.call("startup-groups", *fields).stdout
+        combined = self.call("startup-groups").stdout
         self.assertEqual(combined, separate)
         self.assertEqual(combined.count("  active,"), 2)
         self.assertLess(combined.index("  first,"), combined.index("  later,"))
         self.assertNotIn("BODY-LINE", combined)
         self.assertNotIn("DONE-LINE", combined)
+        for args in (
+            ("--fields", "body"), ("--state", "done"), ("--limit", "0"),
+            ("--repo", "project"), ("--kind", "ship"), ("--hold-kind", "captain"),
+            ("--blocked",), ("--include-held",), ("--json",), ("active",),
+        ):
+            with self.subTest(args=args):
+                self.assertEqual(self.call("startup-groups", *args, good=False).stdout, "")
 
     def test_removed_commands_and_flags_refuse_without_rewriting(self):
         self.file.write_text("## Queued\n- [ ] stable - Original (kind: ship, repo: project)\n\n  Accepted intent\n")

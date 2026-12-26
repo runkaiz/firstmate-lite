@@ -28,7 +28,8 @@ For Lavish reviews, use `bin/fm-review-page.sh` to open or poll with concise out
 Read each poll result in full and stop polling if it reports that the session ended, including when final feedback arrived with the end.
 Run the command in the originating work's authoritative `FM_HOME`; a question already held anywhere is never re-registered as a second row.
 The scout alone makes the initial registration of its report's calls, before it reports done; firstmate runs `bin/fm-captain-hold.sh verify <origin-id>` and reuses the ids it prints.
-Firstmate registers a call only when no printed task carries that question, such as one first exposed by a later visual review, or when the scout can no longer finish its own registration.
+If the scout can no longer finish and `verify` reports an incomplete inventory, inspect the origin-linked task ids in its diagnostic before registering anything.
+Reuse the task already carrying the question, and register a new task only for a choice the scout could not register or one first exposed by a later review.
 Compare the questions themselves: matching prose or answers never make two independent decisions one row.
 Do not close a captain-held task merely because the originating investigation completed, its report was archived, its visual review ended, or its task was torn down.
 Holding the work item the question gates is safe for exactly that reason: cleanup keeps such a row open with the finished work's deliverable recorded and returns it to the queue, so it still reads as the captain's own call.

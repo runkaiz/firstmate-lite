@@ -132,8 +132,8 @@
 # so the process-event runner's feed seam is unchanged.
 #
 # `complete` is the shared investigation and visual-review completion gate.
-# It attests, in the origin task's metadata (or data/<origin-id>/captain-call-inventory.meta
-# for a record-less report), the reviewed inventory of
+# It attests, in the origin task's metadata and beside an existing report at
+# data/<origin-id>/captain-call-inventory.meta, the reviewed inventory of
 # captain-held tasks that carry the origin's unresolved captain calls.
 # `--none` is an explicit semantic attestation that the just-reviewed surface
 # has no unresolved captain call, and is refused while the origin still has an
@@ -320,9 +320,9 @@ tasks_axi() {
   backend=$(fm_tasks_axi_backend "$root") || return 2
   if [ "$backend" = markdown ]; then
     file=$(fm_backlog_file "$data") || fail "$FM_BACKLOG_TRANSITION_ERROR"
-    (cd "$root" && "$FM_QUEUE_CLI" "$@" --file "$file")
+    (cd "$root" && fm_tasks_axi "$@" --file "$file")
   else
-    (cd "$root" && "$FM_QUEUE_CLI" "$@")
+    (cd "$root" && fm_tasks_axi "$@")
   fi
 }
 
@@ -604,14 +604,29 @@ write_hold_origin() {  # <task-id> <shown-body> <origin-or-empty>
   rm -f -- "$tmp"
 }
 
-# The inventory record of one origin: its task metadata, else the sidecar a
-# record-less report keeps beside itself.
 origin_inventory_meta() {  # <origin>
-  if [ ! -f "$STATE/$1.meta" ] && [ -f "$DATA/$1/report.md" ]; then
-    printf '%s' "$DATA/$1/captain-call-inventory.meta"
+  local live="$STATE/$1.meta" report="$DATA/$1/captain-call-inventory.meta"
+  if [ -f "$report" ] && [ "$(meta_value "$live" decisions_reviewed)" != 1 ]; then
+    printf '%s' "$report"
   else
-    printf '%s' "$STATE/$1.meta"
+    printf '%s' "$live"
   fi
+}
+
+origin_linked_ids() {  # <origin> <backend-origin-id>
+  local rows
+  rows=$(FM_TASKS_AXI_TIMEOUT=10 tasks_axi list --json) || fail "could not read the backlog for origin $1"
+  python3 -c '
+import json
+import sys
+
+prefix = "Captain hold origin: "
+origins = set(sys.argv[1:])
+for task in json.load(sys.stdin)["tasks"]:
+    origin = next((line[len(prefix):] for line in task["body"].split("\n") if line.startswith(prefix)), None)
+    if origin in origins:
+        print(task["id"])
+' "$@" <<< "$rows"
 }
 
 origin_inventory_note() {  # <origin>
@@ -621,7 +636,8 @@ origin_inventory_note() {  # <origin>
 }
 
 refuse_self_inventory() {
-  local origin=$1 entry=$2 meta="$STATE/$1.meta"
+  local origin=$1 entry=$2 meta
+  meta=$(origin_inventory_meta "$origin")
   if list_has_key "$(meta_value "$meta" decision_keys)" "$entry"; then
     fail "origin $origin cannot be its own captain-call inventory entry; historical decision_keys in $meta still contains $entry; hold a separate captain task with --origin $origin, replace only $entry in the final decision_keys= line with that task id while preserving all other entries, then re-run complete $origin <task-id>"
   fi
@@ -671,6 +687,7 @@ verify_entry_durable() {  # <origin-or-empty> <entry>; prints "<id> <origin-stat
 command_hold() {
   local id=${1:-} title='' reason='' repo='' origin='' until='' when='' show state existing_title body='' hold_kind hold_set
   local existing_hold_kind='' existing_held='' preserve_hold_set=0 stored_reason previous_origin='' hold_status=0
+  local creating=0 requested_origin row_id previous_origin_id='' keys linked
   [ "$#" -ge 1 ] || { usage >&2; exit 2; }
   shift
   while [ "$#" -gt 0 ]; do
@@ -725,10 +742,41 @@ command_hold() {
       [ "$existing_title" = "$title" ] || fail "existing task $id has a different title"
     fi
   else
+    creating=1
+  fi
+  if [ -n "$origin" ]; then
+    requested_origin=$origin
+    origin=$(task_identity "$origin") || exit $?
+    origin_exists_here "$requested_origin" || fail "origin $requested_origin is not owned by the active home $FM_HOME"
+    row_id=$id
+    if [ "$creating" = 0 ]; then
+      row_id=$(show_field_value "$show" id)
+      previous_origin=$(body_hold_origin "$(show_field_value "$show" body)")
+      if [ -n "$previous_origin" ]; then
+        previous_origin_id=$(task_identity "$previous_origin") || exit $?
+      fi
+    fi
+    [ "$row_id" != "$origin" ] || refuse_self_inventory "$requested_origin" "$row_id"
+    keys=$(meta_value "$(origin_inventory_meta "$requested_origin")" decision_keys)
+    if [ "$previous_origin_id" != "$origin" ]; then
+      linked=$(origin_linked_ids "$requested_origin" "$origin") || exit $?
+      linked=$(sorted_key_union "" "$linked")
+      if [ -n "$previous_origin" ]; then
+        printf 'fm-captain-hold: task %s was recorded for origin %s and is being moved to %s; %s; %s\n' \
+          "$row_id" "$previous_origin" "$requested_origin" "$(origin_inventory_note "$previous_origin")" \
+          "$(origin_inventory_note "$requested_origin")" >&2
+      fi
+      if [ -n "$linked" ] || { [ -n "$keys" ] && ! list_has_key "$keys" "$row_id"; }; then
+        printf 'fm-captain-hold: holding %s for origin %s; %s; origin-linked tasks: %s; reuse an existing id for the same call\n' \
+          "$row_id" "$requested_origin" "$(origin_inventory_note "$requested_origin")" "${linked:-none}" >&2
+      fi
+    fi
+  fi
+  if [ "$creating" = 1 ]; then
     [ -n "$title" ] || fail "--title is required to create task $id"
     validate_one_line title "$title"
-    if [ -z "$repo" ] && [ -n "$origin" ] && [ -f "$STATE/$origin.meta" ]; then
-      repo=$(meta_value "$STATE/$origin.meta" project)
+    if [ -z "$repo" ] && [ -n "$origin" ] && [ -f "$STATE/$requested_origin.meta" ]; then
+      repo=$(meta_value "$STATE/$requested_origin.meta" project)
       repo=${repo%/}
       repo=${repo##*/}
     fi
@@ -755,12 +803,6 @@ command_hold() {
   [ -n "$(body_hold_set_timestamp "$(show_field_value "$show" body)")" ] \
     || fail "task $id did not retain its hold-set stamp"
   if [ -n "$origin" ]; then
-    origin=$(task_identity "$origin") || exit $?
-    previous_origin=$(body_hold_origin "$(show_field_value "$show" body)")
-    if [ -n "$previous_origin" ] && [ "$previous_origin" != "$origin" ]; then
-      printf 'fm-captain-hold: task %s was recorded for origin %s and is being moved to %s; %s\n' \
-        "$id" "$previous_origin" "$origin" "$(origin_inventory_note "$previous_origin")" >&2
-    fi
     write_hold_origin "$id" "$(show_field "$show" body)" "$origin" || exit $?
   fi
   if [ -n "$when" ]; then
@@ -1474,27 +1516,25 @@ reconcile_note() {
 }
 
 command_complete() {
-  local origin=${1:-} meta previous='' supplied='' keys='' entry key status_file open has_meta=0 transfer_rc transfers=() resolved
+  local origin=${1:-} meta live_meta report_meta='' inventory_file previous='' supplied='' keys='' entry key status_file open transfer_rc transfers=() resolved
   local origin_state unrecorded_origin=''
   [ "$#" -ge 2 ] || { usage >&2; exit 2; }
   validate_slug origin-id "$origin"
   shift
-  meta="$STATE/$origin.meta"
-  if [ -f "$meta" ]; then
-    has_meta=1
-  elif [ -f "$DATA/$origin/report.md" ]; then
-    meta="$DATA/$origin/captain-call-inventory.meta"
-    has_meta=1
-  fi
-  if [ "$has_meta" = 1 ]; then
-    CAPTAIN_META_LOCK=$(fm_meta_lock_path "$meta") || fail "could not resolve task metadata lock"
+  live_meta="$STATE/$origin.meta"
+  if [ -f "$live_meta" ] || [ -f "$DATA/$origin/report.md" ]; then
+    CAPTAIN_META_LOCK=$(fm_meta_lock_path "$live_meta") || fail "could not resolve task metadata lock"
     fm_lock_acquire_wait "$CAPTAIN_META_LOCK" || return 1
     CAPTAIN_META_LOCK_HELD=1
-    if [ ! -f "$meta" ]; then
-      [ "$meta" = "$DATA/$origin/captain-call-inventory.meta" ] || fail "task metadata disappeared while recording completion"
-      : > "$meta" || fail "cannot record report completion inventory"
+    [ ! -f "$DATA/$origin/report.md" ] || report_meta="$DATA/$origin/captain-call-inventory.meta"
+    if [ ! -f "$live_meta" ]; then
+      [ -n "$report_meta" ] || fail "task metadata disappeared while recording completion"
+      live_meta=''
     fi
+  else
+    live_meta=''
   fi
+  meta=$(origin_inventory_meta "$origin")
   require_tasks_axi
   origin_exists_here "$origin" || fail "origin $origin is not owned by the active home $FM_HOME"
   if [ "$#" -eq 1 ] && [ "$1" = --none ]; then
@@ -1507,9 +1547,7 @@ command_complete() {
       shift
     done
   fi
-  if [ "$has_meta" = 1 ]; then
-    previous=$(meta_value "$meta" decision_keys)
-  fi
+  previous=$(meta_value "$meta" decision_keys)
   keys=$(sorted_key_union "$previous" "$supplied")
   if [ -n "$keys" ]; then
     while IFS= read -r entry; do
@@ -1531,10 +1569,15 @@ EOF
     fail "origin $origin still has open captain decisions in its status stream; hold a captain task for what remains, or answer them, before attesting --none"
   fi
 
-  if [ "$has_meta" = 1 ]; then
-    if [ "$(meta_value "$meta" decisions_reviewed)" != 1 ] || [ "$previous" != "$keys" ]; then
-      printf 'decisions_reviewed=1\ndecision_keys=%s\n' "$keys" >> "$meta"
-    fi
+  if [ "$CAPTAIN_META_LOCK_HELD" = 1 ]; then
+    for inventory_file in "$report_meta" "$live_meta"; do
+      [ -n "$inventory_file" ] || continue
+      if [ "$(meta_value "$inventory_file" decisions_reviewed)" != 1 ] \
+        || [ "$(meta_value "$inventory_file" decision_keys)" != "$keys" ]; then
+        printf 'decisions_reviewed=1\ndecision_keys=%s\n' "$keys" >> "$inventory_file" \
+          || fail "cannot record completion inventory in $inventory_file"
+      fi
+    done
     fm_lock_release "$CAPTAIN_META_LOCK"
     CAPTAIN_META_LOCK_HELD=0
 
@@ -1563,19 +1606,26 @@ EOF
 }
 
 command_verify() {
-  local origin=${1:-} meta reviewed keys entry key open resolved
+  local origin=${1:-} meta keys entry key open resolved verified='' linked backend_origin
   [ "$#" -eq 1 ] || { usage >&2; exit 2; }
   validate_slug origin-id "$origin"
   meta=$(origin_inventory_meta "$origin")
-  [ -f "$meta" ] || fail "origin metadata is absent: $meta"
   require_tasks_axi
-  reviewed=$(meta_value "$meta" decisions_reviewed)
-  [ "$reviewed" = 1 ] || fail "origin $origin has no completed captain-call inventory"
+  if [ "$(meta_value "$meta" decisions_reviewed)" != 1 ]; then
+    backend_origin=$(task_identity "$origin") || exit $?
+    linked=$(origin_linked_ids "$origin" "$backend_origin") || exit $?
+    linked=$(sorted_key_union "" "$linked")
+    fail "origin $origin has no completed captain-call inventory${linked:+; existing origin-linked tasks: $linked}"
+  fi
   keys=$(meta_value "$meta" decision_keys)
   if [ -n "$keys" ]; then
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
-      verify_entry_durable "$origin" "$entry" >/dev/null
+      resolved=$(verify_entry_durable "$origin" "$entry") || exit $?
+      resolved=${resolved%% *}
+      if ! list_has_key "$verified" "$resolved"; then
+        verified="${verified}${verified:+,}$resolved"
+      fi
     done <<EOF
 $(printf '%s\n' "$keys" | tr ',' '\n')
 EOF
@@ -1587,7 +1637,7 @@ EOF
   done <<EOF
 $open
 EOF
-  printf 'verified: %s captain-call inventory (%s)\n' "$origin" "${keys:-none}"
+  printf 'verified: %s captain-call inventory (%s)\n' "$origin" "${verified:-none}"
 }
 
 # --- record divergence ------------------------------------------------------

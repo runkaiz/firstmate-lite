@@ -510,7 +510,7 @@ clear_write_tracking() {  # <window-key>
 # re-report on every poll.
 # Returns 0 when it has handled the window, 1 when there is nothing to report.
 wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallback-id> <task> [agent-state]
-  local win=$1 since_file=$2 label=$3 age=$4 hash=$5 task=$6 key marker agent_state=${7:-} detail reason gen id verdict reported
+  local win=$1 since_file=$2 label=$3 age=$4 hash=$5 task=$6 key marker agent_state=${7:-} detail reason gen id verdict
   key=$(window_key "$win")
   marker="$STATE/.dead-reported-$key"
   if [ -z "$agent_state" ]; then
@@ -528,12 +528,7 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallba
   fi
   verdict=$agent_state
   [ "$(window_backend "$win")" != herdr ] || verdict=gone
-  reported=$(cat "$marker" 2>/dev/null || true)
-  # The marker also records that the first repeat was logged, so later polls of
-  # the same dead agent add no further log lines.
-  [ "$reported" != "$verdict $id logged" ] || return 0
-  if [ "$reported" = "$verdict $id" ]; then
-    printf '%s %s logged' "$verdict" "$id" > "$marker"
+  if [ "$(cat "$marker" 2>/dev/null || true)" = "$verdict $id" ]; then
     triage_log "absorbed $label (agent $agent_state, already reported once, idle ${age}s): $win"
     return 0
   fi

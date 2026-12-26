@@ -50,7 +50,8 @@ It works in this order:
 
 1. It uses an existing task, or creates one when nothing exists to hold.
 2. It records the task's UTC hold-set timestamp as the leading line of the task body.
-3. When `--origin` is supplied, it records the origin on the task, replacing any previous association and first naming a replaced origin and its recorded inventory on stderr.
+3. When `--origin` is supplied, it checks the report origin and existing inventory before changing the task.
+   A move names both origins and their inventories on stderr before replacing the association.
 4. It invokes the native queue's hold operation.
 5. It verifies the hold and timestamp.
 
@@ -101,7 +102,7 @@ A captain hold whose deferral date has passed remains answerable under the [queu
 ### Recording a reviewed inventory (`complete`)
 
 The `complete` subcommand persists the reviewed captain-held task ids, called the reviewed inventory, using the attestation storage owned by the [`fm-captain-hold.sh` header](../bin/fm-captain-hold.sh).
-A review without a task record can complete against the surviving report and durable tasks, retaining its inventory for later verification without recreating volatile task metadata.
+The report's inventory survives teardown and supports later verification and completion against the surviving report and durable tasks.
 
 `complete` accepts `--none` as an explicit semantic inventory result.
 `--none` is refused while the origin still has a lifecycle-open keyed status decision.

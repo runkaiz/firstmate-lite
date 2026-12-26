@@ -374,7 +374,6 @@ case "$QUEUED_LIMIT" in ''|*[!0-9]*|0) QUEUED_LIMIT=20 ;; esac
 ENDPOINT_TIMEOUT=${FM_SESSION_START_ENDPOINT_TIMEOUT:-10}
 case "$ENDPOINT_TIMEOUT" in ''|*[!0-9]*) ENDPOINT_TIMEOUT=10 ;; esac
 [ "$ENDPOINT_TIMEOUT" -gt 0 ] 2>/dev/null || ENDPOINT_TIMEOUT=10
-BACKLOG_FIELDS=blocked_by,hold_kind,hold_reason
 
 RULE='================================================================================'
 SUBRULE='--------------------------------------------------------------------------------'
@@ -490,7 +489,7 @@ startup_group() {  # <groups> <1-based index>
 
 print_backlog_tasks_axi_compact() {
   local path=$1 groups
-  if groups=$("$FM_QUEUE_CLI" startup-groups --file "$path" --fields "$BACKLOG_FIELDS" 2>&1); then
+  if groups=$("$FM_QUEUE_CLI" startup-groups --file "$path" 2>&1); then
     groups=$(printf '%s\n' "$groups" | fm_hold_reason_decode_stream)
     printf 'compact backlog listing (tasks-axi; done rows omitted; every in-flight, held, and blocked row shown in full; ready queued bounded to %s; task bodies omitted)\n' \
       "$QUEUED_LIMIT"
