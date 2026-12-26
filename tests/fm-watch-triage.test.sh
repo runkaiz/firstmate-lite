@@ -861,14 +861,18 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
   export FM_FAKE_CREW_STATE='state: paused · source: status-log · full suite running in the background'
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
   pid=$!
-  if ! wait_poll_cycle "$state" "$pid"; then
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
     reap "$pid"; fail "a fresh declared paused: wait woke firstmate before its cadence: $(cat "$out")"
   fi
+  absorbed_lines "$state" 'absorbed stale (paused, awaiting external' 1 \
+    || { reap "$pid"; fail "an unchanged declared wait was not logged exactly once: $(cat "$state/.watch-triage.log")"; }
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || { reap "$pid"; fail "a fresh declared wait surfaced"; }
   set_mtime "$(( $(date +%s) - 7200 ))" "$state/native.status"
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "an overdue declared paused: wait never re-surfaced"; }
   grep -F 'stale: test:w1:p1 (paused' "$out" | grep -F 'awaiting external' >/dev/null \
     || fail "the overdue declared wait did not re-surface as a paused recheck: $(cat "$out")"
+  absorbed_lines "$state" 'absorbed stale (paused, awaiting external' 2 \
+    || fail "the cadence cycle did not log the recheck before exiting"
   ack_stopped_cycle "$state" || fail "could not acknowledge the paused recheck"
 
   printf 'paused [at=2]: waiting on a rate-limit reset until 2020-01-01T00:00Z\n' >> "$state/native.status"
@@ -878,8 +882,24 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
   grep -F 'declared clearing time has passed' "$out" >/dev/null \
     || fail "a passed until time did not re-surface its recheck: $(cat "$out")"
   ! grep -q '^signal:' "$out" || fail "the paused: status write itself surfaced as a signal wake: $(cat "$out")"
+  absorbed_lines "$state" 'absorbed stale (paused, declared time reached' 1 \
+    || fail "the deadline cycle did not log the recheck before exiting"
+  ack_stopped_cycle "$state" || fail "could not acknowledge the until-time recheck"
+
+  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
+  pid=$!
+  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
+    reap "$pid"; fail "a just-rechecked wait woke firstmate again: $(cat "$out")"
+  fi
+  reap "$pid"
+  absorbed_lines "$state" 'absorbed stale (paused, declared time reached' 1 \
+    || fail "a changed declaration was not logged exactly once: $(cat "$state/.watch-triage.log")"
   unset FM_FAKE_CREW_STATE
   pass "an absorbed paused: signal keeps the bounded cadence and until-time rechecks"
+}
+
+absorbed_lines() {  # <state> <text> <expected-count>
+  [ "$(grep -cF "$2" "$1/.watch-triage.log" 2>/dev/null || true)" = "$3" ]
 }
 
 # A finished task whose worker task control stopped (worker_stopped= for its

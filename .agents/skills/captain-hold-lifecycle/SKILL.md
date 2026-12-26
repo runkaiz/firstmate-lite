@@ -22,11 +22,11 @@ The originating investigation or review is never its own inventory entry, so hol
 Put the question and its options in the hold reason, and keep one held task per genuine gate: a multi-question review is one held task pointing at its report, not a row per question.
 Present that task once, consolidating its questions and options; never fan one task id into duplicate same-key questions.
 Register or re-hold through `bin/fm-captain-hold.sh hold`, which is idempotent per task id.
-After inventorying the whole report and review surface, run `bin/fm-captain-hold.sh complete` with every captain-held task id, or with `--none` only when the reviewed surface leaves nothing waiting on the captain.
 A completed investigation and an ended visual review use this same owner and completion command; a visual tool never owns a parallel completion policy.
 For Lavish reviews, use `bin/fm-review-page.sh` to open or poll with concise output, and consult its `--help` for the invocation.
 Read each poll result in full and stop polling if it reports that the session ended, including when final feedback arrived with the end.
 Run the command in the originating work's authoritative `FM_HOME`; a question already held anywhere is never re-registered as a second row.
+Compare the questions themselves: matching prose or answers never make two independent decisions one row.
 Do not close a captain-held task merely because the originating investigation completed, its report was archived, its visual review ended, or its task was torn down.
 Holding the work item the question gates is safe for exactly that reason: cleanup keeps such a row open with the finished work's deliverable recorded and returns it to the queue, so it still reads as the captain's own call.
 Only `answer` with the captain's words or an evidence-backed `reconcile close` may resolve it.
@@ -61,9 +61,13 @@ The absence of a routed work item is not a divergence and the guard never requir
 ## Operating sequence
 
 1. Use [scout completion's report-reading procedure](../scout-completion/SKILL.md) for investigation results and complete the visual review before declaring either complete.
-2. Inventory only genuine unresolved choices that require the captain, and find the task each one gates.
-3. Hold that task - or create one captain-held task for the review's open questions - with a concise reason carrying the question and options.
-4. Run `complete` with the full captain-held inventory for that review pass.
+2. The scout owns initial registration and attestation for its report, before reporting done.
+   Firstmate runs `bin/fm-captain-hold.sh verify <origin-id>` and reuses the task ids it prints.
+   Firstmate registers a call only if the scout can no longer finish or a later review exposed it.
+   Before registering, inspect any origin-linked or omitted task ids that `verify` reported.
+3. For a choice no registered task carries, hold the task it gates - or create one captain-held task for the review's open questions - with a concise reason carrying the question and options.
+4. Run `complete` with the full captain-held inventory when attesting a new or changed review.
+   For a recommendations-only report, the scout attests once with `complete --none` and Firstmate verifies it.
 5. Relay the choices to the captain as decisions from Ahoy's Needs you section under `AGENTS.md` section 9; do not use the word hold in captain chat.
 6. Close each call only through `answer` (or a channel that feeds `answers`), close a source-requested moot call through evidence-backed `reconcile close`, record a still-active reconciliation through `reconcile note`, use `--until` or `--when` when the captain defers it, or confirm a channel already closed it.
 7. Confirm Ahoy reflects the outcome: answered or reconciled-moot calls leave Needs you, released work resumes, active reconciliations remain held, and deferred calls appear only as a short note with their date or condition.

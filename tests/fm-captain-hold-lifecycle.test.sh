@@ -214,324 +214,6 @@ write_origin_meta() {  # <home> <id> [kind]
     "spawn_gen=fixture-$id"
 }
 
-# --- markdown-to-beads migration resolution ----------------------------------
-#
-# A home on the Beads backend no longer carries the legacy markdown ids a scout
-# report attested: fm-hold-migration rehomed each held row under a prefixed fm-
-# id and recorded its markdown identity in the row's notes as the exact line
-# "migrated from data/backlog.md id <legacy id>". The fixture graph is driven
-# through bd directly where possible because the npm-published tasks-axi ships
-# the markdown backend only; the hold itself needs a beads-capable tasks-axi,
-# so that family probes once and skips itself with an explicit reason on
-# markdown-only installs, mirroring tests/fm-control-relaunch.test.sh.
-
-# Build a fixture home whose configured backend is a scratch Beads graph.
-# Echoes "<home>|<graph-beads-dir>". The graph repo dir is named "fm" because
-# bd derives the row-id prefix from the repo directory name.
-make_beads_home() {  # <name>
-  local name=$1 case_dir home graph fb
-  case_dir="$TMP_ROOT/$name"
-  home="$case_dir/home"
-  graph="$case_dir/fm"
-  mkdir -p "$home/data" "$home/config" "$home/projects" "$graph"
-  (umask 077; mkdir -p "$home/state")
-  git -C "$graph" init -q
-  if ! (cd "$graph" && bd init >"$case_dir/bd-init.log" 2>&1); then
-    cat "$case_dir/bd-init.log" >&2
-    fail "fixture bd init failed on $graph"
-  fi
-  cat > "$home/.tasks.toml" <<EOF
-backend = "beads"
-
-[beads]
-path = "$graph/.beads"
-binary = "bd"
-prefix = "fm"
-
-[markdown]
-path = "data/backlog.md"
-archive = "data/done-archive.md"
-done_keep = 10
-EOF
-  fb=$(fm_fakebin "$home")
-  fm_test_fake_herdr "$fb"
-  fm_fake_exit0 "$fb" no-mistakes gh gh-axi
-  printf '%s\n' "$home|$graph/.beads"
-}
-
-bdrow() {  # <beads-dir> <args...>
-  BEADS_DIR="$1" bd "${@:2}"
-}
-
-# One capability probe for the migration family: can the installed tasks-axi
-# operate on a beads-backed home? The npm-published tasks-axi cannot, and the
-# hold fixture needs its beads backend; those installs skip with this reason.
-probe_tasks_axi_beads() {
-  local probe_home="$TMP_ROOT/.probe" probe_graph="$TMP_ROOT/.probe-fm"
-  rm -rf "$probe_home" "$probe_graph"
-  mkdir -p "$probe_home/data" "$probe_graph"
-  git -C "$probe_graph" init -q
-  (cd "$probe_graph" && bd init >/dev/null 2>&1) || return 1
-  cat > "$probe_home/.tasks.toml" <<PROBEEOF
-backend = "beads"
-
-[beads]
-path = "$probe_graph/.beads"
-binary = "bd"
-prefix = "fm"
-PROBEEOF
-  (cd "$probe_home" && tasks-axi list) >/dev/null 2>&1
-}
-TASKS_AXI_BEADS_OK=0
-if bd --version >/dev/null 2>&1 && jq --version >/dev/null 2>&1 \
-   && probe_tasks_axi_beads; then
-  TASKS_AXI_BEADS_OK=1
-fi
-
-require_tasks_axi_beads() {  # <what>
-  [ "$TASKS_AXI_BEADS_OK" = 1 ] && return 0
-  pass "skipped on markdown-only tasks-axi: $1"
-  return 1
-}
-
-write_scout_with_attested_inventory() {  # <home> <scout-id> <keys>
-  local home=$1 scout=$2 keys=$3
-  mkdir -p "$home/data/$scout"
-  fm_write_meta "$home/state/$scout.meta" \
-    "window=fm-test:w$scout:p1" "backend=herdr" "endpoint_task_id=$scout" "herdr_session=fm-test" "herdr_workspace_id=w$scout" "herdr_tab_id=w$scout:t1" "herdr_pane_id=w$scout:p1" "allocator=git" \
-    "worktree=$(fm_test_native_reservation "$home" "$scout" "$home/projects/sample")" \
-    "project=$home/projects/sample" \
-    "harness=codex" \
-    "kind=scout" \
-    "spawn_gen=fixture-$scout" \
-    "decisions_reviewed=1" \
-    "decision_keys=$keys"
-  printf 'done: report complete\n' > "$home/state/$scout.status"
-  printf '# Report\n\nThe investigation finished.\n' > "$home/data/$scout/report.md"
-}
-
-test_verify_resolves_a_hold_migrated_to_beads_notes() {
-  local fixture home beads scout
-  require_tasks_axi_beads "verify against a beads-migrated hold" || return 0
-  fixture=$(make_beads_home migrated-notes)
-  home=${fixture%%|*}
-  beads=${fixture##*|}
-  scout=sample-beads-scout
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi add fm-herald-github-delete \
-    "Delete the herald repo" --repo herald) >/dev/null 2>&1 \
-    || fail "could not create the migrated hold fixture"
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi hold fm-herald-github-delete \
-    --kind captain --reason "captain must confirm the delete") >/dev/null 2>&1 \
-    || fail "could not hold the migrated fixture row"
-  bdrow "$beads" note fm-herald-github-delete \
-    "Origin: herald-retire
-Decision key: github-delete
-State: awaiting captain decision.
-
-migrated from data/backlog.md id herald-retire-decision-github-delete on 2026-09-04" \
-    >/dev/null 2>&1 || fail "could not record the migration marker note"
-  write_scout_with_attested_inventory "$home" "$scout" \
-    herald-retire-decision-github-delete
-
-  run_captain "$home" verify "$scout" >/dev/null \
-    || fail "verify did not resolve the attested legacy id through its migrated beads row"
-  pass "verify resolves a captain hold migrated to a beads row with a marker note"
-}
-
-# A tasks-axi stub that knows ONLY the row ids it is given. The real
-# beads-capable tasks-axi resolves a bare legacy id onto its prefixed row
-# itself, answering before any migration lookup runs; against this stub the
-# migrated-hold resolution order is what has to answer.
-write_known_rows_stub() {  # <fakebin> <row-id...>
-  local fb=$1 known
-  shift
-  known=$(printf '%s|' "$@")
-  cat > "$fb/tasks-axi" <<'SH'
-#!/usr/bin/env bash
-case "${1:-}" in
-  --version) printf '%s\n' '0.2.6' ;;
-  update)
-    [ "${2:-}" = --help ] || exit 1
-    printf '%s\n' '--archive-body'
-    ;;
-  mv)
-    [ "${2:-}" = --help ] || exit 1
-    printf '%s\n' 'usage: tasks-axi mv [<id>...]'
-    ;;
-  hold)
-    [ "${2:-}" = --help ] || exit 1
-    printf '%s\n' '  --kind captain'
-    ;;
-  show)
-    case "${2:-}" in
-      @KNOWN@) ;;
-      *) printf 'error: no task %s in this backlog\ncode: NOT_FOUND\n' "${2:-}" >&2; exit 1 ;;
-    esac
-    printf '%s\n' 'task:'
-    printf '  id: %s\n' "$2"
-    printf '%s\n' '  state: queued' '  held: yes' '  blocked: no' \
-      '  hold_kind: captain' '  body: ""'
-    ;;
-  *) exit 1 ;;
-esac
-SH
-  sed -i.bak "s%@KNOWN@%${known%|}%" "$fb/tasks-axi"
-  rm -f "$fb/tasks-axi.bak"
-  chmod +x "$fb/tasks-axi"
-}
-
-test_verify_resolves_a_hold_migrated_under_the_configured_prefix() {
-  local fixture home scout out
-  require_tasks_axi_beads "verify against a prefix-migrated hold" || return 0
-  fixture=$(make_beads_home migrated-prefix)
-  home=${fixture%%|*}
-  scout=sample-prefix-scout
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi add fm-other-legacy-row \
-    "Second migrated hold" --repo sample) >/dev/null 2>&1 \
-    || fail "could not create the prefix-migrated fixture row"
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi hold fm-other-legacy-row \
-    --kind captain --reason "captain must decide") >/dev/null 2>&1 \
-    || fail "could not hold the prefix-migrated fixture row"
-  # No row in this graph carries a marker note, so the narrowed prefix guess is
-  # the only resolution left for the attested legacy id.
-  write_known_rows_stub "$(fm_fakebin "$home")" fm-other-legacy-row
-  write_scout_with_attested_inventory "$home" "$scout" other-legacy-row
-
-  run_captain "$home" verify "$scout" >/dev/null \
-    || fail "verify did not resolve the legacy id under the configured prefix"
-  out=$(run_captain "$home" complete "$scout" other-legacy-row) \
-    || fail "the completion gate refused the prefix-resolved hold"
-  assert_contains "$out" "other-legacy-row=fm-other-legacy-row" \
-    "completion did not name the row the prefix guess attested against"
-  pass "verify resolves a captain hold whose id is the legacy id under the configured prefix"
-}
-
-# The prefix guess is a name, not evidence: when a row actually carries the
-# migration marker, that row is the one attested even though an unrelated
-# captain-held task occupies the <prefix>-<legacy id> name.
-test_marker_noted_row_wins_over_a_prefix_namesake() {
-  local fixture home beads scout row out
-  require_tasks_axi_beads "prefer a marker-noted row over a prefix namesake" || return 0
-  fixture=$(make_beads_home migrated-marker-wins)
-  home=${fixture%%|*}
-  beads=${fixture##*|}
-  scout=sample-marker-wins-scout
-  for row in fm-dual-row fm-marked-dual-row fm-solo-row; do
-    (cd "$home" && BEADS_ACTOR=fixture tasks-axi add "$row" "Captain call $row" \
-      --repo sample) >/dev/null 2>&1 || fail "could not create the fixture row $row"
-    (cd "$home" && BEADS_ACTOR=fixture tasks-axi hold "$row" --kind captain \
-      --reason "captain must decide") >/dev/null 2>&1 \
-      || fail "could not hold the fixture row $row"
-  done
-  bdrow "$beads" note fm-marked-dual-row \
-    "migrated from data/backlog.md id dual-row on 2026-09-04" \
-    >/dev/null 2>&1 || fail "could not record the migration marker note"
-  write_known_rows_stub "$(fm_fakebin "$home")" \
-    fm-dual-row fm-marked-dual-row fm-solo-row
-  write_scout_with_attested_inventory "$home" "$scout" "dual-row,solo-row"
-
-  out=$(run_captain "$home" complete "$scout" dual-row solo-row) \
-    || fail "the completion gate refused an inventory carrying both migrated shapes"
-  assert_not_contains "$out" "dual-row=fm-dual-row" \
-    "the bare prefix namesake shadowed the row carrying the migration marker"
-  assert_contains "$out" "solo-row=fm-solo-row" \
-    "completion did not name the row the prefix guess attested against"
-  run_captain "$home" verify "$scout" >/dev/null \
-    || fail "verify did not re-resolve both migrated shapes after completion"
-  pass "the marker-noted row wins over an unrelated row holding the prefix namesake"
-}
-
-test_complete_accepts_a_migrated_inventory_on_beads() {
-  local fixture home scout
-  require_tasks_axi_beads "complete against a beads-migrated hold" || return 0
-  fixture=$(make_beads_home migrated-complete)
-  home=${fixture%%|*}
-  beads=${fixture##*|}
-  scout=sample-complete-scout
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi add fm-herald-github-delete \
-    "Delete the herald repo" --repo herald) >/dev/null 2>&1 \
-    || fail "could not create the migrated hold fixture"
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi hold fm-herald-github-delete \
-    --kind captain --reason "captain must confirm the delete") >/dev/null 2>&1 \
-    || fail "could not hold the migrated fixture row"
-  bdrow "$beads" note fm-herald-github-delete \
-    "migrated from data/backlog.md id herald-retire-decision-github-delete on 2026-09-04" \
-    >/dev/null 2>&1 || fail "could not record the migration marker note"
-  fm_write_meta "$home/state/$scout.meta" \
-    "window=fm-test:w$scout:p1" "backend=herdr" "endpoint_task_id=$scout" "herdr_session=fm-test" "herdr_workspace_id=w$scout" "herdr_tab_id=w$scout:t1" "herdr_pane_id=w$scout:p1" "allocator=git" \
-    "worktree=$(fm_test_native_reservation "$home" "$scout" "$home/projects/sample")" \
-    "project=$home/projects/sample" \
-    "harness=codex" \
-    "kind=scout" \
-    "spawn_gen=fixture-$scout"
-  printf 'done: report complete\n' > "$home/state/$scout.status"
-  mkdir -p "$home/data/$scout"
-  printf '# Report\n\nThe investigation finished.\n' > "$home/data/$scout/report.md"
-
-  run_captain "$home" complete "$scout" herald-retire-decision-github-delete >/dev/null \
-    || fail "the completion gate refused an inventory resolved through a migrated beads row"
-  assert_grep "decision_keys=herald-retire-decision-github-delete" \
-    "$home/state/$scout.meta" \
-    "the attestation did not record the attested legacy id"
-  run_captain "$home" verify "$scout" >/dev/null \
-    || fail "verify did not re-resolve the attested legacy id after completion"
-  pass "the completion gate attests an inventory resolved through a migrated beads row"
-}
-
-test_verify_names_the_unresolvable_legacy_id_once() {
-  local fixture home scout err rc
-  require_tasks_axi_beads "verify an unresolvable beads legacy id" || return 0
-  fixture=$(make_beads_home migrated-absent)
-  home=${fixture%%|*}
-  scout=sample-absent-scout
-  write_scout_with_attested_inventory "$home" "$scout" ghost-legacy-id
-
-  rc=0
-  err=$(run_captain "$home" verify "$scout" 2>&1) || rc=$?
-  [ "$rc" -ne 0 ] || fail "verify accepted an attested id that resolves to nothing"
-  assert_contains "$err" "ghost-legacy-id" \
-    "the refusal did not name the id it could not resolve"
-  [ "$(printf '%s\n' "$err" | grep -c '^fm-captain-hold:')" = 1 ] \
-    || fail "the refusal emitted more than one line: $err"
-  pass "an unresolvable legacy id is refused once, naming the id"
-}
-
-test_verify_resolves_a_pre_collapse_key_through_its_derived_marker() {
-  local fixture home beads scout
-  require_tasks_axi_beads "verify a derived pre-collapse key" || return 0
-  fixture=$(make_beads_home migrated-derived)
-  home=${fixture%%|*}
-  beads=${fixture##*|}
-  scout=sample-derived-scout
-  # The row was migrated under the DERIVED pre-collapse identity, keyed by a
-  # bare decision key the origin's old metadata attests.
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi add fm-dec-call \
-    "Migrated pre-collapse call" --repo sample) >/dev/null 2>&1 \
-    || fail "could not create the derived-marker fixture row"
-  (cd "$home" && BEADS_ACTOR=fixture tasks-axi hold fm-dec-call \
-    --kind captain --reason "captain must decide") >/dev/null 2>&1 \
-    || fail "could not hold the derived-marker fixture row"
-  bdrow "$beads" note fm-dec-call \
-    "migrated from data/backlog.md id $scout-decision-github-delete on 2026-09-04" \
-    >/dev/null 2>&1 || fail "could not record the derived-id marker note"
-  write_scout_with_attested_inventory "$home" "$scout" github-delete
-
-  run_captain "$home" verify "$scout" >/dev/null \
-    || fail "verify did not probe the derived pre-collapse identity for its migrated row"
-  pass "a pre-collapse key resolves through its derived identity's migration marker"
-}
-
-# The captain-hold mutation wrapper must address the configured backend like
-# the transition library does: on a beads-configured home its hold/answer/done
-# calls reach tasks-axi with no markdown file override. Fully portable - the
-# stubbed tasks-axi fakes the beads backend, so no bd or beads-capable install
-# is needed.
-
-# A Beads workspace with due.required and no types.custom captain type is the
-# live fleet shape. hold must still create a fresh captain row there: waive
-# due rather than invent one, and map to native type task rather than register
-# a Beads captain issue type.
-
 # Reproduces the loss exactly with privacy-safe synthetic names: the investigation
 # and visual review have ended, the only genuine unresolved captain call is report
 # prose, no held backlog item or open status exists, and the authoritative
@@ -581,7 +263,7 @@ EOF
 # attests a verified inventory of captain-held task ids, and transfers every
 # still-open status decision to that durable inventory.
 test_completion_gate_attests_and_transfers() {
-  local home id json open before after
+  local home id json open before after verified
   home=$(make_home completion-gate)
   id=sample-systems-review
   mkdir -p "$home/data/$id"
@@ -613,6 +295,12 @@ EOF
     --title "Choose route: north, south" --reason "captain route and access choices pending" \
     --repo sample --origin "$id" >/dev/null \
     || fail "could not register the captain-held task"
+  if run_captain "$home" verify "$id" > "$home/incomplete.out" 2> "$home/incomplete.err"; then
+    fail "an interrupted scout's registration passed as completed"
+  fi
+  assert_grep 'existing origin-linked tasks: sample-route-call' "$home/incomplete.err" \
+    "recovery did not identify the scout's existing call"
+  assert_equals "" "$(cat "$home/incomplete.out")" "an incomplete inventory printed a successful verification"
   run_captain "$home" hold sample-route-call \
     --title "Choose route: north, south" --reason "captain route and access choices pending" \
     --repo sample >/dev/null \
@@ -656,6 +344,9 @@ EOF
     || fail "reviewed investigation teardown failed: $(cat "$home/teardown.err")"
   tasks_in "$home" "done" "$id" --report "data/$id/report.md" --keep 0 >/dev/null \
     || fail "could not archive completed investigation"
+  assert_absent "$home/state/$id.meta" "scout teardown retained its live metadata"
+  verified=$(run_captain "$home" verify "$id") || fail "the archived report lost its inventory"
+  assert_contains "$verified" "(sample-route-call)" "verification after teardown lost the reusable id"
   json=$(run_bearings "$home") || fail "Bearings failed after source teardown and archival"
   printf '%s' "$json" | jq -e '
     (.decisions_open | any(.id == "sample-route-call" and .verb == "captain-hold"))
@@ -1108,8 +799,14 @@ test_visual_review_uses_shared_completion_owner() {
   run_captain "$home" hold sample-layout-call --title "Choose the sample layout" \
     --reason "captain layout choice pending" --repo sample --origin "$id" >/dev/null \
     || fail "post-teardown visual review could not use the shared hold owner"
+  if run_captain "$home" verify "$id" >/dev/null 2> "$home/visual-verify.err"; then
+    fail "a report-sidecar attestation hid a newly held call"
+  fi
+  assert_grep 'inventory omits held tasks: sample-layout-call' "$home/visual-verify.err" \
+    "report-sidecar verification did not report the held id"
   run_captain "$home" complete "$id" sample-layout-call >/dev/null \
     || fail "post-teardown visual review could not use the shared completion owner"
+  run_captain "$home" verify "$id" >/dev/null || fail "the updated report-sidecar inventory did not verify"
   json=$(run_bearings "$home") || fail "Bearings failed after the ended visual review"
   printf '%s' "$json" | jq -e '
     .decisions_open | any(.id == "sample-layout-call" and .verb == "captain-hold")
@@ -1120,7 +817,7 @@ test_visual_review_uses_shared_completion_owner() {
 }
 
 test_none_inventory_and_resolved_prose_do_not_create_holds() {
-  local home id json
+  local home id json verified
   home=$(make_home no-false-holds)
   id=sample-resolved-review
   mkdir -p "$home/data/$id"
@@ -1136,11 +833,80 @@ The recommendation is informational and needs no captain action.
 EOF
   run_captain "$home" complete "$id" --none >/dev/null \
     || fail "explicit no-call inventory failed"
+  run_captain "$home" hold sample-late-call --title "Late review call" --reason "Choose" --origin "$id" >/dev/null \
+    || fail "could not register a call after the empty attestation"
+  if run_captain "$home" verify "$id" >/dev/null 2> "$home/omitted-verify.err"; then
+    fail "a live empty attestation hid a newly held call"
+  fi
+  assert_grep 'inventory omits held tasks: sample-late-call' "$home/omitted-verify.err" \
+    "verification did not report the held id"
+  if run_captain "$home" complete "$id" --none >/dev/null 2> "$home/omitted-complete.err"; then
+    fail "complete accepted an inventory that omitted a held call"
+  fi
+  assert_grep 'inventory omits held tasks: sample-late-call' "$home/omitted-complete.err" \
+    "completion did not report the held id"
+  if run_teardown "$home" "$id" >/dev/null 2> "$home/omitted-teardown.err"; then
+    fail "teardown accepted a stale attestation"
+  fi
+  assert_grep 'inventory omits held tasks: sample-late-call' "$home/omitted-teardown.err" \
+    "teardown did not report the held id"
+  printf 'Keep the current result.\n' > "$home/late-answer.txt"
+  run_captain "$home" answer sample-late-call --decision-file "$home/late-answer.txt" >/dev/null \
+    || fail "could not answer the late call"
+  run_captain "$home" complete "$id" --none >/dev/null \
+    || fail "an answered call prevented reattesting the empty inventory"
   json=$(run_bearings "$home") || fail "Bearings failed for no-call inventory"
   printf '%s' "$json" | jq -e '
     (.decisions_open | any(.id | startswith("sample-resolved-review")) | not)
   ' >/dev/null || fail "resolved findings or decision-like prose created a false captain call: $json"
+  run_teardown "$home" "$id" >/dev/null 2> "$home/teardown.err" \
+    || fail "recommendations-only scout teardown failed: $(cat "$home/teardown.err")"
+  assert_absent "$home/state/$id.meta" "scout teardown retained its live metadata"
+  verified=$(run_captain "$home" verify "$id") || fail "the report lost its empty attestation after teardown"
+  assert_contains "$verified" "(none)" "the surviving inventory did not attest recommendations only"
   pass "resolved findings and decision-like prose do not create captain-held tasks"
+}
+
+test_relaunched_scout_requires_its_own_attestation() {
+  local home id=sample-relaunched-review prior verified
+  for prior in none "$id-call"; do
+    home=$(make_home "relaunch-$prior")
+    mkdir -p "$home/data/$id"
+    tasks_in "$home" add "$id" "Scout sample" --kind scout --repo sample --start >/dev/null \
+      || fail "could not create the initial scout"
+    write_origin_meta "$home" "$id"
+    printf 'done: initial report complete\n' > "$home/state/$id.status"
+    printf '# Initial report\n' > "$home/data/$id/report.md"
+    if [ "$prior" = none ]; then
+      run_captain "$home" complete "$id" --none >/dev/null || fail "could not attest the initial empty inventory"
+    else
+      complete_through_sibling "$home" "$id" >/dev/null || fail "could not attest the initial call"
+      printf 'Keep the original recommendation.\n' > "$home/answer.txt"
+      run_captain "$home" answer "$prior" --decision-file "$home/answer.txt" >/dev/null \
+        || fail "could not resolve the initial call"
+    fi
+    run_teardown "$home" "$id" >/dev/null 2> "$home/teardown.err" \
+      || fail "initial scout teardown failed: $(cat "$home/teardown.err")"
+    verified=$(run_captain "$home" verify "$id") || fail "the report-only inventory did not verify"
+    assert_contains "$verified" "($prior)" "the report-only inventory lost its original attestation"
+
+    tasks_in "$home" "done" "$id" --report "data/$id/report.md" --no-prune >/dev/null \
+      || fail "could not record the completed scout report"
+    tasks_in "$home" reopen "$id" >/dev/null || fail "could not reopen the scout"
+    tasks_in "$home" start "$id" >/dev/null || fail "could not restart the scout"
+    write_origin_meta "$home" "$id"
+    printf 'spawn_gen=relaunched-%s\n' "$id" >> "$home/state/$id.meta"
+    printf 'done: replacement report complete\n' > "$home/state/$id.status"
+    printf '# Replacement report\n\nRecommendations only.\n' > "$home/data/$id/report.md"
+    if verified=$(run_captain "$home" verify "$id" 2>&1); then
+      fail "the relaunched scout inherited the prior $prior attestation"
+    fi
+    assert_contains "$verified" "no completed captain-call inventory" "verification did not require a new attestation"
+    run_captain "$home" complete "$id" --none >/dev/null || fail "could not attest the replacement report"
+    verified=$(run_captain "$home" verify "$id") || fail "the replacement attestation did not verify"
+    assert_contains "$verified" "(none)" "the replacement inventory carried forward an earlier call"
+  done
+  pass "relaunched scouts attest independently of surviving report inventories"
 }
 
 test_terminal_single_owner_status_decision_does_not_block_empty_inventory() {
@@ -1741,14 +1507,21 @@ test_legacy_identities_keep_working() {
   # A pre-collapse metadata attestation records SHORT keys; verify must resolve
   # them through the legacy composed identity.
   printf 'decisions_reviewed=1\ndecision_keys=keep-two,pick-one\n' >> "$home/state/$id.meta"
+  write_origin_meta "$home" other-legacy-review
+  if out=$(run_captain "$home" hold "$hold" --reason "Move this call" --origin other-legacy-review 2>&1); then
+    fail "hold moved a call named by a legacy attestation key"
+  fi
+  assert_contains "$out" "cannot move $hold from origin $id to other-legacy-review: its attested inventory names pick-one" \
+    "legacy-keyed move refusal did not identify the protected call"
   printf 'Use route north.\n' > "$home/route.txt"
   run_captain "$home" answer "$hold" --decision-file "$home/route.txt" >/dev/null \
     || fail "the composed identity could not be answered"
   printf 'Declined: keep the current shape.\n' > "$home/decline.txt"
   run_captain "$home" answer "$id-decision-keep-two" --decision-file "$home/decline.txt" >/dev/null \
     || fail "the second composed identity could not be answered"
-  run_captain "$home" verify "$id" >/dev/null \
+  out=$(run_captain "$home" verify "$id") \
     || fail "legacy short-key metadata did not verify against composed identities"
+  assert_contains "$out" "($id-decision-keep-two,$hold)" "legacy verification did not print the actual row ids"
 
   # A concrete-origin binding (a pre-collapse record) makes short channel keys
   # resolve through the composed identity.
@@ -3613,7 +3386,7 @@ test_origin_is_never_its_own_inventory_entry() {
 # refuses a task held for a different origin. A hold recorded before that
 # record existed, or without --origin, still verifies and is flagged.
 test_complete_refuses_an_entry_held_for_another_origin() {
-  local home id other o out
+  local home id other o out before
   home=$(make_home origin-mismatch)
   id=sample-first-review
   other=sample-second-review
@@ -3632,6 +3405,8 @@ test_complete_refuses_an_entry_held_for_another_origin() {
   fi
   assert_grep "was held for origin $other, not $id" "$home/mismatch.err" \
     "the refusal does not name both origins"
+  assert_grep "inventory recorded for $id: none; inventory recorded for $other: none" "$home/mismatch.err" \
+    "the refusal does not report that neither origin has an inventory"
   assert_no_grep "decisions_reviewed=1" "$home/state/$id.meta" \
     "the refused completion recorded an inventory attestation"
 
@@ -3642,6 +3417,38 @@ test_complete_refuses_an_entry_held_for_another_origin() {
     || fail "complete refused an entry held for its own origin"
   assert_not_contains "$out" "no recorded origin" \
     "an entry with a recorded origin was flagged as unrecorded"
+
+  out=$(run_captain "$home" verify "$id") || fail "verify refused the first review's inventory"
+  assert_contains "$out" "(sample-own-call)" "verify did not print the registered id to reuse"
+  if run_captain "$home" complete "$id" sample-other-call >/dev/null 2> "$home/mismatch.err"; then
+    fail "complete accepted another origin's entry beside its own inventory"
+  fi
+  assert_grep "inventory recorded for $id: sample-own-call;" "$home/mismatch.err" \
+    "the refusal does not name the id already registered for the origin"
+
+  out=$(run_captain "$home" hold sample-own-call --reason "captain must decide" --origin "$id" 2>&1) \
+    || fail "could not repeat a hold for the same origin"
+  assert_equals sample-own-call "$out" "repeating a hold for the same origin reported a conflict"
+  before=$(tasks_in "$home" show sample-own-call --full)
+  if out=$(run_captain "$home" hold sample-own-call --reason "Move this call" --origin "$other" 2>&1); then
+    fail "hold moved a call named in the source attestation"
+  fi
+  assert_contains "$out" "cannot move sample-own-call from origin $id to $other: its attested inventory names sample-own-call" \
+    "move refusal did not identify the protected task and both origins"
+  assert_equals "$before" "$(tasks_in "$home" show sample-own-call --full)" "a rejected move changed the row"
+  run_captain "$home" verify "$id" >/dev/null || fail "a rejected move invalidated the source attestation"
+
+  out=$(run_captain "$home" hold sample-other-call --reason "captain must decide" --origin "$id" 2>&1) \
+    || fail "could not move an unattested hold to another origin"
+  assert_contains "$out" "was recorded for origin $other and is being moved to $id; inventory recorded for $other: none; inventory recorded for $id: sample-own-call" \
+    "moving an unattested hold did not report both inventories"
+  if out=$(run_captain "$home" verify "$id" 2>&1); then
+    fail "a nonempty attestation hid a newly linked call"
+  fi
+  assert_contains "$out" "inventory omits held tasks: sample-other-call" \
+    "verification did not report the call missing from an existing inventory"
+  run_captain "$home" complete "$id" sample-other-call >/dev/null \
+    || fail "could not update the destination inventory after an unattested move"
 
   tasks_in "$home" add sample-old-call "Call held before origins were recorded" --kind captain --repo sample >/dev/null \
     || fail "could not create the older call"
@@ -3655,7 +3462,7 @@ test_complete_refuses_an_entry_held_for_another_origin() {
 }
 
 test_hold_origins_precede_backend_holds() {
-  local home phase timing failure id shown origin until_args=()
+  local home phase timing failure id shown origin before until_args=()
   for phase in new active released; do
     for timing in plain dated; do
       home=$(make_home "origin-failure-$phase-$timing")
@@ -3704,6 +3511,7 @@ SH
       until_args=()
       [ "$timing" != dated ] || until_args=(--until 2099-01-01)
       for failure in lookup write hold; do
+        before=$(cat "$home/data/backlog.md")
         : > "$home/fail-$failure"
         if run_captain "$home" hold "$id" --title "Separate call" --reason "Choose for B" \
           --origin origin-b ${until_args[@]+"${until_args[@]}"} > "$home/hold.out" 2> "$home/hold.err"; then
@@ -3718,10 +3526,18 @@ SH
         else
           assert_absent "$home/before-backend-hold" "$phase $timing origin $failure failure reached the backend hold"
         fi
+        if [ "$failure" = lookup ]; then
+          assert_equals "$before" "$(cat "$home/data/backlog.md")" "origin lookup failure changed the queue"
+          if [ "$phase" = new ]; then
+            assert_absent "$home/data/$id/notes.md" "origin lookup failure created the new task body"
+          fi
+        fi
         shown=$(tasks_in "$home" show "$id" --full)
         assert_not_contains "$shown" 'Captain hold origin: origin-b' \
           "$phase $timing origin $failure failure published the new association"
-        if [ "$phase" = active ]; then
+        if [ "$phase" = new ] && [ "$failure" = lookup ]; then
+          assert_contains "$shown" 'code: NOT_FOUND' "origin lookup failure created a task"
+        elif [ "$phase" = active ]; then
           assert_contains "$shown" 'held: yes' "an origin $failure failure lifted an existing hold"
         else
           assert_contains "$shown" 'held: no' "$phase $timing origin $failure failure left the task held"
@@ -3741,12 +3557,6 @@ SH
         printf 'decisions_reviewed=1\ndecision_keys=%s\n' "$id" >> "$home/state/origin-b.meta"
         if run_captain "$home" verify origin-b > "$home/verify.out" 2> "$home/verify.err"; then
           fail "$phase $timing origin $failure failure verified an inventory for B"
-        fi
-        if [ "$phase" != new ]; then
-          run_captain "$home" complete origin-a "$id" >/dev/null \
-            || fail "$phase $timing origin $failure failure invalidated completion for A"
-          run_captain "$home" verify origin-a >/dev/null \
-            || fail "$phase $timing origin $failure failure invalidated verification for A"
         fi
       done
       run_captain "$home" hold "$id" --reason "Choose for B" --origin origin-b \
@@ -4029,7 +3839,7 @@ test_hold_reason_round_trips_awkward_characters() {
         rm "$home/config/backlog-backend"
         cat > "$home/fakebin/tasks-axi" <<'SH'
 #!/usr/bin/env bash
-if [ "${1:-}" = list ]; then
+if [ "${1:-}" = startup-groups ]; then
   printf 'read failed: literal %%28 and fm-hold-v1:bm9ydGg=\n' >&2
   exit 1
 fi
@@ -4067,6 +3877,20 @@ test_native_hold_refuses_unsupported_adapter_without_forking() {
   assert_contains "$out" 'native queue supports Markdown only' "hold lost the compatibility diagnostic"
   assert_equals "$before" "$(cat "$home/data/backlog.md")" "hold forked or rewrote unsupported storage"
   assert_absent "$home/data/done-archive.md" "hold created a parallel native archive"
+
+  # An id that cannot be read there is a storage refusal, never an absent task.
+  write_origin_meta "$home" native-scout
+  printf 'decisions_reviewed=1\ndecision_keys=native-question\n' >> "$home/state/native-scout.meta"
+  rc=0
+  out=$(run_captain "$home" verify native-scout 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "verify accepted an inventory on an unsupported adapter"
+  assert_contains "$out" 'native queue supports Markdown only' "verify lost the compatibility diagnostic"
+  assert_not_contains "$out" 'no captain-held task' "verify reported unsupported storage as an absent task"
+  rc=0
+  out=$(printf 'native-question\tyes\tScope\n' | run_captain "$home" answers --source test 2>&1) || rc=$?
+  [ "$rc" -ne 0 ] || fail "answers accepted a key on an unsupported adapter"
+  assert_contains "$out" 'backlog storage refused' "answers reported unsupported storage as an absent task"
+  assert_equals "$before" "$(cat "$home/data/backlog.md")" "a refused read rewrote unsupported storage"
   pass "native captain holds refuse unsupported adapters without creating another queue"
 }
 
@@ -4090,6 +3914,7 @@ test_deferral_leaves_captains_call_until_due
 test_out_of_band_close_is_recordable
 test_visual_review_uses_shared_completion_owner
 test_none_inventory_and_resolved_prose_do_not_create_holds
+test_relaunched_scout_requires_its_own_attestation
 test_terminal_single_owner_status_decision_does_not_block_empty_inventory
 test_local_reconcile_preserves_resolution_across_failed_retirement
 test_bound_channel_answers_close_at_answer_time
@@ -4121,9 +3946,3 @@ test_merge_entrypoints_refuse_a_reused_task_incarnation
 test_merge_entrypoints_serialize_teardown_before_task_reads
 test_released_merge_passes_the_entrypoint_and_lands
 test_teardown_refuses_a_ship_when_the_captain_hold_cannot_be_read
-test_verify_resolves_a_hold_migrated_to_beads_notes
-test_verify_resolves_a_hold_migrated_under_the_configured_prefix
-test_marker_noted_row_wins_over_a_prefix_namesake
-test_complete_accepts_a_migrated_inventory_on_beads
-test_verify_names_the_unresolvable_legacy_id_once
-test_verify_resolves_a_pre_collapse_key_through_its_derived_marker

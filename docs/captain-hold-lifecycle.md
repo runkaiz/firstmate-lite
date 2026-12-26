@@ -34,8 +34,8 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 | --- | --- | --- |
 | `hold` | Creates or reuses a task and holds it for the captain. | [Creating a hold](#creating-a-hold-hold) |
 | `answer` | Records the captain's exact words and resolves the call. | [Answering a call](#answering-a-call-answer) |
-| `complete` | Records the reviewed captain-held task ids in the originating task's metadata. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
-| `verify` | Read-only check that scout teardown runs before removing source state. | [Checking before scout teardown](#checking-before-scout-teardown-verify) |
+| `complete` | Attests to the reviewed captain-held task inventory. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
+| `verify` | Checks the origin's attestation and identifies the verified tasks. | [Checking before scout teardown](#checking-before-scout-teardown-verify) |
 | `open` | Read-only check of whether a row is still an open captain call. | [Cleanup never closes a captain call](#cleanup-never-closes-a-captain-call) |
 | `answers` | Channel-agnostic entry point for keyed answers. | [Answer-time resolution](#answer-time-resolution) |
 | `bind`, `unbind`, `binding` | Record that a captured-answer source feeds the keyed-answer intake. | [Source bindings](#source-bindings) |
@@ -48,9 +48,12 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 The `hold` subcommand is the mandatory captain-hold creation path.
 It works in this order:
 
-1. It uses an existing task, or creates one when nothing exists to hold.
-2. It records the task's UTC hold-set timestamp as the leading line of the task body.
-3. When `--origin` is supplied, it records the origin on the task, replacing any previous association.
+1. When `--origin` is supplied, it checks the report origin and existing inventory before changing the task.
+   A move is refused while the source's attested inventory names the task, including by a legacy key.
+   An allowed move names both origins and their inventories on stderr before replacing the association.
+   Registration for an origin with other linked tasks reports their ids so the caller can reuse the task already carrying the call.
+2. It uses an existing task, or creates one when nothing exists to hold.
+3. It records the task's UTC hold-set timestamp as the leading line of the task body.
 4. It invokes the native queue's hold operation.
 5. It verifies the hold and timestamp.
 
@@ -101,14 +104,14 @@ A captain hold whose deferral date has passed remains answerable under the [queu
 ### Recording a reviewed inventory (`complete`)
 
 The `complete` subcommand persists the reviewed captain-held task ids, called the reviewed inventory, using the attestation storage owned by the [`fm-captain-hold.sh` header](../bin/fm-captain-hold.sh).
-A review without a task record can complete against the surviving report and durable tasks, retaining its inventory for later verification without recreating volatile task metadata.
+The report's inventory survives teardown and supports later verification and completion against the surviving report and durable tasks.
 
 `complete` accepts `--none` as an explicit semantic inventory result.
 `--none` is refused while the origin still has a lifecycle-open keyed status decision.
-Before recording completion, `complete` verifies every listed task against the native queue.
+Before recording completion, `complete` verifies every listed task against the native queue and reports any active, origin-linked captain hold omitted from the inventory.
 The origin is never its own inventory entry, so a hold that failed cannot be vouched for by the origin row.
 For a historical inventory that names its own origin, hold a separate captain task with `--origin`, replace only the invalid entry in the final `decision_keys=` line of the origin metadata with that task id while preserving all other entries, and re-run `complete`.
-An entry whose recorded origin differs from the one being completed is refused.
+An entry whose recorded origin differs from the one being completed is refused, naming both origins and the inventory recorded for each.
 An entry with no recorded origin, such as a hold made before origins were recorded or without `--origin`, is accepted on the durability check alone and named in the output.
 
 With a non-empty inventory, `complete` appends a `captain-held [key=<key>]` transfer event for every still-open keyed status decision.
@@ -117,12 +120,12 @@ The event names the reviewed inventory.
 
 ### Checking before scout teardown (`verify`)
 
-Scout teardown calls the read-only `verify` subcommand after checking for the report and before removing any source state.
+Scout teardown calls `verify` after checking for the report and before removing any source state.
 The [underway reconciliation helper](../bin/fm-reconcile-underway.sh) also uses it before proposing a report-backed queue close for a scout without a task record.
 `verify` checks three things:
 
-- The recorded attestation exists.
-- Every recorded inventory entry still passes the [completion inventory checks](#recording-a-reviewed-inventory-complete).
+- The recorded attestation exists, with any already-linked ids reported on failure so an interrupted registration can be recovered.
+- The inventory still passes the [completion inventory checks](#recording-a-reviewed-inventory-complete).
 - No keyed status decision opened after the last `complete`.
 
 A keyed status decision opened after the last `complete` makes `verify` fail, and re-running `complete` is the repair.
@@ -374,9 +377,9 @@ Three legacy inputs are resolved in place:
 - A channel key that names no task resolves the same way when the source's binding carries a concrete legacy origin.
 - Resolution records written by the old script are recognized wherever a record is read.
 
-### Legacy ids on the Beads backend
+### Unsupported storage
 
-The old Beads migration helpers are unreachable through the native queue's backend resolver.
+An id that resolves to no task on an unsupported backend is refused with the backend resolver's diagnostic, never reported as an absent task.
 See [existing-home compatibility and activation](queue.md#existing-homes-and-reversibility) before handling a home whose legacy identities live in another adapter.
 
 ## Verification record
@@ -416,6 +419,8 @@ The suite does not test the accepted merge-to-cleanup re-hold window or asynchro
 ### Completion and verification
 
 - A report-only unresolved captain call refuses `--none` completion before teardown can erase the source.
+- A report's empty or nonempty attestation can verify after teardown, while a relaunched scout under the same id must attest again.
+- Completion and verification report the ids of held tasks missing from an existing inventory, including when the inventory was previously empty.
 - Non-forced scout teardown always requires the durable inventory verification.
 - The recorded-answer guard holds: a direct queue close fails `verify` until `answer` records the captain's word, and an ordinary finished task cannot be dressed up as an answered call.
 
@@ -442,10 +447,10 @@ Both paths use the native queue's [shown-field decoder](../bin/fm-tasks-axi-lib.
 
 The second case checks the stored bytes after cleanup rewrites a retained body, with separate fixtures for an accented character and a bare body ending in Unicode whitespace.
 
-### Markdown-to-beads migration family
+### Unsupported-adapter refusal
 
-The retained migration fixtures skip under the native backend and provide no current Beads compatibility evidence.
-`tests/fm-backlog-atomicity.test.sh` and `tests/fm-queue.test.sh` cover unsupported-adapter refusal instead.
+`hold`, `verify`, and `answers` refuse an unsupported adapter without changing the backlog.
+`tests/fm-backlog-atomicity.test.sh` and `tests/fm-queue.test.sh` cover the same refusal in the transition library and the queue.
 
 ### Reconcile coverage
 

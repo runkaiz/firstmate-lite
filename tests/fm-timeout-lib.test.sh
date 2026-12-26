@@ -394,6 +394,61 @@ test_run_timed_passes_a_natural_exit_through_a_fired_bound() {
   pass 'fm_run_timed passes a natural exit through when the bound fired after completion'
 }
 
+# fm_nm_bounded shares this library's mechanism choice and perl watchdog, but
+# must keep stdin attached and must refuse, not fall back, with no mechanism.
+nm_bounded() {  # <path> <seconds> <command...>
+  local path=$1
+  shift
+  (
+    . "$ROOT/bin/fm-nm-run-lib.sh"
+    PATH=$path fm_nm_bounded "$TMP_ROOT" "$@"
+  )
+}
+
+test_nm_bounded_keeps_its_contract_on_every_mechanism() {
+  local real arm path out rc tool empty="$TMP_ROOT/no-mechanism-bin" gnu="$TMP_ROOT/gnu-bin"
+  mkdir -p "$empty" "$gnu"
+  ln -s "$(command -v bash)" "$empty/bash"
+  real=$(command -v timeout || command -v gtimeout || true)
+  if [ -n "$real" ]; then
+    ln -s "$real" "$gnu/timeout"
+    ln -s "$real" "$gnu/gtimeout"
+    for tool in bash sleep mktemp cat rm; do
+      ln -s "$(command -v "$tool")" "$gnu/$tool"
+    done
+  fi
+  for arm in perl timeout gtimeout; do
+    path=$PERL_ONLY
+    if [ "$arm" != perl ]; then
+      [ -n "$real" ] || continue
+      path=$gnu
+      [ "$arm" = timeout ] || rm "$gnu/timeout"
+    fi
+    rc=0
+    out=$(printf 'fed\n' | nm_bounded "$path" 5 bash -c 'read -r line; echo "$line $PWD"; echo err >&2; exit 7' 2>&1) || rc=$?
+    [ "$rc" -eq 7 ] || fail "the $arm arm lost the command status (rc=$rc)"
+    assert_contains "$out" "fed $TMP_ROOT" "the $arm arm lost stdin or the working directory"
+    assert_contains "$out" "err" "the $arm arm lost stderr"
+    rc=0
+    nm_bounded "$path" 5 bash -c 'kill -TERM $$' 2>/dev/null || rc=$?
+    [ "$rc" -eq 143 ] || fail "the $arm arm did not report a signal death (rc=$rc)"
+    rc=0
+    rm -f "$TMP_ROOT/nm-survivor"
+    out=$(nm_bounded "$path" 1 bash -c '
+      (trap "" TERM; echo started; sleep 3; echo alive > nm-survivor) &
+      wait
+    ' 2>/dev/null) || rc=$?
+    [ "$out" = started ] || fail "the $arm arm did not start the TERM-ignoring descendant"
+    [ "$rc" -eq 124 ] || fail "the $arm arm did not report its bound as 124 (rc=$rc)"
+    assert_absent "$TMP_ROOT/nm-survivor" "the $arm arm left a descendant running past the bound"
+  done
+  rc=0
+  out=$(nm_bounded "$empty" 5 bash -c 'echo ran' 2>&1) || rc=$?
+  [ "$rc" -eq 1 ] && [ -z "$out" ] || fail "no mechanism did not refuse with 1 (rc=$rc, out=$out)"
+  pass "fm_nm_bounded keeps stdin, statuses, group cleanup, and refusal on every mechanism"
+}
+
+test_nm_bounded_keeps_its_contract_on_every_mechanism
 test_passes_the_command_status_and_output_through
 test_system_bash_preserves_completion_and_signal_statuses
 test_run_timed_reports_the_bound_when_the_wrapper_records_a_signal_death
