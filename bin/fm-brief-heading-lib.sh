@@ -7,6 +7,7 @@
 # `--intent` contract in bin/fm-dod-lib.sh and spawn and promotion validation,
 # so every consumer sees the same section bodies.
 
+# shellcheck disable=SC2016 # AWK syntax and Markdown backticks are literal.
 FM_BRIEF_FENCE_AWK='
   function scan_fence(line,    scan, spaces, marker, marker_len, rest, is_fence, was_fenced) {
       scan = line

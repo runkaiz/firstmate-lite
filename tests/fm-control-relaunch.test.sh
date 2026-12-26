@@ -774,11 +774,13 @@ test_ten_rotations_replay_only_the_latest_pointer() {
   notes="$dir/home/data/rl40/$FM_CONTROL_RELAUNCH_NOTES_BASENAME"
   launch="$dir/home/data/rl40/launch-brief.md"
   human='Context rotation 2: read rotation-notes-2.md first - a person wrote this, so it stays.'
-  legacy_rotation_note "$dir" rl40 91 ./state ../home/data >> "$brief"
-  legacy_rotation_note "$dir" rl40 92 state data >> "$brief"
-  printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START" >> "$brief"
-  legacy_rotation_note "$dir" rl40 93 ./state data >> "$brief"
-  printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_END" >> "$brief"
+  {
+    legacy_rotation_note "$dir" rl40 91 ./state ../home/data
+    legacy_rotation_note "$dir" rl40 92 state data
+    printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START"
+    legacy_rotation_note "$dir" rl40 93 ./state data
+    printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_END"
+  } >> "$brief"
   for n in 1 2 3 4 5 6 7 8 9 10; do
     if [ "$n" = 10 ]; then
       out=$(rotate_relaunch "$dir" rl40 "$n" 'then continue from its current checkpoint.'); rc=$?
@@ -795,6 +797,7 @@ test_ten_rotations_replay_only_the_latest_pointer() {
         # Steering between rotations: an ask appended to the brief, an ordinary
         # relaunch note, and prose that merely looks like a pointer.
         printf '\nMid-task ask: also cover the empty input.\n%s\n' "$human" >> "$brief"
+        # shellcheck disable=SC2016 # The invalid fence needs literal backticks.
         printf '%s\n' 'Firstmate note: keep the public name.' '```echo `date`' \
           '~~~~markdown' 'Unclosed Markdown excerpt.' > "$dir/manual-note"
         out=$(run_control "$dir" rl40 relaunch --note-file "$dir/manual-note"); rc=$?
@@ -805,6 +808,7 @@ test_ten_rotations_replay_only_the_latest_pointer() {
       9) size=$(wc -c < "$launch") ;;
     esac
   done
+  # shellcheck disable=SC2016 # Match the fixture's backticks literally.
   for steer in 'Mid-task ask: also cover the empty input.' "$human" \
     'Firstmate note: keep the public name.' 'Exercise relaunch behavior for rl40.' \
     '```echo `date`' '~~~~markdown' 'Unclosed Markdown excerpt.'; do
@@ -872,10 +876,12 @@ test_rotation_recovers_after_a_failed_launch_and_a_torn_pointer() {
   expect_code 1 "$rc" "the replacement launch should fail"$'\n'"$out"
   assert_grep 'rotation-notes-2.md first' "$notes" "a failed launch lost its pointer"
   assert_grep 'Captain clarification during publication.' "$brief" "rotation publication discarded concurrent intent"
-  legacy_rotation_note "$dir" rl42 92 state data 'next action. Open earlier rotation notes only for a detail it points to.' >> "$brief"
-  printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START" >> "$brief"
-  legacy_rotation_note "$dir" rl42 91 >> "$brief"
-  printf '%s\n\nText after a torn marker stays.\n' "$FM_CONTROL_ROTATION_POINTER_START" >> "$brief"
+  {
+    legacy_rotation_note "$dir" rl42 92 state data 'next action. Open earlier rotation notes only for a detail it points to.'
+    printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START"
+    legacy_rotation_note "$dir" rl42 91
+    printf '%s\n\nText after a torn marker stays.\n' "$FM_CONTROL_ROTATION_POINTER_START"
+  } >> "$brief"
   out=$(run_control "$dir" rl42 relaunch --note 'Context rotation 94: read data/rl42/rotation-notes-94.md first and continue from its next step.'); rc=$?
   expect_code 0 "$rc" "recovery should relaunch"$'\n'"$out"
   assert_grep 'rotation-notes-2.md first' "$launch" "recovery lost the latest checkpoint pointer"

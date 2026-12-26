@@ -948,12 +948,12 @@ record_note() {
         kind=rotation
       fi
       lines=$(printf '%s' "$record" | awk 'END { print NR }')
-      {
+      if ! {
         [ -z "$last_byte" ] || printf '\n'
         printf '%s%s:%s -->\n%s' "$FM_CONTROL_RELAUNCH_RECORD_PREFIX" "$kind" "$lines" "$record"
-      } >> "$RELAUNCH_NOTES_TMP" &&
-        mv -f -- "$RELAUNCH_NOTES_TMP" "$RELAUNCH_NOTES" \
-        || die "could not publish the progress note for task $ID"
+      } >> "$RELAUNCH_NOTES_TMP" || ! mv -f -- "$RELAUNCH_NOTES_TMP" "$RELAUNCH_NOTES"; then
+        die "could not publish the progress note for task $ID"
+      fi
       ;;
   esac
 }

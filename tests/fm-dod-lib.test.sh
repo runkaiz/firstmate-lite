@@ -342,6 +342,7 @@ Captain: still fenced
   assert_equals "Preserve the real ask after the fence closes." "$words" \
     "the marker after a closed fence, or inside a longer fence, was misread"
 
+  # shellcheck disable=SC2016 # The invalid fence needs literal backticks.
   words=$(fm_brief_marked_captain_words '```echo `date`
 [captain] Preserve the ask after the invalid opener.')
   assert_equals "Preserve the ask after the invalid opener." "$words" \
