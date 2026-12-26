@@ -257,7 +257,7 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
   } |
     LC_ALL=C FM_REPLAY_DRIVE_RECOVERY="$FM_NM_DRIVE_RECOVERY" awk -v task="$2" -v pipeline="$3" \
       -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" \
-      -v record_prefix="$FM_CONTROL_RELAUNCH_RECORD_PREFIX" -v promotion_prefix="$FM_CONTROL_PROMOTION_NOTES_PREFIX" '
+      -v record_prefix="$FM_CONTROL_RELAUNCH_RECORD_PREFIX" -v promotion_prefix="$FM_CONTROL_PROMOTION_NOTES_PREFIX" "$FM_BRIEF_FENCE_AWK"'
     function line(i, expected) {
       return plain[i] && text[i] == expected
     }
@@ -277,7 +277,10 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
       last_to = to
     }
     function emit(from, to,    i) {
-      for (i = from; i <= to && i <= NR; i++) if (!(i in drop)) print text[i]
+      for (i = from; i <= to && i <= NR; i++) {
+        if (!(i in drop)) print text[i]
+        if (i in close_after) print close_after[i]
+      }
     }
     function ends_with(value, suffix) {
       return length(value) >= length(suffix) && substr(value, length(value) - length(suffix) + 1) == suffix
@@ -349,12 +352,20 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
     $0 == "!" { history_at = NR; next }
     {
       text[NR] = substr($0, 2)
-      if (NR <= record_end) next
+      if (NR <= record_end) {
+        if (manual) {
+          scan_fence(text[NR])
+          if (NR == record_end && fenced) close_after[NR] = fence_closer
+        }
+        next
+      }
       if (history_at && index(text[NR], record_prefix) == 1 &&
                  substr(text[NR], length(record_prefix) + 1) ~ /^(manual|rotation):[1-9][0-9]* -->$/) {
         split(substr(text[NR], length(record_prefix) + 1), record, ":")
         record_end = NR + (record[2] + 0)
-        if (record[1] == "rotation") rotation_from[record_end] = NR + 1
+        manual = record[1] == "manual"
+        fenced = 0
+        if (!manual) rotation_from[record_end] = NR + 1
         drop[NR] = 1
       } else {
         plain[NR] = substr($0, 1, 1) == "+"
@@ -362,11 +373,7 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
     }
     END {
       for (i = 1; i <= NR; i++) {
-        if (i in rotation_from) {
-          from = rotation_from[i]
-          select_rotation(from, i)
-          if (text[from] == start && text[i] == end) drop[from] = drop[i] = 1
-        }
+        if (i in rotation_from) select_rotation(rotation_from[i], i)
         if (!plain[i]) continue
         if (text[i] ~ /^# /) {
           previous_section = section
@@ -470,7 +477,6 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
             legacy_drive_recovery = 1
         }
       }
-      if (record_end > NR && (record_end in rotation_from)) remove(rotation_from[record_end], NR)
       if (older_daemon_from && (!pipeline || drive_recovery_moved)) {
         text[older_daemon_from] = "   - Never stop, restart, or update the `no-mistakes` daemon: that kills other lanes\047 runs, so only firstmate manages it."
         remove(older_daemon_from + 1, older_daemon_to)

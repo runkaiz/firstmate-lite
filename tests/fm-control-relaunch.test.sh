@@ -1551,8 +1551,12 @@ test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
     printf '%s' "$wt" > "$dir/fake/cwd"
     fm_test_herdr_seed "$dir/fakebin" "$id" "" "$wt"
 
-    out=$(run_control "$dir" "$id" relaunch --note 'Continue scouting and deliver a report only.') \
+    printf '%s\n' 'Continue scouting and deliver a report only.' '' '1. Repro' '' \
+      '   ```sh' '   printf "example\n"' > "$dir/scout-note"
+    out=$(run_control "$dir" "$id" relaunch --note-file "$dir/scout-note") \
       || fail "$mode: scout relaunch should succeed before promotion: $out"
+    ! grep -Eq '^ *```$' "$home/data/$id/$FM_CONTROL_RELAUNCH_NOTES_BASENAME" \
+      || fail "$mode: replay repair was persisted in the raw note history"
     out=$(FM_ROOT_OVERRIDE="$ROOT" FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" \
       "$PROMOTE" "$id" --mode "$mode" --yolo off 2>&1) \
       || fail "$mode: scout promotion should succeed: $out"
@@ -1577,6 +1581,8 @@ test_promoted_scout_relaunch_receives_the_current_delivery_contract() {
     [ -n "$scout_line" ] && [ -n "$followup_line" ] &&
       [ "$scout_line" -lt "$ship_line" ] && [ "$ship_line" -lt "$followup_line" ] \
       || fail "$mode: replay reordered notes around the ship contract"
+    grep -qxF '   ```' "$launch" && ! grep -qxF '```' "$launch" \
+      || fail "$mode: the list excerpt was not closed inside its container"
     assert_no_grep 'firstmate:notes-before-promotion:' "$launch" "$mode: launch leaked internal promotion framing"
     assert_grep "This task is now kind=ship with mode=$mode" "$launch" \
       "$mode: the replacement launch did not receive the promoted task identity"

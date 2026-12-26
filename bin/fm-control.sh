@@ -165,8 +165,6 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-busy-lib.sh"
 # shellcheck source=bin/fm-control-lib.sh
 . "$SCRIPT_DIR/fm-control-lib.sh"
-# shellcheck source=bin/fm-brief-heading-lib.sh
-. "$SCRIPT_DIR/fm-brief-heading-lib.sh"
 # shellcheck source=bin/fm-pr-lib.sh
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
@@ -931,7 +929,7 @@ safe_checkpoint() {
 # An automatic rotation's note is marked so the launch replays only the latest
 # (bin/fm-control-lib.sh fm_control_render_brief).
 record_note() {
-  local stamp last_byte record lines closer kind=manual rotation=${FM_CONTROL_ROTATION_GENERATION:-}
+  local stamp last_byte record lines kind=manual rotation=${FM_CONTROL_ROTATION_GENERATION:-}
   [ -n "$NOTE" ] || return 0
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf '%s\n' "$NOTE" > "$NOTE_FILE"
@@ -948,9 +946,6 @@ record_note() {
         "for each message in numeric order. A steer sent before the relaunch survives there." '' "$NOTE"
       if [ -n "$rotation" ]; then
         kind=rotation
-      else
-        closer=$(fm_brief_heading_parse - "" close-fence <<< "$NOTE")
-        [ -z "$closer" ] || record+="$closer"$'\n'
       fi
       lines=$(printf '%s' "$record" | awk 'END { print NR }')
       {
