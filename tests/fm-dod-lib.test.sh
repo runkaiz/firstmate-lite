@@ -342,6 +342,11 @@ Captain: still fenced
   assert_equals "Preserve the real ask after the fence closes." "$words" \
     "the marker after a closed fence, or inside a longer fence, was misread"
 
+  words=$(fm_brief_marked_captain_words '```echo `date`
+[captain] Preserve the ask after the invalid opener.')
+  assert_equals "Preserve the ask after the invalid opener." "$words" \
+    "an invalid backtick opener hid authorized intent"
+
   id=promote-fenced-captain
   meta="$home/state/$id.meta"
   printf 'window=fm-%s\nkind=scout\nworktree=/tmp/wt\n' "$id" > "$meta"

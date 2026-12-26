@@ -795,7 +795,8 @@ test_ten_rotations_replay_only_the_latest_pointer() {
         # Steering between rotations: an ask appended to the brief, an ordinary
         # relaunch note, and prose that merely looks like a pointer.
         printf '\nMid-task ask: also cover the empty input.\n%s\n' "$human" >> "$brief"
-        printf '%s\n' 'Firstmate note: keep the public name.' '~~~~markdown' 'Unclosed Markdown excerpt.' > "$dir/manual-note"
+        printf '%s\n' 'Firstmate note: keep the public name.' '```echo `date`' \
+          '~~~~markdown' 'Unclosed Markdown excerpt.' > "$dir/manual-note"
         out=$(run_control "$dir" rl40 relaunch --note-file "$dir/manual-note"); rc=$?
         expect_code 0 "$rc" "an ordinary relaunch should succeed"$'\n'"$out"
         assert_grep 'rotation-notes-3.md first' "$launch" "an ordinary relaunch dropped the latest checkpoint pointer"
@@ -806,10 +807,12 @@ test_ten_rotations_replay_only_the_latest_pointer() {
   done
   for steer in 'Mid-task ask: also cover the empty input.' "$human" \
     'Firstmate note: keep the public name.' 'Exercise relaunch behavior for rl40.' \
-    '~~~~markdown' 'Unclosed Markdown excerpt.'; do
+    '```echo `date`' '~~~~markdown' 'Unclosed Markdown excerpt.'; do
     [ "$(grep -cxF -- "$steer" "$launch")" = 1 ] || fail "ten rotations lost or repeated steering: $steer"
   done
   assert_no_grep 'firstmate:relaunch-record:' "$launch" "launch leaked internal note framing"
+  assert_no_grep 'firstmate:rotation-pointer:' "$notes" "new rotation history duplicated its record boundary"
+  ! grep -qxF '```' "$launch" || fail "the invalid backtick opener produced a synthetic fence"
   grep -qxF '~~~~' "$launch" || fail "the unclosed note left later instructions inside its fence"
   [ "$size" = "$first_size" ] || fail "the launch still grows with each rotation: $first_size to $size bytes"
   [ "$(grep -c '^Context rotation [0-9]*: read .*/rl40/rotation-notes-' "$brief")" = 3 ] || fail "the brief lost legacy rotation history"

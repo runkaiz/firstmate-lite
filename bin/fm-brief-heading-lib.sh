@@ -36,11 +36,11 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present|unfenced|tagged|c
       if (marker == "`" || marker == "~") {
         while (substr(scan, marker_len + 1, 1) == marker) marker_len++
       }
-      is_fence = marker_len >= 3
+      rest = substr(scan, marker_len + 1)
+      is_fence = marker_len >= 3 && (fenced || marker != "`" || !index(rest, "`"))
       was_fenced = fenced
 
       if (is_fence) {
-        rest = substr(scan, marker_len + 1)
         if (!fenced) {
           fenced = 1
           fence_marker = marker

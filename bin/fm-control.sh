@@ -948,7 +948,6 @@ record_note() {
         "for each message in numeric order. A steer sent before the relaunch survives there." '' "$NOTE"
       if [ -n "$rotation" ]; then
         kind=rotation
-        record="$FM_CONTROL_ROTATION_POINTER_START"$'\n'"$record$FM_CONTROL_ROTATION_POINTER_END"$'\n'
       else
         closer=$(fm_brief_heading_parse - "" close-fence <<< "$NOTE")
         [ -z "$closer" ] || record+="$closer"$'\n'

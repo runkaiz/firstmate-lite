@@ -239,10 +239,7 @@ fm_control_rotation_deferred() {  # <task> <status-file>
 # shellcheck disable=SC2034 # Shared by fm-control.sh and fm-context-rotate.sh after sourcing.
 FM_CONTROL_ROTATION_DEFERRED_EXIT=75
 
-# Automatic rotation pointers in the relaunch notes. bin/fm-control.sh wraps the
-# progress note of an automatic rotation relaunch in these marker lines, and
-# every other progress note stays unmarked. The launch keeps only the latest
-# pointer across relaunch notes and legacy brief.md history.
+# Relaunch notes and historical rotation markers.
 FM_CONTROL_RELAUNCH_NOTES_BASENAME=relaunch-notes.md
 FM_CONTROL_RELAUNCH_RECORD_PREFIX='<!-- firstmate:relaunch-record:'
 FM_CONTROL_PROMOTION_NOTES_PREFIX='<!-- firstmate:notes-before-promotion:'
@@ -273,6 +270,11 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
     }
     function remove(from, to,    i) {
       for (i = from; i <= to; i++) drop[i] = 1
+    }
+    function select_rotation(from, to) {
+      if (last_from) remove(last_from, last_to)
+      last_from = from
+      last_to = to
     }
     function emit(from, to,    i) {
       for (i = from; i <= to && i <= NR; i++) if (!(i in drop)) print text[i]
@@ -347,13 +349,12 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
     $0 == "!" { history_at = NR; next }
     {
       text[NR] = substr($0, 2)
-      if (NR <= record_end) {
-        plain[NR] = automatic
-      } else if (history_at && index(text[NR], record_prefix) == 1 &&
+      if (NR <= record_end) next
+      if (history_at && index(text[NR], record_prefix) == 1 &&
                  substr(text[NR], length(record_prefix) + 1) ~ /^(manual|rotation):[1-9][0-9]* -->$/) {
         split(substr(text[NR], length(record_prefix) + 1), record, ":")
-        automatic = record[1] == "rotation"
         record_end = NR + (record[2] + 0)
+        if (record[1] == "rotation") rotation_from[record_end] = NR + 1
         drop[NR] = 1
       } else {
         plain[NR] = substr($0, 1, 1) == "+"
@@ -361,6 +362,11 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
     }
     END {
       for (i = 1; i <= NR; i++) {
+        if (i in rotation_from) {
+          from = rotation_from[i]
+          select_rotation(from, i)
+          if (text[from] == start && text[i] == end) drop[from] = drop[i] = 1
+        }
         if (!plain[i]) continue
         if (text[i] ~ /^# /) {
           previous_section = section
@@ -382,9 +388,7 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
           } else if ((marked && closed) ||
                      (!marked && legacy_inbox && legacy_pointer(text[i + 9], "next step.") &&
                       (i + 9 == NR || i + 10 == history_at || line(i + 10, "") || line(i + 10, start)))) {
-            if (last_from) remove(last_from, last_to)
-            last_from = marked ? i - 2 : i - 1
-            last_to = marked ? i + 10 : i + 9
+            select_rotation(marked ? i - 2 : i - 1, marked ? i + 10 : i + 9)
             if (marked) drop[last_from] = drop[last_to] = 1
           }
         }
@@ -466,6 +470,7 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
             legacy_drive_recovery = 1
         }
       }
+      if (record_end > NR && (record_end in rotation_from)) remove(rotation_from[record_end], NR)
       if (older_daemon_from && (!pipeline || drive_recovery_moved)) {
         text[older_daemon_from] = "   - Never stop, restart, or update the `no-mistakes` daemon: that kills other lanes\047 runs, so only firstmate manages it."
         remove(older_daemon_from + 1, older_daemon_to)
