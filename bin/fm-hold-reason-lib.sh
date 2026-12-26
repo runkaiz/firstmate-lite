@@ -18,61 +18,110 @@ fm_hold_reason_encode() {
 }
 
 # fm_hold_reason_decode_stream [toon|markdown|json]: decode marked reason fields.
+# Each form uses a runtime its own producer already requires: queue output
+# (toon) uses the native queue's Python, the fleet snapshot (json) uses its jq,
+# and hand-kept Markdown stays on Perl so a manual home needs no Python.
+# All three keep the stored text of a payload that is not canonical base64 of
+# valid UTF-8. Historical literals with valid base64 and UTF-8 remain
+# indistinguishable from encoded reasons.
 fm_hold_reason_decode_stream() {
-  perl -MJSON::PP -MMIME::Base64=encode_base64,decode_base64 -MEncode=decode,FB_CROAK -e '
+  case "${1:-toon}" in
+    markdown) fm_hold_reason_decode_markdown ;;
+    json) fm_hold_reason_decode_json ;;
+    toon) fm_hold_reason_decode_toon ;;
+    *) printf 'fm_hold_reason_decode_stream: unknown format %s\n' "$1" >&2; return 2 ;;
+  esac
+}
+
+# Works on bytes, so anything outside a decoded reason passes through untouched.
+fm_hold_reason_decode_markdown() {
+  perl -MMIME::Base64=encode_base64,decode_base64 -e '
     use strict;
     use warnings;
-    binmode STDIN, ":encoding(UTF-8)";
-    binmode STDOUT, ":encoding(UTF-8)";
-    my $format = shift;
-    my $json = JSON::PP->new->allow_nonref;
-    sub decode_reason {
+    binmode STDIN;
+    binmode STDOUT;
+    my %short = ("\"" => "\\\"", "\\" => "\\\\", "\x08" => "\\b", "\t" => "\\t",
+      "\n" => "\\n", "\f" => "\\f", "\r" => "\\r");
+    sub decode_field {
       my ($value) = @_;
-      return $value unless defined($value) && $value =~ /^fm-hold-v1:(.*)\z/s;
-      my $payload = $1;
+      my $payload = substr($value, length "fm-hold-v1:");
       my $bytes = decode_base64($payload);
       return $value unless encode_base64($bytes, "") eq $payload;
-      # Historical literals with valid base64 and UTF-8 remain indistinguishable
-      # from encoded reasons; malformed payloads retain their stored text.
-      my $decoded = eval { decode("UTF-8", $bytes, FB_CROAK) };
-      return $@ ? $value : $decoded;
+      my $copy = $bytes;
+      return $value unless utf8::decode($copy)
+        && $copy !~ /[^\x{0}-\x{d7ff}\x{e000}-\x{10ffff}]/;
+      $bytes =~ s/(["\\\x00-\x1f])/$short{$1} \/\/ sprintf("\\u%04x", ord $1)/ge;
+      return "\"$bytes\"";
     }
-    sub decode_field {
-      my ($raw) = @_;
-      my $value = $raw =~ /^"/ ? $json->decode($raw) : $raw;
-      my $decoded = decode_reason($value);
-      return $decoded eq $value ? $raw : $json->encode($decoded);
-    }
-    if ($format eq "json") {
-      local $/;
-      my $snapshot = $json->decode(<STDIN>);
-      for my $record (@{$snapshot->{records}}) {
-        $record->{hold_reason} = decode_reason($record->{hold_reason})
-          if exists $record->{hold_reason};
-      }
-      print $json->encode($snapshot), "\n";
-      exit;
-    }
-    my ($column, $task);
     while (my $line = <STDIN>) {
-      if ($format eq "markdown") {
-        $line =~ s{^([-*] .*\(hold:\s*)(fm-hold-v1:[A-Za-z0-9+/]*={0,2})(\).*)$}
-          {$1 . decode_field($2) . $3}e;
-      } elsif ($line =~ /^tasks\[\d+\]\{([^}]*)\}:\n?$/) {
-        my @names = split /,/, $1;
-        ($column) = grep { $names[$_] eq "hold_reason" } 0 .. $#names;
-        $task = 0;
-      } elsif (defined($column) && $line =~ /^  (.*)\n?$/) {
-        my @fields = $1 =~ /("(?:[^"\\]|\\.)*"|[^,]+)/g;
-        $fields[$column] = decode_field($fields[$column]);
-        $line = "  " . join(",", @fields) . "\n";
-      } elsif ($task && $line =~ /^  hold_reason: (.*)\n?$/) {
-        $line = "  hold_reason: " . decode_field($1) . "\n";
-      } elsif ($line !~ /^  /) {
-        $column = undef;
-        $task = $line eq "task:\n";
-      }
+      $line =~ s{^([-*] .*\(hold:\s*)(fm-hold-v1:[A-Za-z0-9+/]*={0,2})(\).*)$}
+        {$1 . decode_field($2) . $3}ae;
       print $line;
     }
-  ' "${1:-toon}"
+  '
+}
+
+# jq replaces invalid UTF-8 while decoding, so re-encoding the result and
+# comparing payloads rejects both invalid text and non-canonical base64.
+# -e keeps empty input an error rather than an empty success.
+fm_hold_reason_decode_json() {
+  jq -ce '
+    def decode_reason:
+      if type == "string" and startswith("fm-hold-v1:") then
+        . as $stored
+        | .[("fm-hold-v1:" | length):] as $payload
+        | (try ($payload | @base64d) catch null) as $decoded
+        | if $decoded != null and ($decoded | @base64) == $payload then $decoded else $stored end
+      else . end;
+    .records |= map(if has("hold_reason") then .hold_reason |= decode_reason else . end)
+  '
+}
+
+fm_hold_reason_decode_toon() {
+  python3 -I -c '
+import base64, json, re, signal, sys
+
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+MARK = "fm-hold-v1:"
+FIELD = re.compile(r"\"(?:[^\"\\]|\\.)*\"|[^,\n]+")
+TABLE = re.compile(r"tasks\[[0-9]+\]\{([^}]*)\}:\n?")
+
+
+def decode_field(raw):
+    value = json.loads(raw) if raw.startswith("\"") else raw
+    if not value.startswith(MARK):
+        return raw
+    payload = value[len(MARK):]
+    try:
+        data = base64.b64decode(payload, validate=True)
+        if base64.b64encode(data).decode("ascii") != payload:
+            return raw
+        decoded = data.decode("utf-8")
+    except ValueError:
+        return raw
+    return json.dumps(decoded, ensure_ascii=False)
+
+
+# Undecodable input bytes round-trip unchanged through surrogateescape.
+column, task = None, False
+for raw_line in sys.stdin.buffer:
+    line = raw_line.decode("utf-8", "surrogateescape")
+    table = TABLE.fullmatch(line)
+    if table:
+        names = table.group(1).split(",")
+        column = names.index("hold_reason") if "hold_reason" in names else None
+        task = False
+    elif column is not None and line.startswith("  "):
+        fields = list(FIELD.finditer(line, 2))
+        if column < len(fields):
+            field = fields[column]
+            line = line[:field.start()] + decode_field(field.group()) + line[field.end():]
+    elif task and line.startswith("  hold_reason: "):
+        body = line[len("  hold_reason: "):]
+        end = "\n" if body.endswith("\n") else ""
+        line = "  hold_reason: " + decode_field(body[:len(body) - len(end)]) + end
+    elif not line.startswith("  "):
+        column, task = None, line == "task:\n"
+    sys.stdout.buffer.write(line.encode("utf-8", "surrogateescape"))
+'
 }

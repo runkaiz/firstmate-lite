@@ -360,6 +360,20 @@ fm_test_tmproot() {
   printf '%s\n' "$root"
 }
 
+# Make every perl this script starts behave like a minimal system Perl that
+# ships neither JSON::PP nor File::Find, whichever perl the host has.
+fm_test_minimal_perl() {  # <directory>
+  local module
+  mkdir -p "$1/JSON" "$1/File"
+  for module in JSON/PP File/Find; do
+    printf 'die "blocked: not in a minimal Perl\\n";\n' > "$1/$module.pm"
+  done
+  export PERL5LIB="$1${PERL5LIB:+:$PERL5LIB}"
+  for module in JSON::PP File::Find; do
+    if perl "-M$module" -e 1 2>/dev/null; then fail "the minimal Perl fixture still loads $module"; fi
+  done
+}
+
 trap fm_test_cleanup EXIT
 trap 'fm_test_cleanup; exit 130' INT
 trap 'fm_test_cleanup; exit 143' TERM

@@ -1373,6 +1373,20 @@ shell_quote() {
   printf "'"
 }
 
+# Print one argument as a JSON string that is also a valid TOML basic string and
+# TypeScript literal. Text that is not valid UTF-8 has no faithful JSON form, so
+# it is refused rather than launched with a different path.
+json_quote() {  # <text>
+  node -e '
+    const text = process.argv[1];
+    if (text.includes("\ufffd")) {
+      console.error("error: cannot quote text that is not valid UTF-8: " + text);
+      process.exit(1);
+    }
+    process.stdout.write(JSON.stringify(text).replace(/\x7f/g, "\\u007f"));
+  ' -- "$1"
+}
+
 resolve_pi_executable() {
   local candidate dir
   candidate=$(type -P -- "$1" 2>/dev/null) || return 1
@@ -1649,18 +1663,14 @@ if [ "$BROWSER_MCP_CONFIG_PRESENT" = 1 ] && [ "$RAW_LAUNCH" != 1 ]; then
       echo "error: config/browser-mcp did not verify (above); fix or remove it - the worker was not launched" >&2
       exit 1
     }
-    browser_mcp_server=$(perl -MJSON::PP -e 'print JSON::PP->new->canonical->encode({command => $ARGV[0], args => [$ARGV[1]]})' \
-      -- "$FM_ROOT/bin/fm-browser-mcp.sh" "$(cd "$CONFIG" && pwd -P)/browser-mcp") || exit 1
+    browser_mcp_command=$(json_quote "$FM_ROOT/bin/fm-browser-mcp.sh") || exit 1
+    browser_mcp_arg=$(json_quote "$(cd "$CONFIG" && pwd -P)/browser-mcp") || exit 1
     case "$HARNESS" in
     claude)
-      CLAUDE_MCP_FLAG="--mcp-config $(shell_quote "{\"mcpServers\":{\"browser\":$browser_mcp_server}}") "
+      CLAUDE_MCP_FLAG="--mcp-config $(shell_quote "{\"mcpServers\":{\"browser\":{\"args\":[$browser_mcp_arg],\"command\":$browser_mcp_command}}}") "
       ;;
     codex)
-      browser_mcp_toml=$(printf '%s' "$browser_mcp_server" | perl -MJSON::PP -0777 -ne '
-        $s = decode_json($_); $j = JSON::PP->new->allow_nonref;
-        print "mcp_servers.browser={command=", $j->encode($s->{command}), ",args=", $j->encode($s->{args}), ",enabled=true}";
-      ') || exit 1
-      CODEX_MCP_FLAG="-c $(shell_quote "$browser_mcp_toml") "
+      CODEX_MCP_FLAG="-c $(shell_quote "mcp_servers.browser={command=$browser_mcp_command,args=[$browser_mcp_arg],enabled=true}") "
       ;;
     esac
     BROWSER_MCP_INSTRUCTION='This launch configures the pinned browser MCP server. Use its browser tools; if they are unavailable, report the connection failure instead of installing or fetching a browser tool.'
@@ -3029,6 +3039,8 @@ BUSY_GEN=
 
     ;;
   pi)
+    pi_exclude_file=$(json_quote "$CONFIG/crew-exclude-tools") || exit 1
+    pi_status_file=$(json_quote "$STATE/$ID.status") || exit 1
     # Written OUTSIDE the worktree: pi's project-trust gate fires on any extension
     # loaded from inside the project (verified live), but an explicit -e path
     # elsewhere loads without a dialog. Lives in state/, cleaned by teardown.
@@ -3047,8 +3059,8 @@ import { execFile } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 const notifyTurnEnd = $busy_notify_turnend;
 const excludeTools = "$EXCLUDE_TOOLS".split(",").filter(Boolean);
-const excludeFile = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$CONFIG/crew-exclude-tools");
-const statusFile = $(perl -MJSON::PP -MEncode=decode_utf8 -e 'print encode_json(decode_utf8($ARGV[0]))' -- "$STATE/$ID.status");
+const excludeFile = $pi_exclude_file;
+const statusFile = $pi_status_file;
 const busyEvent = (state: string, event: string) =>
   new Promise<void>((resolve) => {
     execFile("$FM_ROOT/bin/fm-busy-event.sh", [

@@ -6,6 +6,7 @@
 #          exits 0.
 #          Silent = all good.
 #          Lines: "MISSING: <tool> (install: <command>)",
+#                 "MISSING: perl modules <names> (interpreter: <path>; <remedy>)",
 #                 "MISSING_MANUAL: <tool> (instructions: <url>)", "NEEDS_GH_AUTH",
 #                 "BACKEND_INVALID: <name> (known: <names>)" or, for a removed
 #                 backend, "BACKEND_INVALID: <name> (removed; switch config/backend
@@ -231,7 +232,7 @@ fleet_sync() {
 
 install_cmd() {
   case "$1" in
-    node|git|gh|curl|jq|lsof) echo "brew install $1  # or the platform's package manager" ;;
+    node|git|gh|curl|jq|lsof|perl) echo "brew install $1  # or the platform's package manager" ;;
     no-mistakes) echo "curl -fsSL https://raw.githubusercontent.com/kunchenguid/no-mistakes/main/docs/install.sh | sh" ;;
     quota-axi) echo "npm install -g $1" ;;
     *) return 1 ;;
@@ -301,7 +302,7 @@ workflow_delivery_tools() {
   [ "$need_validation" = 0 ] || printf '%s\n' no-mistakes
   return 0
 }
-COMMON_TOOLS="node git lsof $(workflow_delivery_tools | tr '\n' ' ')"
+COMMON_TOOLS="node git lsof perl $(workflow_delivery_tools | tr '\n' ' ')"
 if ! fm_backlog_backend_manual "$CONFIG"; then COMMON_TOOLS="$COMMON_TOOLS python3"; fi
 if [ -e "$CONFIG/crew-dispatch.json" ] || [ -L "$CONFIG/crew-dispatch.json" ]; then
   COMMON_TOOLS="$COMMON_TOOLS jq"
@@ -657,6 +658,21 @@ if [ "${FM_BOOTSTRAP_DETECT_ONLY:-0}" != 1 ] && local_phase; then
   fi
 fi
 
+# Locks, bounded calls and process events run on Perl in every home. Its modules
+# are checked separately from the command, because distributions split them out of
+# the base package. This list is every module bin/ loads. The diagnostic names the
+# interpreter, because PATH may select a different perl than the system one.
+PERL_MODULES=(Cwd Digest::SHA Errno Fcntl MIME::Base64 POSIX Time::HiRes)
+detect_perl_modules() {
+  local interpreter missing
+  interpreter=$(command -v perl) || return 0
+  # shellcheck disable=SC2016 # Perl source.
+  missing=$(perl -e 'print join(" ", grep { !eval "require $_; 1" } @ARGV)' "${PERL_MODULES[@]}" 2>/dev/null) \
+    || missing="${PERL_MODULES[*]}"
+  [ -z "$missing" ] \
+    || echo "MISSING: perl modules $missing (interpreter: $interpreter; install them for that perl with the platform's package manager, or put a complete perl first on PATH)"
+}
+
 # Local detection: presence, version floors, and configuration. Nothing here
 # leaves this machine, so it stays on the session-start critical path.
 detect_local_tools() {
@@ -674,6 +690,7 @@ detect_local_tools() {
   for t in $COMMON_TOOLS; do
     command -v "$t" >/dev/null || missing_tool_diagnostic "$t"
   done
+  detect_perl_modules
   if fm_backend_list_contains "$COMMON_TOOLS" no-mistakes && command -v no-mistakes >/dev/null 2>&1 && ! tool_version_at_least no-mistakes "$NO_MISTAKES_MIN"; then
     echo "MISSING: no-mistakes (install: $(install_cmd no-mistakes))"
   fi

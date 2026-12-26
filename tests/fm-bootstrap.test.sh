@@ -278,6 +278,42 @@ ROWS
   pass "bootstrap reports tasks-axi/quota-axi bootstrap contracts"
 }
 
+test_bootstrap_checks_perl_modules() {
+  local dir="$TMP_ROOT/perl-modules" home fakebin out tool
+  home="$dir/home"
+  mkdir -p "$home/config" "$home/data"
+  printf '%s\n' manual > "$home/config/backlog-backend"
+  printf '%s\n' '- local [local-only] - fixture' > "$home/data/projects.md"
+  fakebin=$(make_fake_toolchain "$dir")
+  run_perl_bootstrap() {
+    FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_BOOTSTRAP_DETECT_ONLY=1 "$ROOT/bin/fm-bootstrap.sh"
+  }
+  out=$(fm_test_minimal_perl "$dir/minimal" && PATH="$fakebin:$BASE_PATH" run_perl_bootstrap)
+  [ -z "$out" ] || fail "a Perl without JSON::PP and File::Find was reported: $out"
+
+  mkdir -p "$dir/blocked/Digest" "$dir/blocked/Time"
+  printf 'die "blocked\\n";\n' | tee "$dir/blocked/Digest/SHA.pm" > "$dir/blocked/Time/HiRes.pm"
+  out=$(PERL5LIB="$dir/blocked" PATH="$fakebin:$BASE_PATH" run_perl_bootstrap)
+  assert_equals "MISSING: perl modules Digest::SHA Time::HiRes (interpreter: $(PATH="$fakebin:$BASE_PATH" command -v perl); install them for that perl with the platform's package manager, or put a complete perl first on PATH)" \
+    "$out" "missing Perl modules must name the modules and the interpreter"
+
+  printf '#!/bin/sh\nexit 1\n' > "$fakebin/perl"
+  chmod +x "$fakebin/perl"
+  out=$(PATH="$fakebin:$BASE_PATH" run_perl_bootstrap)
+  assert_contains "$out" "(interpreter: $fakebin/perl;" "a perl that cannot run must be reported by path"
+  rm "$fakebin/perl"
+
+  mkdir "$dir/no-perl"
+  for tool in /usr/bin /bin; do
+    ln -sf "$tool"/* "$dir/no-perl/" 2>/dev/null
+  done
+  rm -f "$dir/no-perl/perl"
+  out=$(PATH="$fakebin:$dir/no-perl" run_perl_bootstrap 2>/dev/null)
+  assert_contains "$out" 'MISSING: perl (install: ' "an absent perl must be reported"
+  assert_not_contains "$out" 'MISSING: perl modules' "an absent perl must be reported once"
+  pass "bootstrap names missing Perl modules with their interpreter and accepts a minimal Perl"
+}
+
 test_bootstrap_requires_only_selected_workflow_tools() {
   local dir home fakebin out tool bash_env
   dir="$TMP_ROOT/selected-workflow"; home="$dir/home"
@@ -1027,6 +1063,7 @@ ROWS
 }
 
 test_bootstrap_reporting
+test_bootstrap_checks_perl_modules
 test_bootstrap_requires_only_selected_workflow_tools
 test_no_mistakes_min_version
 test_tasks_axi_min_version

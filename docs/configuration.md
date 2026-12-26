@@ -889,7 +889,7 @@ Required tools come in two parts: a universal toolchain every home needs regardl
 
 **Core and selected workflow requirements**
 
-Every home needs Node, Git and `lsof` plus the CLI and dependencies of its selected runtime backend.
+Every home needs Node, Git, `lsof` and Perl plus the CLI and dependencies of its selected runtime backend.
 Bootstrap selects delivery prerequisites from the project registry and recorded task modes so changing the registry cannot hide an existing task's requirements:
 
 | Selected workflow | Additional prerequisites |
@@ -926,12 +926,14 @@ An unknown or removed resolved backend emits `BACKEND_INVALID` and blocks dispat
 **Feature-specific requirements**
 
 - When `config/crew-dispatch.json` exists, bootstrap also requires `jq` for dispatch profile validation.
+- Preserving leftovers during cleanup needs Python 3 on every home, including a manual-backlog one; without it cleanup refuses and moves nothing.
 
 **Missing-tool diagnostics**
 
 Compatibility checks apply when the corresponding workflow above is selected.
 
 - A missing native queue or Python runtime reports `MISSING: native queue`; automatic lifecycle mutation stays refused, while a manual-backend home keeps its backlog hand-edited.
+- A Perl without a module the scripts load reports `MISSING: perl modules <names>` with the interpreter's path; `JSON::PP` and `File::Find` are not needed, so a minimal system Perl is enough.
 - An absent or too-old `quota-axi` reports `MISSING: quota-axi (install: npm install -g quota-axi)`; firstmate cannot resolve a profile array without a compatible binary.
 
 **Checkout diagnostics**

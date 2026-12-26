@@ -23,6 +23,23 @@ fm_tasks_axi_compatible() {
     && python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))'
 }
 
+# Print the exact UTF-8 bytes of one JSON-encoded string read from stdin, as
+# `show` renders a scalar field. Anything else, including invalid UTF-8, a lone
+# surrogate or trailing content, fails with no output.
+fm_queue_json_string_decode() {
+  python3 -I -c '
+import json, sys
+
+try:
+    value = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    if not isinstance(value, str):
+        raise ValueError("not a JSON string")
+    sys.stdout.buffer.write(value.encode("utf-8"))
+except ValueError as error:
+    sys.exit("cannot decode a shown queue field: %s" % error)
+'
+}
+
 fm_tasks_axi_compatible_probe() { fm_tasks_axi_compatible; }
 fm_tasks_axi_update_has_archive_body() { fm_tasks_axi_compatible; }
 fm_tasks_axi_mv_has_multi_id() { fm_tasks_axi_compatible; }

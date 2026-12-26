@@ -522,52 +522,99 @@ fm_git_worktree_archive_scout_head() { # <copy> <task-data> <head> <base>
     git -C "$copy" -c core.hooksPath=/dev/null checkout --no-overwrite-ignore --no-recurse-submodules --detach "$base"
 }
 
+# Both preservation walkers below share these rules: work on raw path bytes,
+# never follow a symlink, and fail the whole walk on the first entry that cannot
+# be listed or read, so an uninspectable leftover is never treated as absent.
+# A recorded manifest is compared with a later run's, so its bytes are a stored
+# format: fields, escapes and byte order may not change.
+FM_GIT_WORKTREE_WALK_PY='
+import hashlib, os, re, stat, sys
+
+
+def refuse(message):
+    sys.stderr.buffer.write(message + b"\n")
+    sys.exit(1)
+
+
+def walk(root):
+    """Yield (path, lstat) for root and everything below it."""
+    pending = [root]
+    while pending:
+        path = pending.pop()
+        info = os.lstat(path)
+        yield path, info
+        if stat.S_ISDIR(info.st_mode):
+            pending.extend(os.path.join(path, name) for name in os.listdir(path))
+
+
+def run(main):
+    try:
+        main([os.fsencode(argument) for argument in sys.argv[1:]])
+    except OSError as error:
+        name = error.filename if error.filename is not None else b"leftover"
+        refuse(b"cannot inspect " + os.fsencode(name) + b": " + os.fsencode(error.strerror or str(error)))
+'
+
 fm_git_worktree_manifest() { # <path> - sorted custody manifest; unreadable entries fail
-  perl -MFile::Find -MDigest::SHA -e '
-    use strict; use warnings;
-    local $SIG{__WARN__} = sub { die @_ };
-    my $root = shift; my @out;
-    sub esc { my $s = shift; $s =~ s/([\x00-\x1f\\])/sprintf("\\x%02x", ord $1)/ge; $s }
-    sub emit {
-      my ($p, $rel) = @_;
-      my @s = lstat($p) or die "cannot stat $p: $!\n";
-      my $kind = -l _ ? "l:" . esc(readlink($p) // die "cannot read link $p: $!\n")
-        : -d _ ? "d" : -f _ ? "f:$s[7]:" . Digest::SHA->new(256)->addfile($p)->hexdigest : "o";
-      push @out, join("\t", esc($rel), $s[1], $s[2], $kind);
-    }
-    if (-d $root && !-l $root) {
-      find({ no_chdir => 1, wanted => sub {
-        my $rel = substr($File::Find::name, length $root); emit($File::Find::name, ".$rel");
-      } }, $root);
-    } else { emit($root, ".") }
-    print "$_\n" for sort @out;
-  ' "$1"
+  python3 -I -c "$FM_GIT_WORKTREE_WALK_PY"'
+def escape(value):
+    return re.sub(rb"[\x00-\x1f\\]", lambda match: b"\\x%02x" % match.group()[0], value)
+
+
+def kind(path, info):
+    if stat.S_ISLNK(info.st_mode):
+        return b"l:" + escape(os.readlink(path))
+    if stat.S_ISDIR(info.st_mode):
+        return b"d"
+    if not stat.S_ISREG(info.st_mode):
+        return b"o"
+    digest = hashlib.sha256()
+    with open(path, "rb") as source:
+        for block in iter(lambda: source.read(1 << 20), b""):
+            digest.update(block)
+    return b"f:%d:%s" % (info.st_size, digest.hexdigest().encode())
+
+
+def main(arguments):
+    root = arguments[0]
+    lines = [
+        b"\t".join((escape(b"." + path[len(root):]), b"%d" % info.st_ino, b"%d" % info.st_mode, kind(path, info)))
+        for path, info in walk(root)
+    ]
+    sys.stdout.buffer.write(b"".join(line + b"\n" for line in sorted(lines)))
+
+
+run(main)
+' "$1"
 }
 
 fm_git_worktree_preservation_budget() { # <copy> <preserved-files> <relative-path>...
-  perl -MFile::Find -e '
-    use strict; use warnings;
-    local $SIG{__WARN__} = sub { die @_ };
-    my ($copy, $preserved) = splice @ARGV, 0, 2;
-    my %size;
-    my $total = 0;
-    for my $rel (@ARGV) {
-      my $path = "$copy/$rel";
-      $path = "$preserved/$rel" unless -e $path || -l $path;
-      find({no_chdir => 1, wanted => sub {
-        my @s = lstat($_) or die "cannot size $_: $!\n";
+  python3 -I -c "$FM_GIT_WORKTREE_WALK_PY"'
+LIMIT = 64 * 1024 * 1024
+
+
+def main(arguments):
+    copy, preserved = arguments[:2]
+    sizes = {}
+    for relative in arguments[2:]:
+        path = copy + b"/" + relative
+        try:
+            os.lstat(path)
+        except (FileNotFoundError, NotADirectoryError):
+            path = preserved + b"/" + relative
         # Charge at least one block per entry, including empty files.
-        $size{$rel} += $s[7] > 4096 ? $s[7] : 4096;
-      }}, $path);
-      $total += $size{$rel};
-    }
-    exit 0 if $total <= 64 * 1024 * 1024;
-    print STDERR "REFUSED: untracked preservation exceeds 64 MiB ($total estimated bytes); nothing moved. Largest paths:\n";
-    my @largest = sort { $size{$b} <=> $size{$a} || $a cmp $b } keys %size;
-    splice @largest, 5 if @largest > 5;
-    printf STDERR "  %d bytes  %s\n", $size{$_}, $_ for @largest;
-    exit 1;
-  ' "$@"
+        sizes[relative] = sum(max(info.st_size, 4096) for _, info in walk(path))
+    total = sum(sizes.values())
+    if total <= LIMIT:
+        return
+    largest = sorted(sizes, key=lambda name: (-sizes[name], name))[:5]
+    refuse(b"\n".join(
+        [b"REFUSED: untracked preservation exceeds 64 MiB (%d estimated bytes); nothing moved. Largest paths:" % total]
+        + [b"  %d bytes  %s" % (sizes[name], name) for name in largest]))
+
+
+run(main)
+' "$@"
 }
 
 fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - caller proved identity, landing, quiescence
@@ -687,6 +734,9 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
     preserve_paths+=("$rel")
   done
   if [ "${#preserve_paths[@]}" -gt 0 ]; then
+    command -v python3 >/dev/null 2>&1 || {
+      fm_git_worktree_error 'preserving leftovers requires python3; nothing moved'; return 1
+    }
     if [ "$adds_preservation" = 1 ] && ! fm_git_worktree_preservation_budget "$copy" "$root/files" "${preserve_paths[@]}"; then
       return 1
     fi
