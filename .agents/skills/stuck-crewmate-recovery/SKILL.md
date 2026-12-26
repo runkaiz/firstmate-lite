@@ -77,7 +77,7 @@ Fix the named cause first, then complete the handoff by hand.
 1. Check the task's steering inbox, its `handled/` directory, and its handoff record before sending, and reuse any rotation handoff still in progress.
    For an escalated handoff with a recorded message, inspect that exact `NNN.msg` and its receipts before sending another steer.
    For a new manual handoff, send a rotation steer with a distinct notes path and use that path to identify the exact `NNN.msg`.
-   Tell the worker to create its read receipt on opening the instruction, finish only its current step, commit, and write resume notes at that path in its report or task data directory.
+   Tell the worker to create its read receipt on opening the instruction, finish only its current step, commit, and write resume notes at that path in its report or task data directory, as the self-contained checkpoint the [`bin/fm-context-rotate.sh`](../../../bin/fm-context-rotate.sh) steer describes.
    Have it move the original message into `handled/`, then append `working [at=<epoch>]: context rotation ready` and end its turn.
    Send it no new work.
 2. When it reports readiness, confirm the notes, `handled/NNN.msg.read`, and `handled/NNN.msg` exist and that `NNN.msg` is absent from the inbox root.

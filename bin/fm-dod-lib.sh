@@ -87,10 +87,11 @@ fm_brief_worker_role() {  # <state-dir> <task-id> [<self-repo-code-root>]
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
 This section supersedes any conflicting role identity in the project or task instructions below.
-Do the assigned work yourself and report only to firstmate; do not adopt a firstmate supervisor identity, delegate the task, run fleet supervision, or address the captain.
+Do the assigned work yourself without waiting for a human, and report only to firstmate; do not adopt a firstmate supervisor identity, delegate the task, run fleet supervision, or address the captain.
 EOF
-  printf "Your steering inbox is \`%s\`; it belongs to your task even though it is outside the worktree, so read and acknowledge its messages and do not reject it as another home's state.\n" "$inbox"
+  printf "Firstmate steers you through message files in your steering inbox \`%s\`; it belongs to your task even though it is outside the worktree, so read and acknowledge its messages and do not reject it as another home's state.\n" "$inbox"
   cat <<'EOF'
+When a terminal message says one is waiting, or at a natural checkpoint when you are unsure, handle its `*.msg` files in numeric order; an empty or absent inbox needs no action.
 As soon as you open an instruction, create its empty read receipt in the inbox's handled/ directory before acting on it.
 For NNN.msg, run `: > "$FM_TASK_INBOX/handled/NNN.msg.read"`, using the exact inbox path above if the variable is unset.
 Move the original NNN.msg into handled/ only after acting on it.
@@ -111,9 +112,8 @@ EOF
   # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
   printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$FM_CONTEXT_ROTATION_PERCENT"
   printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
-  printf 'When firstmate asks you to stop for context rotation, create the read receipt as usual and finish the requested work and resume notes.\n'
   # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
-  printf 'Move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
+  printf 'When firstmate asks you to stop for context rotation, finish the requested work and resume notes, then move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
   cat <<'EOF'
 
 Start every report you write with the fixed heading `## Summary` on its first line.
@@ -123,6 +123,79 @@ Put supporting detail under later headings.
 EOF
   [ -z "$root" ] ||
     printf "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`%s/.agents/skills/firstmate-coding-guidelines/SKILL.md\` instead.\n" "$root"
+}
+
+# How a worker on <harness> holds a wait, emitted by bin/fm-spawn.sh into every
+# ship/scout launch because only the launch knows the runtime. Rule 4 of the
+# brief owns how the wait is declared. config/wait-no-turns
+# (docs/configuration.md) adds the lines that keep a waiting worker from
+# spending turns.
+# shellcheck disable=SC2016 # Literal Markdown backticks.
+fm_worker_wait_block() {  # <harness>
+  local ceiling='Assume a tool call lasts at most 10 minutes.'
+  printf '# Waiting\n'
+  if fm_worker_wait_no_turns; then
+    cat <<'EOF'
+Every turn resends your whole context, so a wait must cost no turns.
+After you append `needs-decision:` or `blocked:`, end your turn at once and check nothing: the answer arrives as a terminal message that starts your next turn.
+For external conditions, run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`.
+Never spend turns on `sleep` followed by a status check, and never background a command in order to poll it.
+Do not poll or list the inbox while waiting; a waiting instruction rings.
+EOF
+  fi
+  case "$1" in
+    claude*)
+      cat <<'EOF'
+For a job that finishes on its own and may outlast one tool call, use the Bash tool's `run_in_background`, declare the wait, and end your turn for the exit wake.
+While it runs, never poll or re-issue the wait.
+A foreground call allows a `timeout` of up to 600000 ms.
+For a long-lived service, background its launcher and wait only for readiness: background a separate readiness check and end your turn for the check's exit wake.
+EOF
+      ;;
+    *)
+      case "$1" in
+        pi*) ceiling='Give it a `timeout` of at most 2700 seconds.' ;;
+        codex*) ceiling='If the tool yields a session, block on empty `write_stdin` polls of up to 300000 ms.' ;;
+      esac
+      printf '%s\n' \
+        'For a job that finishes on its own and may outlast one tool call, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it.' \
+        "$ceiling" \
+        'If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check.' \
+        'For a long-lived service, background its launcher and wait only for readiness.'
+      ;;
+  esac
+  printf 'After use, stop the service and verify its resources are released.\n'
+}
+
+# How a worker on <harness> holds a no-mistakes drive call. bin/fm-spawn.sh puts
+# it in a no-mistakes ship launch and bin/fm-promote.sh in the instructions a
+# running scout receives, so the Definition of done stays runtime-neutral.
+fm_worker_drive_block() {  # <harness>
+  printf '# Pipeline drive calls\n'
+  case "$1" in
+    claude*)
+      cat <<'EOF'
+Start every drive/wait call (`no-mistakes axi run` or `no-mistakes axi respond`) with the Bash tool's `run_in_background`, including reattachment calls.
+End your turn and read its return on the exit wake.
+Do not poll the background task, re-issue a blocking wait, or start another drive while it runs.
+EOF
+      ;;
+    *)
+      if fm_worker_wait_no_turns; then
+        cat <<'EOF'
+Use one foreground drive call at a time.
+When starting `no-mistakes axi run`, set `--wait` (default 8m) below your command limit.
+Do not substitute a timer for the drive.
+EOF
+      else
+        printf 'Always background the drive call, including reattachments, and read its return when it finishes.\n'
+      fi
+      ;;
+  esac
+}
+
+fm_worker_wait_no_turns() {
+  [ -e "${CONFIG:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-}/config}}/wait-no-turns" ]
 }
 
 # Closed-set gate shared by every forge-aware renderer and bin/fm-brief.sh, so a
@@ -246,17 +319,29 @@ fm_brief_marked_captain_words() {  # <task-body>
   '
 }
 
-fm_brief_intent_overlay() {  # <captain-intent>
+# The launch's closing --intent contract. A brief with a `## Captain's intent`
+# subsection already carries the exact words once, so it gets only the pointer;
+# a legacy mixed Task passes its extracted words, which are rendered here.
+fm_brief_intent_overlay() {  # [<legacy-captain-intent>]
   cat <<'EOF'
 
 # Current no-mistakes intent contract
+EOF
+  if [ -n "${1:-}" ]; then
+    cat <<'EOF'
 This section supersedes every earlier brief instruction about constructing `--intent`, but not later clarifications actually supplied by the captain.
 Use as `--intent` everything under the heading below through the end of this brief, including nested subheadings, plus any later words the captain actually supplied, without speaker labels or direct address; never include Firstmate specification, constraints, decisions, or other mixed Task content.
-The Definition of done's rule that `--intent` must be self-sufficient still governs the string you pass.
-
-## Captain intent authorized for --intent
 EOF
-  printf '%s\n' "$1"
+  else
+    cat <<'EOF'
+This section supersedes every earlier brief instruction about constructing `--intent`.
+Use as `--intent` the whole body of `## Captain's intent` under `# Task`, plus any later words the captain actually supplied, and no other brief content.
+EOF
+  fi
+  cat <<'EOF'
+The Definition of done's rule that `--intent` must be self-sufficient still governs.
+EOF
+  [ -z "${1:-}" ] || printf '\n## Captain intent authorized for --intent\n%s\n' "$1"
 }
 
 # Accept the current two-subsection contract only when both bodies have content;
@@ -333,17 +418,8 @@ fm_ask_user_live_surface_only() {  # <status-file> <key>
 }
 
 fm_nm_driving_block() {  # <forge> <task-id>
-  local drive_block wait_cfg ci_command
+  local ci_command
   printf -v ci_command 'FM_HOME=%q FM_STATE_OVERRIDE=%q %q arm %q' "${FM_HOME:-${FM_ROOT:-}}" "${STATE:-${FM_HOME:-${FM_ROOT:-}}/state}" "${BASH_SOURCE[0]%/*}/fm-procevent-ci.sh" "${2:-}"
-  # config/wait-no-turns selects the foreground drive for non-Claude harnesses.
-  # Absent, those harnesses keep the backgrounded drive from before that flag.
-  wait_cfg=${CONFIG:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-}/config}}
-  if [ -e "$wait_cfg/wait-no-turns" ]; then
-    drive_block="Use one foreground drive call at a time. When starting \`no-mistakes axi run\`, set \`--wait\` (default 8m) below your command limit.
-Do not substitute a timer for the drive."
-  else
-    drive_block="Always background the drive call, including reattachments, and read its return when it finishes."
-  fi
   cat <<EOF
 You drive no-mistakes by responding to its gates, not by implementing fixes: do not hand-edit, commit, or fix findings yourself while a run is active.
 Follow the guidance no-mistakes itself provides for the mechanics: /no-mistakes, \`no-mistakes axi run --help\`, and the \`help\` lines in each \`axi\` response.
@@ -354,16 +430,16 @@ The \`--intent\` string you pass must be self-sufficient: with the codebase, it 
 Where it refers to a report, decision, or PR, write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer.
 
 Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.
-In Claude Code, start every drive/wait call (\`no-mistakes axi run\` or \`no-mistakes axi respond\`) with the Bash tool's \`run_in_background\`, including reattachment calls. End your turn and read its return on the exit wake.
-Do not poll the background task, re-issue a blocking wait, or start another drive while it runs.
-For harnesses other than Claude Code:
-$drive_block
-
+Make every drive call as your \`# Pipeline drive calls\` instructions say.
 Only a drive call's return reports the green PR: \`no-mistakes axi status\` never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
-When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each. If rule 7 confirms daemon failure, report it and stop. Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`, which could answer the next gate unread.
+
+When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each.
+If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing.
+A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
+Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`, which could answer the next gate unread.
 Reattached, once checks are green it returns \`checks-passed\` immediately; if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`.
 
-CI-only handoff (always enabled, independent of proactive mode or wait configuration): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
+CI-only handoff (always enabled): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
 Then do not reattach; delegate the next drive return using \`$ci_command\`.
 On confirmed listener success, append one \`paused [at=<epoch>]: CI wait delegated for <the PR URL arming printed>; waiting for the bound no-mistakes gate or outcome\` status and END YOUR TURN.
 Run no other drive, forge watch, inbox poll, timer or background monitor while that registration owns the wait.

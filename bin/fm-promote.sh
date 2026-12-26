@@ -323,6 +323,12 @@ EOF
 $PROMOTION_SHIP_SPEC
 
 EOF
+  # The running worker launched as a scout, so it has no pipeline drive rule; a
+  # relaunch gets the replacement runtime's rule from bin/fm-spawn.sh instead.
+  if [ "$MODE" = no-mistakes ]; then
+    fm_worker_drive_block "$(fm_dod_meta_value "$META" harness)"
+    printf '\n'
+  fi
   promote_delivery_contract
 } > "$TMP" || { echo "error: could not render ship instructions for mode=$MODE" >&2; exit 1; }
 mv "$TMP" "$INSTRUCTIONS"

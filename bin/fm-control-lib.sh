@@ -239,6 +239,39 @@ fm_control_rotation_deferred() {  # <task> <status-file>
 # shellcheck disable=SC2034 # Shared by fm-control.sh and fm-context-rotate.sh after sourcing.
 FM_CONTROL_ROTATION_DEFERRED_EXIT=75
 
+# Automatic rotation pointers in data/<id>/brief.md. bin/fm-control.sh wraps the
+# progress note of an automatic rotation relaunch in these marker lines, and
+# every other progress note stays unmarked. brief.md keeps every pointer as
+# history; bin/fm-spawn.sh renders the launch through fm_control_latest_rotation_pointer.
+FM_CONTROL_ROTATION_POINTER_START='<!-- firstmate:rotation-pointer:start -->'
+FM_CONTROL_ROTATION_POINTER_END='<!-- firstmate:rotation-pointer:end -->'
+
+# Print <brief> without its marker lines and without each marked pointer that a
+# later one replaces. An earlier block is dropped only when it matches the last
+# block apart from its timestamp and rotation numbers, so an edited or
+# incomplete block, like all unmarked text, is always kept.
+fm_control_latest_rotation_pointer() {  # <brief>
+  LC_ALL=C awk -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" '
+    function shape(line) {
+      if (line ~ /^## Progress note \([0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+Z\)$/) return "## Progress note"
+      sub(/^Context rotation [0-9]+:/, "Context rotation N:", line)
+      sub(/\/rotation-notes-[0-9]+\.md first/, "/rotation-notes-N.md first", line)
+      return line
+    }
+    { text[NR] = $0 }
+    $0 == start { open = NR; body = ""; next }
+    $0 == end && open { from[++n] = open; to[n] = NR; seen[n] = body; open = 0; next }
+    open { body = body shape($0) "\n" }
+    END {
+      for (i = 1; i <= n; i++) {
+        if (i < n && seen[i] == seen[n]) for (j = from[i]; j <= to[i]; j++) drop[j] = 1
+        else drop[from[i]] = drop[to[i]] = 1
+      }
+      for (j = 1; j <= NR; j++) if (!(j in drop)) print text[j]
+    }
+  ' "$1"
+}
+
 fm_control_rotation_terminal() {  # <status-file>
   case "$(status_line_verb "$(last_status_line "$1")")" in
     done|failed) return 0 ;;

@@ -921,8 +921,10 @@ safe_checkpoint() {
 # ship or scout, whose only record of the interrupted reasoning is the
 # conversation about to be discarded - into the instructions the replacement
 # actually reads.
+# An automatic rotation's note is marked so the launch replays only the latest
+# (bin/fm-control-lib.sh fm_control_latest_rotation_pointer).
 record_note() {
-  local stamp
+  local stamp last_byte rotation=${FM_CONTROL_ROTATION_GENERATION:-}
   [ -n "$NOTE" ] || return 0
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf '%s\n' "$NOTE" > "$NOTE_FILE"
@@ -930,7 +932,10 @@ record_note() {
     ship|scout)
       cp -p "$RELAUNCH_BRIEF" "$BRIEF_PRIOR" \
         || die "could not preserve task $ID's instructions before recording the progress note"
+      last_byte=$(tail -c 1 "$RELAUNCH_BRIEF")
       {
+        [ -z "$last_byte" ] || echo
+        [ -z "$rotation" ] || printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START"
         echo
         echo "## Progress note ($stamp)"
         echo
@@ -942,6 +947,7 @@ record_note() {
         echo "for each message in numeric order. A steer sent before the relaunch survives there."
         echo
         printf '%s\n' "$NOTE"
+        [ -z "$rotation" ] || printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_END"
       } >> "$RELAUNCH_BRIEF" \
         || die "could not append the progress note to task $ID's instructions"
       ;;

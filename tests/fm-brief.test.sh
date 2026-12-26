@@ -292,9 +292,6 @@ test_forge_selection_renders_correct_cli() {
   assert_grep 'When clearing scratch folders, use a guarded explicit path such as `rm -rf -- "${DIR:?}/sub"`, never `cd` then `rm -rf` with a relative glob.' "$brief" \
     "a ship brief must carry the guarded scratch-cleanup rule"
   # shellcheck disable=SC2016 # Backticks are literal generated brief text.
-  assert_grep 'Use this session'"'"'s `browser` MCP tools for browser operations; if the session has none, report that instead of installing or fetching a browser tool.' "$brief" \
-    "a ship brief must route browser work to the pinned browser MCP server"
-  # shellcheck disable=SC2016 # Backticks are literal generated brief text.
   assert_grep 'open a PR with `gh`' "$brief" \
     "a direct-PR brief with no --forge must still tell the worker to open the PR with gh"
   grep -qx "Delivery contract: mode=direct-PR" "$brief" \
@@ -516,7 +513,9 @@ test_no_mistakes_dod_green_detection() {
     "no-mistakes DOD must reattach the drive call after a bounded return"
   # A worker once reattached past its CI-only handoff, which the DOD listed
   # only after the reattach rule; the status check now comes first.
-  assert_grep "run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each. If rule 7 confirms daemon failure, report it and stop. Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once" "$brief" \
+  assert_grep "run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each." "$brief" \
+    "no-mistakes DOD must check pipeline status before reattaching"
+  assert_grep "Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once" "$brief" \
     "no-mistakes DOD must check daemon health and CI-only eligibility before reattaching"
   assert_grep "once checks are green it returns \`checks-passed\` immediately" "$brief" \
     "no-mistakes DOD must say a reattach reports an already-green PR"
@@ -841,22 +840,11 @@ test_ship_and_scout_teach_validation_round_pause() {
       "$kind brief incorrectly promised to suppress the first alert"
     assert_grep 'Do not declare active implementation or reasoning as a wait' "$brief" \
       "$kind brief did not limit the declaration to actual waits"
-    assert_grep 'with one blocking tool call at the longest timeout your shell tool allows' "$brief" \
-      "$kind brief did not require a single long blocking wait"
     assert_grep '{job and completion condition}` once per hold, not per poll or retry' "$brief" \
       "$kind brief did not limit the declaration to one per wait"
-    assert_grep 'Follow the Definition of done for no-mistakes drive calls and their recovery.' "$brief" \
-      "$kind brief did not defer pipeline execution and recovery to the delivery contract"
-    assert_grep 'If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check.' "$brief" \
-      "$kind brief did not scope silent timeout retries to non-pipeline waits"
-    assert_grep "For other jobs that finish on their own and may outlast one tool call:" "$brief" \
-      "$kind brief did not scope job exit wakes to jobs that finish"
-    assert_grep "In Claude Code, use the Bash tool's \`run_in_background\`, declare the wait, and end your turn for the exit wake. While it runs, never poll or re-issue the wait." "$brief" \
-      "$kind brief did not teach Claude Code workers to background jobs that finish and wait for the exit wake"
-    assert_grep "background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check's exit wake." "$brief" \
-      "$kind brief did not give Claude Code a readiness wake separate from the launcher's exit"
-    assert_no_grep "though the Definition of done still owns how you drive the no-mistakes pipeline" "$brief" \
-      "$kind brief's Claude Code background rule still exempted the no-mistakes drive"
+    # shellcheck disable=SC2016 # Literal backticks in generated brief text.
+    assert_grep 'Hold the wait as your `# Waiting` instructions say.' "$brief" \
+      "$kind brief did not defer how a wait is held to the launch"
   done
   pass "fm-brief.sh: ship and scout scaffolds declare a validation-round pause once, then hold it"
 }
@@ -911,68 +899,39 @@ test_scout_scaffold() {
   pass "fm-brief: the scout code path still scaffolds a well-formed brief"
 }
 
-# Contract: a waiting worker spends no turns. A decision wait ends the turn,
-# rule 4 sets the external wait by harness, and workers do not poll the inbox.
-test_workers_wait_without_spending_turns() {
-  local home kind brief waiting
+# A scaffold does not know which runtime will carry it, so it names none and
+# leaves the wait, inbox, and browser text to the launch overlay. Pipeline
+# recovery and CI wait text reaches only the kind that drives a pipeline.
+test_scaffold_carries_no_runtime_or_foreign_pipeline_text() {
+  local home kind brief absent
   local -a args
-  home="$TMP_ROOT/wait-home"
+  home="$TMP_ROOT/runtime-neutral"
   mkdir -p "$home/data" "$home/config"
   : > "$home/config/wait-no-turns"
   for kind in no-mistakes direct-PR local-only scout; do
     args=(--mode "$kind")
     if [ "$kind" = scout ]; then args=(--scout); fi
-    FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "brief-wait-$kind" some-proj "${args[@]}" >/dev/null 2>&1 \
+    FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "neutral-$kind" some-proj "${args[@]}" >/dev/null 2>&1 \
       || fail "fm-brief.sh $kind scaffold exited non-zero"
-    brief="$home/data/brief-wait-$kind/brief.md"
-    waiting="$home/waiting-$kind.md"
-    sed -n '/^# Waiting$/,/^# Firstmate instruction inbox$/p' "$brief" > "$waiting"
-    assert_grep "end your turn at once" "$waiting" "$kind: a decision wait must end the turn"
-    # shellcheck disable=SC2016 # Backticks are literal generated brief text.
-    assert_grep 'use rule 4 to run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`' "$waiting" \
-      "$kind: external wait examples must defer execution to rule 4"
-    assert_no_grep "blocking shell command" "$waiting" "$kind: Waiting overrides Claude Code background waits"
-    assert_grep "a \`timeout\` of at most 2700 seconds" "$waiting" "$kind: the Pi ceiling is missing"
-    assert_grep "a \`timeout\` of up to 600000 ms" "$waiting" "$kind: the Claude Code foreground ceiling is missing"
-    assert_grep "empty \`write_stdin\` polls of up to 300000 ms" "$waiting" "$kind: the Codex ceiling is missing"
-    assert_grep "Do not poll or list the inbox while waiting; a waiting instruction rings." "$brief" \
-      "$kind: polling the inbox while waiting is not forbidden"
-    assert_grep "natural checkpoint" "$brief" "$kind: the flag dropped the natural-checkpoint inbox check"
+    brief="$home/data/neutral-$kind/brief.md"
+    for absent in 'Claude Code' 'Codex' 'run_in_background' 'write_stdin' '2700 seconds' \
+      '# Waiting$' '# Firstmate instruction inbox' 'MCP tools'; do
+      ! grep -qe "$absent" "$brief" || fail "$kind scaffold repeats launch-owned text: $absent"
+    done
+    assert_grep "Never stop, restart, or update the \`no-mistakes\` daemon" "$brief" \
+      "$kind scaffold lost the daemon non-interference rule"
+    if [ "$kind" = no-mistakes ]; then
+      assert_grep 'CI-only handoff' "$brief" "the pipeline ship lost its CI wait"
+      assert_grep 'blocked [at=<epoch>]: {the daemon error}' "$brief" "the pipeline ship lost daemon-error reporting"
+      assert_grep "never resend the same \`respond\`" "$brief" \
+        "a timed-out respond must reattach with axi run, never resend its answer"
+    else
+      for absent in 'CI-only handoff' 'daemon status' 'axi status' 'axi run' 'reattach'; do
+        assert_no_grep "$absent" "$brief" "$kind scaffold carries pipeline recovery text: $absent"
+      done
+    fi
   done
-  brief="$home/data/brief-wait-no-mistakes/brief.md"
-  assert_grep "never resend the same \`respond\`" "$brief" \
-    "a timed-out respond must reattach with axi run, never resend its answer"
-  assert_grep "In Claude Code, start every drive/wait call" "$brief" \
-    "the no-mistakes DOD omitted the Claude Code native-wait exception"
-  assert_grep "For harnesses other than Claude Code:" "$brief" \
-    "the no-mistakes DOD did not scope the foreground rule to other harnesses"
-  assert_grep "Use one foreground drive call at a time" "$brief" \
-    "the no-mistakes DOD must use a foreground drive"
-  assert_no_grep "background the drive call" "$brief" "the no-mistakes DOD still backgrounds the drive call"
-
-  pass "fm-brief: decision waits end the turn and external waits use rule 4"
-}
-
-# Without config/wait-no-turns the scaffold matches the pre-flag brief and drive text.
-test_wait_no_turns_absent_keeps_the_previous_brief() {
-  local home brief
-  home="$TMP_ROOT/wait-off"
-  mkdir -p "$home/data"
-  [ ! -e "$home/config/wait-no-turns" ]
-  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" brief-wait-off some-proj --mode no-mistakes >/dev/null 2>&1 \
-    || fail "fm-brief.sh ship scaffold exited non-zero"
-  brief="$home/data/brief-wait-off/brief.md"
-  assert_no_grep "end your turn at once" "$brief" "an absent flag still added the waiting section"
-  assert_grep "natural checkpoint" "$brief" "an absent flag dropped the unprompted inbox check"
-  assert_no_grep "Do not poll or list the inbox while waiting" "$brief" "an absent flag still added the no-poll inbox line"
-  assert_grep "background the drive call" "$brief" "an absent flag replaced the backgrounded drive text"
-  assert_grep "In Claude Code, start every drive/wait call" "$brief" \
-    "an absent flag dropped the no-mistakes Claude Code native-wait exception"
-  assert_no_grep "Use one foreground drive call at a time" "$brief" \
-    "an absent flag still asked for a foreground drive"
-  assert_grep "In Claude Code, use the Bash tool's \`run_in_background\`" "$brief" \
-    "an absent flag dropped the Claude Code background-wait rule"
-  pass "fm-brief: without config/wait-no-turns the brief and drive text stay as they were"
+  pass "fm-brief: scaffolds stay runtime-neutral and only a pipeline ship carries pipeline recovery"
 }
 
 test_worker_role_scope() {
@@ -986,7 +945,6 @@ test_worker_role_scope() {
     fi
     brief="$home/data/$kind/brief.md"
     assert_no_grep '# Current worker role contract' "$brief" "$kind scaffolded a second owner of the role scope fm-spawn.sh delivers"
-    assert_grep 'Use the report format in the current worker role contract' "$brief" "$kind scaffold lost the report format reference"
   done
   pass "fm-brief: scaffolds leave the worker role scope to the launch boundary"
 }
@@ -1358,12 +1316,7 @@ test_crewmate_scaffolds_forbid_pool_administration() {
     || fail "ship and scout shared-infrastructure rules have drifted apart"
 
   # The daemon half of the rule survived the fold.
-  assert_grep "no-mistakes" "$brief" "scout brief lost the shared no-mistakes daemon rule"
-  # shellcheck disable=SC2016 # Literal backticks and braces must remain unexpanded.
-  assert_grep 'blocked [at=<epoch>]: {the daemon error}' "$brief" \
-    "scout brief lost the daemon-error reporting instruction"
-  assert_grep 'Otherwise, if the run is still running or fixing, reattach and keep going as directed by the Definition of done.' "$brief" \
-    "scout brief must treat reattachment as the fallback after the daemon failure check"
+  assert_grep "Never stop, restart, or update the \`no-mistakes\` daemon" "$brief" "scout brief lost the shared daemon rule"
 
   pass "fm-brief.sh: every crewmate scaffold forbids administering shared task copies"
 }
@@ -1478,14 +1431,14 @@ test_scaffold_size_budgets() {
     [ "$size" -le "$budget" ] \
       || fail "$kind scaffold with $flags flags is $size bytes, over its $budget-byte budget"
   done <<'ROWS'
-no-mistakes all 15229
-no-mistakes none 13922
-direct-PR all 9900
-direct-PR none 9000
-local-only all 9600
-local-only none 8700
-scout all 8100
-scout none 7200
+no-mistakes all 11700
+no-mistakes none 11450
+direct-PR all 6850
+direct-PR none 6850
+local-only all 6550
+local-only none 6550
+scout all 5100
+scout none 5100
 ROWS
   pass "fm-brief.sh: every scaffold kind stays within its size budget"
 }
@@ -1518,8 +1471,7 @@ test_ship_and_scout_teach_validation_round_pause
 test_scout_loads_decision_hold_policy
 test_scout_scaffold
 test_scout_brief_asks_for_a_text_report
-test_workers_wait_without_spending_turns
-test_wait_no_turns_absent_keeps_the_previous_brief
+test_scaffold_carries_no_runtime_or_foreign_pipeline_text
 test_home_brief_include_is_appended_last
 test_resource_locks_section_is_briefed
 test_base_branch_is_rendered_and_bounded

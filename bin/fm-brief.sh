@@ -105,8 +105,9 @@
 # bin/fm-classify-lib.sh; each scaffold renders the stamp as a literal <epoch>
 # placeholder the worker replaces with a numeric Unix time as it appends, so a
 # scaffold never emits a substitution a file-write tool would copy through.
-# Every scaffold points workers to the inbox procedure in the current launch
-# role contract (bin/fm-dod-lib.sh).
+# The inbox procedure, browser tools, and runtime wait procedure reach every
+# worker through the launch overlay (bin/fm-dod-lib.sh, bin/fm-spawn.sh), so no
+# scaffold repeats them.
 # Ship tasks include a project-memory section bounding crewmate edits to a
 # project's AGENTS.md/CLAUDE.md: only corrections of factually wrong
 # information, including wrong information the task itself introduced - never
@@ -158,17 +159,13 @@ esac
 # shellcheck source=bin/fm-role-lib.sh
 . "$SCRIPT_DIR/fm-role-lib.sh"
 PAUSED_VERB=${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}
-# The one owner of how a worker declares and holds a wait; the Waiting section
-# and the Definition of done add only their own cases to it.
+# The one owner of how a worker declares a wait. How it holds one depends on the
+# runtime, so bin/fm-dod-lib.sh's fm_worker_wait_block supplies that at launch.
 IFS= read -r -d '' CREWMATE_PAUSE_INSTRUCTIONS <<EOF || true
    Use \`$PAUSED_VERB: {why}\` - distinct from \`blocked:\`, which means you are stuck and need help - when deliberately waiting for something expected to clear on its own, including your own validation round.
    Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append \`$PAUSED_VERB [at=<epoch>]: {job and completion condition}\` once per hold, not per poll or retry; add \`until <YYYY-MM-DDTHH:MMZ>\` (UTC) when you know it.
    Do not declare active implementation or reasoning as a wait. Firstmate may still raise one first-sight alert.
-   Follow the Definition of done for no-mistakes drive calls and their recovery.
-   For other jobs that finish on their own and may outlast one tool call:
-   - In Claude Code, use the Bash tool's \`run_in_background\`, declare the wait, and end your turn for the exit wake. While it runs, never poll or re-issue the wait.
-   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check.
-   For a long-lived service, background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check's exit wake. After use, stop the service and verify its resources are released.
+   Hold the wait as your \`# Waiting\` instructions say.
 EOF
 
 resolve_directory_input() {
@@ -491,48 +488,7 @@ STATUS_FILE=$(shell_quote "$STATE/$ID.status")
 # file test when the flag is absent. Without that flag only the append runs;
 # the watcher capture is the backstop.
 STATUS_APPEND="echo \"{state} [at=<epoch>]: {one short line}\" >> $STATUS_FILE && { [ ! -e $(shell_quote "$CONFIG/fleet-ledger") ] || $(shell_quote "$FM_ROOT/bin/fm-fleet-ledger.sh") appended $(shell_quote "$CONFIG") $STATUS_FILE >/dev/null 2>&1 || true; }"
-INBOX_DIR=$(shell_quote "$STATE/$ID.inbox")
 SCRATCH_DIR="$DATA/$ID/"
-
-# The receive-and-ack half of the steering-inbox contract, included in every
-# scaffold kind. The record format, doorbell line, and re-ring ladder are
-# owned by bin/fm-task-inbox-lib.sh. The doorbell names the inbox as
-# "$FM_TASK_INBOX", which bin/fm-spawn.sh exports into every launch; the full
-# path here remains the fallback for a worker launched without that export.
-# The doorbell itself is self-describing, so this section is reinforcement
-# for the natural-checkpoint habit, not the only carrier of the instruction.
-# config/wait-no-turns (docs/configuration.md) adds the line that a waiting
-# worker does not poll the inbox: checkpoint checks happen during active work,
-# so waiting still spends no turns.
-IFS= read -r -d '' INBOX_SECTION <<EOF || true
-# Firstmate instruction inbox
-Firstmate steers you through durable message files in $INBOX_DIR.
-When a terminal message says one is waiting, or at a natural checkpoint when you are unsure, handle its \`*.msg\` files in numeric order by the receipt steps in the Current worker role contract; an empty or absent inbox needs no action.
-EOF
-if [ -e "$CONFIG/wait-no-turns" ]; then
-  INBOX_SECTION+="Do not poll or list the inbox while waiting; a waiting instruction rings."$'\n'
-fi
-INBOX_SECTION=${INBOX_SECTION%$'\n'}
-
-# How a crewmate or scout waits. Every model turn resends the whole context, so
-# a wait must cost no turns.
-# Emitted only when config/wait-no-turns is present. Rule 4 owns the per-harness
-# wait itself, and the no-mistakes Definition of done owns the pipeline drive.
-IFS= read -r -d '' WAIT_SECTION <<'EOF' || true
-# Waiting
-Every turn you take resends your whole context, so a wait must cost no turns.
-After you append `needs-decision:` or `blocked:`, end your turn at once and check nothing: the answer arrives as a terminal message that starts your next turn.
-For external conditions, use rule 4 to run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`.
-Never spend turns on `sleep` followed by a status check, and never background a command in order to poll it.
-For foreground waits, Pi needs a `timeout` of at most 2700 seconds and Claude Code allows a `timeout` of up to 600000 ms. If Codex yields a session, block on empty `write_stdin` polls of up to 300000 ms. Elsewhere assume at most 10 minutes.
-EOF
-WAIT_SECTION=${WAIT_SECTION%$'\n'}
-WAIT_BLOCK=
-if [ -e "$CONFIG/wait-no-turns" ]; then
-  WAIT_BLOCK="$WAIT_SECTION"$'\n\n'
-fi
-
-
 
 REPO=${POS[1]}
 
@@ -575,12 +531,8 @@ fi
 # Rule 2 governs file edits, so it does not prohibit worktree administration.
 IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
 7. Never administer infrastructure that every lane shares:
-   - The `no-mistakes` daemon: stopping, restarting, or updating it kills other lanes' runs, so only firstmate manages it.
-     Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status`.
-     If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing.
-     Otherwise, if the run is still running or fixing, reattach and keep going as directed by the Definition of done. A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
-   - The task-copy root your worktree came from, and the repository every worktree shares.
-     Never create, remove, prune, move, or reassign a worktree, even one that looks unused or your own, and never write into a sibling worktree's directory.
+   - Never stop, restart, or update the `no-mistakes` daemon: that kills other lanes' runs, so only firstmate manages it.
+   - In the task-copy root your worktree came from and the repository every worktree shares, never create, remove, prune, move, or reassign a worktree by any means, even one that looks unused or your own, and never write into a sibling worktree's directory.
      The act is the rule; `git worktree add|remove|move|prune` and the equivalent runtime-backend operations are only examples.
    If you need a second checkout or the daemon touched, append `blocked [at=<epoch>]: {what you need}` and stop; firstmate arranges it.
 EOF
@@ -589,7 +541,7 @@ SHARED_INFRA_RULE=${SHARED_INFRA_RULE%$'\n'}
 # Rules 2-6 text that ship and scout scaffolds share.
 SCRATCH_RULE="   Put bulky regenerable output such as model weights, runtime copies, caches and build output in the task's temporary directory or a shared cache.
    When clearing scratch folders, use a guarded explicit path such as \`rm -rf -- \"\${DIR:?}/sub\"\`, never \`cd\` then \`rm -rf\` with a relative glob."
-TOOLS_RULE="3. Use native gh for GitHub operations with complete selective --json fields and deterministic --jq/parsing; handle errors and ambiguous or missing results explicitly. Keep guarded merge and no-mistakes authority. Use this session's \`browser\` MCP tools for browser operations; if the session has none, report that instead of installing or fetching a browser tool."
+TOOLS_RULE="3. Use native gh for GitHub operations with complete selective --json fields and deterministic --jq/parsing; handle errors and ambiguous or missing results explicitly. Keep guarded merge and no-mistakes authority."
 IFS= read -r -d '' STATUS_RULE <<EOF || true
 4. Report status by appending one line:
    \`$STATUS_APPEND\`
@@ -615,12 +567,10 @@ fi
 
 if [ "$KIND" = scout ]; then
 cat > "$BRIEF" <<EOF
-You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.
-
 $TASK_SECTION
-
+${SOURCE_QUOTES:+
 $SOURCE_QUOTES
-
+}
 $HERDR_SECTION
 
 # Setup
@@ -642,11 +592,8 @@ $CREWMATE_PAUSE_INSTRUCTIONS
 $RESOLVED_RULE
 $SHARED_INFRA_RULE
 
-$WAIT_BLOCK$INBOX_SECTION
-
 # Definition of done
 Write your findings to \`$DATA/$ID/report.md\`.
-Use the report format in the current worker role contract.
 The report must stand alone: what you did, what you found, the evidence (commands run, output, file:line references), and what you recommend.
 Before reporting done, read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the report and any visual review.
 When the report is complete, append \`done [at=<epoch>]: {one-line conclusion}\` to the status file and stop.
@@ -681,12 +628,10 @@ RULE1=$(fm_ship_rule_one "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH") || exi
 DOD=$(fm_dod_block "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH" "$UPSTREAM_CONSENT" "$DELIVERY_SURFACE") || exit 1
 
 cat > "$BRIEF" <<EOF
-You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.
-
 $TASK_SECTION
-
+${SOURCE_QUOTES:+
 $SOURCE_QUOTES
-
+}
 $HERDR_SECTION
 
 # Setup
@@ -701,7 +646,6 @@ $SETUP_STEP1$SETUP2
 # Rules
 $RULE1
 2. Keep project edits inside this worktree and reserve \`$SCRATCH_DIR\` for reports, ledgers, logs and small evidence.
-   Use the report format in the current worker role contract for any report you write.
 $SCRATCH_RULE
    Outside the worktree, write only that task material and the status and steering-inbox records authorized below.
    Leave the worktree clean before reporting done.
@@ -715,8 +659,6 @@ $CREWMATE_PAUSE_INSTRUCTIONS
 ${ASK_USER_BLOCK:+$ASK_USER_BLOCK
 }$RESOLVED_RULE
 $SHARED_INFRA_RULE
-
-$WAIT_BLOCK$INBOX_SECTION
 
 # Project memory
 A project's \`AGENTS.md\` or \`CLAUDE.md\` is loaded into every agent session in that project, so edit it only to correct information that is factually wrong, including information your own change made wrong, never to add knowledge because it is missing.

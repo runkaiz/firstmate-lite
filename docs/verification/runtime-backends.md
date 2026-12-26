@@ -760,8 +760,8 @@ The portable regressions in `tests/fm-watch-triage.test.sh` pin each signal alon
 
 ## Waiting-worker command ceilings
 
-The `# Waiting` section of the ship and scout briefs records harness command ceilings and refers workers to rule 4 for how to wait.
-See [waiting-worker configuration](../configuration.md#waiting-worker-spends-no-turns-configwait-no-turns) for how the flag affects generated briefs.
+The `# Waiting` section of each ship and scout launch records the selected harness's command ceiling.
+See [waiting-worker configuration](../configuration.md#waiting-worker-spends-no-turns-configwait-no-turns) for how the flag affects that section.
 Those bounds were read from the installed vendor code on 2026-09-11, macOS arm64, with Pi 0.85.1, codex-cli 0.154.0, and Claude Code 2.1.268.
 
 ```sh

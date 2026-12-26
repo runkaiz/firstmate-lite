@@ -711,6 +711,117 @@ test_relaunch_appends_the_progress_note_to_the_instructions() {
   pass "fm-control relaunch: progress and the Firstmate-worktree worker identity reach the replacement"
 }
 
+# Relaunch <id> as the watcher's automatic rotation number <n> would.
+rotate_relaunch() {  # <case-dir> <id> <n>
+  local dir=$1 id=$2 n=$3 gen
+  printf 'checkpoint %s\n' "$n" > "$dir/home/data/$id/rotation-notes-$n.md"
+  printf 'working [at=1]: context rotation ready\n' >> "$dir/home/state/$id.status"
+  gen=$(meta_field "$dir" "$id" spawn_gen)
+  FM_CONTROL_ROTATION_GENERATION="${gen:-legacy}" \
+    run_control "$dir" "$id" relaunch \
+    --note "Context rotation $n: read $dir/home/data/$id/rotation-notes-$n.md first and continue from its next action."
+}
+
+add_rotating_task() {  # <case-dir> <id>
+  add_ship_task "$1" "$2" claude
+  printf 'working [at=1]: implementing\n' > "$1/home/state/$2.status"
+  # shellcheck disable=SC2016 # The stub expands this when it runs.
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${FM_TEST_CREW_STATE:-state: unknown · source: none · fixture}"\n' \
+    > "$1/fakebin/fm-crew-state.sh"
+  chmod +x "$1/fakebin/fm-crew-state.sh"
+  export FM_CREW_STATE_BIN="$1/fakebin/fm-crew-state.sh"
+}
+
+test_ten_rotations_replay_only_the_latest_pointer() {
+  local dir out rc n brief launch size='' first_size='' steer human
+  dir=$(new_case tenrotations rl40)
+  add_rotating_task "$dir" rl40
+  brief="$dir/home/data/rl40/brief.md"
+  launch="$dir/home/data/rl40/launch-brief.md"
+  human='Context rotation 2: read rotation-notes-2.md first - a person wrote this, so it stays.'
+  for n in 1 2 3 4 5 6 7 8 9 10; do
+    out=$(rotate_relaunch "$dir" rl40 "$n"); rc=$?
+    expect_code 0 "$rc" "rotation $n should relaunch"$'\n'"$out"
+    [ "$(grep -c '^Context rotation [0-9]*: read /' "$launch")" = 1 ] \
+      || fail "rotation $n: the launch does not carry exactly one automatic pointer"
+    assert_grep "rotation-notes-$n.md first" "$launch" "rotation $n: the launch does not carry the latest pointer"
+    assert_no_grep 'firstmate:rotation-pointer' "$launch" "rotation $n: the launch exposes the pointer markers"
+    case "$n" in
+      3)
+        # Steering between rotations: an ask appended to the brief, an ordinary
+        # relaunch note, and prose that merely looks like a pointer.
+        printf '\nMid-task ask: also cover the empty input.\n%s\n' "$human" >> "$brief"
+        out=$(run_control "$dir" rl40 relaunch --note 'Firstmate note: keep the public name.'); rc=$?
+        expect_code 0 "$rc" "an ordinary relaunch should succeed"$'\n'"$out"
+        assert_grep 'rotation-notes-3.md first' "$launch" "an ordinary relaunch dropped the latest checkpoint pointer"
+        ;;
+      4) first_size=$(wc -c < "$launch") ;;
+      9) size=$(wc -c < "$launch") ;;
+    esac
+  done
+  for steer in 'Mid-task ask: also cover the empty input.' "$human" \
+    'Firstmate note: keep the public name.' 'Exercise relaunch behavior for rl40.'; do
+    [ "$(grep -cxF -- "$steer" "$launch")" = 1 ] || fail "ten rotations lost or repeated steering: $steer"
+  done
+  [ "$size" = "$first_size" ] || fail "the launch still grows with each rotation: $first_size to $size bytes"
+  [ "$(grep -c '^Context rotation [0-9]*: read /' "$brief")" = 10 ] || fail "the brief lost rotation history"
+  for n in 1 2 3 4 5 6 7 8 9 10; do
+    [ -s "$dir/home/data/rl40/rotation-notes-$n.md" ] || fail "rotation note $n was not kept on disk"
+  done
+  pass "fm-control relaunch: ten rotations replay one pointer and keep steering and history"
+}
+
+test_rotation_defers_at_a_pending_gate_without_touching_the_brief() {
+  local dir out rc
+  dir=$(new_case rotationgate rl41)
+  add_rotating_task "$dir" rl41
+  out=$(rotate_relaunch "$dir" rl41 1); rc=$?
+  expect_code 0 "$rc" "the first rotation should relaunch"$'\n'"$out"
+  cp "$dir/home/data/rl41/brief.md" "$dir/brief-before"
+  cp "$dir/home/data/rl41/launch-brief.md" "$dir/launch-before"
+  out=$(FM_TEST_CREW_STATE='state: parked · source: run-step · review gate' rotate_relaunch "$dir" rl41 2); rc=$?
+  expect_code "$FM_CONTROL_ROTATION_DEFERRED_EXIT" "$rc" "a pending validation gate must defer the rotation"$'\n'"$out"
+  cmp -s "$dir/brief-before" "$dir/home/data/rl41/brief.md" || fail "a deferred rotation changed the brief"
+  cmp -s "$dir/launch-before" "$dir/home/data/rl41/launch-brief.md" || fail "a deferred rotation changed the launch"
+  [ "$(cat "$dir/fake/command")" = claude ] || fail "a deferred rotation stopped the worker"
+  out=$(rotate_relaunch "$dir" rl41 2); rc=$?
+  expect_code 0 "$rc" "the rotation should proceed once the gate clears"$'\n'"$out"
+  assert_grep 'rotation-notes-2.md first' "$dir/home/data/rl41/launch-brief.md" "the resumed rotation lost its pointer"
+  assert_no_grep 'rotation-notes-1.md first' "$dir/home/data/rl41/launch-brief.md" "the resumed rotation kept a stale pointer"
+  pass "fm-control relaunch: a pending gate defers a rotation and leaves the brief alone"
+}
+
+test_rotation_recovers_after_a_failed_launch_and_a_torn_pointer() {
+  local dir out rc brief launch
+  dir=$(new_case rotationcrash rl42)
+  add_rotating_task "$dir" rl42
+  brief="$dir/home/data/rl42/brief.md"
+  launch="$dir/home/data/rl42/launch-brief.md"
+  make_mv_failure_stub "$dir"
+  FM_REAL_MV=$(PATH=${PATH#"$dir/fakebin:"} command -v mv)
+  export FM_REAL_MV
+  out=$(rotate_relaunch "$dir" rl42 1); rc=$?
+  expect_code 0 "$rc" "the first rotation should relaunch"$'\n'"$out"
+  out=$(FM_FAKE_META_PUBLISH_MV_FAIL="$dir/home/state/rl42.meta" rotate_relaunch "$dir" rl42 2); rc=$?
+  expect_code 1 "$rc" "the replacement launch should fail"$'\n'"$out"
+  assert_grep 'rotation-notes-2.md first' "$brief" "a failed launch lost its pointer"
+  # A write cut off after the opening marker must never hide text.
+  printf '%s\n\nText after a torn marker stays.\n' "$FM_CONTROL_ROTATION_POINTER_START" >> "$brief"
+  out=$(run_control "$dir" rl42 relaunch --note 'Recovered by hand.'); rc=$?
+  expect_code 0 "$rc" "recovery should relaunch"$'\n'"$out"
+  assert_grep 'rotation-notes-2.md first' "$launch" "recovery lost the latest checkpoint pointer"
+  assert_no_grep 'rotation-notes-1.md first' "$launch" "recovery replayed a stale pointer"
+  assert_grep 'Text after a torn marker stays.' "$launch" "a torn pointer hid later text"
+  assert_grep 'Recovered by hand.' "$launch" "recovery lost its own note"
+  out=$(rotate_relaunch "$dir" rl42 3); rc=$?
+  expect_code 0 "$rc" "rotation should continue after recovery"$'\n'"$out"
+  [ "$(grep -c '^Context rotation [0-9]*: read /' "$launch")" = 1 ] || fail "rotation after recovery replayed old pointers"
+  assert_grep 'Text after a torn marker stays.' "$launch" "rotation after recovery hid the torn text"
+  assert_grep 'Recovered by hand.' "$launch" "rotation after recovery lost the manual note"
+  unset FM_REAL_MV
+  pass "fm-control relaunch: a failed launch and a torn pointer lose no instructions"
+}
+
 test_relaunch_clears_pending_instruction_receipts() {
   local escalated_record=$1 dir state pending out rc window
   dir=$(new_case "inbox-receipts-$escalated_record" rl2)
@@ -2230,6 +2341,9 @@ test_relaunch_preserves_durable_task_metadata
 test_relaunch_serializes_concurrent_durable_metadata_publication
 test_disabled_relaunch_clears_prior_trace_context
 test_relaunch_appends_the_progress_note_to_the_instructions
+test_ten_rotations_replay_only_the_latest_pointer
+test_rotation_defers_at_a_pending_gate_without_touching_the_brief
+test_rotation_recovers_after_a_failed_launch_and_a_torn_pointer
 test_relaunch_clears_pending_instruction_receipts pending
 test_relaunch_clears_pending_instruction_receipts unread
 test_relaunch_requires_a_note_for_a_ship_task
