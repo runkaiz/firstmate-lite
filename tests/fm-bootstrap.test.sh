@@ -813,7 +813,7 @@ test_routine_bootstrap_contract_runs_under_system_bash() {
 # split is a PARTITION: `skip` plus `only` together do exactly what `all` does,
 # with no step dropped and no step run twice.
 test_network_phase_partitions_the_run() {
-  local case_dir fakebin all_out skip_out only_out combined phase_path
+  local case_dir fakebin all_out skip_out only_out combined phase_path gh_calls
   case_dir="$TMP_ROOT/network-phase"
   mkdir -p "$case_dir/home/config"
   printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
@@ -823,6 +823,7 @@ test_network_phase_partitions_the_run() {
   rm -f "$fakebin/node"
   cat > "$fakebin/gh" <<'SH'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FM_TEST_GH_CALLS:-/dev/null}"
 exit 1
 SH
   chmod +x "$fakebin/gh"
@@ -858,9 +859,10 @@ SH
   printf 'die "blocked\n";\n' > "$case_dir/blocked/Cwd.pm"
   printf '%s\n' '- local [local-only] - fixture' > "$case_dir/home/data/projects.md"
   fm_write_meta "$case_dir/home/state/in-flight.meta" 'kind=ship' 'mode=direct-PR'
+  gh_calls="$case_dir/gh.calls"
   run_with_cwd_blocked() {
     PATH="$phase_path" PERL5LIB="$case_dir/blocked" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
-      FM_BOOTSTRAP_NETWORK="$1" "$ROOT/bin/fm-bootstrap.sh" 2>&1
+      FM_TEST_GH_CALLS="$gh_calls" FM_BOOTSTRAP_NETWORK="$1" "$ROOT/bin/fm-bootstrap.sh" 2>&1
   }
   all_out=$(run_with_cwd_blocked all) || fail "unsplit bootstrap failed with Cwd blocked: $all_out"
   skip_out=$(run_with_cwd_blocked skip) || fail "local bootstrap failed with Cwd blocked: $skip_out"
@@ -872,7 +874,18 @@ SH
   assert_equals 1 "$(printf '%s\n' "$skip_out" | grep -c '^MISSING: perl')" \
     "local bootstrap repeated the Perl diagnostic"
   assert_equals "$skip_out"$'\n'"$only_out" "$all_out" "failed Perl preflight broke the phase partition"
+  assert_equals $'auth status\nauth status' "$(cat "$gh_calls")" \
+    "a direct-PR record should select GitHub only in all and only modes"
   pass "bootstrap retains local tools and network auth diagnostics with a missing Perl module"
+
+  : > "$gh_calls"
+  fm_write_meta "$case_dir/home/state/in-flight.meta" 'kind=ship' 'mode=local-only'
+  all_out=$(run_with_cwd_blocked all) || fail "unsplit local-only bootstrap failed: $all_out"
+  only_out=$(run_with_cwd_blocked only) || fail "network-only bootstrap for a local task failed: $only_out"
+  assert_equals "$skip_out" "$all_out" "a local-only record changed the local diagnostics"
+  assert_equals "" "$only_out" "network-only bootstrap reported a problem for a local-only record"
+  [ ! -s "$gh_calls" ] || fail "a missing Perl module forced a GitHub call for a local-only task"
+  pass "bootstrap leaves GitHub inactive for local-only tasks with a missing Perl module"
 }
 
 test_network_sweeps_recheck_lock_ownership() {

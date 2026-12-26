@@ -30,7 +30,7 @@
 #          below; the per-tool owners point there. An installed
 #          essential build below its floor reports MISSING like no-mistakes.
 #          workflow_delivery_tools below owns conditional delivery prerequisites.
-#          Local bootstrap checks Perl before reading task state or reconciling it.
+#          Local bootstrap checks Perl before validating or reconciling task state.
 #          The shipped queue and Python are required by automatic backlog work; jq
 #          is required when crew-dispatch.json is configured, and quota-axi when
 #          a rule or the default there is a profile array.
@@ -310,7 +310,6 @@ missing_tool_diagnostic() {
 # Missing/unsafe/unknown input stays conservative. No live project is mutated.
 workflow_delivery_tools() {
   local names name posture mode kind meta need_github=0 need_validation=0
-  local record_perl_ready=$BOOTSTRAP_PERL_READY
   if [ ! -f "$DATA/projects.md" ] || [ ! -r "$DATA/projects.md" ] || [ -L "$DATA/projects.md" ]; then
     need_github=1; need_validation=1
   else
@@ -327,19 +326,8 @@ workflow_delivery_tools() {
       esac
     done <<< "$names"
   fi
-  if ! local_phase && [ "$need_github" = 1 ]; then
-    printf '%s\n' gh
-    return 0
-  fi
   for meta in "$STATE"/*.meta; do
     [ -e "$meta" ] || [ -L "$meta" ] || continue
-    if [ -z "$record_perl_ready" ]; then
-      record_perl_ready=1
-      perl_preflight >/dev/null || record_perl_ready=0
-    fi
-    if [ "$record_perl_ready" = 0 ]; then
-      need_github=1; need_validation=1; break
-    fi
     if [ ! -f "$meta" ] || [ ! -r "$meta" ] || [ -L "$meta" ]; then
       need_github=1; need_validation=1; continue
     fi

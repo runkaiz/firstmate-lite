@@ -933,7 +933,7 @@ Compatibility checks apply when the corresponding workflow above is selected.
 
 - A missing native queue or Python runtime reports `MISSING: native queue`; automatic lifecycle mutation stays refused, while a manual-backend home keeps its backlog hand-edited.
 - If Perl is missing, bootstrap reports `MISSING: perl` and directs you to your platform's package manager.
-- Before reading task records, local bootstrap checks the Perl modules it uses and reports `MISSING: perl modules <names>` with the interpreter's path if any are unavailable.
+- Before validating or reconciling task records, local bootstrap checks the Perl modules it uses and reports `MISSING: perl modules <names>` with the interpreter's path if any are unavailable.
 - A minimal system Perl can pass without `JSON::PP` or `File::Find`.
 - An absent or too-old `quota-axi` reports `MISSING: quota-axi (install: npm install -g quota-axi)`; firstmate cannot resolve a profile array without a compatible binary.
 
