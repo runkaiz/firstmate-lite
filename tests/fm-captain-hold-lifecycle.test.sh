@@ -890,7 +890,7 @@ test_relaunched_scout_requires_its_own_attestation() {
     verified=$(run_captain "$home" verify "$id") || fail "the report-only inventory did not verify"
     assert_contains "$verified" "($prior)" "the report-only inventory lost its original attestation"
 
-    tasks_in "$home" done "$id" --report "data/$id/report.md" --no-prune >/dev/null \
+    tasks_in "$home" "done" "$id" --report "data/$id/report.md" --no-prune >/dev/null \
       || fail "could not record the completed scout report"
     tasks_in "$home" reopen "$id" >/dev/null || fail "could not reopen the scout"
     tasks_in "$home" start "$id" >/dev/null || fail "could not restart the scout"
