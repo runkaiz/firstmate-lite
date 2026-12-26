@@ -1387,7 +1387,7 @@ PYTHON
 
 test_browser_mcp_attaches_to_supported_launches() {
   local harness kind rec id out pinned invalid
-  pinned="pinned \"café\" config's-"$'\xef\xbf\xbd\x7f'
+  pinned="pinned \"café\" config's-"$'\xef\xbf\xbd\x7f-\\&'
   invalid=pinned-$'\xff'
   for harness in claude codex; do
     for kind in ship scout; do
