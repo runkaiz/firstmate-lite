@@ -29,7 +29,7 @@ FM_BRIEF_FENCE_AWK='
           fenced = 1
           fence_marker = marker
           fence_len = marker_len
-          fence_closer = substr(line, 1, spaces + marker_len)
+          fence_closer = spaces == 0 ? substr(line, 1, marker_len) : ""
         } else if (marker == fence_marker && marker_len >= fence_len && rest ~ /^[[:space:]]*$/) {
           fenced = 0
           fence_closer = ""

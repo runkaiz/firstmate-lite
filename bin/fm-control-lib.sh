@@ -355,7 +355,7 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
       if (NR <= record_end) {
         if (manual) {
           scan_fence(text[NR])
-          if (NR == record_end && fenced) close_after[NR] = fence_closer
+          if (NR == record_end && fenced && fence_closer != "") close_after[NR] = fence_closer
         }
         next
       }
