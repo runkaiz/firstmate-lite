@@ -165,7 +165,7 @@ IFS= read -r -d '' CREWMATE_PAUSE_INSTRUCTIONS <<EOF || true
    Use \`$PAUSED_VERB: {why}\` - distinct from \`blocked:\`, which means you are stuck and need help - when deliberately waiting for something expected to clear on its own, including your own validation round.
    Before ending your turn with your own background shell or monitor still running, or before waiting on your own pipeline run or a long foreground command, append \`$PAUSED_VERB [at=<epoch>]: {job and completion condition}\` once per hold, not per poll or retry; add \`until <YYYY-MM-DDTHH:MMZ>\` (UTC) when you know it.
    Do not declare active implementation or reasoning as a wait. Firstmate may still raise one first-sight alert.
-   Hold the wait as your \`# Waiting\` instructions say.
+   For non-pipeline waits, follow \`# Waiting\`.
 EOF
 
 resolve_directory_input() {

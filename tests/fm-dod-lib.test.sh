@@ -548,6 +548,7 @@ test_wait_and_drive_text_match_the_runtime() {
     for harness in claude claude-latest codex pi omp agy; do
       wait=$(CONFIG="$config" fm_worker_wait_block "$harness") || fail "$harness: wait text failed"
       drive=$(CONFIG="$config" fm_worker_drive_block "$harness") || fail "$harness: drive text failed"
+      assert_contains "$wait" 'For a non-pipeline job' "$harness: general wait instructions include pipeline calls"
       assert_contains "$wait" 'stop the service and verify its resources are released' "$harness: lost service cleanup"
       if [ "$flag" = present ]; then
         assert_contains "$wait" 'end your turn at once and check nothing' "$harness: a decision wait must end the turn"
@@ -568,8 +569,8 @@ test_wait_and_drive_text_match_the_runtime() {
           assert_contains "$drive" 'Do not poll the background task, re-issue a blocking wait, or start another drive while it runs.' "$harness: may disturb its drive"
           foreign='write_stdin|2700 seconds|at most 10 minutes|one blocking tool call|foreground drive|Always background' ;;
         *)
-          assert_contains "$wait" 'wait with one blocking tool call at the longest timeout your shell tool allows' "$harness: lost its blocking wait"
-          assert_contains "$wait" 'repeat the identical wait at once, with no intervening text, status append, or check' "$harness: lost silent retries"
+          assert_contains "$wait" 'use one blocking call at the longest timeout allowed' "$harness: lost its blocking wait"
+          assert_contains "$wait" 'If that wait times out, repeat it at once without text, a status append, or a check' "$harness: lost scoped silent retries"
           if [ "$flag" = present ]; then
             assert_contains "$drive" 'Use one foreground drive call at a time.' "$harness: lost its foreground drive"
           else

@@ -437,6 +437,9 @@ STUB
 
   grep -qx '# Pipeline drive calls' "$payload" \
     || fail "promoted no-mistakes worker did not receive its runtime's drive rule"
+  assert_grep 'in place of all earlier runtime wait instructions' "$payload" \
+    "promoted worker was not told which wait procedures take precedence"
+  assert_grep 'For a non-pipeline job' "$payload" "promoted general wait rules include pipeline calls"
 
   payload="$TMP_ROOT/promote-dod/payload-promote-dod-direct-pr"
   assert_grep "supersede the scout delivery rules and report-based Definition of done" "$payload" \
@@ -1106,7 +1109,7 @@ test_launch_overlay_is_complete_and_within_budget() {
       [ "$count" -ge 1 ] || fail "$kind $harness: launch lost: $text"
     done
     for text in KEEP-INTENT KEEP-SPEC '# Waiting' 'in numeric order' 'autonomous worker agent'; do
-      count=$(grep -F -- "$text" "$launch" | grep -vcF 'your `# Waiting` instructions')
+      count=$(grep -F -- "$text" "$launch" | grep -vcF 'For non-pipeline waits, follow')
       [ "$count" = 1 ] || fail "$kind $harness: launch states $count times: $text"
     done
     if [ "$harness" = claude ]; then

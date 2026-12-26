@@ -138,7 +138,7 @@ fm_worker_wait_block() {  # <harness>
     cat <<'EOF'
 Every turn resends your whole context, so a wait must cost no turns.
 After you append `needs-decision:` or `blocked:`, end your turn at once and check nothing: the answer arrives as a terminal message that starts your next turn.
-For external conditions, run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`.
+For external conditions outside a pipeline drive, run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`.
 Never spend turns on `sleep` followed by a status check, and never background a command in order to poll it.
 Do not poll or list the inbox while waiting; a waiting instruction rings.
 EOF
@@ -146,7 +146,7 @@ EOF
   case "$1" in
     claude*)
       cat <<'EOF'
-For a job that finishes on its own and may outlast one tool call, use the Bash tool's `run_in_background`, declare the wait, and end your turn for the exit wake.
+For a non-pipeline job that finishes on its own and may outlast one tool call, use the Bash tool's `run_in_background`, declare the wait, and end your turn for the exit wake.
 While it runs, never poll or re-issue the wait.
 A foreground call allows a `timeout` of up to 600000 ms.
 For a long-lived service, background its launcher and wait only for readiness: background a separate readiness check and end your turn for the check's exit wake.
@@ -158,9 +158,9 @@ EOF
         codex*) ceiling='If the tool yields a session, block on empty `write_stdin` polls of up to 300000 ms.' ;;
       esac
       printf '%s\n' \
-        'For a job that finishes on its own and may outlast one tool call, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it.' \
+        'For a non-pipeline job that finishes on its own and may outlast one tool call, use one blocking call at the longest timeout allowed unless told to background it.' \
         "$ceiling" \
-        'If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check.' \
+        'If that wait times out, repeat it at once without text, a status append, or a check.' \
         'For a long-lived service, background its launcher and wait only for readiness.'
       ;;
   esac

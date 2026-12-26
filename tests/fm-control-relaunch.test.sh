@@ -289,6 +289,13 @@ SH
 make_mv_failure_stub() {  # <case-dir>
   cat > "$1/fakebin/mv" <<'SH'
 #!/usr/bin/env bash
+if [ -n "${FM_TEST_REFUSE_BRIEF_PUBLISH:-}" ] && [ "${!#}" = "$FM_TEST_REFUSE_BRIEF_PUBLISH" ]; then
+  for path in "$@"; do
+    if [ -f "$path" ] && grep -q '^Context rotation 1:' "$path"; then
+      exit 1
+    fi
+  done
+fi
 if [ -n "${FM_FAKE_COMPLETE_JOURNAL_MV_FAIL:-}" ]; then
   for path in "$@"; do
     if [ -f "$path" ] && grep -Fqx 'phase=complete' "$path"; then
@@ -719,7 +726,24 @@ rotate_relaunch() {  # <case-dir> <id> <n>
   gen=$(meta_field "$dir" "$id" spawn_gen)
   FM_CONTROL_ROTATION_GENERATION="${gen:-legacy}" \
     run_control "$dir" "$id" relaunch \
-    --note "Context rotation $n: read $dir/home/data/$id/rotation-notes-$n.md first and continue from its next action."
+    --note "Context rotation $n: read $dir/home/data/$id/rotation-notes-$n.md first ${4:-and continue from its next action. Open earlier rotation notes only for a detail it points to.}"
+}
+
+legacy_rotation_note() {
+  local dir=$1 id=$2 n=$3
+  cat <<EOF
+
+## Progress note (2026-01-02T03:04:05Z)
+
+This task was relaunched. Continue from here; the local copy and every
+uncommitted change are exactly as the previous worker left them.
+
+First, check your instruction inbox: list $dir/home/state/$id.inbox/*.msg.
+Follow the receipt and completion instructions in the Current worker role contract
+for each message in numeric order. A steer sent before the relaunch survives there.
+
+Context rotation $n: read $dir/home/data/$id/rotation-notes-$n.md first and continue from its next step.
+EOF
 }
 
 add_rotating_task() {  # <case-dir> <id>
@@ -739,8 +763,14 @@ test_ten_rotations_replay_only_the_latest_pointer() {
   brief="$dir/home/data/rl40/brief.md"
   launch="$dir/home/data/rl40/launch-brief.md"
   human='Context rotation 2: read rotation-notes-2.md first - a person wrote this, so it stays.'
+  legacy_rotation_note "$dir" rl40 91 >> "$brief"
+  legacy_rotation_note "$dir" rl40 92 >> "$brief"
   for n in 1 2 3 4 5 6 7 8 9 10; do
-    out=$(rotate_relaunch "$dir" rl40 "$n"); rc=$?
+    if [ "$n" = 10 ]; then
+      out=$(rotate_relaunch "$dir" rl40 "$n" 'then continue from its current checkpoint.'); rc=$?
+    else
+      out=$(rotate_relaunch "$dir" rl40 "$n"); rc=$?
+    fi
     expect_code 0 "$rc" "rotation $n should relaunch"$'\n'"$out"
     [ "$(grep -c '^Context rotation [0-9]*: read /' "$launch")" = 1 ] \
       || fail "rotation $n: the launch does not carry exactly one automatic pointer"
@@ -764,7 +794,7 @@ test_ten_rotations_replay_only_the_latest_pointer() {
     [ "$(grep -cxF -- "$steer" "$launch")" = 1 ] || fail "ten rotations lost or repeated steering: $steer"
   done
   [ "$size" = "$first_size" ] || fail "the launch still grows with each rotation: $first_size to $size bytes"
-  [ "$(grep -c '^Context rotation [0-9]*: read /' "$brief")" = 10 ] || fail "the brief lost rotation history"
+  [ "$(grep -c '^Context rotation [0-9]*: read /' "$brief")" = 12 ] || fail "the brief lost rotation history"
   for n in 1 2 3 4 5 6 7 8 9 10; do
     [ -s "$dir/home/data/rl40/rotation-notes-$n.md" ] || fail "rotation note $n was not kept on disk"
   done
@@ -800,17 +830,24 @@ test_rotation_recovers_after_a_failed_launch_and_a_torn_pointer() {
   make_mv_failure_stub "$dir"
   FM_REAL_MV=$(PATH=${PATH#"$dir/fakebin:"} command -v mv)
   export FM_REAL_MV
+  cp "$brief" "$dir/brief-before"
+  out=$(FM_TEST_REFUSE_BRIEF_PUBLISH="$brief" rotate_relaunch "$dir" rl42 1); rc=$?
+  expect_code 1 "$rc" "a failed brief publication must refuse the rotation"$'\n'"$out"
+  cmp -s "$dir/brief-before" "$brief" || fail "an unpublished pointer changed the brief"
+  [ "$(cat "$dir/fake/command")" = claude ] || fail "failed brief publication stopped the agent"
   out=$(rotate_relaunch "$dir" rl42 1); rc=$?
   expect_code 0 "$rc" "the first rotation should relaunch"$'\n'"$out"
   out=$(FM_FAKE_META_PUBLISH_MV_FAIL="$dir/home/state/rl42.meta" rotate_relaunch "$dir" rl42 2); rc=$?
   expect_code 1 "$rc" "the replacement launch should fail"$'\n'"$out"
   assert_grep 'rotation-notes-2.md first' "$brief" "a failed launch lost its pointer"
-  # A write cut off after the opening marker must never hide text.
+  printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START" >> "$brief"
+  legacy_rotation_note "$dir" rl42 91 >> "$brief"
   printf '%s\n\nText after a torn marker stays.\n' "$FM_CONTROL_ROTATION_POINTER_START" >> "$brief"
   out=$(run_control "$dir" rl42 relaunch --note 'Recovered by hand.'); rc=$?
   expect_code 0 "$rc" "recovery should relaunch"$'\n'"$out"
   assert_grep 'rotation-notes-2.md first' "$launch" "recovery lost the latest checkpoint pointer"
   assert_no_grep 'rotation-notes-1.md first' "$launch" "recovery replayed a stale pointer"
+  assert_no_grep 'rotation-notes-91.md first' "$launch" "recovery replayed the incomplete pointer"
   assert_grep 'Text after a torn marker stays.' "$launch" "a torn pointer hid later text"
   assert_grep 'Recovered by hand.' "$launch" "recovery lost its own note"
   out=$(rotate_relaunch "$dir" rl42 3); rc=$?
@@ -908,10 +945,60 @@ test_relaunch_requires_a_note_for_a_ship_task() {
 
 # --- 2. harness switch -------------------------------------------------------
 
+append_legacy_waits() {
+  cat <<'EOF'
+
+# Rules
+   Follow the Definition of done for no-mistakes drive calls and their recovery.
+   For other jobs that finish on their own and may outlast one tool call:
+   - In Claude Code, use the Bash tool's `run_in_background`, declare the wait, and end your turn for the exit wake. While it runs, never poll or re-issue the wait.
+   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check.
+   For a long-lived service, background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check's exit wake. After use, stop the service and verify its resources are released.
+   - The `no-mistakes` daemon: stopping, restarting, or updating it kills other lanes' runs, so only firstmate manages it.
+     Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status`.
+     If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing.
+     Otherwise, if the run is still running or fixing, reattach and keep going as directed by the Definition of done. A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
+
+# Waiting
+Every turn you take resends your whole context, so a wait must cost no turns.
+After you append `needs-decision:` or `blocked:`, end your turn at once and check nothing: the answer arrives as a terminal message that starts your next turn.
+For external conditions, use rule 4 to run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`.
+Never spend turns on `sleep` followed by a status check, and never background a command in order to poll it.
+For foreground waits, Pi needs a `timeout` of at most 2700 seconds and Claude Code allows a `timeout` of up to 600000 ms. If Codex yields a session, block on empty `write_stdin` polls of up to 300000 ms. Elsewhere assume at most 10 minutes.
+Wait for the sandbox database to start before running the repro.
+
+# Firstmate instruction inbox
+Firstmate steers you through durable message files in '/home/old/state/task.inbox'.
+When a terminal message says one is waiting, or at a natural checkpoint when you are unsure, handle its `*.msg` files in numeric order by the receipt steps in the Current worker role contract; an empty or absent inbox needs no action.
+Do not poll or list the inbox while waiting; a waiting instruction rings.
+
+# Definition of done
+EOF
+}
+
 test_harness_switch_moves_the_record_and_clears_prior_wiring() {
-  local dir out rc
+  local dir out rc brief launch
   dir=$(new_case switch rl4)
   add_ship_task "$dir" rl4 claude
+  brief="$dir/home/data/rl4/brief.md"
+  launch="$dir/home/data/rl4/launch-brief.md"
+  awk -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" '
+    /^## Firstmate spec$/ { print "~~~\n" start "\nLiteral marker reproduction\n" end "\n~~~\n" }
+    { print }
+  ' "$brief" > "$dir/intent-example.md"
+  cat "$dir/intent-example.md" > "$brief"
+  append_legacy_waits >> "$brief"
+  cat >> "$brief" <<'EOF'
+Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.
+In Claude Code, start every drive/wait call (`no-mistakes axi run` or `no-mistakes axi respond`) with the Bash tool's `run_in_background`, including reattachment calls. End your turn and read its return on the exit wake.
+Do not poll the background task, re-issue a blocking wait, or start another drive while it runs.
+For harnesses other than Claude Code:
+Use one foreground drive call at a time. When starting `no-mistakes axi run`, set `--wait` (default 8m) below your command limit.
+Do not substitute a timer for the drive.
+
+When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - run `no-mistakes daemon status` and `no-mistakes axi status` once each. If rule 7 confirms daemon failure, report it and stop. Otherwise reattach at once by re-running `no-mistakes axi run` without flags, and never resend the same `respond`.
+EOF
+  : > "$dir/home/config/wait-no-turns"
   # Retire private wiring while preserving independent project settings.
   mkdir -p "$dir/wt/.claude"
   printf '{"project":"keep"}\n' > "$dir/wt/.claude/settings.local.json"
@@ -925,9 +1012,37 @@ test_harness_switch_moves_the_record_and_clears_prior_wiring() {
     || fail "the previous harness's per-task wiring must be cleared on a switch"
   assert_grep '"project":"keep"' "$dir/wt/.claude/settings.local.json" "harness switching changed project settings"
   assert_grep "codex" "$dir/fake/literal" "the replacement launch should be the new harness"
+  [ "$(grep -cx '# Waiting' "$launch")" = 1 ] || fail "the launch retained the legacy Waiting section"
+  [ "$(grep -cF 'in numeric order' "$launch")" = 2 ] || fail "the launch retained duplicate legacy inbox instructions"
+  [ "$(grep -cF 'Use one foreground drive call at a time.' "$launch")" = 1 ] || fail "the launch retained the legacy drive procedure"
+  assert_no_grep 'run_in_background' "$launch" "the Codex launch retained legacy Claude waits"
+  assert_grep 'never resend the same' "$launch" "the launch lost legacy drive recovery"
+  assert_grep 'the run failed with a daemon error' "$launch" "the launch lost the legacy rule 7 recovery condition"
+  assert_grep "$FM_CONTROL_ROTATION_POINTER_START" "$launch" "the launch dropped a literal opening marker in captain intent"
+  assert_grep "$FM_CONTROL_ROTATION_POINTER_END" "$launch" "the launch dropped a literal closing marker in captain intent"
+  assert_grep 'Wait for the sandbox database' "$launch" "the launch dropped task-specific wait instructions"
+  assert_grep 'run_in_background' "$brief" "rendering rewrote the source brief's historical instructions"
   [ "$(journal_field "$dir" rl4 from_harness)" = claude ] || fail "the journal should record the origin harness"
   [ "$(journal_field "$dir" rl4 to_harness)" = codex ] || fail "the journal should record the target harness"
   pass "fm-control relaunch: switching harness is one ordinary relaunch, and the old wiring goes with the old agent"
+}
+
+test_legacy_scout_launch_drops_pipeline_recovery() {
+  local dir brief launch out rc
+  dir=$(new_case legacy-scout rl-scout)
+  add_ship_task "$dir" rl-scout claude
+  sed 's/^kind=ship$/kind=scout/; /^mode=/d' "$dir/home/state/rl-scout.meta" > "$dir/scout.meta"
+  mv "$dir/scout.meta" "$dir/home/state/rl-scout.meta"
+  brief="$dir/home/data/rl-scout/brief.md"
+  launch="$dir/home/data/rl-scout/launch-brief.md"
+  append_legacy_waits >> "$brief"
+  out=$(run_control "$dir" rl-scout relaunch --note "continue scouting"); rc=$?
+  expect_code 0 "$rc" "legacy scout should relaunch"$'\n'"$out"
+  assert_no_grep 'no-mistakes axi status' "$launch" "scout launch retained pipeline recovery"
+  assert_no_grep 'write_stdin' "$launch" "Claude scout launch retained Codex waits"
+  assert_grep 'only firstmate manages it' "$launch" "scout launch lost daemon non-interference"
+  assert_grep 'Wait for the sandbox database' "$launch" "scout launch lost task-specific instructions"
+  pass "fm-control relaunch: a legacy scout gets its runtime wait without pipeline recovery"
 }
 
 test_harness_switch_does_not_carry_the_old_profile_axes() {
@@ -2348,6 +2463,7 @@ test_relaunch_clears_pending_instruction_receipts pending
 test_relaunch_clears_pending_instruction_receipts unread
 test_relaunch_requires_a_note_for_a_ship_task
 test_harness_switch_moves_the_record_and_clears_prior_wiring
+test_legacy_scout_launch_drops_pipeline_recovery
 test_harness_switch_does_not_carry_the_old_profile_axes
 test_harness_switch_resolves_a_prefixed_recorded_harness
 test_prefixed_recorded_harness_requires_explicit_replacement

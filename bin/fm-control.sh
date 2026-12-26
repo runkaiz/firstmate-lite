@@ -196,6 +196,9 @@ control_cleanup() {
      && declare -F relaunch_rollback >/dev/null 2>&1; then
     relaunch_rollback || true
   fi
+  if [ -n "${RELAUNCH_BRIEF_TMP:-}" ]; then
+    rm -f -- "$RELAUNCH_BRIEF_TMP"
+  fi
   # Remove the dialog file while the lock is still held: once it is released,
   # the next lifecycle command for this task writes the same path.
   if [ -n "${FM_COMPOSER_DIALOG_SINK:-}" ]; then
@@ -715,6 +718,7 @@ RELAUNCH_META_PUBLISHED=0
 RELAUNCH_AGENT_CONFIRMED=0
 RELAUNCH_TX=
 RELAUNCH_BRIEF=
+RELAUNCH_BRIEF_TMP=
 PRIOR_HARNESS=$HARNESS
 PRIOR_RECORDED_HARNESS=$RECORDED_HARNESS
 PRIOR_MODEL=
@@ -761,9 +765,7 @@ relaunch_rollback() {
     checkpoint|noted)
       # The old agent was never touched. Restore the instructions byte-exact so
       # a refused relaunch leaves nothing behind.
-      if [ -n "$RELAUNCH_BRIEF" ] && [ -f "$BRIEF_PRIOR" ]; then
-        cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF" 2>/dev/null || true
-      fi
+      restore_relaunch_brief || true
       journal_write "failed:$RELAUNCH_PHASE" "rollback=instructions-restored" || true
       echo "error: relaunch of $ID was refused before its agent was touched; nothing changed" >&2
       ;;
@@ -771,9 +773,7 @@ relaunch_rollback() {
       state=$(agent_state 2>/dev/null || printf unknown)
       case "$state" in
         alive)
-          if [ -n "$RELAUNCH_BRIEF" ] && [ -f "$BRIEF_PRIOR" ]; then
-            cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF" 2>/dev/null || true
-          fi
+          restore_relaunch_brief || true
           journal_write "failed:$RELAUNCH_PHASE" "rollback=instructions-restored-agent-alive" || true
           echo "error: relaunch of $ID failed while stopping the old agent, which is still running; its original instructions were restored" >&2
           ;;
@@ -787,9 +787,7 @@ relaunch_rollback() {
           # original one. The note exists to brief a replacement; leaving it in
           # a possibly-live agent's brief would be an unrequested edit to a
           # running task. Restore byte-exact, exactly as the alive case does.
-          if [ -n "$RELAUNCH_BRIEF" ] && [ -f "$BRIEF_PRIOR" ]; then
-            cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF" 2>/dev/null || true
-          fi
+          restore_relaunch_brief || true
           journal_write "failed:$RELAUNCH_PHASE" "rollback=instructions-restored-agent-state-$state" || true
           echo "error: relaunch of $ID failed while stopping the old agent and its state is '$state', so it was not proven stopped; its original instructions were restored and the durable record was retained for recovery" >&2
           ;;
@@ -816,6 +814,11 @@ relaunch_rollback() {
       ;;
   esac
   return 0
+}
+
+restore_relaunch_brief() {
+  cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF_TMP" &&
+    mv -f -- "$RELAUNCH_BRIEF_TMP" "$RELAUNCH_BRIEF"
 }
 
 resolve_relaunch_profile() {
@@ -922,7 +925,7 @@ safe_checkpoint() {
 # conversation about to be discarded - into the instructions the replacement
 # actually reads.
 # An automatic rotation's note is marked so the launch replays only the latest
-# (bin/fm-control-lib.sh fm_control_latest_rotation_pointer).
+# (bin/fm-control-lib.sh fm_control_render_brief).
 record_note() {
   local stamp last_byte rotation=${FM_CONTROL_ROTATION_GENERATION:-}
   [ -n "$NOTE" ] || return 0
@@ -930,9 +933,9 @@ record_note() {
   printf '%s\n' "$NOTE" > "$NOTE_FILE"
   case "$KIND" in
     ship|scout)
-      cp -p "$RELAUNCH_BRIEF" "$BRIEF_PRIOR" \
-        || die "could not preserve task $ID's instructions before recording the progress note"
-      last_byte=$(tail -c 1 "$RELAUNCH_BRIEF")
+      cp -p "$BRIEF_PRIOR" "$RELAUNCH_BRIEF_TMP" \
+        || die "could not stage task $ID's instructions before recording the progress note"
+      last_byte=$(tail -c 1 "$BRIEF_PRIOR")
       {
         [ -z "$last_byte" ] || echo
         [ -z "$rotation" ] || printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_START"
@@ -948,8 +951,9 @@ record_note() {
         echo
         printf '%s\n' "$NOTE"
         [ -z "$rotation" ] || printf '%s\n' "$FM_CONTROL_ROTATION_POINTER_END"
-      } >> "$RELAUNCH_BRIEF" \
-        || die "could not append the progress note to task $ID's instructions"
+      } >> "$RELAUNCH_BRIEF_TMP" &&
+        mv -f -- "$RELAUNCH_BRIEF_TMP" "$RELAUNCH_BRIEF" \
+        || die "could not publish the progress note to task $ID's instructions"
       ;;
   esac
 }
@@ -964,6 +968,7 @@ do_relaunch() {
   case "$KIND" in
     ship|scout)
       RELAUNCH_BRIEF="$DATA/$ID/brief.md"
+      RELAUNCH_BRIEF_TMP="$DATA/$ID/.brief.md.relaunch"
       [ -f "$RELAUNCH_BRIEF" ] \
         || die "task $ID has no instructions at $RELAUNCH_BRIEF; refusing to relaunch a worker with nothing to work from"
       [ "$NOTE_SET" = 1 ] && [ -n "$NOTE" ] \
@@ -982,6 +987,8 @@ do_relaunch() {
   fi
   safe_checkpoint
   cp -p "$META" "$META_PRIOR" || die "could not preserve task $ID's durable record before relaunching"
+  cp -p "$RELAUNCH_BRIEF" "$BRIEF_PRIOR" \
+    || die "could not preserve task $ID's instructions before recording the progress note"
   RELAUNCH_ACTIVE=1
   journal_write checkpoint "${CHECKPOINT_LINES[@]}" "$note_line"
 

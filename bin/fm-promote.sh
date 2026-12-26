@@ -325,8 +325,12 @@ $PROMOTION_SHIP_SPEC
 EOF
   # The running worker launched as a scout, so it has no pipeline drive rule; a
   # relaunch gets the replacement runtime's rule from bin/fm-spawn.sh instead.
+  PROMOTION_HARNESS=$(fm_dod_meta_value "$META" harness)
+  printf '%s\n\n' 'Use these wait procedures in place of all earlier runtime wait instructions. Keep declaring waits by rule 4.'
+  fm_worker_wait_block "$PROMOTION_HARNESS"
+  printf '\n'
   if [ "$MODE" = no-mistakes ]; then
-    fm_worker_drive_block "$(fm_dod_meta_value "$META" harness)"
+    fm_worker_drive_block "$PROMOTION_HARNESS"
     printf '\n'
   fi
   promote_delivery_contract

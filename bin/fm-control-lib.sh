@@ -246,31 +246,115 @@ FM_CONTROL_ROTATION_DEFERRED_EXIT=75
 FM_CONTROL_ROTATION_POINTER_START='<!-- firstmate:rotation-pointer:start -->'
 FM_CONTROL_ROTATION_POINTER_END='<!-- firstmate:rotation-pointer:end -->'
 
-# Print <brief> without its marker lines and without each marked pointer that a
-# later one replaces. An earlier block is dropped only when it matches the last
-# block apart from its timestamp and rotation numbers, so an edited or
-# incomplete block, like all unmarked text, is always kept.
-fm_control_latest_rotation_pointer() {  # <brief>
-  LC_ALL=C awk -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" '
-    function shape(line) {
-      if (line ~ /^## Progress note \([0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+Z\)$/) return "## Progress note"
-      sub(/^Context rotation [0-9]+:/, "Context rotation N:", line)
-      sub(/\/rotation-notes-[0-9]+\.md first/, "/rotation-notes-N.md first", line)
-      return line
+fm_control_render_brief() (  # <brief> <state> <task-id> <pipeline:0|1>
+  set -o pipefail
+  local brief=$1 inbox="$2/$3.inbox"
+  fm_brief_heading_parse "$brief" "" tagged |
+    LC_ALL=C FM_REPLAY_INBOX="$inbox" FM_REPLAY_DATA="${brief%/*}" awk -v pipeline="$4" \
+      -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" '
+    function line(i, expected) {
+      return plain[i] && text[i] == expected
     }
-    { text[NR] = $0 }
-    $0 == start { open = NR; body = ""; next }
-    $0 == end && open { from[++n] = open; to[n] = NR; seen[n] = body; open = 0; next }
-    open { body = body shape($0) "\n" }
+    function block(i, expected,    first_end, parts, n, j) {
+      first_end = index(expected, "\n")
+      if (!line(i, substr(expected, 1, first_end - 1))) return 0
+      n = split(expected, parts, "\n")
+      for (j = 2; j <= n; j++) if (!line(i + j - 1, parts[j])) return 0
+      return n
+    }
+    function remove(from, to,    i) {
+      for (i = from; i <= to; i++) drop[i] = 1
+    }
+    function legacy_pointer(note,    seq, prefix, rest) {
+      if (!match(note, /^Context rotation [0-9]+: read /)) return 0
+      seq = substr(note, 18, RLENGTH - 24)
+      prefix = "Context rotation " seq ": read " ENVIRON["FM_REPLAY_DATA"] "/rotation-notes-" seq ".md first and continue from its "
+      if (index(note, prefix) != 1) return 0
+      rest = substr(note, length(prefix) + 1)
+      return rest == "next step." || rest == "next action. Open earlier rotation notes only for a detail it points to."
+    }
+    {
+      plain[NR] = substr($0, 1, 1) == "+"
+      text[NR] = substr($0, 2)
+    }
     END {
-      for (i = 1; i <= n; i++) {
-        if (i < n && seen[i] == seen[n]) for (j = from[i]; j <= to[i]; j++) drop[j] = 1
-        else drop[from[i]] = drop[to[i]] = 1
+      for (i = 1; i <= NR; i++) {
+        if (!plain[i]) continue
+        if (text[i] ~ /^# /) {
+          previous_section = section
+          section = text[i]
+        }
+        if (text[i] ~ /^## Progress note \([0-9]+-[0-9]+-[0-9]+T[0-9]+:[0-9]+:[0-9]+Z\)$/ &&
+            line(i - 1, "") && block(i + 1, "\nThis task was relaunched. Continue from here; the local copy and every" \
+              "\nuncommitted change are exactly as the previous worker left them.\n" \
+              "\nFirst, check your instruction inbox: list " ENVIRON["FM_REPLAY_INBOX"] "/*.msg." \
+              "\nFollow the receipt and completion instructions in the Current worker role contract" \
+              "\nfor each message in numeric order. A steer sent before the relaunch survives there.\n") &&
+            plain[i + 9] && text[i + 9] != "") {
+          marked = line(i - 2, start)
+          closed = line(i + 10, end)
+          if (marked && !closed && legacy_pointer(text[i + 9])) {
+            remove(i - 2, i + 9)
+          } else if ((marked && closed) ||
+                     (legacy_pointer(text[i + 9]) && (i + 9 == NR || line(i + 10, "") || line(i + 10, start)))) {
+            if (last_from) remove(last_from, last_to)
+            last_from = marked ? i - 2 : i - 1
+            last_to = marked ? i + 10 : i + 9
+            if (marked) drop[last_from] = drop[last_to] = 1
+          }
+        }
+        if (section == "# Rules") {
+          n = block(i, "   Follow the Definition of done for no-mistakes drive calls and their recovery." \
+            "\n   For other jobs that finish on their own and may outlast one tool call:" \
+            "\n   - In Claude Code, use the Bash tool\047s `run_in_background`, declare the wait, and end your turn for the exit wake. While it runs, never poll or re-issue the wait." \
+            "\n   - In other harnesses, wait with one blocking tool call at the longest timeout your shell tool allows unless told to background it. If the wait times out, repeat the identical wait at once, with no intervening text, status append, or check." \
+            "\n   For a long-lived service, background its launcher and wait only for readiness. In Claude Code, background a separate readiness check and end your turn for the check\047s exit wake. After use, stop the service and verify its resources are released.")
+          if (n) {
+            text[i] = "   For non-pipeline waits, follow `# Waiting`."
+            remove(i + 1, i + n - 1)
+          }
+          n = block(i, "   - The `no-mistakes` daemon: stopping, restarting, or updating it kills other lanes\047 runs, so only firstmate manages it." \
+              "\n     Before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status`." \
+              "\n     If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing." \
+              "\n     Otherwise, if the run is still running or fixing, reattach and keep going as directed by the Definition of done. A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.")
+          if (n) { legacy_daemon_from = i + 1; legacy_daemon_to = i + n - 1 }
+        }
+        n = block(i, "# Waiting\nEvery turn you take resends your whole context, so a wait must cost no turns." \
+          "\nAfter you append `needs-decision:` or `blocked:`, end your turn at once and check nothing: the answer arrives as a terminal message that starts your next turn." \
+          "\nFor external conditions, use rule 4 to run a command that returns when the state changes, such as `gh pr checks <pr> --watch` or `until <condition>; do sleep 30; done`." \
+          "\nNever spend turns on `sleep` followed by a status check, and never background a command in order to poll it." \
+          "\nFor foreground waits, Pi needs a `timeout` of at most 2700 seconds and Claude Code allows a `timeout` of up to 600000 ms. If Codex yields a session, block on empty `write_stdin` polls of up to 300000 ms. Elsewhere assume at most 10 minutes.")
+        if (n && previous_section == "# Rules") remove(i, i + n - 1)
+        if (line(i, "# Firstmate instruction inbox") &&
+            (previous_section == "# Rules" || previous_section == "# Waiting") &&
+            plain[i + 1] && index(text[i + 1], "Firstmate steers you through durable message files in ") == 1 &&
+            line(i + 2, "When a terminal message says one is waiting, or at a natural checkpoint when you are unsure, handle its `*.msg` files in numeric order by the receipt steps in the Current worker role contract; an empty or absent inbox needs no action.")) {
+          remove(i, i + 2)
+          if (line(i + 3, "Do not poll or list the inbox while waiting; a waiting instruction rings.")) drop[i + 3] = 1
+        }
+        if (section == "# Definition of done") {
+          n = block(i, "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
+            "\nIn Claude Code, start every drive/wait call (`no-mistakes axi run` or `no-mistakes axi respond`) with the Bash tool\047s `run_in_background`, including reattachment calls. End your turn and read its return on the exit wake." \
+            "\nDo not poll the background task, re-issue a blocking wait, or start another drive while it runs." \
+            "\nFor harnesses other than Claude Code:")
+          if (n) {
+            m = block(i + n, "Use one foreground drive call at a time. When starting `no-mistakes axi run`, set `--wait` (default 8m) below your command limit." \
+              "\nDo not substitute a timer for the drive.")
+            if (!m) m = line(i + n, "Always background the drive call, including reattachments, and read its return when it finishes.")
+            if (m) {
+              text[i + 1] = "Make every drive call as your `# Pipeline drive calls` instructions say."
+              remove(i + 2, i + n + m - 1)
+            }
+          }
+          if (index(text[i], "When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - run `no-mistakes daemon status` and `no-mistakes axi status` once each. If rule 7 confirms daemon failure, report it and stop.") == 1)
+            legacy_drive_recovery = 1
+        }
       }
-      for (j = 1; j <= NR; j++) if (!(j in drop)) print text[j]
+      if (legacy_daemon_from && !(pipeline && legacy_drive_recovery)) remove(legacy_daemon_from, legacy_daemon_to)
+      for (i = 1; i <= NR; i++) if (!(i in drop)) print text[i]
     }
-  ' "$1"
-}
+  '
+)
 
 fm_control_rotation_terminal() {  # <status-file>
   case "$(status_line_verb "$(last_status_line "$1")")" in

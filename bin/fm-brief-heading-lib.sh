@@ -11,7 +11,7 @@
 # the next unfenced heading at the same or a higher level; present mode reports
 # whether the heading exists. Unfenced mode prints only non-fenced lines, so
 # verbatim source quotes cannot supply machine-readable delivery fields.
-fm_brief_heading_parse() {  # <file|-> <heading> <body|present|unfenced>
+fm_brief_heading_parse() {  # <file|-> <heading> <body|present|unfenced|tagged>
   local file=$1 heading=$2 mode=$3 input=$1
   if [ "$file" = - ]; then
     input=/dev/stdin
@@ -50,6 +50,10 @@ fm_brief_heading_parse() {  # <file|-> <heading> <body|present|unfenced>
         }
       }
 
+      if (mode == "tagged") {
+        print (was_fenced || is_fence ? "-" : "+") line
+        next
+      }
       if (mode == "unfenced") {
         if (!was_fenced && !is_fence) print line
         next

@@ -843,7 +843,7 @@ test_ship_and_scout_teach_validation_round_pause() {
     assert_grep '{job and completion condition}` once per hold, not per poll or retry' "$brief" \
       "$kind brief did not limit the declaration to one per wait"
     # shellcheck disable=SC2016 # Literal backticks in generated brief text.
-    assert_grep 'Hold the wait as your `# Waiting` instructions say.' "$brief" \
+    assert_grep 'For non-pipeline waits, follow `# Waiting`.' "$brief" \
       "$kind brief did not defer how a wait is held to the launch"
   done
   pass "fm-brief.sh: ship and scout scaffolds declare a validation-round pause once, then hold it"

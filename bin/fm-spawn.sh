@@ -1976,6 +1976,10 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   BRIEF="$DATA/$ID/launch-brief.md"
   BRIEF_TMP="$DATA/$ID/.launch-brief.md.${BASHPID:-$$}"
   SELF_REPO_ROOT=
+  PIPELINE_WORKER=0
+  if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
+    PIPELINE_WORKER=1
+  fi
   if fm_role_self_repo "$PROJ_ABS" "$FM_ROOT"; then
     SELF_REPO_ROOT=$FM_ROOT
   fi
@@ -1983,12 +1987,12 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
     fm_brief_worker_role "$STATE" "$ID" "$SELF_REPO_ROOT" &&
       printf '\nBrowser tools (%s): %s\n\n' "$HARNESS" "$BROWSER_MCP_INSTRUCTION" &&
       fm_worker_wait_block "$HARNESS" &&
-      if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
+      if [ "$PIPELINE_WORKER" = 1 ]; then
         printf '\n' && fm_worker_drive_block "$HARNESS"
       fi &&
       printf '\n' &&
-      fm_control_latest_rotation_pointer "$SOURCE_BRIEF" &&
-      if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
+      fm_control_render_brief "$SOURCE_BRIEF" "$STATE" "$ID" "$PIPELINE_WORKER" &&
+      if [ "$PIPELINE_WORKER" = 1 ]; then
         fm_brief_intent_overlay "$CAPTAIN_INTENT"
       fi
   } >"$BRIEF_TMP" || {
