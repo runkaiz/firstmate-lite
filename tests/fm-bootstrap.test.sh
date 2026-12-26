@@ -288,7 +288,10 @@ test_bootstrap_checks_perl_modules() {
   run_perl_bootstrap() {
     FM_HOME="$home" FM_ROOT_OVERRIDE="$home" FM_BOOTSTRAP_DETECT_ONLY=1 "$ROOT/bin/fm-bootstrap.sh"
   }
-  out=$(fm_test_minimal_perl "$dir/minimal" && PATH="$fakebin:$BASE_PATH" run_perl_bootstrap)
+  out=$(
+    export PATH="$fakebin:$BASE_PATH"
+    fm_test_minimal_perl "$dir/minimal" && run_perl_bootstrap
+  ) || fail "the minimal Perl fixture or bootstrap failed: $out"
   [ -z "$out" ] || fail "a Perl without JSON::PP and File::Find was reported: $out"
 
   mkdir -p "$dir/blocked/Digest" "$dir/blocked/Time"
@@ -309,9 +312,50 @@ test_bootstrap_checks_perl_modules() {
   done
   rm -f "$dir/no-perl/perl"
   out=$(PATH="$fakebin:$dir/no-perl" run_perl_bootstrap 2>/dev/null)
-  assert_contains "$out" 'MISSING: perl (install: ' "an absent perl must be reported"
-  assert_not_contains "$out" 'MISSING: perl modules' "an absent perl must be reported once"
+  assert_equals "MISSING: perl (use the platform's package manager to install Perl)" "$out" \
+    "an absent Perl must be reported once with installation guidance"
   pass "bootstrap names missing Perl modules with their interpreter and accepts a minimal Perl"
+}
+
+test_bootstrap_checks_perl_before_task_records() {
+  local dir="$TMP_ROOT/perl-preflight" home fakebin interpreter suffix out
+  home="$dir/home"
+  mkdir -p "$home/config" "$home/state" "$home/data" "$dir/blocked"
+  printf 'die "blocked\n";\n' > "$dir/blocked/Cwd.pm"
+  printf '%s\n' '- local [local-only] - fixture' > "$home/data/projects.md"
+  fakebin=$(make_fake_toolchain "$dir")
+  interpreter=$(PATH="$fakebin:$BASE_PATH" command -v perl) || fail "fixture Perl is missing"
+
+  for suffix in meta backlog-close; do
+    printf 'kind=ship\nmode=local-only\n' > "$home/state/sample.$suffix"
+    out=$(PATH="$fakebin:$BASE_PATH" PERL5LIB="$dir/blocked" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
+      FM_BOOTSTRAP_DETECT_ONLY=0 FM_BOOTSTRAP_NETWORK=skip "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
+      || fail "bootstrap failed before reporting missing Cwd for $suffix: $out"
+    assert_contains "$out" 'MISSING: perl modules Cwd' "missing Cwd was not reported for $suffix"
+    assert_contains "$out" "(interpreter: $interpreter;" "the Perl diagnostic for $suffix omitted the interpreter"
+    assert_equals 1 "$(printf '%s\n' "$out" | wc -l | tr -d '[:space:]')" \
+      "bootstrap must report the missing module once before checking $suffix"
+    assert_absent "$home/config/startup-memory-budget" "bootstrap mutated setup without Cwd"
+    [ -f "$home/state/sample.$suffix" ] || fail "bootstrap removed the $suffix record without Cwd"
+    rm "$home/state/sample.$suffix"
+  done
+
+  out=$(PATH="$fakebin:$BASE_PATH" PERL5LIB="$dir/blocked" FM_HOME="$home" FM_ROOT_OVERRIDE="$home" \
+    FM_BOOTSTRAP_DETECT_ONLY=1 FM_BOOTSTRAP_NETWORK=only "$ROOT/bin/fm-bootstrap.sh" 2>&1) \
+    || fail "network-only bootstrap failed with Cwd blocked: $out"
+  [ -z "$out" ] || fail "network-only bootstrap reported a local preflight problem: $out"
+  pass "Perl preflight precedes worker and pending-close checks and stays local"
+}
+
+test_bootstrap_refuses_to_install_perl() {
+  local dir="$TMP_ROOT/perl-install" fakebin out status=0
+  fakebin=$(fm_fakebin "$dir")
+  printf '#!/usr/bin/env bash\nprintf "brew was invoked\\n"\n' > "$fakebin/brew"
+  chmod +x "$fakebin/brew"
+  out=$(PATH="$fakebin:$BASE_PATH" "$ROOT/bin/fm-bootstrap.sh" install perl 2>&1) || status=$?
+  assert_equals 1 "$status" "bootstrap accepted Perl as an installer target"
+  assert_equals 'error: unknown tool perl' "$out" "bootstrap did not refuse Perl before calling the package manager"
+  pass "bootstrap refuses the Perl installer target"
 }
 
 test_bootstrap_requires_only_selected_workflow_tools() {
@@ -1064,6 +1108,8 @@ ROWS
 
 test_bootstrap_reporting
 test_bootstrap_checks_perl_modules
+test_bootstrap_checks_perl_before_task_records
+test_bootstrap_refuses_to_install_perl
 test_bootstrap_requires_only_selected_workflow_tools
 test_no_mistakes_min_version
 test_tasks_axi_min_version

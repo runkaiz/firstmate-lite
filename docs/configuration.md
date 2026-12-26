@@ -932,7 +932,9 @@ An unknown or removed resolved backend emits `BACKEND_INVALID` and blocks dispat
 Compatibility checks apply when the corresponding workflow above is selected.
 
 - A missing native queue or Python runtime reports `MISSING: native queue`; automatic lifecycle mutation stays refused, while a manual-backend home keeps its backlog hand-edited.
-- A Perl without a module the scripts load reports `MISSING: perl modules <names>` with the interpreter's path; `JSON::PP` and `File::Find` are not needed, so a minimal system Perl is enough.
+- If Perl is missing, bootstrap reports `MISSING: perl` and directs you to your platform's package manager.
+- Before reading task records, local bootstrap checks the Perl modules it uses and reports `MISSING: perl modules <names>` with the interpreter's path if any are unavailable.
+- A minimal system Perl can pass without `JSON::PP` or `File::Find`.
 - An absent or too-old `quota-axi` reports `MISSING: quota-axi (install: npm install -g quota-axi)`; firstmate cannot resolve a profile array without a compatible binary.
 
 **Checkout diagnostics**
