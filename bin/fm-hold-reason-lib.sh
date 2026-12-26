@@ -28,8 +28,7 @@ fm_hold_reason_decode_stream() {
   case "${1:-toon}" in
     markdown) fm_hold_reason_decode_markdown ;;
     json) fm_hold_reason_decode_json ;;
-    toon) fm_hold_reason_decode_toon ;;
-    *) printf 'fm_hold_reason_decode_stream: unknown format %s\n' "$1" >&2; return 2 ;;
+    *) fm_hold_reason_decode_toon ;;
   esac
 }
 
@@ -53,8 +52,12 @@ fm_hold_reason_decode_markdown() {
       $bytes =~ s/(["\\\x00-\x1f])/$short{$1} \/\/ sprintf("\\u%04x", ord $1)/ge;
       return "\"$bytes\"";
     }
+    my $space = qr/
+      \s | \xc2[\x85\xa0] | \xe1\x9a\x80 |
+      \xe2\x80[\x80-\x8a\xa8\xa9\xaf] | \xe2\x81\x9f | \xe3\x80\x80
+    /ax;
     while (my $line = <STDIN>) {
-      $line =~ s{^([-*] .*\(hold:\s*)(fm-hold-v1:[A-Za-z0-9+/]*={0,2})(\).*)$}
+      $line =~ s{^([-*] .*\(hold:$space*)(fm-hold-v1:[A-Za-z0-9+/]*={0,2})(\).*)$}
         {$1 . decode_field($2) . $3}ae;
       print $line;
     }

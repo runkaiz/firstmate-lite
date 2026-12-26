@@ -3538,7 +3538,7 @@ retain_row_with_body() {  # <home> <id> <body>
 }
 
 test_retained_body_keeps_its_utf8_bytes() {
-  local home accented wide narrow_id wide_id stored
+  local home accented wide narrow_id wide_id stored utf8_locale bare_body
   home=$(make_home retain-utf8)
   # Built from escapes so this file stays ASCII and the intended bytes are
   # explicit: U+00E9 is the latin-1-representable case, U+2014 the wider one.
@@ -3560,10 +3560,16 @@ test_retained_body_keeps_its_utf8_bytes() {
 
   # A body carrying a character above U+00FF keeps its bytes and stays quiet.
   wide_id=sample-utf8-wide
-  retain_row_with_body "$home" "$wide_id" "Serve it $wide black, no sugar."
+  utf8_locale=$(locale -a | awk 'tolower($0) ~ /^(c|en_us)\.utf-?8$/ { print; exit }')
+  if [ -n "$utf8_locale" ]; then
+    local LC_ALL="$utf8_locale"
+    export LC_ALL
+  fi
+  bare_body="Serve it $wide black, no sugar."$'\xe2\x80\x83'
+  retain_row_with_body "$home" "$wide_id" "$bare_body"
   stored="$home/data/$wide_id/notes.md"
-  LC_ALL=C grep -qF "$wide" "$stored" \
-    || fail "the retained body lost the UTF-8 bytes of a character above U+00FF"
+  LC_ALL=C grep -qxF "$bare_body" "$stored" \
+    || fail "the retained bare body lost UTF-8 bytes, including trailing Unicode whitespace"
   assert_no_grep "Wide character" "$home/$wide_id.err" \
     "cleanup warned about a wide character instead of writing raw bytes"
 

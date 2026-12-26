@@ -527,94 +527,112 @@ fm_git_worktree_archive_scout_head() { # <copy> <task-data> <head> <base>
 # be listed or read, so an uninspectable leftover is never treated as absent.
 # A recorded manifest is compared with a later run's, so its bytes are a stored
 # format: fields, escapes and byte order may not change.
-FM_GIT_WORKTREE_WALK_PY='
-import hashlib, os, re, stat, sys
+fm_git_worktree_walk() { # <manifest|budget> <path>...
+  local operation=$1
+  shift
+  printf '%s\0' "$@" | node -e '
+    const fs = require("node:fs");
+    const { createHash } = require("node:crypto");
+    const slash = Buffer.from("/");
+    const join = (parent, name) => Buffer.concat([
+      parent, parent[parent.length - 1] === 0x2f ? Buffer.alloc(0) : slash, name,
+    ]);
+    const bytes = (text) => Buffer.from(text, "latin1");
+    const lstat = (path) => fs.lstatSync(path, { bigint: true });
 
+    function* walk(root, info) {
+      const pending = [[root, info]];
+      while (pending.length) {
+        const [path, known] = pending.pop();
+        const entry = known ?? lstat(path);
+        yield [path, entry];
+        if (entry.isDirectory()) {
+          for (const name of fs.readdirSync(path, { encoding: "buffer" })) {
+            pending.push([join(path, name), null]);
+          }
+        }
+      }
+    }
 
-def refuse(message):
-    sys.stderr.buffer.write(message + b"\n")
-    sys.exit(1)
+    function escape(value) {
+      return value.toString("latin1").replace(/[\x00-\x1f\\]/g,
+        (char) => "\\x" + char.charCodeAt(0).toString(16).padStart(2, "0"));
+    }
 
+    function kind(path, info, block) {
+      if (info.isSymbolicLink()) return "l:" + escape(fs.readlinkSync(path, { encoding: "buffer" }));
+      if (info.isDirectory()) return "d";
+      if (!info.isFile()) return "o";
+      const hash = createHash("sha256");
+      const fd = fs.openSync(path, "r");
+      try {
+        for (let count; (count = fs.readSync(fd, block)) > 0;) {
+          hash.update(block.subarray(0, count));
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+      return "f:" + info.size + ":" + hash.digest("hex");
+    }
 
-def walk(root):
-    """Yield (path, lstat) for root and everything below it."""
-    pending = [root]
-    while pending:
-        path = pending.pop()
-        info = os.lstat(path)
-        yield path, info
-        if stat.S_ISDIR(info.st_mode):
-            pending.extend(os.path.join(path, name) for name in os.listdir(path))
+    function manifest(root) {
+      const block = Buffer.alloc(1 << 20);
+      const lines = [];
+      for (const [path, info] of walk(root)) {
+        const name = "." + escape(path.subarray(root.length));
+        lines.push([name, info.ino, info.mode, kind(path, info, block)].join("\t"));
+      }
+      process.stdout.write(bytes(lines.sort().join("\n") + "\n"));
+    }
 
+    function budget(copy, preserved, names) {
+      const sizes = new Map();
+      for (const name of names) {
+        let path = join(copy, bytes(name));
+        let rootInfo;
+        try {
+          rootInfo = lstat(path);
+        } catch (error) {
+          if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+          path = join(preserved, bytes(name));
+        }
+        let size = 0n;
+        for (const [, info] of walk(path, rootInfo)) {
+          size += info.size > 4096n ? info.size : 4096n;
+        }
+        sizes.set(name, size);
+      }
+      const total = [...sizes.values()].reduce((sum, size) => sum + size, 0n);
+      if (total <= 64n * 1024n * 1024n) return;
+      const largest = [...sizes].sort(([a, aSize], [b, bSize]) => {
+        if (aSize !== bSize) return aSize > bSize ? -1 : 1;
+        return Buffer.compare(bytes(a), bytes(b));
+      }).slice(0, 5);
+      process.stderr.write("REFUSED: untracked preservation exceeds 64 MiB (" + total
+        + " estimated bytes); nothing moved. Largest paths:\n");
+      for (const [name, size] of largest) {
+        process.stderr.write(bytes("  " + size + " bytes  " + name + "\n"));
+      }
+      process.exitCode = 1;
+    }
 
-def run(main):
-    try:
-        main([os.fsencode(argument) for argument in sys.argv[1:]])
-    except OSError as error:
-        name = error.filename if error.filename is not None else b"leftover"
-        refuse(b"cannot inspect " + os.fsencode(name) + b": " + os.fsencode(error.strerror or str(error)))
-'
+    const args = fs.readFileSync(0).toString("latin1").slice(0, -1).split("\0");
+    try {
+      if (process.argv[1] === "manifest") manifest(bytes(args[0]));
+      else budget(bytes(args[0]), bytes(args[1]), args.slice(2));
+    } catch (error) {
+      console.error("cannot inspect leftover: " + error.message);
+      process.exitCode = 1;
+    }
+  ' -- "$operation"
+}
 
 fm_git_worktree_manifest() { # <path> - sorted custody manifest; unreadable entries fail
-  python3 -I -c "$FM_GIT_WORKTREE_WALK_PY"'
-def escape(value):
-    return re.sub(rb"[\x00-\x1f\\]", lambda match: b"\\x%02x" % match.group()[0], value)
-
-
-def kind(path, info):
-    if stat.S_ISLNK(info.st_mode):
-        return b"l:" + escape(os.readlink(path))
-    if stat.S_ISDIR(info.st_mode):
-        return b"d"
-    if not stat.S_ISREG(info.st_mode):
-        return b"o"
-    digest = hashlib.sha256()
-    with open(path, "rb") as source:
-        for block in iter(lambda: source.read(1 << 20), b""):
-            digest.update(block)
-    return b"f:%d:%s" % (info.st_size, digest.hexdigest().encode())
-
-
-def main(arguments):
-    root = arguments[0]
-    lines = [
-        b"\t".join((escape(b"." + path[len(root):]), b"%d" % info.st_ino, b"%d" % info.st_mode, kind(path, info)))
-        for path, info in walk(root)
-    ]
-    sys.stdout.buffer.write(b"".join(line + b"\n" for line in sorted(lines)))
-
-
-run(main)
-' "$1"
+  fm_git_worktree_walk manifest "$1"
 }
 
 fm_git_worktree_preservation_budget() { # <copy> <preserved-files> <relative-path>...
-  python3 -I -c "$FM_GIT_WORKTREE_WALK_PY"'
-LIMIT = 64 * 1024 * 1024
-
-
-def main(arguments):
-    copy, preserved = arguments[:2]
-    sizes = {}
-    for relative in arguments[2:]:
-        path = copy + b"/" + relative
-        try:
-            os.lstat(path)
-        except (FileNotFoundError, NotADirectoryError):
-            path = preserved + b"/" + relative
-        # Charge at least one block per entry, including empty files.
-        sizes[relative] = sum(max(info.st_size, 4096) for _, info in walk(path))
-    total = sum(sizes.values())
-    if total <= LIMIT:
-        return
-    largest = sorted(sizes, key=lambda name: (-sizes[name], name))[:5]
-    refuse(b"\n".join(
-        [b"REFUSED: untracked preservation exceeds 64 MiB (%d estimated bytes); nothing moved. Largest paths:" % total]
-        + [b"  %d bytes  %s" % (sizes[name], name) for name in largest]))
-
-
-run(main)
-' "$@"
+  fm_git_worktree_walk budget "$@"
 }
 
 fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - caller proved identity, landing, quiescence
@@ -734,8 +752,8 @@ fm_git_worktree_preserve() { # <copy> <preservation-root> <relative-path>... - c
     preserve_paths+=("$rel")
   done
   if [ "${#preserve_paths[@]}" -gt 0 ]; then
-    command -v python3 >/dev/null 2>&1 || {
-      fm_git_worktree_error 'preserving leftovers requires python3; nothing moved'; return 1
+    command -v node >/dev/null 2>&1 || {
+      fm_git_worktree_error 'preserving leftovers requires node; nothing moved'; return 1
     }
     if [ "$adds_preservation" = 1 ] && ! fm_git_worktree_preservation_budget "$copy" "$root/files" "${preserve_paths[@]}"; then
       return 1

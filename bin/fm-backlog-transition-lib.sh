@@ -599,7 +599,7 @@ fm_backlog_retain() {  # <data-dir> <id> [flag...]
       return "$command_status"
     fi
     # The leading quote selects a JSON-encoded string; anything else is bare text.
-    body=$(printf '%s\n' "$out" | sed -n 's/^  body: //p' | head -1 | sed 's/[[:space:]]*$//')
+    body=$(printf '%s\n' "$out" | sed -n 's/^  body: //p' | head -1 | LC_ALL=C sed 's/[[:space:]]*$//')
     case "$body" in
       \"*)
         body=$(printf '%s' "$body" | fm_queue_json_string_decode) || {

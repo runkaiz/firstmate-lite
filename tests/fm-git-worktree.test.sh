@@ -17,7 +17,7 @@ file_kind() {  # <path> <size>
   printf 'f:%s:%s' "$2" "$(perl -MDigest::SHA -e 'print Digest::SHA->new(256)->addfile(*STDIN)->hexdigest' < "$1")"
 }
 test_preservation_manifest_bytes() {
-  local dir="$TMP_ROOT/manifest" name inode
+  local dir="$TMP_ROOT/manifest" name inode raw_path
   mkdir -p "$dir/sub dir/empty"
   printf 'hi' > "$dir/plain"
   chmod 4751 "$dir/plain"
@@ -49,8 +49,15 @@ test_preservation_manifest_bytes() {
       manifest_row "$dir/"$'bad\xff' $'./bad\xff' "$(file_kind "$dir/zero" 0)"
     fi
   } | LC_ALL=C sort > "$TMP_ROOT/manifest.want"
-  fm_git_worktree_manifest "$dir" > "$TMP_ROOT/manifest.got" || fail 'manifest failed'
+  PATH="$TMP_ROOT/node-only" fm_git_worktree_manifest "$dir" > "$TMP_ROOT/manifest.got" \
+    || fail 'manifest failed with only node on PATH'
   cmp "$TMP_ROOT/manifest.want" "$TMP_ROOT/manifest.got" || fail 'manifest bytes changed'
+  raw_path="$dir/"$'bad\xff'
+  if [ -f "$raw_path" ]; then
+    manifest_row "$raw_path" . "$(file_kind "$raw_path" 0)" > "$TMP_ROOT/manifest.want.raw"
+    fm_git_worktree_manifest "$raw_path" > "$TMP_ROOT/manifest.got" || fail 'manifest failed for an invalid UTF-8 root'
+    cmp "$TMP_ROOT/manifest.want.raw" "$TMP_ROOT/manifest.got" || fail 'manifest changed the invalid UTF-8 root'
+  fi
   for name in plain linkdir dangling; do
     case "$name" in plain) inode=$(file_kind "$dir/plain" 2) ;; linkdir) inode='l:sub dir' ;; *) inode='l:gone\x5c\x0a' ;; esac
     assert_equals "$(manifest_row "$dir/$name" . "$inode")" "$(fm_git_worktree_manifest "$dir/$name")" \
@@ -85,7 +92,8 @@ test_preservation_refuses_uninspectable_entries() {
   chmod 755 "$dir/copy/keep/locked"
   chmod 000 "$dir/copy/keep/locked/file"
   if out=$(fm_git_worktree_manifest "$dir/copy/keep" 2>&1); then fail 'an unreadable file passed the manifest'; fi
-  assert_contains "$out" "$dir/copy/keep/locked/file: Permission denied" 'refusal did not name the unreadable file'
+  assert_contains "$out" 'EACCES' 'refusal did not report a permission error'
+  assert_contains "$out" "$dir/copy/keep/locked/file" 'refusal did not name the unreadable file'
   # End to end: the refusal must leave the leftover where it is.
   make_case unreadable-preserve
   allocate unreadable-preserve || fail 'unreadable fixture allocation failed'
@@ -105,7 +113,8 @@ test_preservation_budget_limits() {
   mkdir -p "$copy/many" "$kept"
   truncate_to() { perl -e 'open my $f, ">", $ARGV[0] or die $!; truncate($f, $ARGV[1]) or die $!' "$1" "$2"; }
   truncate_to "$copy/limit" $((64 * 1024 * 1024))
-  out=$(fm_git_worktree_preservation_budget "$copy" "$kept" limit 2>&1) || fail "exactly 64 MiB was refused: $out"
+  out=$(PATH="$TMP_ROOT/node-only" fm_git_worktree_preservation_budget "$copy" "$kept" limit 2>&1) \
+    || fail "exactly 64 MiB was refused with only node on PATH: $out"
   [ -z "$out" ] || fail "an accepted budget printed: $out"
   # One empty file more is one 4096-byte block over.
   : > "$copy/empty"
@@ -173,6 +182,8 @@ write_native_meta() {  # <meta> <id> <kind>
     'spawn_gen=s1792922400.123.456' 'allocator=git'
 }
 
+mkdir "$TMP_ROOT/node-only"
+ln -s "$(command -v node)" "$TMP_ROOT/node-only/node"
 test_preservation_manifest_bytes
 test_preservation_refuses_uninspectable_entries
 test_preservation_budget_limits

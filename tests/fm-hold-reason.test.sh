@@ -88,7 +88,21 @@ test_manual_markdown_needs_no_python() {
   out=$(markdown_row 'fm-hold-v1:Y2Fmw6k=' | PATH="$bin" fm_hold_reason_decode_stream markdown) \
     || fail "the manual decoder needed more than perl"
   assert_equals "$(markdown_row '"café"')" "$out" "the manual decoder lost the reason"
+  printf -- '- [ ] call - \xff (hold:\xc2\xa0\xe2\x80\x83fm-hold-v1:YQ==) \xfe\n* other (hold:\xe3\x80\x80fm-hold-v1:Yg==)' \
+    | PATH="$bin" fm_hold_reason_decode_stream markdown > "$TMP_ROOT/manual.got" \
+    || fail "the manual decoder rejected Unicode whitespace"
+  printf -- '- [ ] call - \xff (hold:\xc2\xa0\xe2\x80\x83"a") \xfe\n* other (hold:\xe3\x80\x80"b")' \
+    > "$TMP_ROOT/manual.want"
+  cmp -s "$TMP_ROOT/manual.want" "$TMP_ROOT/manual.got" || fail "the manual decoder changed neighboring bytes or missed a reason"
   pass "hand-kept Markdown decodes with only perl on PATH"
+}
+
+test_unknown_format_uses_toon() {
+  assert_equals "$(toon_table '"a"')" "$(toon_table 'fm-hold-v1:YQ==' | fm_hold_reason_decode_stream old-format)" \
+    "an unrecognized format must decode a TOON table"
+  assert_equals "$(toon_task '"a"')" "$(toon_task 'fm-hold-v1:YQ==' | fm_hold_reason_decode_stream old-format)" \
+    "an unrecognized format must decode a TOON task"
+  pass "unrecognized format names keep the TOON fallback"
 }
 
 test_shown_strings_decode_to_exact_bytes() {
@@ -111,4 +125,5 @@ test_marked_reasons_decode
 test_undecodable_reasons_keep_their_stored_text
 test_streams_pass_other_bytes_through
 test_manual_markdown_needs_no_python
+test_unknown_format_uses_toon
 test_shown_strings_decode_to_exact_bytes

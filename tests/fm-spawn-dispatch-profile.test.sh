@@ -980,7 +980,7 @@ test_pi_exclude_tools_worker_registry_reports() {
       for scenario in matched unmatched unverified; do
         id="excl-registry-${harness}-${kindflag#--}-${scenario}"
         case_name=$id
-        [ "$scenario" != unmatched ] || case_name="josé-$id"
+        [ "$scenario" != unmatched ] || case_name="josé-"$'\xef\xbf\xbd'"-$id"
         rec=$(make_spawn_case "$case_name" "$harness" "$id")
         read_case_record "$rec"
         case "$scenario" in
@@ -1340,14 +1340,16 @@ PYTHON
 }
 
 test_browser_mcp_attaches_to_supported_launches() {
-  local harness kind rec id out
+  local harness kind rec id out pinned invalid
+  pinned="pinned \"café\" config's-"$'\xef\xbf\xbd'
+  invalid=pinned-$'\xff'
   for harness in claude codex; do
     for kind in ship scout; do
       id="browser-$harness-$kind"
       rec=$(make_spawn_case "$id" "$harness" "$id")
       read_case_record "$rec"
-      mv "$HOME_DIR/config" "$HOME_DIR/pinned \"café\" config's"
-      ln -s "pinned \"café\" config's" "$HOME_DIR/config"
+      mv "$HOME_DIR/config" "$HOME_DIR/$pinned"
+      ln -s "$pinned" "$HOME_DIR/config"
       write_browser_mcp_pins "$HOME_DIR"
       if [ "$kind" = scout ]; then
         out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
@@ -1366,6 +1368,18 @@ test_browser_mcp_attaches_to_supported_launches() {
       fi
       assert_contains "$out" 'not the pinned chrome_sha256' 'relaunch must recheck the pins'
       [ ! -s "$LAUNCH_LOG" ] || fail 'invalid pins still launched a replacement'
+      write_browser_mcp_pins "$HOME_DIR"
+      if mv "$HOME_DIR/$pinned" "$HOME_DIR/$invalid" 2>/dev/null; then
+        rm "$HOME_DIR/config"
+        ln -s "$invalid" "$HOME_DIR/config"
+        if out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch); then
+          fail "$harness $kind relaunch accepted a malformed UTF-8 path"
+        fi
+        assert_contains "$out" 'cannot quote text that is not valid UTF-8' 'relaunch must refuse malformed path bytes'
+        [ ! -s "$LAUNCH_LOG" ] || fail 'a malformed path still launched a replacement'
+      else
+        echo "skip: filesystem refused a malformed UTF-8 path for $harness $kind"
+      fi
       pass "$harness $kind launch and relaunch attach the pinned browser server"
     done
   done

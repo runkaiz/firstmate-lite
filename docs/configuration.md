@@ -926,7 +926,6 @@ An unknown or removed resolved backend emits `BACKEND_INVALID` and blocks dispat
 **Feature-specific requirements**
 
 - When `config/crew-dispatch.json` exists, bootstrap also requires `jq` for dispatch profile validation.
-- Preserving leftovers during cleanup needs Python 3 on every home, including a manual-backlog one; without it cleanup refuses and moves nothing.
 
 **Missing-tool diagnostics**
 

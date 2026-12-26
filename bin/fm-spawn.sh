@@ -1377,14 +1377,17 @@ shell_quote() {
 # TypeScript literal. Text that is not valid UTF-8 has no faithful JSON form, so
 # it is refused rather than launched with a different path.
 json_quote() {  # <text>
-  node -e '
-    const text = process.argv[1];
-    if (text.includes("\ufffd")) {
-      console.error("error: cannot quote text that is not valid UTF-8: " + text);
+  printf '%s' "$1" | node -e '
+    const bytes = require("node:fs").readFileSync(0);
+    let text;
+    try {
+      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      console.error("error: cannot quote text that is not valid UTF-8");
       process.exit(1);
     }
     process.stdout.write(JSON.stringify(text).replace(/\x7f/g, "\\u007f"));
-  ' -- "$1"
+  '
 }
 
 resolve_pi_executable() {
