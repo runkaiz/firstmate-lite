@@ -48,10 +48,11 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 The `hold` subcommand is the mandatory captain-hold creation path.
 It works in this order:
 
-1. It uses an existing task, or creates one when nothing exists to hold.
-2. It records the task's UTC hold-set timestamp as the leading line of the task body.
-3. When `--origin` is supplied, it checks the report origin and existing inventory before changing the task.
-   A move names both origins and their inventories on stderr before replacing the association.
+1. When `--origin` is supplied, it checks the report origin and existing inventory before changing the task.
+   A move is refused while the source's attested inventory names the task, including by a legacy key.
+   An allowed move names both origins and their inventories on stderr before replacing the association.
+2. It uses an existing task, or creates one when nothing exists to hold.
+3. It records the task's UTC hold-set timestamp as the leading line of the task body.
 4. It invokes the native queue's hold operation.
 5. It verifies the hold and timestamp.
 
@@ -106,7 +107,7 @@ The report's inventory survives teardown and supports later verification and com
 
 `complete` accepts `--none` as an explicit semantic inventory result.
 `--none` is refused while the origin still has a lifecycle-open keyed status decision.
-Before recording completion, `complete` verifies every listed task against the native queue.
+Before recording completion, `complete` verifies every listed task against the native queue and reports any active, origin-linked captain hold omitted from the inventory.
 The origin is never its own inventory entry, so a hold that failed cannot be vouched for by the origin row.
 For a historical inventory that names its own origin, hold a separate captain task with `--origin`, replace only the invalid entry in the final `decision_keys=` line of the origin metadata with that task id while preserving all other entries, and re-run `complete`.
 An entry whose recorded origin differs from the one being completed is refused, naming both origins and the inventory recorded for each.
@@ -123,7 +124,7 @@ The [underway reconciliation helper](../bin/fm-reconcile-underway.sh) also uses 
 `verify` checks three things:
 
 - The recorded attestation exists.
-- Every recorded inventory entry still passes the [completion inventory checks](#recording-a-reviewed-inventory-complete).
+- The inventory still passes the [completion inventory checks](#recording-a-reviewed-inventory-complete).
 - No keyed status decision opened after the last `complete`.
 
 A keyed status decision opened after the last `complete` makes `verify` fail, and re-running `complete` is the repair.

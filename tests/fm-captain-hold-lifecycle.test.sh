@@ -799,8 +799,14 @@ test_visual_review_uses_shared_completion_owner() {
   run_captain "$home" hold sample-layout-call --title "Choose the sample layout" \
     --reason "captain layout choice pending" --repo sample --origin "$id" >/dev/null \
     || fail "post-teardown visual review could not use the shared hold owner"
+  if run_captain "$home" verify "$id" >/dev/null 2> "$home/visual-verify.err"; then
+    fail "a report-sidecar attestation hid a newly held call"
+  fi
+  assert_grep 'inventory omits held tasks: sample-layout-call' "$home/visual-verify.err" \
+    "report-sidecar verification did not report the held id"
   run_captain "$home" complete "$id" sample-layout-call >/dev/null \
     || fail "post-teardown visual review could not use the shared completion owner"
+  run_captain "$home" verify "$id" >/dev/null || fail "the updated report-sidecar inventory did not verify"
   json=$(run_bearings "$home") || fail "Bearings failed after the ended visual review"
   printf '%s' "$json" | jq -e '
     .decisions_open | any(.id == "sample-layout-call" and .verb == "captain-hold")
@@ -827,6 +833,28 @@ The recommendation is informational and needs no captain action.
 EOF
   run_captain "$home" complete "$id" --none >/dev/null \
     || fail "explicit no-call inventory failed"
+  run_captain "$home" hold sample-late-call --title "Late review call" --reason "Choose" --origin "$id" >/dev/null \
+    || fail "could not register a call after the empty attestation"
+  if run_captain "$home" verify "$id" >/dev/null 2> "$home/omitted-verify.err"; then
+    fail "a live empty attestation hid a newly held call"
+  fi
+  assert_grep 'inventory omits held tasks: sample-late-call' "$home/omitted-verify.err" \
+    "verification did not report the held id"
+  if run_captain "$home" complete "$id" --none >/dev/null 2> "$home/omitted-complete.err"; then
+    fail "complete accepted an inventory that omitted a held call"
+  fi
+  assert_grep 'inventory omits held tasks: sample-late-call' "$home/omitted-complete.err" \
+    "completion did not report the held id"
+  if run_teardown "$home" "$id" >/dev/null 2> "$home/omitted-teardown.err"; then
+    fail "teardown accepted a stale attestation"
+  fi
+  assert_grep 'inventory omits held tasks: sample-late-call' "$home/omitted-teardown.err" \
+    "teardown did not report the held id"
+  printf 'Keep the current result.\n' > "$home/late-answer.txt"
+  run_captain "$home" answer sample-late-call --decision-file "$home/late-answer.txt" >/dev/null \
+    || fail "could not answer the late call"
+  run_captain "$home" complete "$id" --none >/dev/null \
+    || fail "an answered call prevented reattesting the empty inventory"
   json=$(run_bearings "$home") || fail "Bearings failed for no-call inventory"
   printf '%s' "$json" | jq -e '
     (.decisions_open | any(.id | startswith("sample-resolved-review")) | not)
@@ -1437,6 +1465,12 @@ test_legacy_identities_keep_working() {
   # A pre-collapse metadata attestation records SHORT keys; verify must resolve
   # them through the legacy composed identity.
   printf 'decisions_reviewed=1\ndecision_keys=keep-two,pick-one\n' >> "$home/state/$id.meta"
+  write_origin_meta "$home" other-legacy-review
+  if out=$(run_captain "$home" hold "$hold" --reason "Move this call" --origin other-legacy-review 2>&1); then
+    fail "hold moved a call named by a legacy attestation key"
+  fi
+  assert_contains "$out" "cannot move $hold from origin $id to other-legacy-review: its attested inventory names pick-one" \
+    "legacy-keyed move refusal did not identify the protected call"
   printf 'Use route north.\n' > "$home/route.txt"
   run_captain "$home" answer "$hold" --decision-file "$home/route.txt" >/dev/null \
     || fail "the composed identity could not be answered"
@@ -3310,7 +3344,7 @@ test_origin_is_never_its_own_inventory_entry() {
 # refuses a task held for a different origin. A hold recorded before that
 # record existed, or without --origin, still verifies and is flagged.
 test_complete_refuses_an_entry_held_for_another_origin() {
-  local home id other o out
+  local home id other o out before
   home=$(make_home origin-mismatch)
   id=sample-first-review
   other=sample-second-review
@@ -3350,16 +3384,29 @@ test_complete_refuses_an_entry_held_for_another_origin() {
   assert_grep "inventory recorded for $id: sample-own-call;" "$home/mismatch.err" \
     "the refusal does not name the id already registered for the origin"
 
-  # Moving a call between origins stays possible but is never silent.
   out=$(run_captain "$home" hold sample-own-call --reason "captain must decide" --origin "$id" 2>&1) \
     || fail "could not repeat a hold for the same origin"
   assert_equals sample-own-call "$out" "repeating a hold for the same origin reported a conflict"
-  out=$(run_captain "$home" hold sample-own-call --reason "captain must decide" --origin "$other" 2>&1) \
-    || fail "could not move a hold to another origin"
-  assert_contains "$out" "was recorded for origin $id and is being moved to $other; inventory recorded for $id: sample-own-call; inventory recorded for $other: none" \
-    "moving a hold between origins did not report both inventories"
-  assert_contains "$out" "origin-linked tasks: sample-other-call" \
-    "moving a call did not report the destination's unattested call"
+  before=$(tasks_in "$home" show sample-own-call --full)
+  if out=$(run_captain "$home" hold sample-own-call --reason "Move this call" --origin "$other" 2>&1); then
+    fail "hold moved a call named in the source attestation"
+  fi
+  assert_contains "$out" "cannot move sample-own-call from origin $id to $other: its attested inventory names sample-own-call" \
+    "move refusal did not identify the protected task and both origins"
+  assert_equals "$before" "$(tasks_in "$home" show sample-own-call --full)" "a rejected move changed the row"
+  run_captain "$home" verify "$id" >/dev/null || fail "a rejected move invalidated the source attestation"
+
+  out=$(run_captain "$home" hold sample-other-call --reason "captain must decide" --origin "$id" 2>&1) \
+    || fail "could not move an unattested hold to another origin"
+  assert_contains "$out" "was recorded for origin $other and is being moved to $id; inventory recorded for $other: none; inventory recorded for $id: sample-own-call" \
+    "moving an unattested hold did not report both inventories"
+  if out=$(run_captain "$home" verify "$id" 2>&1); then
+    fail "a nonempty attestation hid a newly linked call"
+  fi
+  assert_contains "$out" "inventory omits held tasks: sample-other-call" \
+    "verification did not report the call missing from an existing inventory"
+  run_captain "$home" complete "$id" sample-other-call >/dev/null \
+    || fail "could not update the destination inventory after an unattested move"
 
   tasks_in "$home" add sample-old-call "Call held before origins were recorded" --kind captain --repo sample >/dev/null \
     || fail "could not create the older call"
@@ -3468,12 +3515,6 @@ SH
         printf 'decisions_reviewed=1\ndecision_keys=%s\n' "$id" >> "$home/state/origin-b.meta"
         if run_captain "$home" verify origin-b > "$home/verify.out" 2> "$home/verify.err"; then
           fail "$phase $timing origin $failure failure verified an inventory for B"
-        fi
-        if [ "$phase" != new ]; then
-          run_captain "$home" complete origin-a "$id" >/dev/null \
-            || fail "$phase $timing origin $failure failure invalidated completion for A"
-          run_captain "$home" verify origin-a >/dev/null \
-            || fail "$phase $timing origin $failure failure invalidated verification for A"
         fi
       done
       run_captain "$home" hold "$id" --reason "Choose for B" --origin origin-b \

@@ -871,6 +871,8 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
   wait_for_exit "$pid" 100 || { reap "$pid"; fail "an overdue declared paused: wait never re-surfaced"; }
   grep -F 'stale: test:w1:p1 (paused' "$out" | grep -F 'awaiting external' >/dev/null \
     || fail "the overdue declared wait did not re-surface as a paused recheck: $(cat "$out")"
+  absorbed_lines "$state" 'absorbed stale (paused, awaiting external' 2 \
+    || fail "the cadence cycle did not log the recheck before exiting"
   ack_stopped_cycle "$state" || fail "could not acknowledge the paused recheck"
 
   printf 'paused [at=2]: waiting on a rate-limit reset until 2020-01-01T00:00Z\n' >> "$state/native.status"
@@ -880,6 +882,8 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
   grep -F 'declared clearing time has passed' "$out" >/dev/null \
     || fail "a passed until time did not re-surface its recheck: $(cat "$out")"
   ! grep -q '^signal:' "$out" || fail "the paused: status write itself surfaced as a signal wake: $(cat "$out")"
+  absorbed_lines "$state" 'absorbed stale (paused, declared time reached' 1 \
+    || fail "the deadline cycle did not log the recheck before exiting"
   ack_stopped_cycle "$state" || fail "could not acknowledge the until-time recheck"
 
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600

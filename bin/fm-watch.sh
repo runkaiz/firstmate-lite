@@ -463,21 +463,20 @@ recorded_windows() {
 # once past PAUSE_RESURFACE_SECS the pane wakes once per window rather than every
 # poll. An optional <scope> binds that cadence to its current declaration; callers
 # without a scoped declaration keep the timestamp body.
-# Returns without waking while either the absorb or the throttle is inside the
-# window; wake() itself exits the cycle, exactly as it does inline. An optional
+# Returns 1 while the absorb or throttle is inside the window. An optional
 # <min-age> replaces the cadence as the absorb-age gate for one call (0 lets a
 # declared `until` time that has just passed re-surface at once), while the
 # throttle keeps the cadence between repeats.
-resurface_absorbed() {  # <window> <throttle-marker> <age> <reason> [scope] [min-age]
+record_absorbed_recheck() {  # <window> <throttle-marker> <age> <reason> [scope] [min-age]
   local win=$1 throttle=$2 age=$3 reason=$4 scope=${5-} min_age=${6:-$PAUSE_RESURFACE_SECS}
   if [ -z "$scope" ] || [ ! -e "$throttle" ] \
     || [ "$(cat "$throttle" 2>/dev/null || true)" = "$scope" ]; then
-    [ "$age" -ge "$min_age" ] || return 0
-    [ "$(age_of "$throttle")" -ge "$PAUSE_RESURFACE_SECS" ] || return 0   # 999999 when no prior re-surface
+    [ "$age" -ge "$min_age" ] || return 1
+    [ "$(age_of "$throttle")" -ge "$PAUSE_RESURFACE_SECS" ] || return 1   # 999999 when no prior re-surface
   fi
   fm_wake_append stale "$win" "$reason" || exit 1
   if [ -n "$scope" ]; then printf '%s' "$scope" > "$throttle"; else date +%s > "$throttle"; fi
-  wake "$reason"
+  return 0
 }
 
 # Drop a window's write-deferral chain wherever its stale bookkeeping resets, so
@@ -568,7 +567,7 @@ stopped_finished_endpoint() {  # <task>
 # poll of a declared wait, so it must be cheap: it NEVER re-reads crew state. The re-surface age is anchored on the
 # status file mtime, not a per-hash marker, so a churny idle pane (a ticking
 # clock, a token counter) cannot keep resetting the cadence the way a hash-tied
-# timer would. The bounded re-surface itself is the shared resurface_absorbed
+# timer would. The bounded re-surface itself is the shared record_absorbed_recheck
 # above, throttled by this window's own .paused-resurfaced-<key> marker. Flags
 # the key paused in .paused-<key>, whose content names the absorb last logged, so
 # the triage log gains a line when the declaration, its state, or its recheck
@@ -580,7 +579,7 @@ stopped_finished_endpoint() {  # <task>
 # wording; a caller that reached the bounded cadence off pause tracking alone, with
 # no declaring verb left on the log, keeps the external-wait wording it always had.
 handle_paused_stale() {  # <window> <task>
-  local win=$1 task=$2 key statusf mtime age detail reason declaration last until now min_age throttle
+  local win=$1 task=$2 key statusf mtime age detail reason declaration last until now min_age throttle rechecked=0
   key=$(window_key "$win")
   throttle="$STATE/.paused-resurfaced-$key"
   [ -e "$STATE/.paused-$key" ] || : > "$STATE/.paused-$key"
@@ -615,9 +614,13 @@ handle_paused_stale() {  # <window> <task>
     detail="paused, awaiting external"
     reason="paused ${age}s, awaiting external - declared pause, rechecked on a long cadence not a wedge; confirm the wait still holds"
   fi
-  resurface_absorbed "$win" "$throttle" "$age" "stale: $win ($reason)" "$declaration" "$min_age"
+  reason="stale: $win ($reason)"
+  record_absorbed_recheck "$win" "$throttle" "$age" "$reason" "$declaration" "$min_age" && rechecked=1
   log_paused_absorb "$key" "$declaration $detail $(stat_mtime "$throttle" 2>/dev/null || true)" \
     "absorbed stale ($detail, age ${age}s): $win"
+  if [ "$rechecked" = 1 ]; then
+    wake "$reason"
+  fi
 }
 
 log_paused_absorb() {  # <window-key> <absorb-state> <message>
@@ -679,7 +682,7 @@ clear_background_wait() {  # <task>
 }
 
 handle_background_wait_stale() {  # <window> <task>
-  local win=$1 task=$2 mark="$STATE/.bgwait-$2" age now since='' missing_since='' verdict=0
+  local win=$1 task=$2 mark="$STATE/.bgwait-$2" age now since='' missing_since='' verdict=0 reason
   crew_background_wait_evidence "$STATE" "$task" >/dev/null || verdict=$?
   if [ "$verdict" -eq 2 ]; then
     clear_background_wait "$task"
@@ -694,8 +697,10 @@ handle_background_wait_stale() {  # <window> <task>
       printf '%s\n' "$since" > "$mark"
     fi
     age=$((now - since))
-    resurface_absorbed "$win" "$STATE/.bgwait-resurfaced-$task" "$age" \
-      "stale: $win (background wait ${age}s - the worker is still idle with background work running; confirm the job is still expected)"
+    reason="stale: $win (background wait ${age}s - the worker is still idle with background work running; confirm the job is still expected)"
+    if record_absorbed_recheck "$win" "$STATE/.bgwait-resurfaced-$task" "$age" "$reason"; then
+      wake "$reason"
+    fi
     return 0
   fi
   if [ -z "$missing_since" ]; then
@@ -703,7 +708,7 @@ handle_background_wait_stale() {  # <window> <task>
   elif ! awk -v elapsed="$((now - missing_since))" -v grace="$SIGNAL_GRACE" 'BEGIN { exit !(elapsed > grace) }'; then
     return 0
   fi
-  local reason="stale: $win (background wait ended without the worker resuming)"
+  reason="stale: $win (background wait ended without the worker resuming)"
   fm_wake_append stale "$win" "$reason" || exit 1
   clear_background_wait "$task"
   wake "$reason"
