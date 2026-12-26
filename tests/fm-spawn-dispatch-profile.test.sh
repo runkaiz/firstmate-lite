@@ -927,6 +927,30 @@ test_pi_missing_binary_refuses_before_endpoint_or_metadata() {
   pass "pi refuses safely and actionably when the selected executable is unavailable"
 }
 
+test_pi_malformed_home_refuses_before_provisioning() {
+  local id=profile-pi-invalid-home rec invalid_home out
+  rec=$(make_spawn_case profile-pi-invalid-home pi "$id")
+  read_case_record "$rec"
+  invalid_home="$HOME_DIR-"$'\xff'
+  if ! mv "$HOME_DIR" "$invalid_home" 2>/dev/null; then
+    echo "skip: filesystem refused a malformed UTF-8 home path"
+    return 0
+  fi
+
+  if out=$(run_ship_spawn "$invalid_home" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR"); then
+    fail "Pi accepted a malformed UTF-8 home path"
+  fi
+  assert_contains "$out" 'cannot quote text that is not valid UTF-8' "Pi refusal did not identify the malformed path"
+  assert_absent "$WT_DIR" "Pi allocated a worktree before refusing the home path"
+  assert_absent "$invalid_home/state/$id.git-worktree" "Pi recorded a reservation before refusing the home path"
+  assert_absent "$invalid_home/state/$id.meta" "Pi wrote task metadata before refusing the home path"
+  assert_absent "$invalid_home/state/$id.busy-gen" "Pi armed a busy generation before refusing the home path"
+  jq -e '.next == 1 and .workspaces == [] and .tabs == []' "$FAKEBIN_DIR/.herdr-state.json" >/dev/null \
+    || fail "Pi provisioned a Herdr pane before refusing the home path"
+  [ ! -s "$LAUNCH_LOG" ] || fail "Pi typed a launch command for the malformed home path"
+  pass "Pi refuses a malformed UTF-8 home path before provisioning"
+}
+
 test_pi_worker_launch_omits_seeded_home_approve() {
   local rec id out status launch
   id=profile-pi-worker-no-approve-z8f
@@ -2019,6 +2043,7 @@ test_pi_scout_launch_enters_recorded_worktree
 test_pi_threads_model_and_max_effort
 test_pi_tui_mode_probe_is_safe_for_old_and_new_pi
 test_pi_missing_binary_refuses_before_endpoint_or_metadata
+test_pi_malformed_home_refuses_before_provisioning
 test_pi_worker_launch_omits_seeded_home_approve
 test_pi_exclude_tools_reach_ship_and_scout_launches
 test_pi_exclude_tools_worker_registry_reports

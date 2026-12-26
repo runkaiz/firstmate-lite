@@ -1687,6 +1687,8 @@ pi)
     echo "error: $HARNESS executable not found on PATH; install it or select a different verified harness" >&2
     exit 1
   }
+  pi_exclude_file=$(json_quote "$CONFIG/crew-exclude-tools") || exit 1
+  pi_status_file=$(json_quote "$STATE/$ID.status") || exit 1
   PI_TUI_MODE=
   if pi_supports_tui_mode "$PI_BIN"; then
     PI_TUI_MODE=' --tui-mode regular'
@@ -3042,8 +3044,6 @@ BUSY_GEN=
 
     ;;
   pi)
-    pi_exclude_file=$(json_quote "$CONFIG/crew-exclude-tools") || exit 1
-    pi_status_file=$(json_quote "$STATE/$ID.status") || exit 1
     # Written OUTSIDE the worktree: pi's project-trust gate fires on any extension
     # loaded from inside the project (verified live), but an explicit -e path
     # elsewhere loads without a dialog. Lives in state/, cleaned by teardown.
