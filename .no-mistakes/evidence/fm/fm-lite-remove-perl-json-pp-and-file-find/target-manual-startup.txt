@@ -1,0 +1,5 @@
+$ fm-session-start.sh --reemit (manual backlog, PATH without Python, JSON::PP and File::Find blocked)
+- [ ] sample-quoted - Quoted reason (repo: sample) (kind: ship) (hold: "café \"yes\"\n\n")
+- [ ] sample-raw - Invalid UTF-8 (repo: sample) (kind: ship) (hold: fm-hold-v1:/woK)
+- [ ] sample-empty - Empty (repo: sample) (kind: ship) (hold: "")
+- [ ] sample-tail - Invalid trailing bytes (repo: sample) (kind: ship) (hold: fm-hold-v1:Zm8=$)

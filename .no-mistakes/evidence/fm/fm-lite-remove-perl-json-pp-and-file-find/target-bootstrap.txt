@@ -1,0 +1,13 @@
+$ fm-bootstrap.sh (all, local-only, Cwd blocked, worker and pending-close fixture records)
+MISSING: perl modules Cwd Digest::SHA (interpreter: /home/runkai/.local/bin/perl; install them for that perl with the platform's package manager, or put a complete perl first on PATH)
+
+$ fm-bootstrap.sh (only, same home)
+
+(empty output, zero GitHub auth probes)
+
+$ fm-bootstrap.sh (all, direct-PR, Cwd blocked, auth failure fixture)
+MISSING: perl modules Cwd Digest::SHA (interpreter: /home/runkai/.local/bin/perl; install them for that perl with the platform's package manager, or put a complete perl first on PATH)
+NEEDS_GH_AUTH
+
+$ fm-bootstrap.sh (only, direct-PR, Cwd blocked, auth failure fixture)
+NEEDS_GH_AUTH

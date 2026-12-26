@@ -1,0 +1,6 @@
+$ fm-session-start.sh --reemit [manual home, no python3 on PATH]
+compact backlog listing (manual backend; done rows omitted; every in-flight, held, and blocked title line kept; other queued bounded to 20; indented task bodies omitted)
+- [ ] sample-portable - Portable hold (repo: sample) (kind: ship) (since 2026-12-26) (hold: "Say \"yes\" (café) \\ slash\nsecond line\n\n") (hold-kind: captain)
+- [ ] sample-raw - Raw reason (repo: firstmate) (kind: captain) (since 2026-12-26) (hold: fm-hold-v1:/woK) (hold-kind: captain)
+- [ ] sample-empty - Empty marker (hold: "") (hold-kind: captain)
+- [ ] sample-invalid - Noncanonical marker (hold: fm-hold-v1:Zh==) (hold-kind: captain)

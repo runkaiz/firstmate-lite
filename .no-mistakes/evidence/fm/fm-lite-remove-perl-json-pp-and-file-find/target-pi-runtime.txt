@@ -1,0 +1,2 @@
+$ pi --mode rpc --no-session --model fixture/portability-check -e <generated extension>
+note [at=1798254347]: worker-profile: runtime observation {"generation":"g1798254346.147693.3928","model":"fixture/portability-check","effort":"medium","service":"unverified"}

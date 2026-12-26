@@ -1,0 +1,20 @@
+$ FM_BOOTSTRAP_NETWORK=all fm-bootstrap.sh [local-only, JSON::PP and File::Find absent]
+MISSING_MANUAL: herdr (instructions: https://herdr.dev)
+
+$ FM_BOOTSTRAP_NETWORK=all fm-bootstrap.sh [local-only, Cwd absent]
+MISSING: perl modules Cwd Digest::SHA (interpreter: /usr/bin/perl; install them for that perl with the platform's package manager, or put a complete perl first on PATH)
+MISSING_MANUAL: herdr (instructions: https://herdr.dev)
+
+$ FM_BOOTSTRAP_NETWORK=only fm-bootstrap.sh [same local-only home]
+
+$ FM_BOOTSTRAP_NETWORK=all fm-bootstrap.sh [direct-PR, Cwd absent, expired-auth fixture]
+MISSING: perl modules Cwd Digest::SHA (interpreter: /usr/bin/perl; install them for that perl with the platform's package manager, or put a complete perl first on PATH)
+MISSING_MANUAL: herdr (instructions: https://herdr.dev)
+NEEDS_GH_AUTH
+
+$ FM_BOOTSTRAP_NETWORK=skip fm-bootstrap.sh [direct-PR, Cwd absent, expired-auth fixture]
+MISSING: perl modules Cwd Digest::SHA (interpreter: /usr/bin/perl; install them for that perl with the platform's package manager, or put a complete perl first on PATH)
+MISSING_MANUAL: herdr (instructions: https://herdr.dev)
+
+$ FM_BOOTSTRAP_NETWORK=only fm-bootstrap.sh [direct-PR, Cwd absent, expired-auth fixture]
+NEEDS_GH_AUTH

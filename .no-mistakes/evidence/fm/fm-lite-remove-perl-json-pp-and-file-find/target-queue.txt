@@ -1,0 +1,28 @@
+$ fm-queue.sh show sample-portable --full (minimal Perl fixture)
+task:
+  id: sample-portable
+  title: Portable hold
+  state: queued
+  kind: ship
+  repo: sample
+  priority: "-"
+  held: yes
+  hold_reason: "Say \"yes\" (café) \\ slash\nsecond line\n\n"
+  hold_kind: captain
+  hold_until: "-"
+  hold_when: "-"
+  blocked: no
+  blocked_by: none
+  deps: none
+  created: 2026-12-26
+  closed: "-"
+  links: none
+  body: "Captain hold set: 2026-12-26T03:08:15Z\n\nBody starts here: café.\nLast line.\n"
+  notes_file: sample-portable/notes.md
+  archived: no
+
+$ fm-fleet-snapshot.sh --json (selected fields)
+{"id":"sample-portable","hold_reason":"Say \"yes\" (café) \\ slash\nsecond line\n\n"}
+
+$ fm-queue.sh show sample-raw (stored invalid UTF-8 bytes preserved)
+  hold_reason: "fm-hold-v1:/woK"

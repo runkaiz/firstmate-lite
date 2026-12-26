@@ -1,0 +1,22 @@
+Base, target, and preserved manifests matched byte for byte. Display escapes invalid UTF-8.
+.	15452307713	16877	d
+./café	15452307752	33188	f:7:2fcf76a4c3c75b1fb5288d83d62dd114dc556d16fba206ab35d38bfe294a2857
+./dangling	15452307743	41471	l:missing\x5c\x0a
+./directory-link	15452307738	41471	l:sub dir
+./fifo	15452307750	4516	o
+./file	15452307716	35305	f:15:d8a2de024d1d3f6cd0f346a4dc3f77e4815594e00b46badf582da96df5ea6109
+./hard	15452307716	35305	f:15:d8a2de024d1d3f6cd0f346a4dc3f77e4815594e00b46badf582da96df5ea6109
+./name\xff\x0a\x5c	15452307751	33188	f:3:d7439bee24773bcbfa2d0a97947ee36227b10d1022b1a55847e928965bb6bfde
+./sub dir	15452307714	16877	d
+
+$ preserve keep (file mode 000)
+cannot inspect leftover: EACCES: permission denied, open '/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-walker.DDYNuo/copy/keep/hard'
+error: native worktree: cannot read 'keep'; it stays in the copy
+
+$ preserve keep (original mode restored)
+preserved: keep -> /home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-walker.DDYNuo/saved/files/keep
+
+$ preserve budget empty (64 MiB file plus a 4 KiB minimum entry charge)
+REFUSED: untracked preservation exceeds 64 MiB (67112960 estimated bytes); nothing moved. Largest paths:
+  67108864 bytes  budget
+  4096 bytes  empty

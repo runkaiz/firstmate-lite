@@ -1,0 +1,60 @@
+$ fm-captain-hold.sh hold sample-portable --reason <multiline>
+sample-portable
+
+$ fm-queue.sh show sample-portable --full
+task:
+  id: sample-portable
+  title: Portable hold
+  state: queued
+  kind: ship
+  repo: sample
+  priority: "-"
+  held: yes
+  hold_reason: "Say \"yes\" (café) \\ slash\nsecond line\n\n"
+  hold_kind: captain
+  hold_until: "-"
+  hold_when: "-"
+  blocked: no
+  blocked_by: none
+  deps: none
+  created: 2026-12-26
+  closed: "-"
+  links: none
+  body: "Captain hold set: 2026-12-26T02:54:18Z\n\nFirst line: \"café\" \\ slash\nSecond line 😀\n"
+  notes_file: sample-portable/notes.md
+  archived: no
+
+$ fm-queue.sh show sample-raw
+task:
+  id: sample-raw
+  title: Raw reason
+  state: queued
+  kind: captain
+  repo: firstmate
+  priority: "-"
+  held: yes
+  hold_reason: "fm-hold-v1:/woK"
+  hold_kind: captain
+  hold_until: "-"
+  hold_when: "-"
+  blocked: no
+  blocked_by: none
+  deps: none
+  created: 2026-12-26
+  closed: "-"
+  links: none
+  body: "Captain hold set: 2026-12-26T02:54:20Z\n"
+  notes_file: sample-raw/notes.md
+  archived: no
+
+$ fm-fleet-snapshot.sh --json [selected fields]
+[
+  {
+    "id": "sample-portable",
+    "hold_reason": "Say \"yes\" (café) \\ slash\nsecond line\n\n"
+  },
+  {
+    "id": "sample-raw",
+    "hold_reason": "fm-hold-v1:/woK"
+  }
+]

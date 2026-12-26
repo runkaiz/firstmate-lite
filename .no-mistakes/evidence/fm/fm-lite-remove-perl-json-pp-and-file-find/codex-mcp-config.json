@@ -1,0 +1,78 @@
+[
+  {
+    "name": "browser",
+    "enabled": true,
+    "disabled_reason": null,
+    "transport": {
+      "type": "stdio",
+      "command": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh",
+      "args": [
+        "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.5FJlWk/browser-codex-ship/home/pinned \"café\" config's-�\u007f/browser-mcp"
+      ],
+      "env": null,
+      "env_vars": [],
+      "cwd": null
+    },
+    "enabled_tools": null,
+    "disabled_tools": null,
+    "startup_timeout_sec": null,
+    "tool_timeout_sec": null
+  },
+  {
+    "name": "browser",
+    "enabled": true,
+    "disabled_reason": null,
+    "transport": {
+      "type": "stdio",
+      "command": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh",
+      "args": [
+        "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.5FJlWk/browser-codex-ship/home/pinned \"café\" config's-�\u007f/browser-mcp"
+      ],
+      "env": null,
+      "env_vars": [],
+      "cwd": null
+    },
+    "enabled_tools": null,
+    "disabled_tools": null,
+    "startup_timeout_sec": null,
+    "tool_timeout_sec": null
+  },
+  {
+    "name": "browser",
+    "enabled": true,
+    "disabled_reason": null,
+    "transport": {
+      "type": "stdio",
+      "command": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh",
+      "args": [
+        "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.5FJlWk/browser-codex-scout/home/pinned \"café\" config's-�\u007f/browser-mcp"
+      ],
+      "env": null,
+      "env_vars": [],
+      "cwd": null
+    },
+    "enabled_tools": null,
+    "disabled_tools": null,
+    "startup_timeout_sec": null,
+    "tool_timeout_sec": null
+  },
+  {
+    "name": "browser",
+    "enabled": true,
+    "disabled_reason": null,
+    "transport": {
+      "type": "stdio",
+      "command": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh",
+      "args": [
+        "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.5FJlWk/browser-codex-scout/home/pinned \"café\" config's-�\u007f/browser-mcp"
+      ],
+      "env": null,
+      "env_vars": [],
+      "cwd": null
+    },
+    "enabled_tools": null,
+    "disabled_tools": null,
+    "startup_timeout_sec": null,
+    "tool_timeout_sec": null
+  }
+]

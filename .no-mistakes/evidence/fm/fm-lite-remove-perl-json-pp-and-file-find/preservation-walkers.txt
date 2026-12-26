@@ -1,0 +1,21 @@
+Preservation manifest [base and target match byte for byte, non-UTF-8 byte displayed as \xff]
+.	15450453413	16877	d
+./café	15450453459	33188	f:0:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+./dangling	15450453442	41471	l:missing
+./directory-link	15450453439	41471	l:sub dir
+./fifo	15450453447	4516	o
+./hard	15450453430	35305	f:2:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4
+./plain	15450453430	35305	f:2:8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4
+./raw\xff	15450453460	33188	f:0:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+./sub dir	15450453414	16877	d
+./sub dir/line\x0abreak\x5ctab\x09	15450453456	33188	f:0:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+Preservation budget refusal [base and target match byte for byte]
+REFUSED: untracked preservation exceeds 64 MiB (67112960 estimated bytes); nothing moved. Largest paths:
+  67108864 bytes  limit
+  4096 bytes  empty
+
+Preserving an unreadable path
+cannot inspect leftover: EACCES: permission denied, open 'refuse-copy/locked/file'
+error: native worktree: cannot read 'locked'; it stays in the copy
+retained file: only copy

@@ -1,0 +1,105 @@
+[
+  {
+    "harness": "claude",
+    "path_case": "unicode",
+    "expected_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-unicode/home/pinned \"café\" config's-/browser-mcp",
+    "parsed_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-unicode/home/pinned \"café\" config's-/browser-mcp",
+    "mcp_status": [
+      {
+        "subtype": "success",
+        "request_id": "mcp",
+        "response": {
+          "mcpServers": [
+            {
+              "name": "browser",
+              "status": "pending",
+              "config": {
+                "type": "stdio",
+                "command": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh",
+                "args": [
+                  "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-unicode/home/pinned \"café\" config's-/browser-mcp"
+                ]
+              },
+              "transport": "stdio",
+              "scope": "dynamic",
+              "source": "dynamic"
+            }
+          ]
+        }
+      }
+    ],
+    "exit_status": 0,
+    "stderr": "",
+    "generated_argument": "{\"mcpServers\":{\"browser\":{\"args\":[\"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-unicode/home/pinned \\\"café\\\" config's-/browser-mcp\"],\"command\":\"/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh\"}}}"
+  },
+  {
+    "harness": "claude",
+    "path_case": "backslash",
+    "expected_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-backslash/home/pinned café\\x27/browser-mcp",
+    "generated_argument_error": "Invalid \\escape: line 1 column 222 (char 221)",
+    "mcp_status": [],
+    "exit_status": 1,
+    "stderr": "Error: Invalid MCP configuration:\nMCP config file not found: /var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-backslash/home.task-copies/portability-claude-backslash/worktree/{\"mcpServers\":{\"browser\":{\"args\":[\"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-backslash/home/pinned café\\x27/browser-mcp\"],\"command\":\"/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh\"}}}\n",
+    "generated_argument": "{\"mcpServers\":{\"browser\":{\"args\":[\"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-backslash/home/pinned café\\x27/browser-mcp\"],\"command\":\"/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh\"}}}"
+  },
+  {
+    "harness": "claude",
+    "path_case": "ampersand",
+    "expected_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-ampersand/home/pinned café & co/browser-mcp",
+    "parsed_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-ampersand/home/pinned café __CLAUDEMCP__ co/browser-mcp",
+    "mcp_status": [
+      {
+        "subtype": "success",
+        "request_id": "mcp",
+        "response": {
+          "mcpServers": [
+            {
+              "name": "browser",
+              "status": "pending",
+              "config": {
+                "type": "stdio",
+                "command": "/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh",
+                "args": [
+                  "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-ampersand/home/pinned café __CLAUDEMCP__ co/browser-mcp"
+                ]
+              },
+              "transport": "stdio",
+              "scope": "dynamic",
+              "source": "dynamic"
+            }
+          ]
+        }
+      }
+    ],
+    "exit_status": 0,
+    "stderr": "",
+    "generated_argument": "{\"mcpServers\":{\"browser\":{\"args\":[\"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-claude-ampersand/home/pinned café __CLAUDEMCP__ co/browser-mcp\"],\"command\":\"/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh\"}}}"
+  },
+  {
+    "harness": "codex",
+    "path_case": "unicode",
+    "expected_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-unicode/home/pinned \"café\" config's-/browser-mcp",
+    "exit_status": 0,
+    "stderr": "",
+    "generated_argument": "mcp_servers.browser={command=\"/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh\",args=[\"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-unicode/home/pinned \\\"café\\\" config's-\\u007f/browser-mcp\"],enabled=true}",
+    "parsed_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-unicode/home/pinned \"café\" config's-/browser-mcp"
+  },
+  {
+    "harness": "codex",
+    "path_case": "backslash",
+    "expected_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-backslash/home/pinned café\\x27/browser-mcp",
+    "exit_status": 0,
+    "stderr": "",
+    "generated_argument": "mcp_servers.browser={command=\"/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh\",args=[\"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-backslash/home/pinned café\\x27/browser-mcp\"],enabled=true}",
+    "parsed_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-backslash/home/pinned café'/browser-mcp"
+  },
+  {
+    "harness": "codex",
+    "path_case": "ampersand",
+    "expected_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-ampersand/home/pinned café & co/browser-mcp",
+    "exit_status": 0,
+    "stderr": "",
+    "generated_argument": "mcp_servers.browser={command=\"/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/bin/fm-browser-mcp.sh\",args=[\"/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-ampersand/home/pinned café __CODEXMCP__ co/browser-mcp\"],enabled=true}",
+    "parsed_config_path": "/var/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MAR172906M82TRKE5H0M9BTS/.portability-validation/tmp/fm-spawn-dispatch-profile.b3vaqT/portability-codex-ampersand/home/pinned café __CODEXMCP__ co/browser-mcp"
+  }
+]
