@@ -146,12 +146,11 @@
 #     (This replaces FM_SESSION_START_BACKLOG_LIMIT, which bounded the whole
 #     listing indiscriminately and so could drop a held or blocked row.)
 # When the native queue is selected and available, fm-tasks-axi-lib.sh owns
-# its availability check and this script asks the shipped queue's
-# `list` for the compact identity fields plus blocked_by, hold_kind,
-# and hold_reason, never body. The groups are the tool's own filters
-# (`--state in_flight`, `--state held`, `--state queued --blocked`, and
-# `ready`), so this script never reimplements task state; the groups
-# can overlap, because an in-flight item that is also held appears under both.
+# its availability check. The queue's `startup-groups` renders the in-flight,
+# held, blocked queued, and ready tables from one load with its own filters.
+# The first three tables include blocked_by, hold_kind, and hold_reason.
+# None exposes task bodies or completed rows. An in-flight item that is also
+# held appears under both groups.
 # When manual mode is selected, or the native queue is unavailable,
 # this script prints only backlog section headings and item title lines, so
 # title-line hold and blocked-by metadata remain visible while indented bodies

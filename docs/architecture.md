@@ -52,7 +52,9 @@ No-change heartbeats are also benign.
 Separately from heartbeat backoff, the watcher poll runs `bin/fm-inactive-reconcile.sh` on its own bounded cadence, while locked session start sends the same bounded local scan through `bin/fm-startup-network.sh`'s deferred worker so current-state reads never block the digest.
 In each home the scan considers only that home's long-inactive direct ordinary crewmates, excludes captain-held work, and accepts only `done` or `failed` from `bin/fm-crew-state.sh`.
 `bin/fm-inactive-reconcile.sh` owns terminal presentation receipts, including acknowledgements from handled wake snapshots and synchronous landings, so its safety net remains armed only for outcomes without matching presentation evidence.
-Absorbed wakes advance their suppression markers, log to `state/.watch-triage.log`, and keep the watcher blocking without a queue record or LLM turn.
+Absorbed wakes advance their suppression markers and keep the watcher blocking without a queue record or LLM turn.
+For an absorbed declared wait, the watcher uses its existing pause marker to log the first observation, changes, and due rechecks in `state/.watch-triage.log`.
+The marker filters log writes only, so the watcher still evaluates the wait and its deadline on each relevant poll.
 Each `fm-wake-drain.sh` presentation runs the same liveness guard as the supervision scripts, so a lapsed watcher chain surfaces even on a turn that only handles queued wakes.
 Routine watcher polling, supervision no-ops, and absorbed benign wakes stay silent between the bounded reminders described above.
 Crew status files are append-only wake-event logs, not current-state fields.
@@ -99,7 +101,7 @@ At session start, `bin/fm-session-start.sh` emits exactly one primary-harness su
 That block owns the live wait shape for the running primary harness: Claude's Stop `asyncRewake` hook owns tokenless re-arm cycles, agy uses tracked background cycles, Codex uses bounded foreground checkpoints, and omp uses its two tracked `.omp/extensions/` files.
 `bin/fm-watch-arm.sh` remains the verified arm wrapper for protocols that call it; it forks the watcher as a tracked child, verifies it is genuinely alive with a fresh liveness beacon, and prints an honest `started`, `attached`, or nonzero `FAILED` status.
 [`watcher-continuity.md`](watcher-continuity.md#arm-layer-cycle-contract) owns the arm layer's successor, terminal-delivery, re-arm recovery, and typed clean-close failure contract.
-The arm layer records one bounded lifecycle row per observed cycle in `state/.watch-cycle-exits.log`; `state/.watch-triage.log` remains exclusively the absorbed-wake debug log.
+The arm layer records one bounded lifecycle row per observed cycle in `state/.watch-cycle-exits.log`.
 omp verifies session-lock ownership and launches one singleton successor from its child-close handler before delivering an actionable wake prompt, with bounded exponential retry for failed restoration.
 Claude's `bin/fm-claude-stop-autoarm.sh` hook fires on every Stop and, when the home is eligible and still needs supervision, claims one home-scoped cycle, foregrounds the arm wrapper, and translates actionable closes into exit-2 rewakes.
 It suppresses failed-looking closes when the same identity-matched watcher is healthy, retries genuine failures within a bound, and coordinates exhausted failure episodes with the Claude turn-end guard as documented in [`turnend-guard.md`](turnend-guard.md).

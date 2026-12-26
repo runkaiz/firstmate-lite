@@ -34,8 +34,8 @@ It never reads report bodies, review artifacts, terminal output, or chat.
 | --- | --- | --- |
 | `hold` | Creates or reuses a task and holds it for the captain. | [Creating a hold](#creating-a-hold-hold) |
 | `answer` | Records the captain's exact words and resolves the call. | [Answering a call](#answering-a-call-answer) |
-| `complete` | Records the reviewed captain-held task ids in the originating task's metadata. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
-| `verify` | Read-only check that scout teardown runs before removing source state. | [Checking before scout teardown](#checking-before-scout-teardown-verify) |
+| `complete` | Attests to the reviewed captain-held task inventory. | [Recording a reviewed inventory](#recording-a-reviewed-inventory-complete) |
+| `verify` | Checks the origin's attestation and identifies the verified tasks. | [Checking before scout teardown](#checking-before-scout-teardown-verify) |
 | `open` | Read-only check of whether a row is still an open captain call. | [Cleanup never closes a captain call](#cleanup-never-closes-a-captain-call) |
 | `answers` | Channel-agnostic entry point for keyed answers. | [Answer-time resolution](#answer-time-resolution) |
 | `bind`, `unbind`, `binding` | Record that a captured-answer source feeds the keyed-answer intake. | [Source bindings](#source-bindings) |
@@ -51,6 +51,7 @@ It works in this order:
 1. When `--origin` is supplied, it checks the report origin and existing inventory before changing the task.
    A move is refused while the source's attested inventory names the task, including by a legacy key.
    An allowed move names both origins and their inventories on stderr before replacing the association.
+   Registration for an origin with other linked tasks reports their ids so the caller can reuse the task already carrying the call.
 2. It uses an existing task, or creates one when nothing exists to hold.
 3. It records the task's UTC hold-set timestamp as the leading line of the task body.
 4. It invokes the native queue's hold operation.
@@ -119,11 +120,11 @@ The event names the reviewed inventory.
 
 ### Checking before scout teardown (`verify`)
 
-Scout teardown calls the read-only `verify` subcommand after checking for the report and before removing any source state.
+Scout teardown calls `verify` after checking for the report and before removing any source state.
 The [underway reconciliation helper](../bin/fm-reconcile-underway.sh) also uses it before proposing a report-backed queue close for a scout without a task record.
 `verify` checks three things:
 
-- The recorded attestation exists.
+- The recorded attestation exists, with any already-linked ids reported on failure so an interrupted registration can be recovered.
 - The inventory still passes the [completion inventory checks](#recording-a-reviewed-inventory-complete).
 - No keyed status decision opened after the last `complete`.
 
@@ -418,6 +419,8 @@ The suite does not test the accepted merge-to-cleanup re-hold window or asynchro
 ### Completion and verification
 
 - A report-only unresolved captain call refuses `--none` completion before teardown can erase the source.
+- A report's empty or nonempty attestation can verify after teardown, while a relaunched scout under the same id must attest again.
+- Completion and verification report the ids of held tasks missing from an existing inventory, including when the inventory was previously empty.
 - Non-forced scout teardown always requires the durable inventory verification.
 - The recorded-answer guard holds: a direct queue close fails `verify` until `answer` records the captain's word, and an ordinary finished task cannot be dressed up as an answered call.
 

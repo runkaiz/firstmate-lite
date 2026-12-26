@@ -22,7 +22,8 @@
 #       own KILL escalation, with no status recorded by the bounded command,
 #       also collapses into 124: there it means the bound fired, not that the
 #       command chose to die. --no-bash returns 1 without running the command
-#       when neither timeout, gtimeout, nor perl is available.
+#       when Bash is selected, either by the override or because timeout,
+#       gtimeout, and perl are unavailable.
 #
 #   fm_exec_timed <seconds> <grace-seconds> <command> [args...]
 #       Replaces the calling shell with the bounded command, so it must be the

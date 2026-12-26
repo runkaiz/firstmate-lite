@@ -135,24 +135,24 @@
 # It attests, in the origin task's metadata and beside an existing report at
 # data/<origin-id>/captain-call-inventory.meta, the reviewed inventory of
 # captain-held tasks that carry the origin's unresolved captain calls.
+# Inventory reads use live metadata whenever it exists, including before a
+# relaunched scout has attested. With no live metadata, reads use the report
+# sidecar if present.
 # `--none` is an explicit semantic attestation that the just-reviewed surface
 # has no unresolved captain call, and is refused while the origin still has an
 # open keyed status decision. With a non-empty inventory, every listed task is
 # verified durable (captain-held, or carrying a recorded resolution),
 # is never the origin itself, and, when `hold --origin` recorded one, was held
 # for this origin; a hold with no recorded origin is accepted on durability
-# alone and named in the output,
-# the inventory is unioned idempotently into the metadata, and every still-open
-# keyed status decision is transferred to its durable owner with a
+# alone and named in the output. The inventory is unioned idempotently into
+# the metadata, and every still-open keyed status decision is transferred to
+# its durable owner with a
 # `captain-held [key=...]` status close naming the inventory. Later review
 # passes may add ids. A post-teardown visual review can complete against the
 # surviving report and tasks without recreating a task record.
-# `verify` is read-only and prints the recorded inventory ids, so a later reader
-# reuses them instead of registering the same call again.
-# It is called by scout teardown, so teardown cannot
-# erase a source before this gate has succeeded: every recorded inventory
-# entry must still satisfy the same durability and origin checks as `complete`,
-# and no keyed status decision may be open.
+# On success, `verify` prints the resolved task ids or (none) and leaves the
+# attestation unchanged. Scout teardown calls it before removing source state.
+# See docs/captain-hold-lifecycle.md for the completion and verification checks.
 # Metadata compatibility: the attestation keeps the historical
 # `decisions_reviewed=1` and `decision_keys=` keys, and an inventory entry that
 # names no existing task resolves through the legacy `<origin>-decision-<entry>`

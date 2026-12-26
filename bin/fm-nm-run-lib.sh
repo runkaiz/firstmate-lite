@@ -17,9 +17,10 @@
 # false positive lets teardown act on a run it does not own.
 #
 # Bounded call to an arbitrary command in dir $1, timeout $2 seconds, and its
-# `no-mistakes "$@"` specialization. The bounded
-# form preserves stdout, stderr, and exit status; the checked form discards
-# stderr, while fm_nm_run keeps the fail-open query contract for read-only callers.
+# `no-mistakes "$@"` specialization. The bounded form connects stdin, stdout,
+# and stderr and uses the --no-bash status contract from fm-timeout-lib.sh.
+# The checked form discards stderr, while fm_nm_run keeps the fail-open query
+# contract for read-only callers.
 if ! command -v fm_run_timed >/dev/null 2>&1; then
   # shellcheck source=bin/fm-timeout-lib.sh
   . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-timeout-lib.sh"
