@@ -75,7 +75,6 @@ USE_BIN="${FM_CONTEXT_ROTATE_USE_BIN:-$SCRIPT_DIR/fm-context-use.sh}"
 # shellcheck source=bin/fm-push-transition-lib.sh
 . "$SCRIPT_DIR/fm-push-transition-lib.sh"
 
-CONTEXT_READ_SECS=5
 RETRY_SECS=300
 HANDOFF_SECS=2700
 
@@ -199,7 +198,7 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
     escalate "$task" "$percent" "the worker's relaunch resumes its bound $harness conversation, so it needs a fresh session arranged by hand"
     return 0
   fi
-  sent_at=$(FM_HOME="$FM_HOME" fm_run_timed "$CONTEXT_READ_SECS" "$USE_BIN" "$task" 2>/dev/null)
+  sent_at=$(FM_HOME="$FM_HOME" fm_run_timed "$FM_CONTEXT_READ_TIMEOUT" "$USE_BIN" "$task" 2>/dev/null)
   sent_at=${sent_at%\%}
   reading="$sent_at% context"
   case "$sent_at" in ''|*[!0-9]*) sent_at='?' reading="$first% context when first seen" ;; esac

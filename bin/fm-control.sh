@@ -358,27 +358,6 @@ busy_verdict() {
   fm_busy_classify_meta "$META" "$ID" "$STATE"
 }
 
-# wait_agent_state <wanted...> <timeout>: poll until agent_state prints one of
-# the wanted values. Prints the final observed state; returns 0 on a match.
-wait_agent_state() {  # <timeout> <wanted>...
-  local timeout=$1 state want elapsed=0
-  shift
-  while :; do
-    state=$(agent_state)
-    for want in "$@"; do
-      if [ "$state" = "$want" ]; then
-        printf '%s' "$state"
-        return 0
-      fi
-    done
-    awk -v e="$elapsed" -v t="$timeout" 'BEGIN{exit !(e < t)}' || break
-    sleep "$POLL"
-    elapsed=$(awk -v e="$elapsed" -v p="$POLL" 'BEGIN{printf "%.3f", e + p}')
-  done
-  printf '%s' "$state"
-  return 1
-}
-
 # exit_picker_open: whether the exit command left Claude's background-task exit
 # picker on screen, whose selected row is Exit and stop tasks.
 exit_picker_open() {
@@ -388,15 +367,12 @@ exit_picker_open() {
   fm_composer_blocking_dialog "$screen" >/dev/null
 }
 
-# wait_agent_exit <timeout>: wait_agent_state for `dead` after the exit command,
-# confirming the exit picker once if that command opened it. The picker can
-# render after the submit returns, so every poll looks for it.
-wait_agent_exit() {  # <timeout>
-  local timeout=$1 state elapsed=0 confirmation_attempted=0
+wait_agent_state() {
+  local timeout=$1 want=$2 state elapsed=0 confirmation_attempted=0
   while :; do
     state=$(agent_state)
-    [ "$state" != dead ] || break
-    if [ "$confirmation_attempted" = 0 ] && exit_picker_open; then
+    [ "$state" != "$want" ] || break
+    if [ "$want" = dead ] && [ "$state" = alive ] && [ "$confirmation_attempted" = 0 ] && exit_picker_open; then
       confirmation_attempted=1
       fm_backend_send_key "$BACKEND" "$T" Enter "$LABEL" || :
     fi
@@ -405,7 +381,7 @@ wait_agent_exit() {  # <timeout>
     elapsed=$(awk -v e="$elapsed" -v p="$POLL" 'BEGIN{printf "%.3f", e + p}')
   done
   printf '%s' "$state"
-  [ "$state" = dead ]
+  [ "$state" = "$want" ]
 }
 
 require_state_verified_backend() {  # <verb>
@@ -706,7 +682,7 @@ do_exit() {
     || die "the exit command could not be sent to task $ID on $BACKEND"
   [ "$verdict" != send-failed ] \
     || die "the exit command could not be sent to task $ID on $BACKEND"
-  state=$(wait_agent_exit "$EXIT_WAIT") \
+  state=$(wait_agent_state "$EXIT_WAIT" dead) \
     || die "exit-delivered $ID interrupt=$interrupt_result exit-command=delivered agent-state=$state exit=unconfirmed; the agent did not stop within ${EXIT_WAIT}s"
   # The incarnation is over: retire its busy wiring so no stale record or
   # orphaned generation survives the agent that produced it.

@@ -95,6 +95,7 @@ FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|
 # whole number from 20 through 80, or with `off` or `0`; an absent, unreadable,
 # or any other value means the default.
 # Every consumer (watcher, worker role contract, fleet view) reads this function.
+FM_CONTEXT_READ_TIMEOUT=5
 FM_CONTEXT_ROTATION_OFF=101
 fm_context_rotation_percent() {  # <harness>
   local dir=${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$_FM_CLASSIFY_LIB_DIR/..}}/config} value=''

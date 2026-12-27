@@ -190,7 +190,6 @@ HEARTBEAT=${FM_HEARTBEAT:-600}        # base seconds between heartbeat scans
 HEARTBEAT_MAX=${FM_HEARTBEAT_MAX:-7200}  # heartbeat backoff cap
 CHECK_INTERVAL=${FM_CHECK_INTERVAL:-300}  # seconds between *.check.sh sweeps
 CHECK_TIMEOUT=${FM_CHECK_TIMEOUT:-30}     # seconds allowed per *.check.sh
-CONTEXT_READ_TIMEOUT=5                # seconds allowed per worker context read
 SIGNAL_GRACE=${FM_SIGNAL_GRACE:-30}  # seconds to linger after a signal so trailing
                                       # signals (a status write, then the same turn's
                                       # turn-end hook) coalesce into one wake
@@ -781,7 +780,7 @@ context_rotation_read() {  # <meta>
   win=$(fm_backend_target_of_meta "$meta")
   [ -n "$win" ] || return 0
   context_rotation_write_marker "$task" "$gen" 0 2>/dev/null || return 0
-  FM_HOME="$FM_HOME" CHECK_TIMEOUT=$CONTEXT_READ_TIMEOUT \
+  FM_HOME="$FM_HOME" CHECK_TIMEOUT=$FM_CONTEXT_READ_TIMEOUT \
     run_check_capture "$SCRIPT_DIR/fm-context-use.sh" --busy "$task" || return 0
   used=${FM_CHECK_RESULT%\%}
   case "$used" in ''|*[!0-9]*) return 0 ;; esac

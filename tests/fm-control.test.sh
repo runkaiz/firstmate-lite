@@ -101,6 +101,9 @@ case "${1:-} ${2:-}" in
     esac
     printf '%s\n' "$key" >> "$D/keys"
     case "$key" in Enter|C-u|C-c) : > "$D/composer" ;; esac
+    if [ "$key" = Enter ] && [ -f "$D/after-enter-command" ]; then
+      cat "$D/after-enter-command" > "$D/command"
+    fi
     # The first Enter submits; the second answers the after-enter picker.
     if [ -f "$D/after-enter" ] && [ "$(grep -c '^Enter$' "$D/keys")" -ge 2 ]; then
       [ -n "${FM_FAKE_PICKER_STUCK:-}" ] || printf 'zsh' > "$D/command"
@@ -593,6 +596,15 @@ test_ambiguous_endpoint_refuses() {
   assert_contains "$out" "positively classified" "the refusal should name the missing attribution"
   [ -z "$(literals "$dir")" ] || fail "an unattributed endpoint must receive no bytes"
   pass "fm-control exit: an endpoint whose process cannot be attributed refuses"
+
+  alive_as "$dir" claude
+  exit_picker_screen > "$dir/fake/after-enter"
+  printf 'some-unrelated-process' > "$dir/fake/after-enter-command"
+  out=$(FM_FAKE_NEVER_DIES=1 run_control "$dir" t1 exit); rc=$?
+  expect_code 1 "$rc" "an unreadable agent after submission cannot prove exit"$'\n'"$out"
+  assert_contains "$out" "agent-state=unreadable exit=unconfirmed" "exit should wait for proof of death"
+  [ "$(cat "$dir/fake/keys")" = Enter ] || fail "a retained picker must receive no confirmation without a live agent"
+  pass "fm-control exit: an unreadable agent lookup prevents confirming retained picker text"
 }
 
 test_busy_agent_is_interrupted_before_the_exit_command() {
