@@ -378,15 +378,15 @@ exit_picker_open() {
 }
 
 wait_agent_state() {
-  local want=$2 state deadline delay confirmation_attempted=0
+  local want=$2 state deadline remaining delay confirmation_attempted=0
   deadline=$(perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'print clock_gettime(CLOCK_MONOTONIC) + shift' "$1") || return 1
   while :; do
     state=$(agent_state)
     [ "$state" != "$want" ] || break
     if [ "$want" = dead ] && [ "$state" = alive ] && [ "$confirmation_attempted" = 0 ] && exit_picker_open "$deadline"; then
-      wait_remaining "$deadline" >/dev/null || break
+      remaining=$(wait_remaining "$deadline") || break
       confirmation_attempted=1
-      fm_backend_send_key "$BACKEND" "$T" Enter "$LABEL" || :
+      fm_run_bash_timeout "$remaining" fm_backend_send_key "$BACKEND" "$T" Enter "$LABEL" || :
     fi
     delay=$(wait_remaining "$deadline" "$POLL") || break
     sleep "$delay"

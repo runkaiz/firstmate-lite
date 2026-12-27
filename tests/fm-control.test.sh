@@ -106,6 +106,7 @@ case "${1:-} ${2:-}" in
     fi
     # The first Enter submits; the second answers the after-enter picker.
     if [ -f "$D/after-enter" ] && [ "$(grep -c '^Enter$' "$D/keys")" -ge 2 ]; then
+      [ "${FM_FAKE_PICKER_HANG:-}" != confirm ] || /bin/sleep 12
       [ -n "${FM_FAKE_PICKER_STUCK:-}" ] || printf 'zsh' > "$D/command"
       [ "${FM_FAKE_PICKER_ACK_LOST:-0}" = 0 ] || exit 1
     fi
@@ -134,7 +135,7 @@ if [ "${1:-} ${2:-}" = "pane read" ] && [ -f "$D/after-enter" ] && [ -f "$D/keys
   if [ "$late" -gt 0 ]; then
     printf '%s' "$((late - 1))" > "$D/after-enter-late"
   else
-    if [ -n "${FM_FAKE_PICKER_HANG:-}" ]; then
+    if [ "${FM_FAKE_PICKER_HANG:-}" = read ]; then
       : > "$D/probe-started"
       /bin/sleep 12
     fi
@@ -695,22 +696,29 @@ test_exit_confirms_the_picker_only_once() {
   pass "fm-control exit: a picker that survives its confirmation fails the exit without more keys"
 }
 
-test_exit_bounds_a_hung_picker_read() {
-  local dir out rc began
-  dir=$(new_case hung-picker)
-  rm "$dir/fakebin/sleep"
-  add_task "$dir" t1 claude
-  alive_as "$dir" claude
-  exit_picker_screen > "$dir/fake/after-enter"
-  printf '1' > "$dir/fake/after-enter-late"
-  began=$SECONDS
-  out=$(FM_CONTROL_EXIT_WAIT=2 FM_FAKE_NEVER_DIES=1 FM_FAKE_PICKER_HANG=1 run_control "$dir" t1 exit); rc=$?
-  [ -f "$dir/fake/probe-started" ] || fail "exit never reached the blocking picker read"
-  [ "$((SECONDS - began))" -lt 12 ] || fail "a blocked viewport read outlasted the exit deadline"
-  expect_code 1 "$rc" "exit without proof of death must fail"$'\n'"$out"
-  assert_contains "$out" "did not stop within 2s" "a stalled picker read must exhaust the exit wait"
-  [ "$(cat "$dir/fake/keys")" = Enter ] || fail "a timed-out picker read must not authorize a confirmation"
-  pass "fm-control exit: a hung picker read is bounded by the exit wait"
+test_exit_bounds_a_hung_picker() {
+  local dir out rc began stage expected
+  for stage in read confirm; do
+    dir=$(new_case "hung-picker-$stage")
+    rm "$dir/fakebin/sleep"
+    add_task "$dir" t1 claude
+    alive_as "$dir" claude
+    exit_picker_screen > "$dir/fake/after-enter"
+    printf '1' > "$dir/fake/after-enter-late"
+    began=$SECONDS
+    out=$(FM_CONTROL_EXIT_WAIT=2 FM_FAKE_NEVER_DIES=1 FM_FAKE_PICKER_HANG=$stage run_control "$dir" t1 exit); rc=$?
+    [ "$((SECONDS - began))" -lt 12 ] || fail "a blocked picker $stage outlasted the exit deadline"
+    expect_code 1 "$rc" "exit without proof of death must fail"$'\n'"$out"
+    assert_contains "$out" "did not stop within 2s" "a stalled picker $stage must exhaust the exit wait"
+    if [ "$stage" = read ]; then
+      [ -f "$dir/fake/probe-started" ] || fail "exit never reached the blocking picker read"
+      expected=Enter
+    else
+      expected=$'Enter\nEnter'
+    fi
+    [ "$(cat "$dir/fake/keys")" = "$expected" ] || fail "unexpected keys after a stalled picker $stage"
+  done
+  pass "fm-control exit: the exit wait bounds both picker reads and confirmation"
 }
 
 test_idle_agent_is_not_interrupted() {
@@ -963,7 +971,7 @@ test_exit_drops_meta_busy_gen_with_the_sidecar
 test_exit_refuses_an_open_background_picker
 test_exit_confirms_the_background_picker_it_opened
 test_exit_confirms_the_picker_only_once
-test_exit_bounds_a_hung_picker_read
+test_exit_bounds_a_hung_picker
 test_interrupt_without_acknowledgement_preserves_busy_state
 test_exit_accepts_agent_stopped_by_busy_interrupt
 test_agent_that_does_not_stop_fails_closed
