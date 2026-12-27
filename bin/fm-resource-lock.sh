@@ -8,7 +8,7 @@
 #
 # Usage:
 #   fm-resource-lock.sh run [--file <declaration>] <resource> -- <command> [arg...]
-#   fm-resource-lock.sh brief
+#   fm-resource-lock.sh brief [<project>]
 #
 # run    Wait until <resource> has a free slot, then replace this process with
 #        <command> while holding it. The exit status is the command's own. One
@@ -18,8 +18,9 @@
 #        For commands needing multiple resources, nest wrappers from outermost
 #        to innermost in brief order (declaration order) to avoid deadlock.
 # brief  Print the brief section that tells a worker which commands to wrap and
-#        how, or nothing when no resource is declared. bin/fm-brief.sh appends it
-#        to every ship and scout scaffold.
+#        how, or nothing when no resource applies. With <project>, resources
+#        scoped to other projects are left out. bin/fm-brief.sh appends it to
+#        ship and scout scaffolds.
 #
 # This file is the single owner of the declaration format, the lock files, and
 # the admission rule. docs/configuration.md "Resource locks" is the operator
@@ -27,13 +28,15 @@
 #
 # Declaration: config/resource-locks in this Firstmate home. One line per
 # resource:
-#   <name> <slots> [<HH:MM>-<HH:MM>=<slots>]... <what it covers>
+#   <name> <slots> [<HH:MM>-<HH:MM>=<slots>]... [projects=<name>[,<name>]...] <what it covers>
 # <name> starts with a letter or digit and holds only letters, digits, `.`, `_`,
 # and `-`, and may not contain `-slot-` followed by a digit, which is how slot
 # files are named. <slots> is how many jobs may hold the resource at once: a
 # positive integer of at most three digits. Each optional window gives a
 # different positive count between two local wall-clock times and may cross
 # midnight; the first window containing the current time wins.
+# The optional projects= list names the only projects whose briefs mention the
+# resource; without it every brief does. It never changes who may take a slot.
 # The rest of the line says which commands must hold the
 # resource and is required, because it is what the brief tells a worker. Blank
 # lines and lines starting with `#` are ignored. Any other shape, a resource
@@ -114,11 +117,12 @@ RL_COUNT=0
 RL_NAMES=()
 RL_SLOTS=()
 RL_WINDOWS=()
+RL_PROJECTS=()
 RL_WHAT=()
 
 # Read the declaration into the RL_* arrays. An absent file declares nothing.
 load_declaration() {  # <file>
-  local file=$1 line lineno=0 name slots rest token windows range count start end seen='|'
+  local file=$1 line lineno=0 name slots rest token windows projects range count start end seen='|'
   RL_COUNT=0
   if [ ! -e "$file" ] && [ ! -L "$file" ]; then
     return 0
@@ -168,11 +172,26 @@ EOF
       rest=${rest#"$token"}
       rest=${rest#"${rest%%[![:space:]]*}"}
     done
+    projects=
+    case "$rest" in
+      projects=*)
+        token=${rest%%[[:space:]]*}
+        projects=${token#projects=}
+        case ",$projects," in
+          *,,* | *[!A-Za-z0-9._,-]*)
+            die "$file line $lineno gives $name a project list '$projects' that is not comma-separated project names"
+            ;;
+        esac
+        rest=${rest#"$token"}
+        rest=${rest#"${rest%%[![:space:]]*}"}
+        ;;
+    esac
     [ -n "$rest" ] ||
       die "$file line $lineno does not say which commands must hold $name"
     RL_NAMES[RL_COUNT]=$name
     RL_SLOTS[RL_COUNT]=$slots
     RL_WINDOWS[RL_COUNT]=$windows
+    RL_PROJECTS[RL_COUNT]=$projects
     RL_WHAT[RL_COUNT]=$rest
     RL_COUNT=$((RL_COUNT + 1))
   done < "$file"
@@ -301,11 +320,16 @@ cmd_run() {
 }
 
 cmd_brief() {
-  local file i=0 self_q file_q counts token
-  [ $# -eq 0 ] || die "usage: fm-resource-lock.sh brief"
+  local file i self_q file_q counts token listed=()
+  [ $# -le 1 ] || die "usage: fm-resource-lock.sh brief [<project>]"
   file=$(declaration_path)
   load_declaration "$file"
-  [ "$RL_COUNT" -gt 0 ] || return 0
+  for ((i = 0; i < RL_COUNT; i++)); do
+    if [ $# -eq 0 ] || [ -z "${RL_PROJECTS[$i]}" ] || [[ ",${RL_PROJECTS[$i]}," == *",$1,"* ]]; then
+      listed+=("$i")
+    fi
+  done
+  [ "${#listed[@]}" -gt 0 ] || return 0
   printf -v self_q '%q' "$SELF"
   printf -v file_q '%q' "$file"
   printf '%s\n' \
@@ -314,7 +338,7 @@ cmd_brief() {
     'Run each such command through its wrapper: it waits for a free slot, runs the command while holding it, and frees the slot when the command and any child processes retaining the lock have exited.' \
     'If a command needs more than one resource, nest wrappers from outermost to innermost in the order the resources are listed below (declaration order), so competing jobs do not deadlock.' \
     "Never run one of these commands outside its wrapper and never preempt another holder; a wait for a slot needs no \`needs-decision\`, and when your shell's command limit ends the wait, run the same wrapped command again."
-  while [ "$i" -lt "$RL_COUNT" ]; do
+  for i in "${listed[@]}"; do
     counts="${RL_SLOTS[$i]} at once"
     for token in ${RL_WINDOWS[$i]}; do
       counts="$counts, ${token#*=} during ${token%%=*}"
@@ -322,7 +346,6 @@ cmd_brief() {
     # shellcheck disable=SC2016 # Literal Markdown backticks in the format.
     printf -- '- `%s` (%s) - %s: `%s run --file %s %s -- <command>`\n' \
       "${RL_NAMES[$i]}" "$counts" "${RL_WHAT[$i]}" "$self_q" "$file_q" "${RL_NAMES[$i]}"
-    i=$((i + 1))
   done
 }
 
