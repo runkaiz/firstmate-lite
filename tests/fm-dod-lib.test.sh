@@ -523,25 +523,37 @@ test_worker_role_context_rotation_notice() {
 test_worker_role_context_rotation_notice
 
 test_pipeline_recovery_is_runtime_neutral() {
-  local output text
-  output=$(CONFIG="$TMP_ROOT/none" fm_dod_block no-mistakes drive-task fm/drive-task) \
+  local output recovery text dir="$TMP_ROOT/recovery"
+  output=$(CONFIG="$TMP_ROOT/none" DATA="$TMP_ROOT/data" fm_dod_block no-mistakes drive-task fm/drive-task) \
     || fail "no-mistakes DOD failed to render"
   for text in \
     "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
     "Make every drive call as your \`# Pipeline drive calls\` instructions say." \
-    "and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each." \
-    "append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing." \
-    "A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure." \
-    "Otherwise apply the CI-only handoff below when it qualifies" \
-    "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
-    "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff." \
+    "read \`$TMP_ROOT/data/drive-task/pipeline-recovery.md\`" \
     "When the decision comes back, feed it to the gate with \`no-mistakes axi respond\`"; do
     assert_contains "$output" "$text" "pipeline contract lost: $text"
   done
+  mkdir -p "$dir"
+  fm_nm_write_recovery "$dir" drive-task || fail "the recovery instructions were not written"
+  recovery=$(cat "$dir/pipeline-recovery.md")
+  # A status poll never shows a green PR while CI monitors for merge, so the
+  # drive call's own return is the green signal (2026-09-22, PR #5317).
+  for text in \
+    "Only a drive call's return reports the green PR: \`no-mistakes axi status\` never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome." \
+    "and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each." \
+    "append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing." \
+    "A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure." \
+    "Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
+    "once checks are green it returns \`checks-passed\` immediately" \
+    "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff."; do
+    assert_contains "$recovery" "$text" "pipeline recovery lost: $text"
+    assert_not_contains "$output" "$text" "the Definition of done repeats recovery text: $text"
+  done
+  output="$output$recovery"
   for text in 'Claude Code' run_in_background 'foreground drive' 'background the drive'; do
     assert_not_contains "$output" "$text" "pipeline contract names a runtime: $text"
   done
-  pass "the pipeline Definition of done keeps recovery and defers the drive to the launch"
+  pass "the pipeline Definition of done points at its recovery file and defers the drive to the launch"
 }
 
 # shellcheck disable=SC2016 # Literal Markdown backticks.

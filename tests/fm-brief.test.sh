@@ -459,23 +459,12 @@ test_no_mistakes_dod_wording() {
   # shellcheck disable=SC2016  # single quotes are deliberate: the backticks must stay literal
   assert_grep '`help`' "$brief" \
     "no-mistakes DOD must render literal backticks around help"
-  assert_grep "pass \`--intent\` as only this brief's \`## Captain's intent\`" "$brief" \
-    "no-mistakes DOD must require --intent to be the Captain's intent subsection"
-  assert_grep "plus any later words the captain actually said" "$brief" \
-    "no-mistakes DOD must allow later captain words in --intent"
-  assert_grep "Do not include \`## Firstmate spec\`" "$brief" \
-    "no-mistakes DOD must keep Firstmate spec out of --intent"
-  assert_grep "or your own decisions and tradeoffs" "$brief" \
-    "no-mistakes DOD must keep worker tradeoffs out of --intent"
-  assert_grep "This replaces the no-mistakes skill's advice to enrich \`--intent\`" "$brief" \
-    "no-mistakes DOD must override the external skill's enrich-with-decisions guidance"
-  # A bare reference cannot preserve the captain's ask, so the rendered DOD states
-  # the self-sufficiency rule and requires referenced material to be resolved into
-  # its substance.
-  assert_grep "The \`--intent\` string you pass must be self-sufficient" "$brief" \
-    "no-mistakes DOD must require a self-sufficient --intent string"
-  assert_grep "write the substance of the referenced items into \`--intent\`" "$brief" \
-    "no-mistakes DOD must tell the worker to resolve report, decision, and PR references into substance"
+  # The launch closes with the one intent contract (fm_brief_intent_overlay).
+  assert_no_grep '--intent' "$brief" "no-mistakes DOD restates the launch-owned intent contract"
+  assert_grep 'Do not add fallbacks, aliases, or compatibility branches the request does not need.' "$brief" \
+    "no-mistakes DOD must forbid speculative compatibility work"
+  assert_grep 'Fix every sibling site of a defect in one pass.' "$brief" \
+    "no-mistakes DOD must ask for every sibling site in one pass"
 
   # The --yes ban is a fleet-wide prohibition, not a preference, and it must not
   # claim an enforcement the tool does not provide: this is instruction only.
@@ -488,40 +477,6 @@ test_no_mistakes_dod_wording() {
   assert_no_grep "no-mistakes refuses" "$brief" \
     "no-mistakes DOD must not claim the tool itself refuses --yes"
   pass "fm-brief.sh: no-mistakes DOD keeps its apostrophe prose and bans --yes outright"
-}
-
-# The green-PR report must not depend on a status poll: `axi status` never
-# reports `checks-passed` while the ci step monitors the PR for merge, so a
-# worker told to wait on it for the next gate or outcome never learned its PR
-# went green (2026-09-22, PR #5317). The rendered DOD must make the drive
-# call's own return the green signal and reattach after a bounded return.
-test_no_mistakes_dod_green_detection() {
-  local home id brief
-  home="$TMP_ROOT/green-detection-home"
-  mkdir -p "$home/data"
-  id="brief-green-b1"
-  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" some-proj --mode no-mistakes >/dev/null 2>&1
-  brief="$home/data/$id/brief.md"
-  assert_present "$brief" "brief was not scaffolded"
-  assert_grep "Only a drive call's return reports the green PR" "$brief" \
-    "no-mistakes DOD must make the drive call's return the green signal"
-  assert_grep "never reports \`checks-passed\` while the ci step is still monitoring the PR for merge" "$brief" \
-    "no-mistakes DOD must say axi status cannot show a green PR in merge monitoring"
-  assert_grep "never wait on a status poll for the next gate or outcome" "$brief" \
-    "no-mistakes DOD must forbid waiting on a status poll"
-  assert_grep "reattach at once by re-running \`no-mistakes axi run\` without flags" "$brief" \
-    "no-mistakes DOD must reattach the drive call after a bounded return"
-  # A worker once reattached past its CI-only handoff, which the DOD listed
-  # only after the reattach rule; the status check now comes first.
-  assert_grep "run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each." "$brief" \
-    "no-mistakes DOD must check pipeline status before reattaching"
-  assert_grep "Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once" "$brief" \
-    "no-mistakes DOD must check daemon health and CI-only eligibility before reattaching"
-  assert_grep "once checks are green it returns \`checks-passed\` immediately" "$brief" \
-    "no-mistakes DOD must say a reattach reports an already-green PR"
-  assert_no_grep "poll \`no-mistakes axi status\` from a separate call" "$brief" \
-    "no-mistakes DOD still makes a status poll the wait for the next gate or outcome"
-  pass "fm-brief.sh: no-mistakes DOD detects a green PR from the drive call, not a status poll"
 }
 
 test_ask_user_escalation_format() {
@@ -629,8 +584,8 @@ test_herdr_lab_contract_is_explicit_and_complete() {
     "Herdr lab brief missing the before tripwire"
   assert_grep "verifies the identical fleet state after teardown" "$brief" \
     "Herdr lab brief missing the after tripwire"
-  assert_no_grep "Herdr lifecycle declaration - NOT ENABLED" "$brief" \
-    "Herdr lab brief retained the unguarded declaration"
+  assert_no_grep "Never start, stop, restart, delete, or otherwise drive the Herdr server" "$brief" \
+    "Herdr lab brief forbids the work it authorizes"
   pass "fm-brief.sh: --herdr-lab emits the complete hard safety contract"
 }
 
@@ -652,33 +607,31 @@ test_herdr_lab_contract_quotes_foreign_firstmate_path() {
 }
 
 test_herdr_lab_omission_is_loud_for_ship_and_scout() {
-  local home id brief
+  local home id brief out
   home="$TMP_ROOT/herdr-gate-home"
   mkdir -p "$home/data"
   for kind in ship scout; do
     id="brief-herdr-gate-$kind"
     if [ "$kind" = scout ]; then
-      FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --scout >/dev/null 2>&1
+      out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --scout 2>&1)
     else
-      FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes >/dev/null 2>&1
+      out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$id" firstmate --mode no-mistakes 2>&1)
     fi
     brief="$home/data/$id/brief.md"
-    assert_grep "# Herdr lifecycle declaration - NOT ENABLED" "$brief" \
-      "$kind brief silently omitted the Herdr declaration"
-    assert_grep "regenerate the brief with \`--herdr-lab\` before dispatch" "$brief" \
-      "$kind brief missing the fail-visible regeneration instruction"
+    assert_contains "$out" 'regenerate it with --herdr-lab before dispatch' \
+      "$kind scaffold did not tell its author about the omitted Herdr contract"
+    assert_no_grep '--herdr-lab' "$brief" "$kind brief tells the worker to regenerate its own brief"
+    assert_grep 'Never start, stop, restart, delete, or otherwise drive the Herdr server or its sessions.' "$brief" \
+      "$kind brief lost the worker's Herdr rule"
   done
-  pass "fm-brief.sh: ship and scout scaffolds make omitted Herdr intent fail-visible"
+  pass "fm-brief.sh: an omitted Herdr contract is reported to the author and forbidden to the worker"
 }
 
 # Regression (issue #2575): AGENTS.md section 11 and this script's own help tell
-# firstmate to fill `{TASK}` and `{FIRSTMATE_SPEC}`. The unguarded Herdr gate used
-# to quote `{TASK}` in its own prose, so that documented global replace spliced
-# the whole task body into the middle of the gate's sentence - silently
-# destroying the one contract that exists precisely because the scaffold cannot
-# see the task text. Each placeholder must exist only at its genuine fill site,
-# so the documented fill leaves the gate intact and each body appears once.
-test_documented_global_replace_leaves_the_herdr_gate_intact() {
+# firstmate to fill `{TASK}` and `{FIRSTMATE_SPEC}`. A scaffold that quoted either
+# placeholder in its own prose had the whole body spliced into that sentence by
+# the documented global replace, so each must exist only at its fill site.
+test_documented_global_replace_fills_each_placeholder_once() {
   local home id brief kind count content filled body spec
   home="$TMP_ROOT/task-fill-site-home"
   mkdir -p "$home/data"
@@ -708,10 +661,8 @@ test_documented_global_replace_leaves_the_herdr_gate_intact() {
     count=$(printf '%s\n' "$filled" | grep -c -F "$spec")
     [ "$count" = 1 ] \
       || fail "$kind brief: the {FIRSTMATE_SPEC} replace duplicated the spec body $count times"
-    printf '%s\n' "$filled" | grep -qF 'this scaffold cannot inspect the task text' \
-      || fail "$kind brief: the Herdr safety gate did not survive the documented fill"
   done
-  pass "fm-brief.sh: the documented {TASK} and {FIRSTMATE_SPEC} fills cannot corrupt the Herdr safety gate"
+  pass "fm-brief.sh: the documented {TASK} and {FIRSTMATE_SPEC} fills land once each"
 }
 
 
@@ -921,10 +872,8 @@ test_scaffold_carries_no_runtime_or_foreign_pipeline_text() {
     assert_grep "Never stop, restart, or update the \`no-mistakes\` daemon" "$brief" \
       "$kind scaffold lost the daemon non-interference rule"
     if [ "$kind" = no-mistakes ]; then
-      assert_grep 'CI-only handoff' "$brief" "the pipeline ship lost its CI wait"
-      assert_grep 'blocked [at=<epoch>]: {the daemon error}' "$brief" "the pipeline ship lost daemon-error reporting"
-      assert_grep "never resend the same \`respond\`" "$brief" \
-        "a timed-out respond must reattach with axi run, never resend its answer"
+      assert_grep "Before your first drive call in each session, read \`$home/data/neutral-$kind/pipeline-recovery.md\`" "$brief" \
+        "the pipeline ship lost its pointer to the recovery instructions"
     else
       for absent in 'CI-only handoff' 'daemon status' 'axi status' 'axi run' 'reattach'; do
         assert_no_grep "$absent" "$brief" "$kind scaffold carries pipeline recovery text: $absent"
@@ -1036,6 +985,12 @@ test_resource_locks_section_is_briefed() {
     [ -n "$locks_line" ] && [ -n "$include_line" ] && [ "$locks_line" -lt "$include_line" ] \
       || fail "$kind brief did not place the resource-lock section above the home include"
   done
+
+  printf '%s\n' 'suite 2 projects=weave full test-suite runs' > "$config/resource-locks"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" locks-other some-proj --scout >/dev/null || fail "scaffold failed with another project's lock"
+  assert_no_grep '# Heavy commands (resource locks)' "$home/data/locks-other/brief.md" "a brief carries a lock its project cannot use"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" locks-named weave --scout >/dev/null || fail "scaffold failed with its own project's lock"
+  assert_grep '- `suite` (2 at once) - full test-suite runs: `' "$home/data/locks-named/brief.md" "a brief lost its own project's lock"
 
   printf '%s\n' 'suite 0 nothing may run' > "$config/resource-locks"
   out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" locks-unreadable some-proj --mode no-mistakes 2>&1); rc=$?
@@ -1457,14 +1412,13 @@ test_ship_mode_is_explicit_not_registry
 test_delivery_flags_are_refused_where_they_do_not_apply
 test_faster_paths_use_configured_authority_without_stacked_review
 test_no_mistakes_dod_wording
-test_no_mistakes_dod_green_detection
 test_pr_based_dod_requires_non_draft
 test_ask_user_escalation_format
 test_ship_project_memory_wording
 test_herdr_lab_contract_is_explicit_and_complete
 test_herdr_lab_contract_quotes_foreign_firstmate_path
 test_herdr_lab_omission_is_loud_for_ship_and_scout
-test_documented_global_replace_leaves_the_herdr_gate_intact
+test_documented_global_replace_fills_each_placeholder_once
 test_herdr_lab_contract_applies_to_scouts
 test_pause_verb_override_renders_all_brief_scaffolds
 test_ship_and_scout_teach_validation_round_pause

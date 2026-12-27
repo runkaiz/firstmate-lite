@@ -440,6 +440,9 @@ STUB
 
   grep -qx '# Pipeline drive calls' "$payload" \
     || fail "promoted no-mistakes worker did not receive its runtime's drive rule"
+  [ "$(grep -cF 'Use as `--intent`' "$payload")" = 1 ] || fail "promoted no-mistakes worker was not told its intent contract once"
+  assert_grep 'CI-only handoff' "$home/data/promote-dod-no-mistakes/pipeline-recovery.md" \
+    "promotion did not write the recovery instructions its delivery contract points to"
   assert_grep 'pipeline drive and recovery instructions below supersede all earlier wait instructions' "$payload" \
     "promoted worker was not told which wait procedures take precedence"
 
@@ -737,9 +740,13 @@ EOF
   assert_grep "plus any later words the captain actually supplied" \
     "$home/data/$id/launch-brief.md" \
     "migrated launch contract excluded later captain clarifications"
-  assert_grep "The Definition of done's rule that \`--intent\` must be self-sufficient still governs" \
+  assert_grep "Include no other brief content: not \`## Firstmate spec\`, later Firstmate constraints, or your own decisions and tradeoffs." \
     "$home/data/$id/launch-brief.md" \
-    "migrated launch contract's overlay dropped the self-sufficiency pointer"
+    "migrated launch contract lets Firstmate or worker text into --intent"
+  assert_grep "The string must be self-sufficient" "$home/data/$id/launch-brief.md" \
+    "migrated launch contract dropped the self-sufficiency rule"
+  assert_grep "write the substance of the referenced items into it" "$home/data/$id/launch-brief.md" \
+    "migrated launch contract leaves references as pointers"
 
   id=delivery-legacy-unmarked-no-mistakes
   mkdir -p "$home/data/$id"
@@ -1102,10 +1109,11 @@ test_launch_overlay_is_complete_and_within_budget() {
     run_spawn "$home" "$fakebin" "$id" "$proj" "$harness" "$@" >/dev/null
     launch="$home/data/$id/launch-brief.md"
     assert_present "$launch" "$kind $harness: no launch was rendered"
-    for text in KEEP-INTENT KEEP-SPEC '# Waiting' '# Rules' '# Definition of done' 'HARD SAFETY GATE' \
+    for text in KEEP-INTENT KEEP-SPEC '# Waiting' '# Rules' '# Definition of done' \
       "$home/state/$id.inbox" 'handled/NNN.msg.read' 'handle its `*.msg` files in numeric order' \
       'fixed heading `## Summary`' 'Never stop, restart, or update the `no-mistakes` daemon' \
       'never create, remove, prune, move, or reassign a worktree' "$home/state/$id.status" \
+      'Never start, stop, restart, delete, or otherwise drive the Herdr server' \
       'Browser tools (' 'without waiting for a human'; do
       count=$(grep -cF -- "$text" "$launch")
       [ "$count" -ge 1 ] || fail "$kind $harness: launch lost: $text"
@@ -1121,6 +1129,8 @@ test_launch_overlay_is_complete_and_within_budget() {
     fi
     if [ "$kind" = no-mistakes ]; then
       grep -qx '# Pipeline drive calls' "$launch" || fail "$harness: the pipeline launch lost its drive rule"
+      [ "$(grep -cF 'Use as `--intent`' "$launch")" = 1 ] || fail "$harness: the pipeline launch does not state its intent contract once"
+      assert_grep 'CI-only handoff' "$home/data/$id/pipeline-recovery.md" "$harness: the pipeline launch has no recovery file"
     else
       assert_no_grep '# Pipeline drive calls' "$launch" "$kind: a launch without a pipeline carries its drive rule"
       assert_no_grep 'axi run' "$launch" "$kind: a launch without a pipeline carries pipeline recovery"
@@ -1132,12 +1142,12 @@ test_launch_overlay_is_complete_and_within_budget() {
     printf '# launch size: %s %s %s bytes\n' "$kind" "$harness" "$size"
     [ "$size" -le "$budget" ] || fail "$kind $harness launch is $size bytes, over its $budget-byte budget"
   done <<'ROWS'
-no-mistakes claude 16250
-no-mistakes codex 16150
-direct-PR claude 10700
-local-only claude 10400
-scout claude 8900
-scout codex 8900
+no-mistakes claude 13900
+no-mistakes codex 13750
+direct-PR claude 10450
+local-only claude 10150
+scout claude 8650
+scout codex 8650
 ROWS
   pass "fm-spawn: each launch carries its safety contract once, for its own runtime, within budget"
 }

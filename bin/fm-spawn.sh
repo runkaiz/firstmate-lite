@@ -28,7 +28,8 @@
 #   `## Captain's intent` line opening with a Captain label or address.
 #   Every ship or scout spawn renders `launch-brief.md`; for a no-mistakes ship
 #   it also carries the current `--intent` contract, with the captain words
-#   extracted only from a legacy mixed Task. A legacy mixed Task is accepted there only under bin/fm-dod-lib.sh's
+#   extracted only from a legacy mixed Task, and the spawn writes the
+#   `pipeline-recovery.md` beside it that the launch points to. A legacy mixed Task is accepted there only under bin/fm-dod-lib.sh's
 #   provenance-marking rules; unmarked legacy Tasks stop for migration rather
 #   than becoming intent. That library owns the parsing and intent rules. When
 #   the explicit mode carries less rigor than the project's standing posture, a
@@ -2021,6 +2022,7 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
     echo "error: could not publish current launch contract for $SOURCE_BRIEF" >&2
     exit 1
   fi
+  [ "$PIPELINE_WORKER" = 0 ] || fm_nm_write_recovery "$DATA/$ID" "$ID" || exit 1
 fi
 
 delivery_rigor_rank() { # <mode> -> 3 (most rigor) .. 1 (least); 0 = not a task mode

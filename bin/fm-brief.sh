@@ -45,8 +45,8 @@
 #   It adds the hard isolation contract backed by bin/fm-herdr-lab.sh.
 #   The flag stays explicit even with section-file input: task prose and the
 #   caller-supplied repo string do not select the isolation contract.
-#   Briefs made without it carry a loud declaration so an
-#   omitted contract cannot be silent.
+#   Scaffolding without it prints a note so an omitted contract cannot be
+#   silent, and the brief forbids the worker to drive Herdr at all.
 # For ship tasks, --mode is REQUIRED and shapes the definition of done. Firstmate
 # resolves it per task at intake (AGENTS.md section 7); data/projects.md holds the
 # captain's standing posture as context, and this script never reads it:
@@ -128,7 +128,7 @@
 # regular file, or text carrying its own "Delivery contract: mode=" line (which
 # a later scout promotion could not outrank), stops the scaffold before
 # anything is written.
-# When the machine declares resource locks, ship and scout scaffolds also carry
+# When the machine declares resource locks for <repo-name>, scaffolds also carry
 # "# Heavy commands (resource locks)" just above that include, telling the
 # worker which commands to run through bin/fm-resource-lock.sh; that script owns
 # the declaration and the section text, and an unreadable declaration stops the
@@ -409,7 +409,7 @@ append_brief_include() {
 
 # The resource-lock section is rendered before anything is written as well, so
 # an unreadable declaration never drops a limit from a brief silently.
-RESOURCE_LOCKS_SECTION=$(FM_HOME="$FM_HOME" FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-resource-lock.sh" brief) || {
+RESOURCE_LOCKS_SECTION=$(FM_HOME="$FM_HOME" FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-resource-lock.sh" brief "${POS[1]}") || {
   echo "error: the resource-lock declaration is unreadable; fix it so workers are told this machine's limits (docs/configuration.md \"Resource locks\")" >&2
   exit 1
 }
@@ -483,16 +483,22 @@ shell_quote() {
 }
 
 STATUS_FILE=$(shell_quote "$STATE/$ID.status")
-# The worker's status command: the plain append always carries the line, then
-# the opt-in fleet ledger (docs/fleet-ledger.md) records it at once, costing one
-# file test when the flag is absent. Without that flag only the append runs;
-# the watcher capture is the backstop.
-STATUS_APPEND="echo \"{state} [at=<epoch>]: {one short line}\" >> $STATUS_FILE && { [ ! -e $(shell_quote "$CONFIG/fleet-ledger") ] || $(shell_quote "$FM_ROOT/bin/fm-fleet-ledger.sh") appended $(shell_quote "$CONFIG") $STATUS_FILE >/dev/null 2>&1 || true; }"
+# The worker's status command: the plain append always carries the line. In a
+# home that opted in to the fleet ledger (docs/fleet-ledger.md), the command also
+# records it at once; the watcher capture is the backstop.
+STATUS_APPEND="echo \"{state} [at=<epoch>]: {one short line}\" >> $STATUS_FILE"
+[ ! -e "$CONFIG/fleet-ledger" ] || STATUS_APPEND="$STATUS_APPEND && { [ ! -e $(shell_quote "$CONFIG/fleet-ledger") ] || $(shell_quote "$FM_ROOT/bin/fm-fleet-ledger.sh") appended $(shell_quote "$CONFIG") $STATUS_FILE >/dev/null 2>&1 || true; }"
 SCRATCH_DIR="$DATA/$ID/"
 
 REPO=${POS[1]}
 
+HERDR_SECTION=
+HERDR_RULE='   - Never start, stop, restart, delete, or otherwise drive the Herdr server or its sessions.
+'
+HERDR_NOTE='note: this brief has no Herdr isolation contract; if the task drives Herdr lifecycle, regenerate it with --herdr-lab before dispatch'
 if [ "$HERDR_LAB" -eq 1 ]; then
+HERDR_RULE=
+HERDR_NOTE=
 HERDR_LAB_HELPER=$(shell_quote "$FM_ROOT/bin/fm-herdr-lab.sh")
 # shellcheck disable=SC2016  # single quotes are deliberate: these lines are literal brief text whose backtick-wrapped $(...) and "$HERDR_LAB_SESSION" snippets must reach the reading agent verbatim, not expand at scaffold time; only the '"$VAR"' break-outs interpolate.
 HERDR_SECTION=$(printf '%s\n' \
@@ -516,16 +522,10 @@ HERDR_SECTION=$(printf '%s\n' \
 '' \
 'Never bypass the helper, even for a read-only lifecycle probe or cleanup after failure.' \
 'The captain fleet uses the running `default` session.')
-else
-IFS= read -r -d '' HERDR_SECTION <<'EOF' || true
-# Herdr lifecycle declaration - NOT ENABLED
-**HARD SAFETY GATE:** this scaffold cannot inspect the task text filled in above.
-If the task will start, stop, delete, restart, profile, or otherwise drive Herdr lifecycle behavior, stop and regenerate the brief with `--herdr-lab` before dispatch.
-Do not add Herdr lifecycle commands to this unguarded brief by hand.
-EOF
-HERDR_SECTION=${HERDR_SECTION%$'\n'}
-fi
+HERDR_SECTION="$HERDR_SECTION
 
+"
+fi
 
 # One shared string keeps the ship and scout infrastructure rule identical.
 # Rule 2 governs file edits, so it does not prohibit worktree administration.
@@ -534,9 +534,8 @@ IFS= read -r -d '' SHARED_INFRA_RULE <<'EOF' || true
    - Never stop, restart, or update the `no-mistakes` daemon: that kills other lanes' runs, so only firstmate manages it.
    - In the task-copy root your worktree came from and the repository every worktree shares, never create, remove, prune, move, or reassign a worktree by any means, even one that looks unused or your own, and never write into a sibling worktree's directory.
      The act is the rule; `git worktree add|remove|move|prune` and the equivalent runtime-backend operations are only examples.
-   If you need a second checkout or the daemon touched, append `blocked [at=<epoch>]: {what you need}` and stop; firstmate arranges it.
 EOF
-SHARED_INFRA_RULE=${SHARED_INFRA_RULE%$'\n'}
+SHARED_INFRA_RULE="$SHARED_INFRA_RULE$HERDR_RULE   If you need one of these or a second checkout, append \`blocked [at=<epoch>]: {what you need}\` and stop; firstmate arranges it."
 
 # Rules 2-6 text that ship and scout scaffolds share.
 SCRATCH_RULE="   Put bulky regenerable output such as model weights, runtime copies, caches and build output in the task's temporary directory or a shared cache.
@@ -571,9 +570,7 @@ $TASK_SECTION
 ${SOURCE_QUOTES:+
 $SOURCE_QUOTES
 }
-$HERDR_SECTION
-
-# Setup
+$HERDR_SECTION# Setup
 $SETUP_BASE
 This is a SCOUT task: the deliverable is a written report, not a PR.
 The worktree is your laboratory - install, run, edit, and make scratch commits freely; all of it is discarded at teardown.
@@ -602,6 +599,7 @@ EOF
 append_resource_locks
 append_brief_include
 echo "scaffolded: $BRIEF (scout$PLACEHOLDER_NOTE)"
+[ -z "$HERDR_NOTE" ] || echo "$HERDR_NOTE"
 exit 0
 fi
 
@@ -632,9 +630,7 @@ $TASK_SECTION
 ${SOURCE_QUOTES:+
 $SOURCE_QUOTES
 }
-$HERDR_SECTION
-
-# Setup
+$HERDR_SECTION# Setup
 $SETUP_BASE
 
 **Verify isolation before anything else.** Run \`pwd -P\` and \`git rev-parse --show-toplevel\`; both must resolve to the disposable task worktree you were launched in, not the primary checkout firstmate operates from.
@@ -673,3 +669,4 @@ if [ "$FORGE" = none ]; then
 else
   echo "scaffolded: $BRIEF (ship, mode=$MODE forge=$FORGE$PLACEHOLDER_NOTE)"
 fi
+[ -z "$HERDR_NOTE" ] || echo "$HERDR_NOTE"

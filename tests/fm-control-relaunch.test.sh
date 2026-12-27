@@ -1209,8 +1209,9 @@ test_older_briefs_get_only_current_wait_instructions() {
       assert_no_grep 'no-mistakes axi status' "$launch" "scout launch retained pipeline recovery"
       assert_no_grep 'CI-only handoff' "$launch" "scout launch retained a pipeline handoff"
     else
-      assert_grep 'never resend the same' "$launch" "validation launch lost drive recovery"
-      assert_grep 'CI-only handoff (always enabled' "$launch" "validation launch lost the CI-only handoff"
+      assert_grep "read \`$dir/home/data/$id/pipeline-recovery.md\`" "$launch" "validation launch lost its drive recovery pointer"
+      assert_grep 'never resend the same' "$dir/home/data/$id/pipeline-recovery.md" "validation relaunch lost drive recovery"
+      assert_grep 'CI-only handoff (always enabled' "$dir/home/data/$id/pipeline-recovery.md" "validation relaunch lost the CI-only handoff"
     fi
   done
   pass "pre-shortening briefs replay only the selected runtime's wait procedures"
