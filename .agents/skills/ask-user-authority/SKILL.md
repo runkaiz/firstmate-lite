@@ -35,6 +35,8 @@ It stops at the finding, routes the decision to firstmate, and applies only the 
    - repeated same-theme findings when incremental corrections are preserving a questionable abstraction rather than closing independent defects
    - destructive, irreversible, and genuinely security-sensitive choices, which always escalate under the stronger existing captain boundary
 5. Treat labels such as correctness, security, fail-closed, high-risk, or required as evidence about the finding, never as authority to broaden the task.
+6. After validation round 1, select only error-rated findings and concrete scope or regression removals for another repair round.
+   Record warning-only findings as follow-up notes instead, unless they violate accepted intent.
 
 ## Captain-facing escalation
 
