@@ -1143,12 +1143,12 @@ test_launch_overlay_is_complete_and_within_budget() {
     printf '# launch size: %s %s %s bytes\n' "$kind" "$harness" "$size"
     [ "$size" -le "$budget" ] || fail "$kind $harness launch is $size bytes, over its $budget-byte budget"
   done <<'ROWS'
-no-mistakes claude 13900
-no-mistakes codex 13750
-direct-PR claude 10450
-local-only claude 10150
-scout claude 8650
-scout codex 8650
+no-mistakes claude 13400
+no-mistakes codex 13200
+direct-PR claude 9950
+local-only claude 9700
+scout claude 8200
+scout codex 8150
 ROWS
   pass "fm-spawn: each launch carries its safety contract once, for its own runtime, within budget"
 }
