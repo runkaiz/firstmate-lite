@@ -70,6 +70,9 @@
 # data/backlog.md; those cases print the manual follow-up. An unsupported
 # adapter or unavailable native queue refuses before cleanup under the
 # automatic transition gate owned by fm-backlog-transition-lib.sh.
+# An automatic transition needs exactly one valid spawn_gen to bind a pending
+# close to the right incarnation. If it is missing, relaunch before retrying
+# teardown so the launcher publishes that identity.
 # None of this loosens the landed-work gates below: the transition runs only on
 # the paths that already proceed to remove the record.
 # The close - and only the close - is replaced by native queue `reopen` with the

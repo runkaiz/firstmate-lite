@@ -356,8 +356,9 @@ The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each run
 When an eligible Herdr screen reading or a worker's own report reaches the threshold, the watcher coordinates a handoff to a fresh session without a supervisor turn.
 Handoffs can defer around active validation steps or open decisions, and workers whose relaunch would resume a bound conversation, such as a session-bound Pi worker on Herdr, require manual recovery.
 The [rotation handoff](../bin/fm-context-rotate.sh) gives the worker a six-field checkpoint template capped at 2 KB, which only safety-critical detail may exceed.
-The send entry in `state/.watch-triage.log` records the first crossing and a fresh screen reading, shown as `?%` if unavailable.
-See the [relaunch transaction](agent-control.md#transactional-relaunch) for how the next session reads it.
+See the [relaunch transaction](agent-control.md#transactional-relaunch) for how the next session reads the checkpoint.
+The watcher logs handoff actions in `state/.watch-triage.log` and writes no entry for sweeps that change nothing.
+The send entry records the first crossing and a fresh screen reading, shown as `?%` if unavailable.
 Automatic rotation is off by default for Claude Code, Codex, and Agy workers, which cap and compact their own context, and starts at 65 percent for every other harness.
 The optional local, gitignored `config/context-rotation-percent` file overrides that default for every harness: one whole number from 20 through 80 turns rotation on at that percent, and `off` or `0` turns it off.
 A missing file or any other value means the default.
@@ -1457,7 +1458,7 @@ FM_WATCHER_CLEANUP_LOCK_BOUND=   # optional watcher EXIT marker-lock wait; defau
 FM_CAPTAIN_RE='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'   # override for terminal and legacy status matching; bin/fm-classify-lib.sh handles structured working events separately
 FM_CLASSIFY_PAUSED_VERB=paused     # leading declared-wait status verb; bin/fm-classify-lib.sh owns its meaning and legacy external-wait label; excluded from FM_CAPTAIN_RE and distinct from blocked
 FM_PAUSE_RESURFACE_SECS=14400      # four-hour reminder interval for declared pauses, verified captain-held transfers and background waits (see Event-driven supervision in architecture.md)
-FM_WATCH_TRIAGE_LOG_MAX_BYTES=262144   # size cap for the watcher's absorbed-wake debug log
+FM_WATCH_TRIAGE_LOG_MAX_BYTES=262144   # size cap for the watcher's triage log
 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=     # optional seconds allowed for bootstrap's best-effort clone refresh; unset/blank defaults to max(20, 5 + 3 * origin-backed-project-count)
 FM_FLEET_PRUNE=1        # set to 0 to skip pruning local branches whose upstream is gone
 FM_STALE_WORKTREE_LOCK_AGE_SECS=30       # min mtime age before fm-teardown.sh treats a leftover worktree git index.lock as provably stale
