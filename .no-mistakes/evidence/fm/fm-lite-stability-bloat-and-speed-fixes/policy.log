@@ -1,0 +1,55 @@
+start claude 64 rc=0
+start claude 102 rc=0
+start codex 64 rc=0
+start codex 102 rc=0
+start agy 64 rc=0
+start agy 102 rc=0
+start omp 64 rc=0
+start omp 102 rc=0
+start pi 64 rc=0
+start pi 102 rc=0
+{run-worktree}/fm-lab.Bgee87/state/omp.rotation-handoff
+{run-worktree}/fm-lab.Bgee87/state/pi.rotation-handoff
+v1 gen=s1798415583.11.22 state=deferred percent=102 first=102 seq=0 msg=- at=1798415731
+v1 gen=s1798415583.11.22 state=deferred percent=102 first=102 seq=0 msg=- at=1798415731
+snapshot_rc=0
+{"harness":"agy","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"claude","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"codex","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"omp","context":{"used_percent":0,"threshold_percent":65,"rotate":false}}
+{"harness":"pi","context":{"used_percent":0,"threshold_percent":65,"rotate":false}}
+config=off
+sweep rc=0
+start omp 102 rc=0
+start pi 69 rc=0
+snapshot_rc=0
+{"harness":"agy","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"claude","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"codex","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"omp","context":{"used_percent":102,"threshold_percent":null,"rotate":false}}
+{"harness":"pi","context":{"used_percent":102,"threshold_percent":null,"rotate":false}}
+handoff files:
+config=0
+sweep rc=0
+start omp 102 rc=0
+start pi 69 rc=0
+snapshot_rc=0
+{"harness":"agy","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"claude","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"codex","context":{"used_percent":null,"threshold_percent":null,"rotate":false}}
+{"harness":"omp","context":{"used_percent":102,"threshold_percent":null,"rotate":false}}
+{"harness":"pi","context":{"used_percent":102,"threshold_percent":null,"rotate":false}}
+handoff files:
+config=70
+sweep rc=0
+start omp 102 rc=0
+start pi 69 rc=0
+snapshot_rc=0
+{"harness":"agy","context":{"used_percent":null,"threshold_percent":70,"rotate":false}}
+{"harness":"claude","context":{"used_percent":null,"threshold_percent":70,"rotate":false}}
+{"harness":"codex","context":{"used_percent":null,"threshold_percent":70,"rotate":false}}
+{"harness":"omp","context":{"used_percent":102,"threshold_percent":70,"rotate":true}}
+{"harness":"pi","context":{"used_percent":102,"threshold_percent":70,"rotate":true}}
+handoff files:
+{run-worktree}/fm-lab.Bgee87/state/omp.rotation-handoff
+v1 gen=s1798415583.11.22 state=deferred percent=102 first=102 seq=0 msg=- at=1798415741

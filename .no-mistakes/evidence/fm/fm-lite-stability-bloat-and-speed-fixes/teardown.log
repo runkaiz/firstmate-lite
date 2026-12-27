@@ -1,0 +1,7 @@
+526b119143fa7f1c32da771e3e673c83f2a4f1ae77cd532d164b50608969ee90  {run-worktree}/fm-lab.Bgee87/state/old.meta
+error: invalid teardown request
+legacy_rc=2
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.Bgee87
+error: task old's record has no spawn_gen that identifies one exact incarnation (task record {run-worktree}/fm-lab.Bgee87/state/old.meta has 0 spawn generation fields; exactly one is required); refusing automatic teardown - relaunch the task to publish an unambiguous incarnation, then retry teardown
+normal_rc=1
+526b119143fa7f1c32da771e3e673c83f2a4f1ae77cd532d164b50608969ee90  {run-worktree}/fm-lab.Bgee87/state/old.meta

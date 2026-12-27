@@ -1,0 +1,46 @@
+ ▐▛███▛█   Claude Code v2.1.358
+! sleep 240
+  ⏵⏵ auto mode on · 1 shell · ↓ to manage
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.Bgee87
+stopped cl harness=claude backend=herdr endpoint=fm-lab-rotation-1782338-25155:w1:p1 worktree={run-worktree}
+
+real	0m2.274s
+user	0m0.339s
+sys	0m0.149s
+rc=0
+agent get w1:p1 --session
+status --json --session fm-lab-rotation-1782338-25155
+pane read w1:p1 --source
+agent get w1:p1 --session
+agent get w1:p1 --session
+status --json --session fm-lab-rotation-1782338-25155
+pane read w1:p1 --source
+status --json --session fm-lab-rotation-1782338-25155
+pane send-text w1:p1 /exit
+status --json --session fm-lab-rotation-1782338-25155
+pane read w1:p1 --source
+agent get w1:p1 --session
+status --json --session fm-lab-rotation-1782338-25155
+pane send-keys w1:p1 enter
+agent get w1:p1 --session
+agent get w1:p1 --session
+pane get w1:p1 --session
+agent get w1:p1 --session
+pane process-info --pane w1:p1
+status --json --session fm-lab-rotation-1782338-25155
+pane read w1:p1 --source
+status --json --session fm-lab-rotation-1782338-25155
+pane send-keys w1:p1 enter
+pane get w1:p1 --session
+agent get w1:p1 --session
+  Background work is running
+  The following will stop when you exit:
+
+  shell · sleep 240
+
+  ❯ 1. Exit and stop tasks
+    2. Move to background and exit
+worker_stopped=s1798415583.11.22
+    3. Stay
+
+  enter to confirm · esc to cancel

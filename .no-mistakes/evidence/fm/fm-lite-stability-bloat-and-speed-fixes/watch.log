@@ -1,0 +1,25 @@
+stale: fm-lab-rotation-1782338-25155:w1:p1 (paused 7200s, awaiting external - declared pause, not a wedge; confirm the wait still holds)
+watch_rc=0
+[2026-12-27T15:54:28-0800] absorbed benign signal: {run-worktree}/fm-lab.Bgee87/state/localjob.status
+[2026-12-27T15:54:28-0800] absorbed stale (paused, awaiting external, age 1s): fm-lab-rotation-1782338-25155:w1:p1
+[2026-12-27T15:54:39-0800] absorbed stale (paused, awaiting external, age 7200s): fm-lab-rotation-1782338-25155:w1:p1
+Rearmed with aged reminder
+3 {run-worktree}/fm-lab.Bgee87/state/.watch-triage.log
+Terminated                 sleep "$POLL"
+watch_rc=124
+agent get w1:p1 --session
+agent get w1:p1 --session
+agent get w1:p1 --session
+agent get w1:p1 --session
+agent get w1:p1 --session
+agent get w1:p1 --session
+3 {run-worktree}/fm-lab.Bgee87/state/.watch-triage.log
+queue_bytes=0
+2026-12-27 13:55:07.908496938 -0800 {run-worktree}/fm-lab.Bgee87/state/.paused-resurfaced-fm-lab-rotation-1782338-25155_w1_p1
+Terminated                 sleep "$POLL"
+watch_rc=124
+[2026-12-27T15:54:28-0800] absorbed benign signal: {run-worktree}/fm-lab.Bgee87/state/localjob.status
+[2026-12-27T15:54:28-0800] absorbed stale (paused, awaiting external, age 1s): fm-lab-rotation-1782338-25155:w1:p1
+[2026-12-27T15:54:39-0800] absorbed stale (paused, awaiting external, age 7200s): fm-lab-rotation-1782338-25155:w1:p1
+[2026-12-27T15:55:08-0800] absorbed stale (paused, awaiting external, age 7229s): fm-lab-rotation-1782338-25155:w1:p1
+0 {run-worktree}/fm-lab.Bgee87/state/.wake-queue
