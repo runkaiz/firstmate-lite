@@ -776,6 +776,14 @@ test_context_use_is_shown_and_flagged_at_threshold() {
   printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context
     == {used_percent:64,threshold_percent:null,rotate:false}' >/dev/null \
     || fail "an out-of-range configured threshold did not fall back to claude's default of off: $out"
+  printf 'off\n' > "$home/config/context-rotation-percent"
+  sed 's/^harness=claude$/harness=omp/' "$home/state/ship-task.meta" > "$home/state/ship-task.tmp"
+  mv "$home/state/ship-task.tmp" "$home/state/ship-task.meta"
+  printf '102%%/128k\n' > "$screen"
+  out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)
+  printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context
+    == {used_percent:102,threshold_percent:null,rotate:false}' >/dev/null \
+    || fail "disabled rotation must keep an over-cap reading visible without flagging it: $out"
   rm -f "$home/config/context-rotation-percent"
   pass "fleet review shows context use, flags workers at the threshold, and honors a valid configured threshold"
 }

@@ -497,7 +497,7 @@ test_rotation_off() {
   for harness in claude claude-latest codex codex-cli agy; do
     dir=$(make_rotate_case "default-$harness" "$harness")
     rm "$dir/home/config/context-rotation-percent"
-    out=$(rotate "$dir" start t1 100) || fail "$harness start failed"
+    out=$(rotate "$dir" start t1 101) || fail "$harness start failed"
     [ -z "$out$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
       || fail "$harness was handed off without an opt-in"
   done
@@ -515,12 +515,15 @@ test_rotation_off() {
   for value in off 0; do
     dir=$(make_rotate_case "turned-$value" omp)
     FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
-      rotate "$dir" start t1 66 >/dev/null || fail "deferred start failed"
+      rotate "$dir" start t1 102 >/dev/null || fail "deferred start failed"
+    [ "$(record_field "$dir" state)" = deferred ] || fail "enabled rotation did not defer at 102%"
     at=$(record_field "$dir" at)
+    printf '%s 65\n' "$GEN" > "$dir/home/state/t1.context-rotation"
     printf '%s\n' "$value" > "$dir/home/config/context-rotation-percent"
-    out=$(rotate "$dir" sweep "$((at + 300))") || fail "sweep with rotation '$value' failed"
+    out=$(rotate "$dir" sweep "$((at + 1))") || fail "sweep with rotation '$value' failed"
     [ -z "$out$(record_of "$dir")" ] || fail "rotation '$value' kept a deferred handoff"
-    out=$(rotate "$dir" start t1 100) || fail "start with rotation '$value' failed"
+    [ ! -e "$dir/home/state/t1.context-rotation" ] || fail "rotation '$value' kept the deferred sample"
+    out=$(rotate "$dir" start t1 102) || fail "start with rotation '$value' failed"
     [ -z "$out$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
       || fail "rotation '$value' still handed off a worker"
   done

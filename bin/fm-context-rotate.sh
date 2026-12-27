@@ -175,9 +175,9 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   fi
   harness=$(fm_meta_get "$meta" harness)
   threshold=$(fm_context_rotation_percent "$harness")
-  if [ "$percent" -lt "$threshold" ]; then
-    if [ "$r_gen" = "$gen" ] && [ "$r_state" = deferred ] &&
-      [ "$r_percent" -lt "$threshold" ]; then
+  if [ "$threshold" = "$FM_CONTEXT_ROTATION_OFF" ] || [ "$percent" -lt "$threshold" ]; then
+    if [ "$deferred" = 1 ] &&
+      { [ "$threshold" = "$FM_CONTEXT_ROTATION_OFF" ] || [ "$r_percent" -lt "$threshold" ]; }; then
       rm -f "$(record_path "$task")" || return 1
       if { read -r sampled _ < "$STATE/$task.context-rotation"; } 2>/dev/null && [ "$sampled" = "$gen" ]; then
         rm -f "$STATE/$task.context-rotation" || return 1
@@ -301,7 +301,7 @@ relaunch_ready() {  # <task> <generation>
 }
 
 cmd_sweep() {
-  local rec task meta gen now statusf size classified span
+  local rec task meta gen now statusf size classified span threshold
   now=${1:-$(now_epoch)}
   for rec in "$STATE"/*.rotation-handoff; do
     [ -f "$rec" ] || continue
@@ -333,7 +333,8 @@ cmd_sweep() {
     fi
     case "$r_state" in
       deferred)
-        if [ "$r_percent" -lt "$(fm_context_rotation_percent "$(fm_meta_get "$meta" harness)")" ] ||
+        threshold=$(fm_context_rotation_percent "$(fm_meta_get "$meta" harness)")
+        if [ "$threshold" = "$FM_CONTEXT_ROTATION_OFF" ] || [ "$r_percent" -lt "$threshold" ] ||
           [ "$((now - r_at))" -ge "$RETRY_SECS" ]; then
           cmd_start "$task" "$r_percent" "$gen" || return 1
         fi

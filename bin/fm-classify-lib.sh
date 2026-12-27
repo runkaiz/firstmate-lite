@@ -88,7 +88,7 @@ FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|
 
 # Context rotation threshold: the whole percent of its context window at which a
 # worker on <harness> is handed off to a fresh session, or
-# FM_CONTEXT_ROTATION_OFF, which no reading reaches, when rotation is off for it.
+# FM_CONTEXT_ROTATION_OFF when rotation is off for it.
 # The default is off for claude, codex, and agy, which cap and compact their own
 # context, and 65 for every other harness. The optional local
 # config/context-rotation-percent file overrides it for every harness with one

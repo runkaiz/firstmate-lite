@@ -134,6 +134,10 @@ if [ "${1:-} ${2:-}" = "pane read" ] && [ -f "$D/after-enter" ] && [ -f "$D/keys
   if [ "$late" -gt 0 ]; then
     printf '%s' "$((late - 1))" > "$D/after-enter-late"
   else
+    if [ -n "${FM_FAKE_PICKER_HANG:-}" ]; then
+      : > "$D/probe-started"
+      /bin/sleep 12
+    fi
     screen="$D/after-enter"
   fi
 fi
@@ -222,7 +226,7 @@ run_control() {
   local dir=$1; shift
   env PATH="$dir/fakebin:$PATH" FM_HOME="$dir/home" FM_FAKE_DIR="$dir/fake" \
     FM_CONTROL_POLL=0.01 \
-    FM_CONTROL_EXIT_WAIT=0.05 FM_CONTROL_LAUNCH_WAIT=0.05 \
+    FM_CONTROL_EXIT_WAIT="${FM_CONTROL_EXIT_WAIT:-0.05}" FM_CONTROL_LAUNCH_WAIT=0.05 \
     FM_FAKE_INTERRUPT_STOPS_AGENT="${FM_FAKE_INTERRUPT_STOPS_AGENT:-}" \
     "$CONTROL" "$@" 2>&1
 }
@@ -658,11 +662,12 @@ test_exit_confirms_the_background_picker_it_opened() {
   local dir out rc late enters
   for late in 0 1; do
     dir=$(new_case "confirm-picker-$late")
+    rm "$dir/fakebin/sleep"
     add_task "$dir" t1 claude
     alive_as "$dir" claude
     exit_picker_screen > "$dir/fake/after-enter"
     printf '%s' "$late" > "$dir/fake/after-enter-late"
-    out=$(FM_FAKE_NEVER_DIES=1 run_control "$dir" t1 exit); rc=$?
+    out=$(FM_CONTROL_EXIT_WAIT=2 FM_FAKE_NEVER_DIES=1 run_control "$dir" t1 exit); rc=$?
     expect_code 0 "$rc" "exit should confirm the picker it opened"$'\n'"$out"
     assert_contains "$out" "stopped t1 harness=claude" "the confirmed picker should end in a proven stop"
     [ "$(literals "$dir")" = /exit ] || fail "only the exit command should be typed, got '$(literals "$dir")'"
@@ -677,16 +682,35 @@ test_exit_confirms_the_picker_only_once() {
   local dir out rc enters lost
   for lost in 0 1; do
     dir=$(new_case "stuck-picker-$lost")
+    rm "$dir/fakebin/sleep"
     add_task "$dir" t1 claude
     alive_as "$dir" claude
     exit_picker_screen > "$dir/fake/after-enter"
-    out=$(FM_FAKE_NEVER_DIES=1 FM_FAKE_PICKER_STUCK=1 FM_FAKE_PICKER_ACK_LOST=$lost run_control "$dir" t1 exit); rc=$?
+    out=$(FM_CONTROL_EXIT_WAIT=2 FM_FAKE_NEVER_DIES=1 FM_FAKE_PICKER_STUCK=1 FM_FAKE_PICKER_ACK_LOST=$lost run_control "$dir" t1 exit); rc=$?
     expect_code 1 "$rc" "an agent that survives the confirmation should fail the exit"$'\n'"$out"
     assert_contains "$out" "did not stop within" "the failure should say the agent did not stop"
     enters=$(grep -c '^Enter$' "$dir/fake/keys" || true)
     [ "$enters" -eq 2 ] || fail "a picker that stays open must not get repeated Enters (lost ack=$lost), got $enters"
   done
   pass "fm-control exit: a picker that survives its confirmation fails the exit without more keys"
+}
+
+test_exit_bounds_a_hung_picker_read() {
+  local dir out rc began
+  dir=$(new_case hung-picker)
+  rm "$dir/fakebin/sleep"
+  add_task "$dir" t1 claude
+  alive_as "$dir" claude
+  exit_picker_screen > "$dir/fake/after-enter"
+  printf '1' > "$dir/fake/after-enter-late"
+  began=$SECONDS
+  out=$(FM_CONTROL_EXIT_WAIT=2 FM_FAKE_NEVER_DIES=1 FM_FAKE_PICKER_HANG=1 run_control "$dir" t1 exit); rc=$?
+  [ -f "$dir/fake/probe-started" ] || fail "exit never reached the blocking picker read"
+  [ "$((SECONDS - began))" -lt 12 ] || fail "a blocked viewport read outlasted the exit deadline"
+  expect_code 1 "$rc" "exit without proof of death must fail"$'\n'"$out"
+  assert_contains "$out" "did not stop within 2s" "a stalled picker read must exhaust the exit wait"
+  [ "$(cat "$dir/fake/keys")" = Enter ] || fail "a timed-out picker read must not authorize a confirmation"
+  pass "fm-control exit: a hung picker read is bounded by the exit wait"
 }
 
 test_idle_agent_is_not_interrupted() {
@@ -939,6 +963,7 @@ test_exit_drops_meta_busy_gen_with_the_sidecar
 test_exit_refuses_an_open_background_picker
 test_exit_confirms_the_background_picker_it_opened
 test_exit_confirms_the_picker_only_once
+test_exit_bounds_a_hung_picker_read
 test_interrupt_without_acknowledgement_preserves_busy_state
 test_exit_accepts_agent_stopped_by_busy_interrupt
 test_agent_that_does_not_stop_fails_closed

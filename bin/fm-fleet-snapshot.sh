@@ -797,7 +797,7 @@ task_json_lines() {
           observed_at:$observed_at,freshness:"fresh"},
         context:{used_percent:$context_used,
           threshold_percent:(if $context_threshold < $context_rotation_off then $context_threshold else null end),
-          rotate:($context_used != null and $context_used >= $context_threshold)},
+          rotate:($context_threshold < $context_rotation_off and $context_used != null and $context_used >= $context_threshold)},
         pr:{url:($pr | if . == "" then null else . end),source:$pr_source,head:($pr_head | if . == "" then null else . end)},
         hints:{
           pending_decision:$pending_decision,

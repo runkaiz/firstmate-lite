@@ -358,27 +358,38 @@ busy_verdict() {
   fm_busy_classify_meta "$META" "$ID" "$STATE"
 }
 
+wait_remaining() {
+  # shellcheck disable=SC2016
+  perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e '
+    my $left = shift() - clock_gettime(CLOCK_MONOTONIC);
+    exit 1 if $left < 0.001;
+    printf "%.6f", @ARGV && $ARGV[0] < $left ? $ARGV[0] : $left;
+  ' "$@"
+}
+
 # exit_picker_open: whether the exit command left Claude's background-task exit
 # picker on screen, whose selected row is Exit and stop tasks.
 exit_picker_open() {
-  local screen
+  local screen remaining
   [ "$HARNESS" = claude ] && fm_backend_source "$BACKEND" || return 1
-  screen=$(fm_backend_visible_capture "$BACKEND" "$T" "$LABEL" 2>/dev/null) || return 1
+  remaining=$(wait_remaining "$1") || return 1
+  screen=$(fm_run_bash_timeout "$remaining" fm_backend_visible_capture "$BACKEND" "$T" "$LABEL" 2>/dev/null) || return 1
   fm_composer_blocking_dialog "$screen" >/dev/null
 }
 
 wait_agent_state() {
-  local timeout=$1 want=$2 state elapsed=0 confirmation_attempted=0
+  local want=$2 state deadline delay confirmation_attempted=0
+  deadline=$(perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'print clock_gettime(CLOCK_MONOTONIC) + shift' "$1") || return 1
   while :; do
     state=$(agent_state)
     [ "$state" != "$want" ] || break
-    if [ "$want" = dead ] && [ "$state" = alive ] && [ "$confirmation_attempted" = 0 ] && exit_picker_open; then
+    if [ "$want" = dead ] && [ "$state" = alive ] && [ "$confirmation_attempted" = 0 ] && exit_picker_open "$deadline"; then
+      wait_remaining "$deadline" >/dev/null || break
       confirmation_attempted=1
       fm_backend_send_key "$BACKEND" "$T" Enter "$LABEL" || :
     fi
-    awk -v e="$elapsed" -v t="$timeout" 'BEGIN{exit !(e < t)}' || break
-    sleep "$POLL"
-    elapsed=$(awk -v e="$elapsed" -v p="$POLL" 'BEGIN{printf "%.3f", e + p}')
+    delay=$(wait_remaining "$deadline" "$POLL") || break
+    sleep "$delay"
   done
   printf '%s' "$state"
   [ "$state" = "$want" ]
