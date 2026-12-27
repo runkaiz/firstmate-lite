@@ -874,6 +874,7 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
   absorbed_lines "$state" 'absorbed stale (paused, awaiting external' 2 \
     || fail "the cadence cycle did not log the recheck before exiting"
   ack_stopped_cycle "$state" || fail "could not acknowledge the paused recheck"
+  expect_no_repeat "$state" "$fakebin" "$out" 'an unchanged declared wait'
 
   printf 'paused [at=2]: waiting on a rate-limit reset until 2020-01-01T00:00Z\n' >> "$state/native.status"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
@@ -886,16 +887,22 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
     || fail "the deadline cycle did not log the recheck before exiting"
   ack_stopped_cycle "$state" || fail "could not acknowledge the until-time recheck"
 
-  watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
-  pid=$!
-  if ! wait_poll_cycle "$state" "$pid" || ! wait_poll_cycle "$state" "$pid"; then
-    reap "$pid"; fail "a just-rechecked wait woke firstmate again: $(cat "$out")"
-  fi
-  reap "$pid"
+  expect_no_repeat "$state" "$fakebin" "$out" 'a wait past its declared time'
   absorbed_lines "$state" 'absorbed stale (paused, declared time reached' 1 \
     || fail "a changed declaration was not logged exactly once: $(cat "$state/.watch-triage.log")"
   unset FM_FAKE_CREW_STATE
-  pass "an absorbed paused: signal keeps the bounded cadence and until-time rechecks"
+  pass "an absorbed paused: signal re-surfaces once per declaration and once when its until time passes"
+}
+
+# Require silence for an already announced wait even with every cadence elapsed.
+expect_no_repeat() {  # <state> <fakebin> <out> <what>
+  local pid
+  watch_bg "$1" "$2" "$3" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=0
+  pid=$!
+  if ! wait_poll_cycle "$1" "$pid" || ! wait_poll_cycle "$1" "$pid"; then
+    reap "$pid"; fail "$4 was announced again: $(cat "$3")"
+  fi
+  reap "$pid"
 }
 
 absorbed_lines() {  # <state> <text> <expected-count>
@@ -1795,6 +1802,9 @@ test_context_rotation_reports_are_handled_silently() {
   grep -F 'Context rotation handoff (66% context)' "$dir/send.log" >/dev/null \
     || fail "the handoff steer did not carry the reported reading: $(cat "$dir/send.log")"
   [ "$(rotation_state "$state")" = sent ] || fail "the threshold report did not record the handoff"
+  expect_context_silent "$state" "$fakebin" "$out" 'sweeps of an unchanged handoff'
+  absorbed_lines "$state" 'context rotation' 1 \
+    || fail "only the sent handoff should be logged: $(cat "$state/.watch-triage.log")"
   obey_rotation_handoff "$dir" "$state"
   printf '%s\n' "working [at=$now]: context rotation ready" >> "$state/native.status"
   expect_context_silent "$state" "$fakebin" "$out" 'verified readiness report'

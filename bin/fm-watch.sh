@@ -210,14 +210,14 @@ esac
 # pane is absorbed rather than wedge-escalated.
 # A declared wait uses this cadence while the endpoint remains live or ambiguous;
 # confirmed endpoint death takes the recovery path first.
-# These cases re-surface once for a recheck every PAUSE_RESURFACE_SECS -
-# bounded so a forgotten wait cannot rot
-# invisibly.
+# An unchanged paused: declaration re-surfaces once after PAUSE_RESURFACE_SECS;
+# a captain-held transfer or background wait re-surfaces every
+# PAUSE_RESURFACE_SECS so a forgotten one cannot rot invisibly.
 PAUSE_RESURFACE_SECS=${FM_PAUSE_RESURFACE_SECS:-$FM_PAUSE_RESURFACE_SECS_DEFAULT}
 # A declared wait that names WHEN it clears (`paused: ... until <UTC ISO 8601>`,
 # status_paused_until in fm-classify-lib.sh) is condition-aware: it is not
 # rechecked before that time, and it is rechecked once as soon as that time
-# passes even when the flat cadence has not elapsed, then held to the cadence.
+# passes even when the flat cadence has not elapsed.
 # Consecutive event-path failures (fm_backend_wait_transition returning 2 -
 # connect/subscribe failure) before the push fast-path is disabled for the rest
 # of this watcher process and the loop reverts to pure polling (report section
@@ -562,8 +562,9 @@ stopped_finished_endpoint() {  # <task>
 }
 
 # Absorb a stale pane under a declared external-wait pause (paused:) or a
-# dead-agent captain-held transfer, and re-surface it once every
-# PAUSE_RESURFACE_SECS for a recheck so it cannot rot invisibly. Called on every
+# dead-agent captain-held transfer. Re-surface an unchanged paused: declaration
+# once after PAUSE_RESURFACE_SECS and once more when its declared time passes,
+# and a captain-held transfer every PAUSE_RESURFACE_SECS. Called on every
 # poll of a declared wait, so it must be cheap: it NEVER re-reads crew state. The re-surface age is anchored on the
 # status file mtime, not a per-hash marker, so a churny idle pane (a ticking
 # clock, a token counter) cannot keep resetting the cadence the way a hash-tied
@@ -579,7 +580,7 @@ stopped_finished_endpoint() {  # <task>
 # wording; a caller that reached the bounded cadence off pause tracking alone, with
 # no declaring verb left on the log, keeps the external-wait wording it always had.
 handle_paused_stale() {  # <window> <task>
-  local win=$1 task=$2 key statusf mtime age detail reason declaration last until now min_age throttle rechecked=0
+  local win=$1 task=$2 key statusf mtime age detail reason declaration last until now min_age throttle rechecked=0 repeats=0
   key=$(window_key "$win")
   throttle="$STATE/.paused-resurfaced-$key"
   [ -e "$STATE/.paused-$key" ] || : > "$STATE/.paused-$key"
@@ -592,6 +593,7 @@ handle_paused_stale() {  # <window> <task>
   min_age=$PAUSE_RESURFACE_SECS
   declaration="declared:$(fm_wake_signal_sig "$statusf" || true)"
   if status_is_captain_held "$last"; then
+    repeats=1
     detail="captain-held, awaiting the captain"
     reason="captain-held ${age}s, awaiting the captain - verified hold transfer, rechecked on a long cadence not a wedge; answer the held decision or release the hold"
   elif until=$(status_paused_until "$last"); then
@@ -603,19 +605,20 @@ handle_paused_stale() {  # <window> <task>
       detail="paused, declared time beyond recheck cadence"
       reason="paused ${age}s, awaiting external - the declared time is beyond the recheck cadence; confirm the wait still holds"
     else
-      # The declared time has passed: recheck now, once per declaration, then
-      # hold the cadence.
+      # The declared time has passed: recheck now, once per declaration.
       detail="paused, declared time reached"
-      reason="paused ${age}s, awaiting external - the declared clearing time has passed, rechecked on a long cadence not a wedge; confirm the wait cleared"
+      reason="paused ${age}s, awaiting external - the declared clearing time has passed, not a wedge; confirm the wait cleared"
       declaration="$declaration:due"
       min_age=0
     fi
   else
     detail="paused, awaiting external"
-    reason="paused ${age}s, awaiting external - declared pause, rechecked on a long cadence not a wedge; confirm the wait still holds"
+    reason="paused ${age}s, awaiting external - declared pause, not a wedge; confirm the wait still holds"
   fi
   reason="stale: $win ($reason)"
-  record_absorbed_recheck "$win" "$throttle" "$age" "$reason" "$declaration" "$min_age" && rechecked=1
+  if [ "$repeats" -eq 1 ] || [ "$(cat "$throttle" 2>/dev/null || true)" != "$declaration" ]; then
+    record_absorbed_recheck "$win" "$throttle" "$age" "$reason" "$declaration" "$min_age" && rechecked=1
+  fi
   log_paused_absorb "$key" "$declaration $detail $(stat_mtime "$throttle" 2>/dev/null || true)" \
     "absorbed stale ($detail, age ${age}s): $win"
   if [ "$rechecked" = 1 ]; then
@@ -760,10 +763,7 @@ context_rotation_run() {  # <start|ready|sweep> [task] [arg]
   if [ "$rc" -ne 0 ]; then
     out="stale: ${win:-context-rotation} (context rotation ${1} for ${2:-the fleet} failed with exit $rc; follow the Context rotation section of stuck-crewmate-recovery)"
   fi
-  if [ -z "$out" ]; then
-    triage_log "context rotation $* handled without a wake"
-    return 0
-  fi
+  [ -n "$out" ] || return 0
   while IFS= read -r line; do
     case "$line" in 'stale: '*) ;; *) continue ;; esac
     key=${line#stale: }; key=${key%% *}

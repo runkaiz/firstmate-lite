@@ -41,12 +41,13 @@ When a ship or scout has no declared wait, a new status span containing only `wo
 The same rule covers an attributed current Claude Code, Codex, Pi, or Oh My Pi turn end in that batch.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
+An unchanged `paused:` declaration is announced once, and once more when its declared time passes; a `captain-held` transfer repeats on the cadence.
 These reminders name the dependency or decision owner.
 The recheck is aged from the status file and its throttle is keyed to the declaration, so a display that keeps redrawing cannot reset the cadence.
 The watcher rechecks active background waits each poll and clears the wait when the worker resumes.
 When background evidence disappears, the watcher gives Claude the existing signal-grace window to receive the completion notification before waking if the worker stays idle.
 Confirmed endpoint death still wakes immediately.
-A continuing wait uses the declared-wait cadence for reminders.
+A continuing wait repeats its reminder on the same cadence.
 [`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers rotation and routine-progress coalescing, bare turn ends, declared waits, background waits, trailing-`done:` signals, and recovery suppression for deliberately stopped workers.
 No-change heartbeats are also benign.
 Separately from heartbeat backoff, the watcher poll runs `bin/fm-inactive-reconcile.sh` on its own bounded cadence, while locked session start sends the same bounded local scan through `bin/fm-startup-network.sh`'s deferred worker so current-state reads never block the digest.

@@ -73,12 +73,17 @@ SH
 #!/usr/bin/env bash
 printf '%s\n' "${FM_TEST_CREW_STATE:-state: unknown · source: none · fake default}"
 SH
+  cat > "$dir/fakebin/fm-context-use.sh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "${FM_TEST_CONTEXT:-unknown}"
+SH
   cat > "$dir/fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
 [ "$1 $2 $3 $4 $5" = "agent get p1 --session w9" ] || exit 1
 printf '%s\n' "${FM_TEST_AGENT_REGISTRATION:-}"
 SH
-  chmod +x "$dir/fakebin/herdr" "$dir/fakebin/fm-send.sh" "$dir/fakebin/fm-control.sh" "$dir/fakebin/fm-crew-state.sh"
+  chmod +x "$dir/fakebin/herdr" "$dir/fakebin/fm-send.sh" "$dir/fakebin/fm-control.sh" "$dir/fakebin/fm-crew-state.sh" \
+    "$dir/fakebin/fm-context-use.sh"
   : > "$dir/send.log"
   : > "$dir/control.log"
   printf '%s\n' "$dir"
@@ -92,6 +97,7 @@ rotate() {  # <case-dir> <args...>
     FM_CREW_STATE_BIN="$dir/fakebin/fm-crew-state.sh" \
     FM_CONTEXT_ROTATE_SEND_BIN="$dir/fakebin/fm-send.sh" \
     FM_CONTEXT_ROTATE_CONTROL_BIN="$dir/fakebin/fm-control.sh" \
+    FM_CONTEXT_ROTATE_USE_BIN="$dir/fakebin/fm-context-use.sh" \
     FM_TEST_SEND_LOG="$dir/send.log" FM_TEST_CONTROL_LOG="$dir/control.log" \
     bash "$ROTATE" "$@"
 }
@@ -132,9 +138,10 @@ test_start_sends_once_and_records() {
     || fail "the steer did not name the next unused notes path: $(cat "$dir/send.log")"
   grep -F "working [at=<epoch>]: context rotation ready" "$dir/send.log" >/dev/null \
     || fail "the steer did not give the readiness report line"
-  for want in 'self-contained resume checkpoint' 'about 2 KB' 'unsafe to lose' HEAD 'dirty files' \
-    'mid-task instructions still in force' 'open decisions or gates' 'test evidence' 'owned resources' \
-    'active validation run' 'exact next action' 'instead of telling your replacement to read them' \
+  for want in 'self-contained resume checkpoint' 'exactly these six fields' '(1) Branch/HEAD' '(2) Dirty' \
+    '(3) Active constraints/decisions' 'mid-task instructions still in force' 'open decisions or gates' \
+    '(4) Tests run' '(5) Owned resources/run' 'active validation run' '(6) Exact next step' \
+    'Hard cap <= 2 KB' 'unsafe to lose' 'instead of telling your replacement to read them' \
     'stop at its next gate or outcome'; do
     grep -F "$want" "$dir/send.log" >/dev/null || fail "the steer does not ask for: $want"
   done
@@ -181,9 +188,10 @@ test_start_tracks_new_message_already_handled() {
 }
 
 test_start_defers_then_sweep_retries() {
-  local why dir out crew at
+  local why dir out crew at log want
   for why in run-step paused decision; do
     dir=$(make_rotate_case "defer-$why")
+    log="$dir/home/state/.watch-triage.log"
     crew=''
     [ "$why" != run-step ] || crew='state: working · source: run-step · validating (running)'
     case "$why" in
@@ -202,6 +210,8 @@ test_start_defers_then_sweep_retries() {
     out=$(FM_TEST_CREW_STATE=$crew rotate "$dir" sweep "$((at + 300))") || fail "$why: sweep exited nonzero"
     [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
       || fail "$why: sweep sent or woke while the deferral still holds"
+    [ "$(cat "$log")" = "$(grep -F 'context rotation deferred for t1 at 66%' "$log")" ] && [ "$(line_count "$log")" = 1 ] \
+      || fail "$why: only the first deferral should be logged: $(cat "$log")"
     case "$why" in
       paused|decision)
         printf 'resolved [at=%s]: cleared\n' "$((SPAWN_EPOCH + 30))" >> "$dir/home/state/t1.status"
@@ -211,11 +221,17 @@ test_start_defers_then_sweep_retries() {
     at=$(record_field "$dir" at)
     out=$(rotate "$dir" sweep "$((at + 299))") || fail "$why: sweep exited nonzero"
     [ "$(line_count "$dir/send.log")" = 0 ] || fail "$why: sweep retried before its retry window"
-    out=$(rotate "$dir" sweep "$((at + 300))") || fail "$why: retry sweep exited nonzero"
+    want=66
+    [ "$why" != run-step ] || want=81
+    out=$(FM_TEST_CONTEXT=$([ "$want" = 66 ] || printf '%s%%' "$want") rotate "$dir" sweep "$((at + 300))") || fail "$why: retry sweep exited nonzero"
     [ -z "$out" ] || fail "$why: the retried handoff woke the supervisor: $out"
     [ "$(line_count "$dir/send.log")" = 1 ] || fail "$why: sweep did not send the deferred handoff once it cleared"
     [ "$(record_field "$dir" state)" = sent ] || fail "$why: the retried handoff was not recorded as sent"
-    [ "$(record_field "$dir" percent)" = 66 ] || fail "$why: the retry lost the reported percentage"
+    [ "$(record_field "$dir" first)" = 66 ] && [ "$(record_field "$dir" percent)" = "$want" ] \
+      || fail "$why: the retry did not keep the first reading beside the one it was sent at: $(record_of "$dir")"
+    [ "$(line_count "$log")" = 2 ] \
+      && grep -F "context rotation handoff sent to t1 at $want% (first seen at 66%)" "$log" >/dev/null \
+      || fail "$why: the sent handoff did not log both percentages: $(cat "$log")"
   done
   pass "start defers on a declared wait, open decision, or active validation step, and sweep sends once it clears"
 }
