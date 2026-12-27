@@ -229,9 +229,9 @@ test_start_defers_then_sweep_retries() {
     [ "$(record_field "$dir" state)" = sent ] || fail "$why: the retried handoff was not recorded as sent"
     [ "$(record_field "$dir" first)" = 66 ] && [ "$(record_field "$dir" percent)" = "$want" ] \
       || fail "$why: the retry did not keep the first reading beside the one it was sent at: $(record_of "$dir")"
-    [ "$(line_count "$log")" = 2 ] \
-      && grep -F "context rotation handoff sent to t1 at $want% (first seen at 66%)" "$log" >/dev/null \
-      || fail "$why: the sent handoff did not log both percentages: $(cat "$log")"
+    [ "$(line_count "$log")" = 2 ] || fail "$why: the retry logged more than its deferral and send: $(cat "$log")"
+    assert_grep "context rotation handoff sent to t1 at $want% (first seen at 66%)" "$log" \
+      "$why: the sent handoff did not log both percentages"
   done
   pass "start defers on a declared wait, open decision, or active validation step, and sweep sends once it clears"
 }

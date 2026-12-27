@@ -990,6 +990,7 @@ test_resource_locks_section_is_briefed() {
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" locks-other some-proj --scout >/dev/null || fail "scaffold failed with another project's lock"
   assert_no_grep '# Heavy commands (resource locks)' "$home/data/locks-other/brief.md" "a brief carries a lock its project cannot use"
   FM_HOME="$home" "$ROOT/bin/fm-brief.sh" locks-named weave --scout >/dev/null || fail "scaffold failed with its own project's lock"
+  # shellcheck disable=SC2016 # Literal brief text.
   assert_grep '- `suite` (2 at once) - full test-suite runs: `' "$home/data/locks-named/brief.md" "a brief lost its own project's lock"
 
   printf '%s\n' 'suite 0 nothing may run' > "$config/resource-locks"

@@ -440,6 +440,7 @@ STUB
 
   grep -qx '# Pipeline drive calls' "$payload" \
     || fail "promoted no-mistakes worker did not receive its runtime's drive rule"
+  # shellcheck disable=SC2016 # Match literal Markdown backticks.
   [ "$(grep -cF 'Use as `--intent`' "$payload")" = 1 ] || fail "promoted no-mistakes worker was not told its intent contract once"
   assert_grep 'CI-only handoff' "$home/data/promote-dod-no-mistakes/pipeline-recovery.md" \
     "promotion did not write the recovery instructions its delivery contract points to"
