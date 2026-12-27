@@ -17,9 +17,10 @@
 # overrides so a stock marked lab stays eligible for the lifecycle guard.
 #
 # State: state/<task-id>.rotation-handoff holds one line per task:
-#   v1 gen=<spawn-gen> state=<sent|deferred|ready|escalated> percent=<N> first=<N> seq=<N> msg=<NNN.msg|-> at=<epoch>
-# first is the reading that opened the handoff, and percent the one it was sent
-# at, re-read from the screen when a deferred handoff is finally sent.
+#   v1 gen=<spawn-gen> state=<sent|deferred|ready|escalated> percent=<N|?> first=<N> seq=<N> msg=<NNN.msg|-> at=<epoch>
+# first is the reading that opened the handoff. percent is the latest crossing
+# until the handoff is sent, then the screen reading taken at send time, or `?`
+# when that read gave none.
 # A record belongs to one spawn generation; a record for any other generation
 # is dropped, because a newer session replaced the one it described.
 #
@@ -74,6 +75,7 @@ USE_BIN="${FM_CONTEXT_ROTATE_USE_BIN:-$SCRIPT_DIR/fm-context-use.sh}"
 # shellcheck source=bin/fm-push-transition-lib.sh
 . "$SCRIPT_DIR/fm-push-transition-lib.sh"
 
+CONTEXT_READ_SECS=5
 RETRY_SECS=300
 HANDOFF_SECS=2700
 
@@ -102,8 +104,8 @@ record_read() {  # <task>
   done
   case "$r_state" in sent|deferred|ready|escalated) ;; *) return 1 ;; esac
   r_first=${r_first:-$r_percent}
-  case "$r_percent$r_first$r_seq$r_at" in ''|*[!0-9]*) return 1 ;; esac
-  [ -n "$r_gen" ] && [ -n "$r_msg" ]
+  case "${r_percent#\?}$r_first$r_seq$r_at" in ''|*[!0-9]*) return 1 ;; esac
+  [ -n "$r_gen" ] && [ -n "$r_msg" ] && [ -n "$r_percent" ]
 }
 
 record_write() {  # <task> <gen> <state> <percent> <first> <seq> <msg> <at>
@@ -160,7 +162,7 @@ report_is_current() {  # <generation> <report-epoch>
 
 cmd_start() {  # <task> <percent> [generation] [report-epoch]
   local task=$1 percent=$2 meta="$STATE/$1.meta" statusf="$STATE/$1.status" gen harness backend target
-  local seq floor=0 notes msg out rc now expected_gen sampled first=$percent deferred=0 threshold
+  local seq floor=0 notes msg out rc now expected_gen sampled first=$percent deferred=0 threshold sent_at reading
   [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 0
   fm_control_rotation_terminal "$statusf" && return 0
   gen=$(task_generation "$meta")
@@ -197,10 +199,10 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
     escalate "$task" "$percent" "the worker's relaunch resumes its bound $harness conversation, so it needs a fresh session arranged by hand"
     return 0
   fi
-  if [ "$deferred" -eq 1 ]; then
-    out=$(FM_HOME="$FM_HOME" "$USE_BIN" "$task" 2>/dev/null)
-    case "${out%\%}" in ''|*[!0-9]*) ;; *) percent=${out%\%} ;; esac
-  fi
+  sent_at=$(FM_HOME="$FM_HOME" fm_run_timed "$CONTEXT_READ_SECS" "$USE_BIN" "$task" 2>/dev/null)
+  sent_at=${sent_at%\%}
+  reading="$sent_at% context"
+  case "$sent_at" in ''|*[!0-9]*) sent_at='?' reading="$first% context when first seen" ;; esac
   seq=$(next_seq "$task" "$floor")
   notes=$(notes_path "$task" "$seq")
   mkdir -p "${notes%/*}" 2>/dev/null || true
@@ -209,7 +211,7 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   [ "$gen" != legacy ] || expected_gen=''
   out=$(FM_HOME="$FM_HOME" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" FM_SEND_IDEMPOTENT=0 FM_SEND_PRINT_INBOX_RECORD=1 \
     "$SEND_BIN" "$task" \
-    "Context rotation handoff ($percent% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write a self-contained resume checkpoint at $notes with exactly these six fields: (1) Branch/HEAD; (2) Dirty - uncommitted files; (3) Active constraints/decisions - critical decisions, mid-task instructions still in force, open decisions or gates; (4) Tests run - commands and results; (5) Owned resources/run - including any active validation run; (6) Exact next step. Hard cap <= 2 KB (under ~35 lines, bullet points only, no prose paragraphs or command logs); exceed it only for detail that would be unsafe to lose. Restate what still matters from earlier rotation notes instead of telling your replacement to read them; they stay on disk, so cite one by path only for optional detail. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
+    "Context rotation handoff ($reading): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write a self-contained resume checkpoint at $notes with exactly these six fields: (1) Branch/HEAD; (2) Dirty - uncommitted files; (3) Active constraints/decisions - critical decisions, mid-task instructions still in force, open decisions or gates; (4) Tests run - commands and results; (5) Owned resources/run - including any active validation run; (6) Exact next step. Hard cap <= 2 KB (under ~35 lines, bullet points only, no prose paragraphs or command logs); exceed it only for detail that would be unsafe to lose. Restate what still matters from earlier rotation notes instead of telling your replacement to read them; they stay on disk, so cite one by path only for optional detail. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
   rc=$?
   [ -f "$meta" ] && [ "$(task_generation "$meta")" = "$gen" ] || return 0
   if [ "$rc" -ne 0 ]; then
@@ -225,8 +227,8 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
     escalate "$task" "$percent" "the handoff steer reported success without its inbox record"
     return 0
   fi
-  record_write "$task" "$gen" sent "$percent" "$first" "$seq" "$msg" "$now" || return 1
-  triage_log "context rotation handoff sent to $task at $percent% (first seen at $first%)"
+  record_write "$task" "$gen" sent "$sent_at" "$first" "$seq" "$msg" "$now" || return 1
+  triage_log "context rotation handoff sent to $task at $sent_at% (first seen at $first%)"
 }
 
 cmd_ready() {  # <task> <report-epoch> [generation]

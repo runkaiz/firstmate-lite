@@ -1213,6 +1213,8 @@ test_background_exit_picker_stays_pending_and_blocks_retry() {
   [ "$out" = 'Claude background-task exit picker' ] || fail "dialog name was '$out'"
   fm_composer_blocking_dialog "$(printf '%s\n' "${screen/Enter to confirm · Esc/enter to confirm · esc}")" >/dev/null \
     || fail "the lowercase footer Claude Code 2.1.358 renders should match"
+  ! fm_composer_blocking_dialog "${screen/Enter to confirm/enter to confirm}" >/dev/null \
+    || fail "a footer no recorded version renders must not match"
   out=$(fm_composer_blocking_dialog 'Background work is running'); rc=$?
   [ "$rc" -eq 1 ] || fail "a heading alone must not match"
   [ -z "$out" ] || fail "a miss must print nothing, got '$out'"

@@ -78,6 +78,7 @@ printf '%s\n' "${FM_TEST_CREW_STATE:-state: unknown · source: none · fake defa
 SH
   cat > "$dir/fakebin/fm-context-use.sh" <<'SH'
 #!/usr/bin/env bash
+[ "${FM_TEST_CONTEXT:-}" != hang ] || exec sleep 60
 printf '%s\n' "${FM_TEST_CONTEXT:-unknown}"
 SH
   cat > "$dir/fakebin/herdr" <<'SH'
@@ -191,7 +192,7 @@ test_start_tracks_new_message_already_handled() {
 }
 
 test_start_defers_then_sweep_retries() {
-  local why dir out crew at log want
+  local why dir out crew at log want began
   for why in run-step paused decision; do
     dir=$(make_rotate_case "defer-$why")
     log="$dir/home/state/.watch-triage.log"
@@ -224,9 +225,11 @@ test_start_defers_then_sweep_retries() {
     at=$(record_field "$dir" at)
     out=$(rotate "$dir" sweep "$((at + 299))") || fail "$why: sweep exited nonzero"
     [ "$(line_count "$dir/send.log")" = 0 ] || fail "$why: sweep retried before its retry window"
-    want=66
-    [ "$why" != run-step ] || want=81
-    out=$(FM_TEST_CONTEXT=$([ "$want" = 66 ] || printf '%s%%' "$want") rotate "$dir" sweep "$((at + 300))") || fail "$why: retry sweep exited nonzero"
+    case "$why" in run-step) want=81% ;; paused) want=unknown ;; decision) want=hang ;; esac
+    began=$SECONDS
+    out=$(FM_TEST_CONTEXT=$want rotate "$dir" sweep "$((at + 300))") || fail "$why: retry sweep exited nonzero"
+    [ "$((SECONDS - began))" -lt 30 ] || fail "$why: a hung context read held up the sweep"
+    case "$want" in 81%) want=81 ;; *) want='?' ;; esac
     [ -z "$out" ] || fail "$why: the retried handoff woke the supervisor: $out"
     [ "$(line_count "$dir/send.log")" = 1 ] || fail "$why: sweep did not send the deferred handoff once it cleared"
     [ "$(record_field "$dir" state)" = sent ] || fail "$why: the retried handoff was not recorded as sent"
@@ -235,6 +238,8 @@ test_start_defers_then_sweep_retries() {
     [ "$(line_count "$log")" = 2 ] || fail "$why: the retry logged more than its deferral and send: $(cat "$log")"
     assert_grep "context rotation handoff sent to t1 at $want% (first seen at 66%)" "$log" \
       "$why: the sent handoff did not log both percentages"
+    [ "$want" = 81 ] || grep -F 'Context rotation handoff (66% context when first seen)' "$dir/send.log" >/dev/null \
+      || fail "$why: the steer passed an old reading off as current"
   done
   pass "start defers on a declared wait, open decision, or active validation step, and sweep sends once it clears"
 }
@@ -500,6 +505,13 @@ test_rotation_off() {
   rm "$dir/home/config/context-rotation-percent"
   rotate "$dir" start t1 65 >/dev/null || fail "omp start failed"
   [ "$(line_count "$dir/send.log")" = 1 ] || fail "omp lost its default handoff at 65%"
+  dir=$(make_rotate_case default-agy-variant agy-other)
+  printf 'off' > "$dir/home/config/context-rotation-percent"
+  rotate "$dir" start t1 100 >/dev/null || fail "unterminated off start failed"
+  [ "$(line_count "$dir/send.log")" = 0 ] || fail "'off' without a trailing newline was ignored"
+  rm "$dir/home/config/context-rotation-percent"
+  rotate "$dir" start t1 65 >/dev/null || fail "other harness start failed"
+  [ "$(line_count "$dir/send.log")" = 1 ] || fail "a harness that is not agy lost its default handoff"
   for value in off 0; do
     dir=$(make_rotate_case "turned-$value" omp)
     FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
@@ -519,7 +531,7 @@ test_sweep_times_out_and_drops_stale_records() {
   local dir out at
   dir=$(make_rotate_case sweep-timeout)
   mark_current "$dir/home/state"
-  rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
+  FM_TEST_CONTEXT=66% rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
   at=$(record_field "$dir" at)
   out=$(rotate "$dir" sweep "$((at + 2699))") || fail "sweep exited nonzero"
   [ -z "$out" ] || fail "sweep escalated a handoff inside its window: $out"

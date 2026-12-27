@@ -345,7 +345,7 @@ FM_HERDR_ENDPOINT_MARKERS='stale stale-since dead-reported paused paused-resurfa
   hash count terminal-resurfaced paused-rechecked'
 
 fm_herdr_sweep_dead_markers() {
-  local session prefix family marker key meta window panes live=$'\n'
+  local session prefix family marker key meta window listing panes live=$'\n'
   local -a markers=() dead=()
   session=$(fm_backend_herdr_session)
   prefix=$(window_key "$session")_
@@ -357,22 +357,24 @@ fm_herdr_sweep_dead_markers() {
     done
   done
   [ "${#markers[@]}" -gt 0 ] || return 0
-  panes=$(fm_backend_herdr_cli "$session" pane list 2>/dev/null | jq -er '
-    .result.panes | select(type == "array" and all(.[]; .pane_id | type == "string")) | .[].pane_id
-  ' 2>/dev/null) || {
+  if ! listing=$(fm_backend_herdr_cli "$session" pane list 2>/dev/null) || ! panes=$(printf '%s' "$listing" | jq -er '
+    .result.panes | select(type == "array" and
+      all(.[]; .pane_id | type == "string" and test("^w[^:[:space:]]+:p[^:[:space:]]+$"))) | .[].pane_id
+  ' 2>/dev/null); then
     fm_herdr_cleanup_warn "session '$session' panes are unreadable; preserving every endpoint marker"
     return 0
-  }
+  fi
   while IFS= read -r window; do
     live+="$(window_key "$session:$window")"$'\n'
   done <<< "$panes"
   for meta in "$STATE"/*.meta; do
     [ -e "$meta" ] || [ -L "$meta" ] || continue
-    [ -r "$meta" ] || {
+    # fm_meta_get reads an unreadable record as an empty window.
+    window=$(sed -n 's/^window=//p' "$meta" 2>/dev/null) || {
       fm_herdr_cleanup_warn "$meta is unreadable; preserving every endpoint marker"
       return 0
     }
-    live+="$(window_key "$(fm_meta_get "$meta" window)")"$'\n'
+    live+="$(window_key "${window##*$'\n'}")"$'\n'
   done
   for marker in "${markers[@]}"; do
     key=$prefix${marker#*"-$prefix"}
@@ -391,14 +393,18 @@ fm_sweep_watch_outputs() {
   done <<< "$(find "$STATE" -maxdepth 1 -type f -name '.watch-arm-output.*' -size 0 -mmin +60 2>/dev/null)"
   [ "${#outputs[@]}" -gt 0 ] || return 0
   # lsof exits 1 when any named file is unheld, so only its output tells which
-  # are held; anything but -F fields in it is an error.
-  held=$(lsof -w -F n -- "${outputs[@]}" 2>&1)
-  if printf '%s\n' "$held" | grep -qv '^[pfn]\|^$'; then
+  # are held. Anything but -F fields in it is an error, and so is missing this
+  # script, which this shell holds open for the scan.
+  # shellcheck disable=SC2094 # The scan only names the script; nothing writes it.
+  { held=$(lsof -w -F n -- "${BASH_SOURCE[0]}" "${outputs[@]}" 2>&1); } 3<"${BASH_SOURCE[0]}"
+  if [[ "$held" != *"/${BASH_SOURCE[0]##*/}"* ]] || printf '%s\n' "$held" | grep -qv '^[pfn]\|^$'; then
     fm_herdr_cleanup_warn 'open watcher output files are unreadable; preserving all of them'
     return 0
   fi
   for output in "${outputs[@]}"; do
-    case "$held"$'\n' in *"/${output##*/}"$'\n'*) ;; *) rm -f -- "$output" ;; esac
+    case "$held"$'\n' in *"/${output##*/}"$'\n'*) continue ;; esac
+    # A watcher may have written its wake and exited since find ran.
+    [ -L "$output" ] || [ ! -f "$output" ] || [ -s "$output" ] || rm -f -- "$output"
   done
 }
 

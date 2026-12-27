@@ -577,7 +577,9 @@ handle_paused_stale() {  # <window> <task>
   age=$(( now - mtime ))
   last=$(status_declared_wait_line "$statusf")
   min_age=$PAUSE_RESURFACE_SECS
-  declaration="declared:$(fm_wake_signal_sig "$statusf" || true)"
+  # The declaring line and its place in the append-only log, so an unrelated
+  # later event leaves the same declaration already announced.
+  declaration="declared:$(grep -nFx -- "$last" "$statusf" | tail -1)"
   if status_is_captain_held "$last"; then
     repeats=1
     detail="captain-held, awaiting the captain"

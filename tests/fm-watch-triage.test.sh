@@ -875,6 +875,8 @@ test_herdr_paused_wait_still_resurfaces_on_cadence() {
     || fail "the cadence cycle did not log the recheck before exiting"
   ack_stopped_cycle "$state" || fail "could not acknowledge the paused recheck"
   expect_no_repeat "$state" "$fakebin" "$out" 'an unchanged declared wait'
+  printf 'resolved [at=2] [key=review]: an unrelated question was answered\n' >> "$state/native.status"
+  expect_no_repeat "$state" "$fakebin" "$out" 'a declared wait followed by an unrelated answer'
 
   printf 'paused [at=2]: waiting on a rate-limit reset until 2020-01-01T00:00Z\n' >> "$state/native.status"
   watch_bg "$state" "$fakebin" "$out" env FM_BACKEND_HERDR_EVENTS_FORCE=0 FM_PAUSE_RESURFACE_SECS=3600
@@ -1799,7 +1801,7 @@ test_context_rotation_reports_are_handled_silently() {
   printf '%s\n' "working [at=$now]: context rotation at 66%" 'working: still compiling' >> "$state/native.status"
   expect_context_silent "$state" "$fakebin" "$out" 'threshold self-report'
   [ "$(rotation_sends "$dir")" = 1 ] || fail "the threshold report did not send exactly one handoff steer"
-  grep -F 'Context rotation handoff (66% context)' "$dir/send.log" >/dev/null \
+  grep -F 'Context rotation handoff (66% context when first seen)' "$dir/send.log" >/dev/null \
     || fail "the handoff steer did not carry the reported reading: $(cat "$dir/send.log")"
   [ "$(rotation_state "$state")" = sent ] || fail "the threshold report did not record the handoff"
   expect_context_silent "$state" "$fakebin" "$out" 'sweeps of an unchanged handoff'
@@ -1841,7 +1843,7 @@ test_context_rotation_in_stock_lab_home() (
   local inbox="$state/native.inbox"
   local -a messages=("$inbox"/*.msg)
   [ "${#messages[@]}" = 1 ] && [ -f "${messages[0]}" ] || fail "stock lab did not enqueue exactly one steer"
-  grep -F 'Context rotation handoff (65% context)' "${messages[0]}" >/dev/null || fail "wrong stock lab steer"
+  grep -F 'Context rotation handoff (65% context when first seen)' "${messages[0]}" >/dev/null || fail "wrong stock lab steer"
   mkdir -p "$dir/data/native"
   printf 'Next: continue\n' > "$dir/data/native/rotation-notes-1.md"
   touch "$inbox/handled/${messages[0]##*/}.read"

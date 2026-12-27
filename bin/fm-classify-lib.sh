@@ -95,14 +95,14 @@ FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|
 FM_CONTEXT_ROTATION_OFF=101
 fm_context_rotation_percent() {  # <harness>
   local dir=${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$_FM_CLASSIFY_LIB_DIR/..}}/config} value=''
-  { IFS= read -r value < "$dir/context-rotation-percent"; } 2>/dev/null || value=''
+  { IFS= read -r value < "$dir/context-rotation-percent"; } 2>/dev/null || :
   value=${value//[[:space:]]/}
   case "$value" in
     [2-7][0-9]|80) printf '%s' "$value"; return ;;
     off|0) printf '%s' "$FM_CONTEXT_ROTATION_OFF"; return ;;
   esac
   case "$1" in
-    claude*|codex*|agy*) printf '%s' "$FM_CONTEXT_ROTATION_OFF" ;;
+    claude*|codex*|agy) printf '%s' "$FM_CONTEXT_ROTATION_OFF" ;;
     *) printf '65' ;;
   esac
 }

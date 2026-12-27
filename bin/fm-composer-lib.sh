@@ -1576,7 +1576,7 @@ fm_composer_blocking_dialog() {  # <screen> -> dialog name
     /^[ \t]*Background work is running[ \t\r]*$/ { heading = 1 }
     heading && /^[ \t]*❯ 1\. Exit and stop tasks[ \t\r]*$/ { selected = 1 }
     /[^ \t\r]/ { last = $0 }
-    END { exit !(selected && last ~ /^[ \t]*[Ee]nter to confirm · [Ee]sc to cancel[ \t\r]*$/) }
+    END { exit !(selected && last ~ /^[ \t]*(Enter to confirm · Esc|enter to confirm · esc) to cancel[ \t\r]*$/) }
   '; then
     printf '%s' 'Claude background-task exit picker'
     return 0
