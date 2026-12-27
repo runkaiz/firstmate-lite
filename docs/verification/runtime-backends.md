@@ -948,7 +948,7 @@ It is recognised by its recorded structure only: the heading on its own line, th
 The same strings quoted above a normal composer, as a diff, this note, or a test fixture shows them, are not a picker.
 Submit retries stop after the Enter that opened the picker and report unknown.
 A typed submit to a pane that already shows the picker types nothing and sends no Enter.
-Exit confirms a picker its own command opened with one Enter, including one that renders after the submit returned, and never sends a second.
+[`tests/fm-control.test.sh`](../../tests/fm-control.test.sh) exercises the [exit wait](../agent-control.md) with a delayed picker, an unreadable agent state, a lost confirmation acknowledgement and stalled picker reads or sends.
 The watcher does not read the picker: a pane parked on it keeps the ordinary stale triage.
 No recorded screen was available for a model-downgrade confirmation, an MCP approval, or a Claude exit confirmation other than this picker, so those dialogs are not covered.
 

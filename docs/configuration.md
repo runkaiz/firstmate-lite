@@ -344,7 +344,8 @@ Every ship and scout launch carries a `# Waiting` section with only the selected
 With the flag present, that section also tells workers to end the turn on a decision, to wait on commands that return by themselves, and to rely on the terminal notification for new instructions.
 The flag also selects foreground no-mistakes drive instructions for harnesses other than Claude Code; without it, those instructions use background calls.
 The flag is read at each launch and relaunch, so changing it affects workers launched afterward, and a promotion's drive rule reads it when the scout is promoted.
-With or without the flag, [rule 4](../bin/fm-brief.sh) governs how a worker declares a wait, and the [no-mistakes Definition of done](../bin/fm-dod-lib.sh) governs pipeline recovery.
+With or without the flag, [rule 4](../bin/fm-brief.sh) governs how a worker declares a wait.
+The no-mistakes Definition of done directs workers to the [generated recovery instructions](../bin/fm-dod-lib.sh) in the task's `pipeline-recovery.md` before the first drive call of each session.
 The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
 
 ## Worker context readings
@@ -355,7 +356,7 @@ The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each run
 When an eligible Herdr screen reading or a worker's own report reaches the threshold, the watcher coordinates a handoff to a fresh session without a supervisor turn.
 Handoffs can defer around active validation steps or open decisions, and workers whose relaunch would resume a bound conversation, such as a session-bound Pi worker on Herdr, require manual recovery.
 The [rotation handoff](../bin/fm-context-rotate.sh) gives the worker a six-field checkpoint template capped at 2 KB, which only safety-critical detail may exceed.
-It logs the context percentage that opened the handoff and the one it was sent at in `state/.watch-triage.log`.
+The send entry in `state/.watch-triage.log` records the first crossing and a fresh screen reading, shown as `?%` if unavailable.
 See the [relaunch transaction](agent-control.md#transactional-relaunch) for how the next session reads it.
 Automatic rotation is off by default for Claude Code, Codex, and Agy workers, which cap and compact their own context, and starts at 65 percent for every other harness.
 The optional local, gitignored `config/context-rotation-percent` file overrides that default for every harness: one whole number from 20 through 80 turns rotation on at that percent, and `off` or `0` turns it off.
@@ -795,7 +796,8 @@ gpu 1 any GPU use
 
 `<slots>` is how many jobs may hold the resource at once and must be a positive integer, including in windows.
 Each optional window gives a different count between two local times and may cross midnight; a job already running when a window lowers the count keeps its slot.
-The optional `projects=` list names the only projects whose workers are told about the resource; without it every worker is told.
+The optional `projects=` list matches the repository name passed to `fm-brief.sh` and filters only the instructions, leaving slot access unchanged.
+Omit it to include the resource in every project’s briefs.
 The rest of the line says which commands must hold the resource and is required, because it is what a worker is told.
 
 When the file declares a resource for the brief's project, `bin/fm-brief.sh` adds a `# Heavy commands (resource locks)` section to the ship or scout brief, giving the worker the exact wrapper for each resource:
@@ -1454,7 +1456,7 @@ FM_SIGNAL_GRACE=30      # seconds to coalesce signals and allow a worker to resu
 FM_WATCHER_CLEANUP_LOCK_BOUND=   # optional watcher EXIT marker-lock wait; default and validation: docs/watcher-continuity.md
 FM_CAPTAIN_RE='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'   # override for terminal and legacy status matching; bin/fm-classify-lib.sh handles structured working events separately
 FM_CLASSIFY_PAUSED_VERB=paused     # leading declared-wait status verb; bin/fm-classify-lib.sh owns its meaning and legacy external-wait label; excluded from FM_CAPTAIN_RE and distinct from blocked
-FM_PAUSE_RESURFACE_SECS=14400      # four hours before the single reminder for an unchanged declared external wait, and between reminders for a verified captain-held transfer or continuing background wait; a structured until time adds one external-wait reminder when it passes
+FM_PAUSE_RESURFACE_SECS=14400      # four-hour reminder interval for declared pauses, verified captain-held transfers and background waits (see Event-driven supervision in architecture.md)
 FM_WATCH_TRIAGE_LOG_MAX_BYTES=262144   # size cap for the watcher's absorbed-wake debug log
 FM_FLEET_SYNC_BOOTSTRAP_TIMEOUT=     # optional seconds allowed for bootstrap's best-effort clone refresh; unset/blank defaults to max(20, 5 + 3 * origin-backed-project-count)
 FM_FLEET_PRUNE=1        # set to 0 to skip pruning local branches whose upstream is gone

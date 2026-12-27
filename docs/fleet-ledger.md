@@ -61,7 +61,7 @@ Example:
 
 ## Limits
 
-- A worker whose instructions were written while the ledger was enabled records its line immediately after appending it.
+- A brief generated with the ledger enabled tells the worker to record each status line immediately after appending it if the ledger is still enabled.
   The supervision monitor's regular poll is the backstop: it records any line the immediate write missed, and does not record again a line that write already recorded.
   These lines still trail the status log by up to one poll interval, or until the monitor next runs when none is running:
   - lines firstmate itself writes to a task's status log, such as a recorded answer or a failed launch;

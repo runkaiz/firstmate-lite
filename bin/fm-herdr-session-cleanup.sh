@@ -4,9 +4,9 @@
 #
 # Usage: fm-herdr-session-cleanup.sh
 #
-# The caller must already own this Firstmate home's session lock. This script is
-# home-local and considers only the current named Herdr session and ordinary
-# state/*.herdr-presentation journals in the effective FM_HOME. Each candidate
+# The caller must already own this Firstmate home's session lock. Projection
+# cleanup considers only the current named Herdr session and ordinary
+# state/*.herdr-presentation journals in the effective FM_HOME. Each projection
 # is additionally serialized by the existing state/.spawn-<task>.lock and the
 # shared named-session Herdr presentation lock, in that order.
 #
@@ -25,7 +25,7 @@
 # empty watcher output files over an hour old that no process holds open.
 # Markers of another session, or any unreadable input, are left alone.
 #
-# The script never closes a workspace. It removes only the matching journal,
+# Projection cleanup never closes a workspace. It removes only the matching journal,
 # and only after the exact pane is confirmed gone. Every error warns and returns
 # success so session startup continues conservatively.
 set -u

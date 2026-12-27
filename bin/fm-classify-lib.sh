@@ -158,8 +158,7 @@ FM_CLASSIFY_PAUSED_VERB_DEFAULT='paused'
 # every window. Four hours by default: a declared wait is by definition expected
 # to clear on its own, so a recheck is a backstop, not progress, and an hourly
 # one only produced nagging in the 2026-09-07 audit. A worker that knows when its
-# wait clears names it with `until` (status_paused_until below) and is rechecked
-# at that time or this cadence bound, whichever comes first. The watcher reads
+# wait clears names it with `until` (status_paused_until below). The watcher reads
 # FM_PAUSE_RESURFACE_SECS with this default so the cadence has one owner.
 # shellcheck disable=SC2034 # Read by the watcher (fm-watch.sh), not this lib.
 FM_PAUSE_RESURFACE_SECS_DEFAULT=14400
