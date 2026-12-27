@@ -145,9 +145,6 @@ fm_backend_required_tool_available() {  # <backend> <tool>
   command -v "$tool" >/dev/null 2>&1
 }
 
-# fm_meta_get: the LAST value of `key=` in <meta-file>, or empty (never
-# errors) if the file or key is absent. Mirrors the ad hoc `grep '^key=' |
-# tail -1 | cut -d= -f2-` snippet every fm-*.sh script used to repeat inline.
 # The ONE derivation of a window's per-window marker key: `:`, `/` and `.` become
 # `_` so a window name is usable as a filename suffix. Every per-window file the
 # watcher keeps is named by it, and live homes hold those markers on disk under
@@ -160,6 +157,9 @@ window_key() {  # <window>
   printf '%s' "${key//./_}"
 }
 
+# fm_meta_get: the LAST value of `key=` in <meta-file>, or empty (never
+# errors) if the file or key is absent. Mirrors the ad hoc `grep '^key=' |
+# tail -1 | cut -d= -f2-` snippet every fm-*.sh script used to repeat inline.
 fm_meta_get() {  # <meta-file> <key>
   local value
   _fm_meta_get_to value "$1" "$2"
