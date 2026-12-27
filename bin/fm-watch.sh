@@ -708,7 +708,8 @@ handle_background_wait_stale() {  # <window> <task>
 # spawn generation at the current threshold. state/<task>.context-rotation
 # holds "<generation> <threshold reached or 0>". Its mtime bounds reads to
 # once per CHECK_INTERVAL. A new generation starts that interval, so a
-# relaunch does not immediately read a possibly stale frame. The helper owns
+# relaunch does not immediately read a possibly stale frame. A worker with
+# rotation off is never read. The helper owns
 # the handoff; the watcher queues the escalations it prints.
 context_rotation_generation() {  # <meta>
   local gen
@@ -716,12 +717,12 @@ context_rotation_generation() {  # <meta>
   printf '%s' "${gen:-legacy}"
 }
 
-context_rotation_reported() {  # <task> <generation>
+context_rotation_reported() {  # <task> <generation> <threshold>
   local seen_gen seen
   { read -r seen_gen seen < "$STATE/$1.context-rotation"; } 2>/dev/null || return 1
   [ "$seen_gen" = "$2" ] || return 1
   case "$seen" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$seen" -ge "$FM_CONTEXT_ROTATION_PERCENT" ]
+  [ "$seen" -ge "$3" ]
 }
 
 context_rotation_write_marker() {  # <task> <generation> <threshold-or-zero>
@@ -759,11 +760,14 @@ context_rotation_run() {  # <start|ready|sweep> [task] [arg]
 }
 
 context_rotation_read() {  # <meta>
-  local meta=$1 task mark gen seen_gen='' win used
+  local meta=$1 task mark gen seen_gen='' win used harness threshold
+  _fm_meta_get_to harness "$meta" harness
+  threshold=$(fm_context_rotation_percent "$harness")
+  [ "$threshold" -lt "$FM_CONTEXT_ROTATION_OFF" ] || return 0
   task=${meta##*/}; task=${task%.meta}
   mark="$STATE/$task.context-rotation"
   gen=$(context_rotation_generation "$meta")
-  context_rotation_reported "$task" "$gen" && return 0
+  context_rotation_reported "$task" "$gen" "$threshold" && return 0
   { read -r seen_gen _ < "$mark"; } 2>/dev/null || true
   if [ "${seen_gen:-}" != "$gen" ]; then
     context_rotation_write_marker "$task" "$gen" 0 2>/dev/null || true
@@ -779,30 +783,30 @@ context_rotation_read() {  # <meta>
     run_check_capture "$SCRIPT_DIR/fm-context-use.sh" --busy "$task" || return 0
   used=${FM_CHECK_RESULT%\%}
   case "$used" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$used" -ge "$FM_CONTEXT_ROTATION_PERCENT" ] || return 0
-  CONTEXT_ROTATION_READINGS+="$task $gen $win $used"$'\n'
+  [ "$used" -ge "$threshold" ] || return 0
+  CONTEXT_ROTATION_READINGS+="$task $gen $win $used $threshold"$'\n'
 }
 
-context_rotation_check() {  # <task> <generation> <window> <percent>
+context_rotation_check() {  # <task> <generation> <window> <percent> <threshold>
   local task=$1 gen=$2 win=$3 used=$4 meta="$STATE/$1.meta"
   context_rotation_status_allows_sample "$STATE/$task.status" || return 0
   [ "$(fm_backend_target_of_meta "$meta")" = "$win" ] \
     && [ "$(context_rotation_generation "$meta")" = "$gen" ] || return 0
-  context_rotation_write_marker "$task" "$gen" "$FM_CONTEXT_ROTATION_PERCENT" \
+  context_rotation_write_marker "$task" "$gen" "$5" \
     || { [ ! -f "$meta" ] || exit 1; }
   context_rotation_run start "$task" "$used" "$gen"
 }
 
 context_rotation_scan() {
-  local meta task gen win used CONTEXT_ROTATION_READINGS=''
+  local meta task gen win used threshold CONTEXT_ROTATION_READINGS=''
   for meta in "$STATE"/*.meta; do
     fm_meta_is_worker "$meta" || continue
     [ "$(fm_backend_of_meta "$meta")" = herdr ] || continue
     context_rotation_read "$meta"
   done
-  while read -r task gen win used; do
+  while read -r task gen win used threshold; do
     [ -n "$task" ] || continue
-    context_rotation_check "$task" "$gen" "$win" "$used"
+    context_rotation_check "$task" "$gen" "$win" "$used" "$threshold"
   done <<< "$CONTEXT_ROTATION_READINGS"
 }
 
@@ -1627,7 +1631,6 @@ while :; do
   resurface_after_downtime
   fm_lock_release "$FM_WAKE_QUEUE_LOCK"
 
-  FM_CONTEXT_ROTATION_PERCENT=$(fm_context_rotation_percent "$CONFIG")
   CONTEXT_ROTATION_WAKE=''
   context_rotation_scan
 

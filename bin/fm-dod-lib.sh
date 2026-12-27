@@ -70,6 +70,7 @@
 # With that path, the role includes Firstmate's project guidance and names
 # the skill file as a fallback for sessions that do not register the skill.
 # The Claude launch grants access to the skills directory holding that file.
+# The role asks for context reports only when rotation is on for the harness.
 # fm_ship_rule_one owns the mode-specific first ship safety rule shared by an
 # ordinary ship brief and the durable contract written during scout promotion.
 # It takes the same optional trailing forge argument, because the rule that keeps
@@ -84,8 +85,9 @@
 # shellcheck source=bin/fm-brief-heading-lib.sh
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-brief-heading-lib.sh"
 
-fm_brief_worker_role() {  # <state-dir> <task-id> [<self-repo-code-root>]
-  local root=${3:-} inbox="$1/$2.inbox"
+fm_brief_worker_role() {  # <state-dir> <task-id> <harness> [<self-repo-code-root>]
+  local root=${4:-} inbox="$1/$2.inbox" threshold
+  threshold=$(fm_context_rotation_percent "$3")
   cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
@@ -112,11 +114,13 @@ EOF
 Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.
 Its requirements are authoritative over the instructions' summary; if they conflict, stop and raise `needs-decision` through the task's status protocol rather than silently choosing either version.
 EOF
-  # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
-  printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$FM_CONTEXT_ROTATION_PERCENT"
-  printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
-  # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
-  printf 'When firstmate asks you to stop for context rotation, finish the requested work and resume notes, then move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
+  if [ "$threshold" -lt "$FM_CONTEXT_ROTATION_OFF" ]; then
+    # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
+    printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$threshold"
+    printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
+    # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
+    printf 'When firstmate asks you to stop for context rotation, finish the requested work and resume notes, then move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
+  fi
   cat <<'EOF'
 
 Start every report you write with the fixed heading `## Summary` on its first line.

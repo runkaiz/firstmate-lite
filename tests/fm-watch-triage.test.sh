@@ -1819,6 +1819,7 @@ test_context_rotation_reports_are_handled_silently() {
     "$out" 'unexpected readiness wake'
   [ "$(grep -c . "$dir/control.log")" = 1 ] || fail "an unexpected readiness report relaunched the worker again"
   ack_stopped_cycle "$state" || fail "could not acknowledge the readiness escalation"
+  clear_rotation_stubs
   pass "a routine rotation report hands off and relaunches silently, and an unexpected readiness report wakes once"
 }
 
@@ -2029,8 +2030,11 @@ context_case() {  # <name> - sets the caller's dir, state, fakebin and out
 # Recording send and relaunch stubs for the automatic handoff. The send stub
 # writes the steer into the real inbox through the production library, so the
 # handoff record can name it; both log one line per call under the case dir.
+# The case's config opts its claude worker into rotation, which is off by default.
 install_rotation_stubs() {  # <case-dir>
   local dir=$1
+  mkdir -p "$dir/config"
+  printf '65\n' > "$dir/config/context-rotation-percent"
   cat > "$dir/fakebin/fm-rotate-send" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FM_TEST_SEND_LOG"
@@ -2058,11 +2062,12 @@ SH
   FM_TEST_SEND_LOG="$dir/send.log"
   FM_TEST_CONTROL_LOG="$dir/control.log"
   FM_TEST_ROOT="$ROOT"
-  export FM_CONTEXT_ROTATE_SEND_BIN FM_CONTEXT_ROTATE_CONTROL_BIN FM_TEST_SEND_LOG FM_TEST_CONTROL_LOG FM_TEST_ROOT
+  FM_CONFIG_OVERRIDE="$dir/config"
+  export FM_CONTEXT_ROTATE_SEND_BIN FM_CONTEXT_ROTATE_CONTROL_BIN FM_TEST_SEND_LOG FM_TEST_CONTROL_LOG FM_TEST_ROOT FM_CONFIG_OVERRIDE
 }
 
 clear_rotation_stubs() {
-  unset FM_CONTEXT_ROTATE_SEND_BIN FM_CONTEXT_ROTATE_CONTROL_BIN FM_TEST_SEND_LOG FM_TEST_CONTROL_LOG FM_TEST_ROOT
+  unset FM_CONTEXT_ROTATE_SEND_BIN FM_CONTEXT_ROTATE_CONTROL_BIN FM_TEST_SEND_LOG FM_TEST_CONTROL_LOG FM_TEST_ROOT FM_CONFIG_OVERRIDE
 }
 
 rotation_sends() { grep -c . "$1/send.log" 2>/dev/null || true; }  # <case-dir>
@@ -2170,6 +2175,23 @@ test_watcher_context_threshold() {
   pass "the watcher hands a worker off once per session at or above the context threshold, silently, and is silent without a reading"
 }
 
+# Claude compacts its own context, so without an opt-in neither its screen nor
+# its own report starts a handoff, and the watcher never samples its screen.
+test_watcher_context_rotation_off_by_default() {
+  command -v jq >/dev/null 2>&1 || { pass "rotation default test skipped without jq"; return; }
+  local dir state fakebin out
+  context_case watcher-context-off
+  rm "$dir/config/context-rotation-percent"
+  context_screen "$state" 'ctx 90%'
+  printf 'working [at=%s]: context rotation at 90%%\n' "$(date +%s)" >> "$state/native.status"
+  expect_context_silent "$state" "$fakebin" "$out" 'worker with rotation off'
+  [ "$(rotation_sends "$dir")" = 0 ] && [ ! -e "$state/native.rotation-handoff" ] \
+    || fail 'a worker with rotation off was handed off'
+  [ ! -e "$state/native.context-rotation" ] || fail 'a worker with rotation off was sampled'
+  clear_rotation_stubs
+  pass "a claude worker is neither sampled nor handed off unless the home opts in"
+}
+
 # A read that never returns is cut off, so the poll keeps running.
 test_watcher_context_hung_read_is_bounded() {
   command -v jq >/dev/null 2>&1 || { pass "hung context read test skipped without jq"; return; }
@@ -2187,6 +2209,7 @@ test_watcher_context_hung_read_is_bounded() {
   reap "$pid"
   case "$reader_state" in ''|Z*) ;; *) fail "the blocking pane read was still running after the poll" ;; esac
   [ ! -s "$out" ] && [ ! -s "$state/.wake-queue" ] || fail "a hung context read woke the supervisor"
+  clear_rotation_stubs
   pass "a hung context read is bounded and silent"
 }
 
@@ -2297,6 +2320,7 @@ test_context_busy_probe_is_passive() {
   [ -f "$state/server-stopped" ] && [ ! -e "$state/server-start-attempt" ] \
     || fail 'the busy probe did not leave the stopped server alone'
   [ "$out" = unknown ] || fail "a stopped server appeared busy: $out"
+  clear_rotation_stubs
   pass 'the context busy probe honors semantic records and never starts a stopped Herdr server'
 }
 
@@ -3559,6 +3583,7 @@ test_watcher_rotation_absorbs_late_old_stop_after_restart
 test_non_claude_turn_end_coalescing_and_rotation
 test_agy_background_step_defers_idle_inbox_escalation
 test_watcher_context_threshold
+test_watcher_context_rotation_off_by_default
 test_watcher_context_hung_read_is_bounded
 test_watcher_context_self_report
 test_watcher_context_samples_before_wake

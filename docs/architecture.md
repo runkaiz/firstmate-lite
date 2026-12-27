@@ -123,7 +123,7 @@ The watcher uses `bin/fm-classify-lib.sh` for captain-relevant status verbs, dec
 Terminal verbs remain captain-relevant, while a nonterminal progress verb cannot become terminal merely because its prose contains a legacy free-text token such as `merged`; bare legacy free-text lines remain compatible.
 
 The watcher starts the [context-read interval](configuration.md#environment-variables) when it first observes a Herdr worker's spawn generation so it does not immediately read a stale frame after relaunch.
-Each due probe passively reads the worker's screen and requires positive busy evidence, skipping tasks that are done, failed, paused, captain-held, or handed off to CI-only waiting.
+Each due probe passively reads the worker's screen and requires positive busy evidence, skipping tasks that are done, failed, paused, captain-held, handed off to CI-only waiting, or running with [rotation off](configuration.md#worker-context-readings).
 The watcher completes all due probes in that poll before acting on crossings or scanning for new status signals.
 Before publishing a reading, it rechecks the worker's generation, pane, and declared lifecycle status.
 [`bin/fm-context-rotate.sh`](../bin/fm-context-rotate.sh) owns the generation-bound [automatic handoff](configuration.md#worker-context-readings), with regressions in [`tests/fm-context-rotate.test.sh`](../tests/fm-context-rotate.test.sh).

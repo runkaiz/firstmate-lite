@@ -2001,7 +2001,7 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
     SELF_REPO_ROOT=$FM_ROOT
   fi
   {
-    fm_brief_worker_role "$STATE" "$ID" "$SELF_REPO_ROOT" &&
+    fm_brief_worker_role "$STATE" "$ID" "$HARNESS" "$SELF_REPO_ROOT" &&
       printf '\nBrowser tools (%s): %s\n\n' "$HARNESS" "$BROWSER_MCP_INSTRUCTION" &&
       fm_worker_wait_block "$HARNESS" &&
       if [ "$PIPELINE_WORKER" = 1 ]; then

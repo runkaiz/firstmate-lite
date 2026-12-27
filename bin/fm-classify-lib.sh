@@ -84,29 +84,36 @@ unset _fm_classify_nounset
 FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'
 
 # Context rotation threshold: the whole percent of its context window at which a
-# worker is handed off to a fresh session. The optional local
-# config/context-rotation-percent file holds one whole number from 20 through 80;
-# an absent, unreadable, or out-of-range value means the default of 65.
-# Every consumer (watcher, worker role contract, fleet view) reads this one value.
-FM_CONTEXT_ROTATION_PERCENT_DEFAULT=65
-fm_context_rotation_percent() {  # [config-dir]
-  local dir=${1:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$_FM_CLASSIFY_LIB_DIR/..}}/config}} value=''
+# worker on <harness> is handed off to a fresh session, or
+# FM_CONTEXT_ROTATION_OFF, which no reading reaches, when rotation is off for it.
+# The default is off for claude, codex, and agy, which cap and compact their own
+# context, and 65 for every other harness. The optional local
+# config/context-rotation-percent file overrides it for every harness with one
+# whole number from 20 through 80, or with `off` or `0`; an absent, unreadable,
+# or any other value means the default.
+# Every consumer (watcher, worker role contract, fleet view) reads this function.
+FM_CONTEXT_ROTATION_OFF=101
+fm_context_rotation_percent() {  # <harness>
+  local dir=${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$_FM_CLASSIFY_LIB_DIR/..}}/config} value=''
   { IFS= read -r value < "$dir/context-rotation-percent"; } 2>/dev/null || value=''
   value=${value//[[:space:]]/}
   case "$value" in
-    [2-7][0-9]|80) printf '%s' "$value" ;;
-    *) printf '%s' "$FM_CONTEXT_ROTATION_PERCENT_DEFAULT" ;;
+    [2-7][0-9]|80) printf '%s' "$value"; return ;;
+    off|0) printf '%s' "$FM_CONTEXT_ROTATION_OFF"; return ;;
+  esac
+  case "$1" in
+    claude*|codex*|agy*) printf '%s' "$FM_CONTEXT_ROTATION_OFF" ;;
+    *) printf '65' ;;
   esac
 }
-FM_CONTEXT_ROTATION_PERCENT=$(fm_context_rotation_percent)
 FM_CONTEXT_ROTATION_NOTE='context rotation at'
 FM_CONTEXT_ROTATION_READY='context rotation ready'
 
 # Print the structured context-rotation event a status line carries, or nothing:
-# `at <N>` for a worker's `working: context rotation at <N>%` crossing report at
-# or above the threshold, `ready` for its `working: context rotation ready`
-# handoff report. The watcher hands both to bin/fm-context-rotate.sh, which owns
-# the automatic handoff; neither is captain-relevant on its own.
+# `at <N>` for a worker's `working: context rotation at <N>%` report, `ready` for
+# its `working: context rotation ready` handoff report. The watcher hands both to
+# bin/fm-context-rotate.sh, which owns the automatic handoff and applies the
+# worker's threshold; neither is captain-relevant on its own.
 status_context_rotation_event() {  # <status-line>
   local line=$1 verb unstamped
   [ -n "$line" ] || return 0
@@ -119,8 +126,7 @@ status_context_rotation_event() {  # <status-line>
     return 0
   fi
   local rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
-  if [[ "${unstamped#*:}" =~ $rotation_re ]] &&
-    (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT )); then
+  if [[ "${unstamped#*:}" =~ $rotation_re ]]; then
     printf 'at %s\n' "${BASH_REMATCH[1]}"
   fi
   return 0

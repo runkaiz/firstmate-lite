@@ -49,8 +49,9 @@
 # sweep   Drops records for retired tasks and replaced generations, retries
 #         deferred starts and ready relaunches every 300 seconds, and escalates
 #         once a sent handoff has waited 2700 seconds for readiness and pending
-#         status has been classified. A raised threshold can retire a deferred
-#         crossing and let the current worker be sampled again.
+#         status has been classified. A raised threshold, or rotation turned
+#         off, can retire a deferred crossing and let the current worker be
+#         sampled again.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -159,7 +160,7 @@ report_is_current() {  # <generation> <report-epoch>
 
 cmd_start() {  # <task> <percent> [generation] [report-epoch]
   local task=$1 percent=$2 meta="$STATE/$1.meta" statusf="$STATE/$1.status" gen harness backend target
-  local seq floor=0 notes msg out rc now expected_gen sampled first=$percent deferred=0
+  local seq floor=0 notes msg out rc now expected_gen sampled first=$percent deferred=0 threshold
   [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 0
   fm_control_rotation_terminal "$statusf" && return 0
   gen=$(task_generation "$meta")
@@ -171,9 +172,11 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
     first=$r_first
     deferred=1
   fi
-  if [ "$percent" -lt "$FM_CONTEXT_ROTATION_PERCENT" ]; then
+  harness=$(fm_meta_get "$meta" harness)
+  threshold=$(fm_context_rotation_percent "$harness")
+  if [ "$percent" -lt "$threshold" ]; then
     if [ "$r_gen" = "$gen" ] && [ "$r_state" = deferred ] &&
-      [ "$r_percent" -lt "$FM_CONTEXT_ROTATION_PERCENT" ]; then
+      [ "$r_percent" -lt "$threshold" ]; then
       rm -f "$(record_path "$task")" || return 1
       if { read -r sampled _ < "$STATE/$task.context-rotation"; } 2>/dev/null && [ "$sampled" = "$gen" ]; then
         rm -f "$STATE/$task.context-rotation" || return 1
@@ -187,7 +190,6 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
     [ "$deferred" -eq 1 ] || triage_log "context rotation deferred for $task at $percent%"
     return 0
   fi
-  harness=$(fm_meta_get "$meta" harness)
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
   if fm_control_relaunch_resume_binding "$harness" "$backend" "$target" >/dev/null; then
@@ -330,7 +332,7 @@ cmd_sweep() {
     fi
     case "$r_state" in
       deferred)
-        if [ "$r_percent" -lt "$FM_CONTEXT_ROTATION_PERCENT" ] ||
+        if [ "$r_percent" -lt "$(fm_context_rotation_percent "$(fm_meta_get "$meta" harness)")" ] ||
           [ "$((now - r_at))" -ge "$RETRY_SECS" ]; then
           cmd_start "$task" "$r_percent" "$gen" || return 1
         fi

@@ -65,7 +65,9 @@ Only positive socket refusal or absence is a daemon-down finding; escalate that 
 
 ## Context rotation
 
-A worker whose context window is filling is healthy, and is replaced with a fresh session at a clean boundary well before the window is nearly full.
+A worker whose context window is filling is healthy.
+When [rotation is off](../../../docs/configuration.md#worker-context-readings) for its harness, the harness compacts its own context, so never rotate that worker for its reading and skip the rest of this section.
+Otherwise it is replaced with a fresh session at a clean boundary well before the window is nearly full.
 See [worker context readings](../../../docs/configuration.md#worker-context-readings) for when automatic rotation starts and the [`bin/fm-context-rotate.sh` header](../../../bin/fm-context-rotate.sh) for the handoff record and its states.
 `bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`; leave a sent, deferred, or ready `state/<id>.rotation-handoff` record to the watcher unless it escalates.
 Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.

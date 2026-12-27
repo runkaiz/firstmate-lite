@@ -752,6 +752,7 @@ test_context_use_is_shown_and_flagged_at_threshold() {
   write_fixture "$home"
   fakebin=$(make_fakebin "$home")
   screen="$home/screen"
+  printf '65\n' > "$home/config/context-rotation-percent"
   printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 65% | 7d 17%' > "$screen"
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$VIEW")
   assert_contains "$view" "| present | **65% - ROTATE (>= 65%)** |" "a worker at 65% must be flagged"
@@ -772,8 +773,9 @@ test_context_use_is_shown_and_flagged_at_threshold() {
     || fail "a configured 70% threshold was not applied: $out"
   printf '95\n' > "$home/config/context-rotation-percent"
   out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)
-  printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context.threshold_percent == 65' >/dev/null \
-    || fail "an out-of-range configured threshold did not fall back to 65%: $out"
+  printf '%s' "$out" | jq -e '.tasks[] | select(.id == "ship-task").context
+    == {used_percent:64,threshold_percent:null,rotate:false}' >/dev/null \
+    || fail "an out-of-range configured threshold did not fall back to claude's default of off: $out"
   rm -f "$home/config/context-rotation-percent"
   pass "fleet review shows context use, flags workers at the threshold, and honors a valid configured threshold"
 }

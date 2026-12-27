@@ -19,6 +19,8 @@
 #      current session.
 #   7. sweep escalates a handoff with no readiness report past its window once,
 #      and drops records for replaced sessions and retired tasks.
+#   8. Rotation is off by default for claude, codex, and agy, and `off` or `0`
+#      in the home's config turns it off for every harness.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -32,7 +34,7 @@ GEN="s$SPAWN_EPOCH.11.22"
 # Build one hermetic case and echo its directory. The send stub records each
 # call and, unless told to fail, writes the steer into the real inbox through
 # the production inbox library; the control stub records each call and exits
-# with FM_TEST_CONTROL_RC.
+# with FM_TEST_CONTROL_RC. The config opts every harness into rotation at 65%.
 make_rotate_case() {  # <name> [harness] [kind]
   local dir="$TMP_ROOT/$1" harness=${2:-claude} kind=${3:-ship}
   mkdir -p "$dir/home/state" "$dir/home/data/t1" "$dir/home/config" "$dir/fakebin"
@@ -44,6 +46,7 @@ make_rotate_case() {  # <name> [harness] [kind]
     printf 'spawn_gen=%s\n' "$GEN"
   } > "$dir/home/state/t1.meta"
   printf 'working [at=%s]: implementing\n' "$((SPAWN_EPOCH + 10))" > "$dir/home/state/t1.status"
+  printf '65\n' > "$dir/home/config/context-rotation-percent"
   cat > "$dir/fakebin/fm-send.sh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FM_TEST_SEND_LOG"
@@ -484,6 +487,34 @@ test_sweep_retires_terminal_and_below_threshold_handoffs() {
   pass "sweep drops terminal and below-threshold handoffs"
 }
 
+test_rotation_off() {
+  local dir out harness value at
+  for harness in claude codex agy; do
+    dir=$(make_rotate_case "default-$harness" "$harness")
+    rm "$dir/home/config/context-rotation-percent"
+    out=$(rotate "$dir" start t1 100) || fail "$harness start failed"
+    [ -z "$out$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
+      || fail "$harness was handed off without an opt-in"
+  done
+  dir=$(make_rotate_case default-omp omp)
+  rm "$dir/home/config/context-rotation-percent"
+  rotate "$dir" start t1 65 >/dev/null || fail "omp start failed"
+  [ "$(line_count "$dir/send.log")" = 1 ] || fail "omp lost its default handoff at 65%"
+  for value in off 0; do
+    dir=$(make_rotate_case "turned-$value" omp)
+    FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
+      rotate "$dir" start t1 66 >/dev/null || fail "deferred start failed"
+    at=$(record_field "$dir" at)
+    printf '%s\n' "$value" > "$dir/home/config/context-rotation-percent"
+    out=$(rotate "$dir" sweep "$((at + 300))") || fail "sweep with rotation '$value' failed"
+    [ -z "$out$(record_of "$dir")" ] || fail "rotation '$value' kept a deferred handoff"
+    out=$(rotate "$dir" start t1 100) || fail "start with rotation '$value' failed"
+    [ -z "$out$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
+      || fail "rotation '$value' still handed off a worker"
+  done
+  pass "rotation is off by default for harnesses that compact their own context, and off for all with 'off' or '0'"
+}
+
 test_sweep_times_out_and_drops_stale_records() {
   local dir out at
   dir=$(make_rotate_case sweep-timeout)
@@ -543,5 +574,6 @@ test_ready_without_handoff
 test_stale_generation_cannot_start_or_finish_handoff
 test_ready_respects_later_lifecycle
 test_sweep_retires_terminal_and_below_threshold_handoffs
+test_rotation_off
 test_sweep_times_out_and_drops_stale_records
 test_usage_errors

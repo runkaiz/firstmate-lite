@@ -357,8 +357,10 @@ Handoffs can defer around active validation steps or open decisions, and workers
 The [rotation handoff](../bin/fm-context-rotate.sh) gives the worker a six-field checkpoint template capped at 2 KB, which only safety-critical detail may exceed.
 It logs the context percentage that opened the handoff and the one it was sent at in `state/.watch-triage.log`.
 See the [relaunch transaction](agent-control.md#transactional-relaunch) for how the next session reads it.
-The threshold defaults to 65 percent.
-The optional local, gitignored `config/context-rotation-percent` file overrides it with one whole number from 20 through 80; a missing file or any other value means the default.
+Automatic rotation is off by default for Claude Code, Codex, and Agy workers, which cap and compact their own context, and starts at 65 percent for every other harness.
+The optional local, gitignored `config/context-rotation-percent` file overrides that default for every harness: one whole number from 20 through 80 turns rotation on at that percent, and `off` or `0` turns it off.
+A missing file or any other value means the default.
+A worker whose rotation is off is not asked for context reports at launch, and fleet view still shows its reading but never marks it `ROTATE`.
 
 ## No-mistakes pipeline spend (config/pipeline-spend)
 
