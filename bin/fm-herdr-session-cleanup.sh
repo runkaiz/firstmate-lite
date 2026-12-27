@@ -385,7 +385,7 @@ fm_herdr_sweep_dead_markers() {
 }
 
 fm_sweep_watch_outputs() {
-  local output held
+  local output held='' scan_status=0
   local -a outputs=()
   command -v lsof >/dev/null 2>&1 || return 0
   while IFS= read -r output; do
@@ -396,8 +396,8 @@ fm_sweep_watch_outputs() {
   # are held. Anything but -F fields in it is an error, and so is missing this
   # script, which this shell holds open for the scan.
   # shellcheck disable=SC2094 # The scan only names the script; nothing writes it.
-  { held=$(lsof -w -F n -- "${BASH_SOURCE[0]}" "${outputs[@]}" 2>&1); } 3<"${BASH_SOURCE[0]}"
-  if [[ "$held" != *"/${BASH_SOURCE[0]##*/}"* ]] || printf '%s\n' "$held" | grep -qv '^[pfn]\|^$'; then
+  { held=$(lsof -w -F n -- "${BASH_SOURCE[0]}" "${outputs[@]}" 2>&1); } 3<"${BASH_SOURCE[0]}" || scan_status=$?
+  if [ "$scan_status" -gt 1 ] || [[ "$held" != *"/${BASH_SOURCE[0]##*/}"* ]] || printf '%s\n' "$held" | grep -qv '^[pfn]\|^$'; then
     fm_herdr_cleanup_warn 'open watcher output files are unreadable; preserving all of them'
     return 0
   fi

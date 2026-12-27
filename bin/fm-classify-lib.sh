@@ -41,6 +41,9 @@
 # bin/ script (which sets its own SCRIPT_DIR) or directly by a test.
 _FM_CLASSIFY_LIB_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd 2>/dev/null)" || _FM_CLASSIFY_LIB_DIR="."
 
+# shellcheck source=bin/fm-control-lib.sh
+. "$_FM_CLASSIFY_LIB_DIR/fm-control-lib.sh"
+
 # The kernel name, read once at source time rather than forked by every status
 # stat helper below. These helpers mostly run inside $() subshells, where a lazy
 # cache would never persist. fm-wake-lib.sh's _FM_UNAME is reused when it is
@@ -101,8 +104,8 @@ fm_context_rotation_percent() {  # <harness>
     [2-7][0-9]|80) printf '%s' "$value"; return ;;
     off|0) printf '%s' "$FM_CONTEXT_ROTATION_OFF"; return ;;
   esac
-  case "$1" in
-    claude*|codex*|agy) printf '%s' "$FM_CONTEXT_ROTATION_OFF" ;;
+  case "$(fm_control_harness_family "$1")" in
+    claude|codex|agy) printf '%s' "$FM_CONTEXT_ROTATION_OFF" ;;
     *) printf '65' ;;
   esac
 }

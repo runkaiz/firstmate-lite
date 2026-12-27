@@ -397,14 +397,19 @@ assert_present "$FM_STATE_OVERRIDE/.watch-arm-output.written" "the sweep removed
 assert_present "$FM_STATE_OVERRIDE/.watch-arm-output.fresh" "the sweep removed a fresh output file"
 pass "the sweep removes only empty, old, unheld watcher output files"
 
-# lsof that fails silently, and one that lets a watcher finish its wake mid-scan.
-for scan in silent wrote; do
+for scan in silent partial wrote; do
   : > "$FM_STATE_OVERRIDE/.watch-arm-output.old"
   touch -t 202001010000 "$FM_STATE_OVERRIDE/.watch-arm-output.old"
   (
+    if [ "$scan" = partial ]; then
+      exec 7>>"$FM_STATE_OVERRIDE/.watch-arm-output.old"
+    fi
     # shellcheck disable=SC2329 # invoked indirectly by the output sweep.
     lsof() {
-      [ "$scan" = wrote ] || return 1
+      case "$scan" in
+        silent) return 1 ;;
+        partial) printf 'p%s\nf3\nn%s\n' "$$" "$ROOT/bin/fm-herdr-session-cleanup.sh"; return 143 ;;
+      esac
       printf 'signal: finished\n' > "$FM_STATE_OVERRIDE/.watch-arm-output.old"
       command lsof "$@"
     }

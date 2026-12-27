@@ -494,7 +494,7 @@ test_sweep_retires_terminal_and_below_threshold_handoffs() {
 
 test_rotation_off() {
   local dir out harness value at
-  for harness in claude codex agy; do
+  for harness in claude claude-latest codex codex-cli agy; do
     dir=$(make_rotate_case "default-$harness" "$harness")
     rm "$dir/home/config/context-rotation-percent"
     out=$(rotate "$dir" start t1 100) || fail "$harness start failed"

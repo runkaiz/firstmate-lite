@@ -392,13 +392,13 @@ exit_picker_open() {
 # confirming the exit picker once if that command opened it. The picker can
 # render after the submit returns, so every poll looks for it.
 wait_agent_exit() {  # <timeout>
-  local timeout=$1 state elapsed=0 confirmed=0
+  local timeout=$1 state elapsed=0 confirmation_attempted=0
   while :; do
     state=$(agent_state)
     [ "$state" != dead ] || break
-    if [ "$confirmed" = 0 ] && exit_picker_open \
-      && fm_backend_send_key "$BACKEND" "$T" Enter "$LABEL"; then
-      confirmed=1
+    if [ "$confirmation_attempted" = 0 ] && exit_picker_open; then
+      confirmation_attempted=1
+      fm_backend_send_key "$BACKEND" "$T" Enter "$LABEL" || :
     fi
     awk -v e="$elapsed" -v t="$timeout" 'BEGIN{exit !(e < t)}' || break
     sleep "$POLL"

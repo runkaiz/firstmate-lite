@@ -102,9 +102,9 @@ case "${1:-} ${2:-}" in
     printf '%s\n' "$key" >> "$D/keys"
     case "$key" in Enter|C-u|C-c) : > "$D/composer" ;; esac
     # The first Enter submits; the second answers the after-enter picker.
-    if [ -f "$D/after-enter" ] && [ -z "${FM_FAKE_PICKER_STUCK:-}" ] \
-       && [ "$(grep -c '^Enter$' "$D/keys")" -ge 2 ]; then
-      printf 'zsh' > "$D/command"
+    if [ -f "$D/after-enter" ] && [ "$(grep -c '^Enter$' "$D/keys")" -ge 2 ]; then
+      [ -n "${FM_FAKE_PICKER_STUCK:-}" ] || printf 'zsh' > "$D/command"
+      [ "${FM_FAKE_PICKER_ACK_LOST:-0}" = 0 ] || exit 1
     fi
     printf '%s %s\n' "$(perl -MTime::HiRes=time -e 'printf "%.3f", time')" "$key" >> "$D/key-times"
     if [ -n "${FM_FAKE_INTERRUPT_STOPS_AGENT:-}" ] \
@@ -662,16 +662,18 @@ test_exit_confirms_the_background_picker_it_opened() {
 }
 
 test_exit_confirms_the_picker_only_once() {
-  local dir out rc enters
-  dir=$(new_case stuck-picker)
-  add_task "$dir" t1 claude
-  alive_as "$dir" claude
-  exit_picker_screen > "$dir/fake/after-enter"
-  out=$(FM_FAKE_NEVER_DIES=1 FM_FAKE_PICKER_STUCK=1 run_control "$dir" t1 exit); rc=$?
-  expect_code 1 "$rc" "an agent that survives the confirmation should fail the exit"$'\n'"$out"
-  assert_contains "$out" "did not stop within" "the failure should say the agent did not stop"
-  enters=$(grep -c '^Enter$' "$dir/fake/keys" || true)
-  [ "$enters" -eq 2 ] || fail "a picker that stays open must not get repeated Enters, got $enters"
+  local dir out rc enters lost
+  for lost in 0 1; do
+    dir=$(new_case "stuck-picker-$lost")
+    add_task "$dir" t1 claude
+    alive_as "$dir" claude
+    exit_picker_screen > "$dir/fake/after-enter"
+    out=$(FM_FAKE_NEVER_DIES=1 FM_FAKE_PICKER_STUCK=1 FM_FAKE_PICKER_ACK_LOST=$lost run_control "$dir" t1 exit); rc=$?
+    expect_code 1 "$rc" "an agent that survives the confirmation should fail the exit"$'\n'"$out"
+    assert_contains "$out" "did not stop within" "the failure should say the agent did not stop"
+    enters=$(grep -c '^Enter$' "$dir/fake/keys" || true)
+    [ "$enters" -eq 2 ] || fail "a picker that stays open must not get repeated Enters (lost ack=$lost), got $enters"
+  done
   pass "fm-control exit: a picker that survives its confirmation fails the exit without more keys"
 }
 
