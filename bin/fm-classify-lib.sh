@@ -95,6 +95,7 @@ FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|
 # whole number from 20 through 80, or with `off` or `0`; an absent, unreadable,
 # or any other value means the default.
 # Every consumer (watcher, worker role contract, fleet view) reads this function.
+# shellcheck disable=SC2034 # Used by fm-watch.sh and fm-context-rotate.sh.
 FM_CONTEXT_READ_TIMEOUT=5
 FM_CONTEXT_ROTATION_OFF=101
 fm_context_rotation_percent() {  # <harness>
@@ -1644,8 +1645,8 @@ status_observed_signature() {
     case "$size" in ''|*[!0-9]*) size='size-error' ;; esac
   fi
   if [ -z "$ident" ]; then
-    ident=$(_fm_open_decisions_file_ident "$f") || ident=identity-error
-    [ -n "$ident" ] || ident=identity-error
+    ident=$(_fm_open_decisions_file_ident "$f") || ident='identity-error'
+    [ -n "$ident" ] || ident='identity-error'
   fi
   if [ -r "$f" ]; then access=readable; else access=unreadable; fi
   encoded=$(printf '%s\0%s\0%s\0%s\0%s\0%s' \
