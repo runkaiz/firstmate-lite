@@ -183,8 +183,9 @@ fm_nm_run_status_class() {  # <status_word>
 # an inactivity verdict, including a live row older than the selected row.
 #
 # Prints selected|id|status|candidate-ids, unknown|reason, absent (no row
-# for this branch), or unavailable (CLI has no overview table). Malformed or
-# structurally truncated tables report unknown, retaining every readable
+# for this branch), or unavailable (legacy overview with an absolute repo
+# path and no count, table or error). Empty replies, detail alone and
+# malformed or truncated tables report unknown, retaining every readable
 # same-branch candidate id.
 fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [require-inactive]
   local selection inventory available_ids timeout_secs=${4:-10} live_policy=${5:-}

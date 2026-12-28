@@ -10,8 +10,8 @@
 # current state from a tail of the log: it reads the authoritative source (a
 # no-mistakes run-step attributed under bin/fm-nm-run-lib.sh's contract, else
 # the pane busy-signature) and reconciles the possibly-stale log against it.
-# A ship `done:` is current-state done only when bin/fm-dod-lib.sh accepts the
-# named head as reachable outside the worker's disposable copy; otherwise blocked.
+# bin/fm-dod-lib.sh owns the publication gate for ship reports and the push
+# target check that can block even a green run-step or landed verdict.
 #
 # The determinism lives entirely here - run-step / pane / log reads, fixed
 # mapping logic, and terminal passed-run PR detail from bounded evidence only,
@@ -121,8 +121,8 @@
 #      convert the absence of that decision into a failure verdict
 #      (nm_reclassify_failed_run_as_held_green). In the
 #      coarse runs-ledger fallback (no steps table, no ci log), a terminal
-#      FAILED record whose daemon an explicit probe proves down reads unknown,
-#      never failed: an instrument failure must not read as work failure
+#      FAILED record reads unknown unless the probe confirms a running daemon.
+#      An instrument failure must never read as work failure
 #      (nm_daemon_probe_down).
 #   3. Reconcile the status log through fm-classify-lib.sh's status_current_line:
 #      open decisions survive unrelated events and continuation prose cannot
@@ -702,7 +702,8 @@ nm_daemon_answered_down() {
 # polling loop.
 # The exit code alone cannot answer `up`: a cleanly stopped daemon prints
 # `daemon not running` and still exits 0, so `up` also needs the CLI's own
-# `daemon running` line.
+# `daemon running` line. Silent or unfamiliar successful output leaves the
+# probe unanswered, just like a timeout.
 nm_daemon_probe() {
   local rc=0 out
   [ -n "$NM_DAEMON_ANSWER" ] && return 0
@@ -1011,8 +1012,7 @@ if [ "$HAVE_RUN" = 1 ]; then
       failed)
         # The ledger row is terminal but the coarse path has no steps table
         # and no ci log, so the orphaned-monitor shape cannot be recognized
-        # here. With the daemon provably down, the row is unverified evidence
-        # from a dead instrument and must not read as work failure.
+        # here. Without a confirmed live daemon the row remains unverified.
         if nm_daemon_probe_down; then
           RUN_STATE=unknown
           RUN_DETAIL="no-mistakes daemon unreachable; last ledger record failed - unverified"

@@ -12,6 +12,8 @@
 # recovery. Every captured result ends this wait; no merge monitor is added.
 # Readiness is only a no-mistakes drive outcome, checked against the current
 # forge head. Missing required checks remain no-mistakes' responsibility.
+# A recover_remote_rewritten action prevents arming and ends an existing
+# poll as head-changed even if the drive returned green.
 # After NO_CHECK_HOLDS pending holds (roughly 10 minutes) of a CI-only run whose
 # PR has zero registered checks, poll queues a `check` wake carrying the PR URL
 # and keeps holding, so checks that register later still return here.

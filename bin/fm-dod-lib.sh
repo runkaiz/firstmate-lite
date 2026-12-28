@@ -22,14 +22,20 @@
 # captain-approved <host>/<owner>/<repo> publication scope for this one task,
 # rendered as an `upstream-consent=<scope>` suffix token on the Delivery
 # contract line so brief, spawn record, and worker instructions agree.
-# Callers of the gate are bin/fm-crew-state.sh (current-state done) and
-# bin/fm-pr-check.sh (PR registration). A ship `done:` is not
-# accepted while the named head exists only in the worker's disposable copy.
+# bin/fm-crew-state.sh checks current state, bin/fm-pr-check.sh checks PR
+# registration, and bin/fm-pr-merge.sh rechecks a changed merge candidate.
+# A ship `done:` cannot pass the gate while the named head exists only in
+# the worker's disposable copy.
 # The check tests that head, not whether some branch moved. In no-mistakes
 # mode the pre-validation done summary is a pipeline handoff and is not gated;
 # a CI-ready report or a report containing a recognized PR URL is gated against
 # the named head, even without green-check wording.
 # Recorded GitHub PR heads and confirmed merge receipts can prove reachability.
+# In no-mistakes mode, reachability cannot prove that a rewritten push target
+# still contains the validated work. The task run's recover_remote_rewritten
+# action blocks completion even with a green forge head. Registration must
+# resolve the current branch's run or establish its absence before accepting
+# publication evidence. A failed inventory read cannot establish absence.
 # Teardown remains the complete landed-work discard gate.
 # The machine-readable Delivery contract and Ship branch lines bind dispatch
 # to the worker instructions. Only GitHub/local delivery is supported.
