@@ -49,6 +49,9 @@ if [ "$*" = 'axi status' ]; then
     missing-required) : ;;
     changed-head|post-return-rebase) if [ "$count" -gt 0 ]; then CI_TEST_HEAD=1111111111111111111111111111111111111111; fi ;;
     broken) exit 1 ;;
+    # v1.108.0 terminal statuses: the run already ended on green checks.
+    released) state=checks_passed; ci=completed ;;
+    handed) state=handed_off; ci=cancelled ;;
   esac
   printf 'run:\n  id: %s\n  branch: %s\n  status: %s\n  head_sha: %s\n  pr: https://github.com/example/repo/pull/1\n' "$run" "$branch" "$state" "$CI_TEST_HEAD"
   printf '  steps[9]{step,status,findings,duration_ms}:\n'
@@ -58,6 +61,13 @@ if [ "$*" = 'axi status' ]; then
     [ "$step" != review ] || status=$review
     printf '    %s,%s,0,0\n' "$step" "$status"
   done
+  case "$CI_SCENARIO" in
+    released) printf 'outcome: checks-passed\n' ;;
+    handed) printf 'outcome: handed-off\n' ;;
+    rewritten) printf 'branch_sync:\n  next_action:\n    code: recover_remote_rewritten\n' ;;
+    rewritten-after)
+      if [ "$count" -gt 0 ]; then printf 'branch_sync:\n  next_action:\n    code: recover_remote_rewritten\n'; fi ;;
+  esac
   exit 0
 fi
 if [ "$*" = 'axi run --wait 1s' ]; then
@@ -87,6 +97,9 @@ if [ "$*" = 'axi run --wait 1s' ]; then
     error) printf 'error: daemon socket refused\n'; exit 1 ;;
     near-elapsed) printf 'error: wait of 1s elapsed while driving the run; daemon unconfirmed\n'; exit 1 ;;
     skips) printf 'outcome: passed-with-skips\n' ;;
+    # `axi handoff` ended the monitor under the attached drive (v1.108.0).
+    handoff|stale-handoff) printf 'handed_off: true\noutcome: handed-off\n' ;;
+    rewritten-drive) printf 'outcome: handed-off\nbranch_sync:\n  next_action:\n    code: recover_remote_rewritten\n' ;;
     missing-required) printf 'gate: ci\nerror: required check has not reported\n' ;;
     *) printf 'outcome: checks-passed\n' ;;
   esac
@@ -112,7 +125,7 @@ fi
 [ "$*" = 'pr view https://github.com/example/repo/pull/1 --json url,headRefOid --jq [.url,.headRefOid] | @tsv' ] || exit 99
 head=$CI_TEST_HEAD
 case "$CI_SCENARIO" in
-  stale-green|post-return-rebase) head=1111111111111111111111111111111111111111 ;;
+  stale-green|stale-handoff|post-return-rebase) head=1111111111111111111111111111111111111111 ;;
   late-revalidate|late-head-change)
     read -r count < "$CI_TEST_LAB/drives"
     if [ "$count" -gt 24 ]; then head=1111111111111111111111111111111111111111; fi
@@ -174,7 +187,7 @@ out=$(poll)
 check 'wrong PR in structured stdout remains a monitoring error' contains "$out" 'ci_wait: monitor-error'
 check 'wrong structured PR is rejected before the forge head check' test ! -e "$LAB/forge-calls"
 
-for scenario in gate failed error near-elapsed stale-green skips revalidate other-run other-branch broken missing-required changed-head post-return-rebase; do
+for scenario in gate failed error near-elapsed stale-green skips revalidate other-run other-branch broken missing-required changed-head post-return-rebase rewritten rewritten-after rewritten-drive; do
   reset_counts; export CI_SCENARIO=$scenario CI_AFTER=1
   [ "$scenario" != revalidate ] || export CI_AFTER=3
   out=$(poll)
@@ -191,6 +204,31 @@ for scenario in gate failed error near-elapsed stale-green skips revalidate othe
     missing-required) check 'missing required checks remain visible through pipeline gate' contains "$out" "required check has not reported" ;;
     post-return-rebase) check 'matching new status and forge heads cannot launder an older drive green' contains "$out" 'ci_wait: head-changed' ;;
     changed-head) check 'pipeline head changes cannot inherit a prior forge head green' contains "$out" "ci_wait: head-changed" ;;
+    rewritten*)
+      check "$scenario prevents a green CI handoff" contains "$out" 'ci_wait: head-changed'
+      check "$scenario preserves the recovery action" contains "$out" 'recover_remote_rewritten' ;;
+  esac
+done
+
+# no-mistakes v1.108.0: a handed-off drive return is a green return and gets the
+# same forge-head binding; a run that already ended as checks_passed or
+# handed_off is returned to its driver without another drive.
+reset_counts; export CI_SCENARIO=handoff CI_AFTER=1
+out=$(poll)
+check 'handed-off drive return reaches the original driver' contains "$out" 'ci_wait: action'
+check 'handed-off drive return keeps the pipeline outcome' contains "$out" 'outcome: handed-off'
+check 'handed-off drive return verifies the forge head once' test "$(line_count "$LAB/forge-calls")" = 1
+reset_counts; export CI_SCENARIO=stale-handoff CI_AFTER=1
+out=$(poll)
+check 'new forge head cannot inherit a handed-off return' contains "$out" 'ci_wait: head-changed'
+for scenario in released handed; do
+  reset_counts; export CI_SCENARIO=$scenario CI_AFTER=1
+  out=$(poll)
+  check "$scenario run returns to its driver" contains "$out" 'ci_wait: action'
+  check "$scenario run is not driven again" test ! -e "$LAB/drives"
+  case "$scenario" in
+    released) check 'released run evidence keeps its outcome' contains "$out" 'outcome: checks-passed' ;;
+    handed) check 'handed-off run evidence keeps its outcome' contains "$out" 'outcome: handed-off' ;;
   esac
 done
 

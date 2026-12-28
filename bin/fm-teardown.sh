@@ -747,8 +747,10 @@ nm_toon_paths() {
 # per-commit patch ids match. The residual is bounded by the pipeline's own
 # persisted push binding, read fresh and read-only through
 # `no-mistakes axi sync --check`: this checked-out branch's exact HEAD
-# is the run's submitted head, the run completed, the head it pushed is the
-# forge-verified head of this task's merged PR, and the PR state is merged.
+# is the run's submitted head, the run ended in a passing terminal status
+# (completed, or checks_passed / handed_off, which end on green checks before
+# the merge), the head it pushed is the forge-verified head of this task's
+# merged PR, and the PR state is merged.
 # Any local commit after submission changes HEAD and refuses; an unreadable,
 # ambiguous or differently bound result refuses.
 # This proves committed delivery only: preservation validates tracked cleanliness
@@ -759,9 +761,13 @@ pipeline_submission_published() { # <merged-pr-head>
   current=$(git -C "$WT" rev-parse --verify HEAD 2>/dev/null) || return 1
   branch=$(git -C "$WT" symbolic-ref --quiet --short HEAD 2>/dev/null) || return 1
   out=$(fm_nm_run_checked "$WT" "$NM_TEARDOWN_TIMEOUT" axi sync --check) || return 1
+  fm_nm_remote_rewritten "$out" && return 1
   paths=$(printf '%s\n' "$out" | nm_toon_paths)
+  case "$(printf '%s\n' "$paths" | sed -n 's/^branch_sync\.pipeline\.status=//p')" in
+    completed|checks_passed|handed_off) ;;
+    *) return 1 ;;
+  esac
   for want in "branch_sync.local.branch=$branch" "branch_sync.local.head=$current" \
-    branch_sync.pipeline.status=completed \
     "branch_sync.pipeline.submitted_head=$current" \
     "branch_sync.pipeline.pushed_head=$pr_head" branch_sync.pr_state=merged; do
     path=${want%%=*}

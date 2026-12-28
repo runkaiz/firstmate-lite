@@ -22,14 +22,20 @@
 # captain-approved <host>/<owner>/<repo> publication scope for this one task,
 # rendered as an `upstream-consent=<scope>` suffix token on the Delivery
 # contract line so brief, spawn record, and worker instructions agree.
-# Callers of the gate are bin/fm-crew-state.sh (current-state done) and
-# bin/fm-pr-check.sh (PR registration). A ship `done:` is not
-# accepted while the named head exists only in the worker's disposable copy.
+# bin/fm-crew-state.sh checks current state, bin/fm-pr-check.sh checks PR
+# registration, and bin/fm-pr-merge.sh rechecks a changed merge candidate.
+# A ship `done:` cannot pass the gate while the named head exists only in
+# the worker's disposable copy.
 # The check tests that head, not whether some branch moved. In no-mistakes
 # mode the pre-validation done summary is a pipeline handoff and is not gated;
 # a CI-ready report or a report containing a recognized PR URL is gated against
 # the named head, even without green-check wording.
 # Recorded GitHub PR heads and confirmed merge receipts can prove reachability.
+# In no-mistakes mode, reachability cannot prove that a rewritten push target
+# still contains the validated work. The task run's recover_remote_rewritten
+# action blocks completion even with a green forge head. Registration must
+# resolve the current branch's run or establish its absence before accepting
+# publication evidence. A failed inventory read cannot establish absence.
 # Teardown remains the complete landed-work discard gate.
 # The machine-readable Delivery contract and Ship branch lines bind dispatch
 # to the worker instructions. Only GitHub/local delivery is supported.
@@ -665,17 +671,73 @@ fm_dod_recorded_pr_on_forge() {  # <state> <id> <meta> <mode> <url>
         "$FM_PR_PROVIDER" "$FM_PR_HOST" "$FM_PR_PATH" "$FM_PR_NUMBER" )
 }
 
+fm_dod_nm_target_intact() {
+  local wt=$1 out=$2 branch current
+  if [[ "$out" != *[![:space:]]* ]]; then
+    printf '%s\n' 'no-mistakes status unavailable; cannot verify the push target'
+    return 1
+  fi
+  fm_nm_remote_rewritten "$out" || return 0
+  branch=$(fm_nm_branch_sync_nested "$out" local branch)
+  [ -n "$branch" ] || branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
+  if [ -n "$branch" ] && current=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) \
+    && [ "$branch" != "$current" ]; then
+    return 0
+  fi
+  printf '%s\n' "the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result"
+  return 1
+}
 
+fm_dod_nm_publication_status() {
+  local wt=$1 out branch overview choice id status rc=0
+  [ -d "$wt" ] || { printf '%s\n' 'named head cannot be verified: worktree missing'; return 1; }
+  out=$(fm_nm_run_checked "$wt" 15 axi status) || rc=$?
+  fm_nm_repo_uninitialized "$out" && return 0
+  [ "$rc" = 0 ] || out=
+  branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) || {
+    printf '%s\n' 'worktree branch unavailable; cannot verify the push target'
+    return 1
+  }
+  if ! overview=$(fm_nm_run_checked "$wt" 15 axi); then
+    printf 'run inventory unavailable; cannot verify the push target for %s\n' "$branch"
+    return 1
+  fi
+  choice=$(fm_nm_select_run "$branch" "$overview" "$wt" 15)
+  case "$choice" in
+    selected\|*)
+      IFS='|' read -r _ id status _ <<< "$choice"
+      if fm_nm_run_identity_matches "$out" "$id" "$branch"; then
+        fm_dod_nm_target_intact "$wt" "$out" || return 1
+      fi
+      out=$(fm_nm_selected_run_detail "$wt" 15 "$branch" "$id" "$status") || { printf '%s\n' "$out"; return 1; } ;;
+    unknown\|*)
+      printf '%s\n' "${choice#*|}"
+      return 1 ;;
+    absent)
+      if [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" != "$branch" ]; then
+        [ -z "$out" ] || fm_dod_nm_target_intact "$wt" "$out"
+        return
+      fi ;;
+    unavailable)
+      if ! fm_nm_has_run_status "$out" || [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" != "$branch" ]; then
+        printf 'run inventory unavailable; cannot verify the push target for %s\n' "$branch"
+        return 1
+      fi ;;
+  esac
+  fm_dod_nm_target_intact "$wt" "$out" || return 1
+  printf '%s\n' "$out"
+}
 
 fm_dod_nm_custody_returned() {  # <worktree>
   local wt=$1 out outcome code pipeline_head head_tree pipeline_tree
-  if ! out=$(fm_nm_run_checked "$wt" 15 axi status) || ! printf '%s\n' "$out" | grep -q '^run:'; then
+  out=$(fm_dod_nm_publication_status "$wt") || { printf '%s\n' "$out"; return 1; }
+  if ! fm_nm_has_run_status "$out"; then
     printf '%s\n' "the no-mistakes run for this copy could not be read, so its fixes cannot be proven recovered"
     return 1
   fi
   outcome=$(fm_nm_strip_quotes "$(fm_nm_field "$out" outcome)")
   case "$outcome" in
-    passed|passed-with-skips|passed-with-override) ;;
+    passed|passed-with-skips|passed-with-override|checks-passed|handed-off) ;;
     *)
       printf '%s\n' "the no-mistakes run for this copy has outcome ${outcome:-(none)}, not a pass, so the published work is not validated"
       return 1 ;;
@@ -709,9 +771,18 @@ fm_dod_named_head_reachable_outside_worktree() {  # <worktree> <project> <mode> 
   [ "$mode" = local-only ] && fm_dod_ref_contains "$project" refs/heads "$sha"
 }
 
-fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta>]
+fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta> [<forge-head> [<axi-status>]]]
   local kind=$1 mode=$2 wt=$3 project=$4 line=$5 state=${6:-} id=${7:-} meta=${8:-} url sha
+  local forge_head=${9:-} out=${10:-}
   fm_dod_should_gate_ship_done "$kind" "$mode" "$line" || return 0
+  if fm_dod_forge_head_is_named_head "$mode"; then
+    if [ "$#" -lt 10 ]; then
+      out=$(fm_dod_nm_publication_status "$wt") || { printf '%s\n' "$out"; return 1; }
+    else
+      fm_dod_nm_target_intact "$wt" "$out" || return 1
+    fi
+    if fm_pr_head_valid "$forge_head"; then return 0; fi
+  fi
   if url=$(fm_dod_pr_url_from_done_note "$(status_line_note "$line")") \
     && fm_dod_recorded_pr_on_forge "$state" "$id" "$meta" "$mode" "$url"; then
     return 0
@@ -733,4 +804,11 @@ fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state
   fi
   printf '%s\n' "named head $sha is unreachable outside the worker copy"
   return 1
+}
+
+fm_dod_accept_pr_head() {
+  local state=$1 id=$2 meta=$3 kind=$4 wt=$5 url=$6 head=$7 mode project
+  mode=$(fm_dod_meta_value "$meta" mode)
+  project=$(fm_dod_meta_value "$meta" project)
+  fm_dod_accept_ship_done "${kind:-ship}" "$mode" "$wt" "$project" "done: PR $url" "$state" "$id" "$meta" "$head"
 }

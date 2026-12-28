@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Record a PR-ready task: store one validated canonical pr=<url> and the forge's
 # exact pr_head=<sha> when available, then atomically arm a static merge poll.
-# Refuses when bin/fm-dod-lib.sh will not accept the named head as reachable
-# outside the worker's disposable copy; in no-mistakes mode a forge-reported
-# head is that named head and is already stored on the forge.
+# Registration requires the publication checks in bin/fm-dod-lib.sh even
+# when the forge supplies the PR head.
 # The watcher check source is byte-for-byte bin/fm-pr-poll.sh; task and PR data
 # live only in a private sidecar and are never interpolated into shell source.
 # Only canonical GitHub pull request URLs are accepted.
@@ -106,14 +105,7 @@ if [ "$PROVIDER" = github ] && [ -n "$WT" ] && [ -d "$WT" ] && command -v gh >/d
   fi
 fi
 
-MODE=$(grep '^mode=' "$META" | tail -1 | cut -d= -f2- || true)
-PROJECT=$(grep '^project=' "$META" | tail -1 | cut -d= -f2- || true)
-case "$PROVIDER:$MODE" in
-  *:no-mistakes|*:) DONE_LINE="done: PR $URL checks green" ;;
-  *) DONE_LINE="done: PR $URL" ;;
-esac
-if { [ -z "$PR_HEAD" ] || ! fm_dod_forge_head_is_named_head "$MODE"; } \
-  && ! GATE_REASON=$(fm_dod_accept_ship_done "${KIND:-ship}" "$MODE" "$WT" "$PROJECT" "$DONE_LINE" "$STATE" "$ID" "$META"); then
+if ! GATE_REASON=$(fm_dod_accept_pr_head "$STATE" "$ID" "$META" "$KIND" "$WT" "$URL" "$PR_HEAD"); then
   echo "error: $GATE_REASON" >&2
   exit 1
 fi

@@ -10,8 +10,8 @@
 # current state from a tail of the log: it reads the authoritative source (a
 # no-mistakes run-step attributed under bin/fm-nm-run-lib.sh's contract, else
 # the pane busy-signature) and reconciles the possibly-stale log against it.
-# A ship `done:` is current-state done only when bin/fm-dod-lib.sh accepts the
-# named head as reachable outside the worker's disposable copy; otherwise blocked.
+# bin/fm-dod-lib.sh owns the publication gate for ship reports and the push
+# target check that can block even a green run-step or landed verdict.
 #
 # The determinism lives entirely here - run-step / pane / log reads, fixed
 # mapping logic, and terminal passed-run PR detail from bounded evidence only,
@@ -91,8 +91,8 @@
 #      The run-step is AUTHORITATIVE: running/fixing -> working, ci -> working
 #      (the id-addressed detail read carries step words the overview does not),
 #      awaiting_approval/fix_review -> parked (with gate findings), terminal
-#      passed/checks-passed/passed-with-override/passed-with-skips -> done,
-#      failed -> failed, cancelled -> unknown (no verdict unless the green
+#      passed/checks-passed/handed-off/passed-with-override/passed-with-skips
+#      -> done, failed -> failed, cancelled -> unknown (no verdict unless the green
 #      delivery safeguard below applies). A cancelled outcome takes precedence
 #      over an interrupted step's failed status or outstanding gate findings;
 #      it does not rewrite historical events or backlog records.
@@ -102,6 +102,10 @@
 #      also a passing outcome (publication or CI verification was
 #      automatically skipped, no-mistakes' own vocabulary), read as done but
 #      with that skip kept visible in the detail, unlike a clean passed.
+#      checks-passed (run status checks_passed, the opt-in
+#      ci.release_after_checks_pass verdict) and handed-off (run status
+#      handed_off, `axi handoff`) end the run on green checks with the PR
+#      still open, so both read done as a PR ready for review, never merged.
 #      EXCEPT: while
 #      the active step is ci, `axi status` alone cannot tell "still waiting on
 #      checks" from "checks green, waiting on merge" (see nm_ci_checks_state) -
@@ -117,8 +121,8 @@
 #      convert the absence of that decision into a failure verdict
 #      (nm_reclassify_failed_run_as_held_green). In the
 #      coarse runs-ledger fallback (no steps table, no ci log), a terminal
-#      FAILED record whose daemon an explicit probe proves down reads unknown,
-#      never failed: an instrument failure must not read as work failure
+#      FAILED record reads unknown unless the probe confirms a running daemon.
+#      An instrument failure must never read as work failure
 #      (nm_daemon_probe_down).
 #   3. Reconcile the status log through fm-classify-lib.sh's status_current_line:
 #      open decisions survive unrelated events and continuation prose cannot
@@ -211,6 +215,7 @@ SEP=' · '
 
 # Emit the one canonical line and exit 0. Detail is optional.
 emit() {  # <state> <source> [detail]
+  local reason
   case "$1:$2:${TASK_BACKEND:-}" in
     done:status-log:herdr|done:run-step:herdr)
       if [ -n "$BACKEND_TARGET" ]; then
@@ -220,6 +225,12 @@ emit() {  # <state> <source> [detail]
               set -- "done" landed "finished, landed on $LANDED_ON; awaiting cleanup"
             fi ;;
         esac
+      fi ;;
+  esac
+  case "$1:$2" in
+    done:run-step|done:landed)
+      if fm_dod_forge_head_is_named_head "$(meta_value mode)" && ! reason=$(fm_dod_nm_target_intact "$WT" "$NM_BRANCH_STATUS"); then
+        set -- blocked run-step "$reason${SELECTED_RUN_ID:+${SEP}run: $SELECTED_RUN_ID}"
       fi ;;
   esac
   local line="state: $1${SEP}source: $2"
@@ -262,7 +273,7 @@ fi
 # not treated as finished-and-safe.
 emit_ship_status_done() {  # [extra-detail]
   local extra=${1:-} reason
-  if reason=$(fm_dod_accept_ship_done "$KIND" "$(meta_value mode)" "$WT" "$(meta_value project)" "$LOG_LINE" "$STATE" "$ID" "$META"); then
+  if reason=$(fm_dod_accept_ship_done "$KIND" "$(meta_value mode)" "$WT" "$(meta_value project)" "$LOG_LINE" "$STATE" "$ID" "$META" "" "$NM_BRANCH_STATUS"); then
     emit "done" status-log "$(status_line_note "$LOG_LINE")${extra:+${SEP}$extra}"
   fi
   emit blocked status-log "$reason"
@@ -658,10 +669,11 @@ nm_reclassify_failed_run_as_held_green() {
 
 # 0 when an explicit probe proves the shared daemon down: `no-mistakes daemon
 # status` is the canonical down-probe (the same one fm-brief.sh hands crews
-# before a blocked append) and exits non-zero when the daemon is not running.
+# before a blocked append).
 # Bounded like every other CLI call; a probe that fails for any reason -
-# refused socket, timeout, non-zero answer - means the daemon is not provably
-# up, which is the only fact the coarse fallback needs.
+# refused socket, timeout, non-zero answer, or an answer that does not say the
+# daemon is running - means the daemon is not provably up, which is the only
+# fact the coarse fallback needs.
 nm_daemon_probe_down() {
   nm_daemon_probe
   [ "$NM_DAEMON_ANSWER" != up ]
@@ -683,17 +695,26 @@ nm_daemon_answered_down() {
 }
 
 # ONE bounded `daemon status` call per crew read, cached with the three answers
-# its two readers need to stay distinguishable: `up`, `unanswered` (the bounded
-# call's own 124), and `down`. Collapsing `up` and `unanswered` into a single
+# its two readers need to stay distinguishable: `up`, `unanswered`, and
+# `down`. Collapsing `up` and `unanswered` into a single
 # not-down bucket is what would force a second subprocess, and on a wedged
 # daemon each probe burns the full timeout inside the supervisor's per-crew
 # polling loop.
+# The exit code alone cannot answer `up`: a cleanly stopped daemon prints
+# `daemon not running` and still exits 0, so `up` also needs the CLI's own
+# `daemon running` line. Silent or unfamiliar successful output leaves the
+# probe unanswered, just like a timeout.
 nm_daemon_probe() {
-  local rc=0
+  local rc=0 out
   [ -n "$NM_DAEMON_ANSWER" ] && return 0
-  fm_nm_run_checked "$WT" "$NM_TIMEOUT" daemon status >/dev/null || rc=$?
+  out=$(fm_nm_run_checked "$WT" "$NM_TIMEOUT" daemon status) || rc=$?
   case "$rc" in
-    0)   NM_DAEMON_ANSWER=up ;;
+    0)
+      case "$out" in
+        *"daemon not running"*) NM_DAEMON_ANSWER=down ;;
+        *"daemon running"*)     NM_DAEMON_ANSWER=up ;;
+        *)                      NM_DAEMON_ANSWER=unanswered ;;
+      esac ;;
     124) NM_DAEMON_ANSWER=unanswered ;;
     *)   NM_DAEMON_ANSWER=down ;;
   esac
@@ -805,6 +826,7 @@ HAVE_RUN=0
 # word came back from the runs-list fallback, so the run-step block below skips
 # the TOON field parsing entirely for this crew.
 RUN_SOURCE=full
+NM_BRANCH_STATUS=""
 NM_DAEMON_ANSWER=""
 RUN_DEAD_DAEMON=""
 COARSE_STATUS=""
@@ -812,11 +834,14 @@ SELECTED_RUN_ID=""
 # Scouts never drive a no-mistakes validation of their own
 # worktree, so skip the lookup for them and read state from pane/log directly.
 if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/null 2>&1; then
-  RUN_OUT=$(nm_run axi status)
-  if [ "$(strip_quotes "$(printf '%s\n' "$RUN_OUT" | sed -n 's/^error: //p')")" = "repo not initialized (run 'no-mistakes init' first)" ]; then
+  status_ok=1
+  RUN_OUT=$(fm_nm_run_checked "$WT" "$NM_TIMEOUT" axi status) || status_ok=0
+  if fm_nm_repo_uninitialized "$RUN_OUT"; then
+    NM_BRANCH_STATUS=$RUN_OUT
     RUN_OUT=""
-  fi
-  if [ -n "$RUN_OUT" ]; then
+  elif [ -n "$RUN_OUT" ]; then
+    [ "$status_ok" = 1 ] || RUN_OUT=""
+    NM_BRANCH_STATUS=$RUN_OUT
     # The overview includes run ids and creation order, which the plain runs
     # listing omits. Keep the primary empty-call bound above: a nonresponding
     # CLI is not retried. Older CLI surfaces without the table retain the
@@ -828,6 +853,10 @@ if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/n
     run_choice=$(fm_nm_select_run "$CREW_BRANCH" "$run_overview" "$WT" "$NM_TIMEOUT")
     [ "$overview_ok" = 1 ] || emit unknown run-step "run inventory unreadable; run ids: $(strip_quotes "$(nm_field id)"), ${run_choice##*|}"
     case "$run_choice" in
+      absent)
+        [ -n "$NM_BRANCH_STATUS" ] || NM_BRANCH_STATUS=$run_overview ;;
+      unavailable)
+        fm_nm_has_run_status "$RUN_OUT" || NM_BRANCH_STATUS="" ;;
       unknown\|*)
         known_run_id=""
         if [ "$(strip_quotes "$(nm_field branch)")" = "$CREW_BRANCH" ]; then
@@ -837,19 +866,10 @@ if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/n
         ;;
       selected\|*)
         IFS='|' read -r _ selected_id selected_status candidate_ids <<< "$run_choice"
-        RUN_OUT=$(fm_nm_run_checked "$WT" "$NM_TIMEOUT" axi status --run "$selected_id") \
-          || emit unknown run-step "selected run unreadable; run ids: $candidate_ids"
-        if [ "$(strip_quotes "$(nm_field id)")" != "$selected_id" ] \
-          || [ "$(strip_quotes "$(nm_field branch)")" != "$CREW_BRANCH" ]; then
-          emit unknown run-step "selected run unavailable or mismatched; run ids: $candidate_ids"
-        fi
-        case "$(strip_quotes "$(nm_field status)")" in
-          pending|running|fixing|ci|awaiting_approval|fix_review|completed|failed|cancelled) ;;
-          *) emit unknown run-step "selected run status unverified; run ids: $candidate_ids" ;;
-        esac
-        if fm_nm_run_is_active "$RUN_OUT"; then current_class=live; else current_class=terminal; fi
-        if [ "$(fm_nm_run_status_class "$selected_status")" != "$current_class" ]; then
-          emit unknown run-step "selected run status disagrees with inventory; run ids: $candidate_ids"
+        RUN_OUT=$(fm_nm_selected_run_detail "$WT" "$NM_TIMEOUT" "$CREW_BRANCH" "$selected_id" "$selected_status") \
+          || emit unknown run-step "$RUN_OUT; run ids: $candidate_ids"
+        if fm_nm_remote_rewritten "$RUN_OUT" || ! fm_nm_run_identity_matches "$NM_BRANCH_STATUS" "$selected_id" "$CREW_BRANCH"; then
+          NM_BRANCH_STATUS=$RUN_OUT
         fi
         if nm_run_head_matches_worktree || fm_nm_run_is_pipeline_owned_active "$RUN_OUT" \
           || { fm_nm_run_is_executing "$RUN_OUT" && ! nm_daemon_answered_down; }; then
@@ -987,11 +1007,12 @@ if [ "$HAVE_RUN" = 1 ]; then
     case "$COARSE_STATUS" in
       running) RUN_STATE=working; RUN_DETAIL="validating (background run)" ;;
       completed) RUN_STATE="done";  RUN_DETAIL="run completed" ;;
+      checks_passed) RUN_STATE="done"; RUN_DETAIL="checks green: PR ready for review" ;;
+      handed_off) RUN_STATE="done"; RUN_DETAIL="checks green: PR handed off for review" ;;
       failed)
         # The ledger row is terminal but the coarse path has no steps table
         # and no ci log, so the orphaned-monitor shape cannot be recognized
-        # here. With the daemon provably down, the row is unverified evidence
-        # from a dead instrument and must not read as work failure.
+        # here. Without a confirmed live daemon the row remains unverified.
         if nm_daemon_probe_down; then
           RUN_STATE=unknown
           RUN_DETAIL="no-mistakes daemon unreachable; last ledger record failed - unverified"
@@ -1015,6 +1036,7 @@ if [ "$HAVE_RUN" = 1 ]; then
         passed|passed-with-override) RUN_STATE="done"; RUN_DETAIL=$(passed_pr_detail) ;;
         passed-with-skips) RUN_STATE="done"; RUN_DETAIL="$(passed_pr_detail) (publication/CI verification skipped)" ;;
         checks-passed) RUN_STATE="done"; RUN_DETAIL="checks green: PR ready for review" ;;
+        handed-off) RUN_STATE="done"; RUN_DETAIL="checks green: PR handed off for review" ;;
         failed)
           if nm_reclassify_failed_run_as_held_green; then :; else
             RUN_STATE=failed; RUN_DETAIL="run failed"
@@ -1048,6 +1070,8 @@ if [ "$HAVE_RUN" = 1 ]; then
         ci)             RUN_STATE=working; RUN_DETAIL="ci running" ;;
         running|fixing) RUN_STATE=working; RUN_DETAIL="validating ($status)" ;;
         completed)      RUN_STATE="done"; RUN_DETAIL="run completed" ;;
+        checks_passed)  RUN_STATE="done"; RUN_DETAIL="checks green: PR ready for review" ;;
+        handed_off)     RUN_STATE="done"; RUN_DETAIL="checks green: PR handed off for review" ;;
         failed)
           if nm_reclassify_failed_run_as_held_green; then :; else
             RUN_STATE=failed; RUN_DETAIL="run failed"

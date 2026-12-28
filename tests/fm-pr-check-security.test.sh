@@ -246,7 +246,7 @@ printf '{"ok":true,"op":"show","count":1,"missing":[],"changes":[{"change":%s,"s
   "${FM_TEST_GERRIT_REVISION:-5f07a68436929a527ddc7abadc8ef1abceae40ed}" \
   "${FM_TEST_GERRIT_URL:-https://gerrit.example/c/group/apps/console/+/4201}"
 SH
-  # no-mistakes, answering only `axi status` the way the real CLI does from a
+  # no-mistakes, answering `axi status` the way the real CLI does from a
   # worker copy: a run object, then its branch_sync block. By default the run's
   # result is the copy's own passed HEAD and custody is returned; a case
   # overrides the outcome, the pipeline head, the next action, or makes the read
@@ -254,12 +254,13 @@ SH
   cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
 [ -z "${FM_TEST_NM_LOG:-}" ] || printf '%s\n' "$*" >> "$FM_TEST_NM_LOG"
+if [ "$*" = axi ]; then printf 'repo: %s\n' "$PWD"; exit 0; fi
 [ "${1:-} ${2:-}" = "axi status" ] || exit 2
 [ "${FM_TEST_NM_FAIL:-0}" = 0 ] || exit 1
 head=$(git rev-parse HEAD 2>/dev/null) || exit 1
 pipeline=${FM_TEST_NM_PIPELINE_HEAD:-$head}
-printf 'run:\n  id: "RUNFIXTURE"\n  branch: fm/task\n  status: completed\n  head_sha: %s\noutcome: %s\n' \
-  "$pipeline" "${FM_TEST_NM_OUTCOME-passed}"
+printf 'run:\n  id: "RUNFIXTURE"\n  branch: %s\n  status: completed\n  head_sha: %s\noutcome: %s\n' \
+  "$(git symbolic-ref --quiet --short HEAD)" "$pipeline" "${FM_TEST_NM_OUTCOME-passed}"
 printf 'branch_sync:\n  state: %s\n  local:\n    head: %s\n  pipeline:\n    current_head: %s\n' \
   "${FM_TEST_NM_SYNC_STATE:-synchronized}" "$head" "$pipeline"
 if [ -n "${FM_TEST_NM_NEXT_ACTION:-}" ]; then
@@ -717,6 +718,111 @@ test_direct_pr_unpushed_commit_refuses_registration() {
     || fail "direct-PR refusal did not name the unpushed commit: $(cat "$dir/stderr")"
   [ ! -e "$dir/home/state/task-a.check.sh" ] || fail "direct-PR unpushed commit still armed a poll"
   pass "fm-pr-check refuses a direct-PR registration while a later commit is only in the copy"
+}
+
+test_forge_head_cannot_bypass_remote_rewrite() {
+  local dir
+  dir=$(make_case rewritten-forge-head)
+  write_task_meta "$dir"
+  git -C "$dir/wt" checkout -qb fm/task
+  FM_TEST_NM_NEXT_ACTION=recover_remote_rewritten FM_TEST_NM_SYNC_STATE=remote_rewritten \
+    FM_TEST_GH_HEAD=0123456789abcdef0123456789abcdef01234567 \
+    run_check_entry "$dir" task-a https://github.com/o/r/pull/4 > "$dir/stdout" 2> "$dir/stderr" \
+    && fail "a fresh forge head bypassed rewrite recovery"
+  assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "PR registration must identify the rewrite"
+  ! grep -q '^pr=' "$dir/home/state/task-a.meta" || fail "rewritten PR was recorded"
+  [ ! -e "$dir/home/state/task-a.check.sh" ] || fail "rewritten PR armed a poll"
+  pass "a fresh forge head cannot authorize registration of a rewritten target"
+}
+
+test_registration_checks_selected_run() {
+  local dir entry failure url=https://github.com/o/r/pull/4
+  dir=$(make_case selected-rewrite)
+  write_task_meta "$dir"
+  git -C "$dir/wt" checkout -qb fm/task
+  cat > "$dir/fakebin/no-mistakes" <<'SH'
+#!/usr/bin/env bash
+head=$(git rev-parse HEAD)
+other=${FM_TEST_NM_DEFAULT_BRANCH:-fm/other}
+case "$*" in
+  axi)
+    if [ -n "${FM_TEST_NM_INVENTORY_BODY+x}" ]; then
+      printf '%s\n' "$FM_TEST_NM_INVENTORY_BODY"
+      exit "${FM_TEST_NM_INVENTORY_RC:-0}"
+    fi
+    if [ -n "${FM_TEST_NM_INVENTORY_RC:-}" ]; then
+      printf 'count: 1 of 1 total\nruns[1]{id,branch,status,head,pr}:\n  OTHER,fm/other,completed,%s,""\n' "$head"
+      exit "$FM_TEST_NM_INVENTORY_RC"
+    fi
+    printf 'count: 2 of 2 total\nruns[2]{id,branch,status,head,pr}:\n  TASK,fm/task,handed_off,%s,""\n  OTHER,%s,running,%s,""\n' "$head" "$other" "$head"
+    exit 0 ;;
+  'axi status')
+    case "${FM_TEST_NM_STATUS_FAILURE:-}" in
+      database) printf 'error: "database locked"\n'; exit 1 ;;
+      timeout) exit 124 ;;
+      empty) exit 0 ;;
+      partial) printf 'run:\n  id: TASK\n  branch: fm/task\n  status: handed_off\n'; exit 1 ;;
+    esac
+    printf 'run:\n  id: OTHER\n  branch: %s\n  status: running\n' "$other"
+    [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" = OTHER ] || exit 0 ;;
+  'axi status --run TASK')
+    printf 'run:\n  id: TASK\n  branch: fm/task\n  status: handed_off\noutcome: handed-off\n'
+    if [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" != TASK ]; then
+      printf 'branch_sync:\n  state: synchronized\n'
+      exit 0
+    fi ;;
+  *) exit 2 ;;
+esac
+printf 'branch_sync:\n  state: remote_rewritten\n  next_action:\n    code: recover_remote_rewritten\n'
+SH
+  for entry in run_check_entry run_merge_entry; do
+    for failure in database timeout empty partial; do
+      if FM_TEST_NM_STATUS_FAILURE=$failure FM_TEST_NM_INVENTORY_RC=124 \
+        "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+        fail "$entry accepted unresolved publication after $failure and a failed inventory"
+      fi
+      assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the unresolved $failure read"
+    done
+    if FM_TEST_NM_INVENTORY_RC=124 "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+      fail "$entry trusted a foreign default after the inventory timed out"
+    fi
+    assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the inventory failure"
+    if FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_INVENTORY_BODY="repo: $dir/wt" FM_TEST_NM_INVENTORY_RC=124 \
+      "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+      fail "$entry trusted an older live run on the task branch after the inventory timed out"
+    fi
+    assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the same-branch inventory failure"
+    for failure in '' '  ' 'run:' $'run:\n  status: running' $'other_branch_run:\n  status: completed\nerror: database locked' \
+      $'repo: /project\nerror: database locked' $'repo: /project\ncount: 2 of 2 total' 'current_branch: fm/task'; do
+      if FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_INVENTORY_BODY=$failure \
+        "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+        fail "$entry mistook an unreadable inventory for a legacy response"
+      fi
+      assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the unreadable inventory"
+    done
+    if "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+      fail "$entry accepted a rewritten task branch behind a foreign default run"
+    fi
+    assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "$entry must report the task's rewrite"
+    ! grep -q '^pr=' "$dir/home/state/task-a.meta" || fail "$entry recorded the rewritten PR"
+    [ ! -e "$dir/home/state/task-a.check.sh" ] || fail "$entry armed a poll for the rewritten PR"
+  done
+  ! grep -q '^pr merge ' "$dir/gh.log" || fail "a rewritten target reached the merge command"
+  FM_TEST_GH_HEAD=unavailable run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    && fail "a reachable commit bypassed the selected run's rewrite"
+  assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "reachable head refusal lost the rewrite"
+  FM_TEST_NM_STATUS_FAILURE=database FM_TEST_NM_INVENTORY_RC=0 run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    || fail "a complete inventory proving the task absent blocked registration: $(cat "$dir/stderr")"
+  FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_REWRITTEN_RUN=OTHER \
+    run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    || fail "a superseded rewrite blocked registration of the synchronized successor: $(cat "$dir/stderr")"
+  FM_TEST_NM_REWRITTEN_RUN=OTHER run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    || fail "a different branch's rewrite blocked the synchronized task: $(cat "$dir/stderr")"
+  fm_pr_poll_artifacts_valid "$dir/home/state" task-a "$POLL" || fail "the synchronized task was not armed"
+  FM_TEST_GH_HEAD=unavailable run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    && fail "a recorded PR bypassed the selected run's rewrite"
+  assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "recorded PR refusal lost the rewrite"
+  pass "registration and merge inspect the task run even when another branch is the default"
 }
 
 test_valid_recording_and_merge_derivation() {
@@ -2860,6 +2966,8 @@ test_invalid_entrypoints_have_zero_side_effects
 test_draft_pull_request_is_not_armed
 test_non_delivery_record_refuses_a_pr_watch
 test_unpushed_named_head_refuses_registration
+test_forge_head_cannot_bypass_remote_rewrite
+test_registration_checks_selected_run
 test_direct_pr_unpushed_commit_refuses_registration
 test_valid_recording_and_merge_derivation
 test_rejected_metacharacter_bytes_are_inert

@@ -12,6 +12,8 @@
 # recovery. Every captured result ends this wait; no merge monitor is added.
 # Readiness is only a no-mistakes drive outcome, checked against the current
 # forge head. Missing required checks remain no-mistakes' responsibility.
+# A recover_remote_rewritten action prevents arming and ends an existing
+# poll as head-changed even if the drive returned green.
 # After NO_CHECK_HOLDS pending holds (roughly 10 minutes) of a CI-only run whose
 # PR has zero registered checks, poll queues a `check` wake carrying the PR URL
 # and keeps holding, so checks that register later still return here.
@@ -46,6 +48,7 @@ snapshot() {
   fm_pr_head_valid "$(field head_sha)"
 }
 ci_only() {
+  fm_nm_remote_rewritten "$SNAPSHOT" && return 1
   fm_nm_run_is_executing "$SNAPSHOT" || return 1
   [ "$(field status)" != fixing ] || return 1
   # Read the declared table, not free text or a log's historical green marker.
@@ -168,6 +171,7 @@ case "${1:-}" in
     trap 'exit 143' TERM
     while :; do
       if ! snapshot; then result monitor-error 'bound run/branch/PR unavailable or changed'; break; fi
+      if fm_nm_remote_rewritten "$SNAPSHOT"; then result head-changed; break; fi
       if ! fm_nm_run_is_executing "$SNAPSHOT"; then result action; break; fi
       rc=0
       # AXI writes its structured response to stdout and progress to stderr.
@@ -175,6 +179,8 @@ case "${1:-}" in
       # A gate, failure, revalidation, or unreadable daemon must reach the
       # original driver. Never respond, restart, or turn a CLI error into green.
       if ! snapshot; then drive_monitor_error; break; fi
+      if fm_nm_remote_rewritten "$SNAPSHOT"; then result head-changed; break; fi
+      if fm_nm_remote_rewritten "$DRIVE"; then result head-changed "$DRIVE"; break; fi
       # v1.84.0 (4822244), emitAxiWaitElapsed/emitError: an elapsed
       # supported hold is error:<message>, exit 1, not a run-shaped success.
       # Match only our exact requested bound; all other errors stay visible.
@@ -188,7 +194,7 @@ case "${1:-}" in
       if printf '%s\n' "$DRIVE" | grep -Eq '^[[:space:]]*(gate|outcome|error):'; then
         OUTCOME=$(fm_nm_strip_quotes "$(fm_nm_field "$DRIVE" outcome)")
         case "$OUTCOME" in
-          checks-passed|passed|passed-with-override)
+          checks-passed|handed-off|passed|passed-with-override)
             DRIVE_HEAD=$(fm_nm_strip_quotes "$(fm_nm_field "$DRIVE" head_sha)")
             if ! fm_pr_head_valid "$DRIVE_HEAD" \
               || [ "$(fm_nm_strip_quotes "$(fm_nm_field "$DRIVE" id)")" != "$RUN" ] \

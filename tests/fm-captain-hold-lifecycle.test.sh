@@ -36,7 +36,8 @@ make_home() {  # <name>
 EOF
   fakebin=$(fm_fakebin "$home")
   fm_test_fake_herdr "$fakebin"
-  fm_fake_exit0 "$fakebin" no-mistakes gh gh-axi
+  fm_fake_exit0 "$fakebin" gh gh-axi
+  fm_fake_nm_uninitialized "$fakebin"
   printf '%s\n' "$home"
 }
 

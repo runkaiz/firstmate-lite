@@ -11,6 +11,9 @@ set -u
 
 TMP_ROOT=$(fm_test_tmproot fm-dod-lib)
 fm_git_identity fmtest fmtest@example.invalid
+fakebin=$(fm_fakebin "$TMP_ROOT")
+fm_fake_nm_uninitialized "$fakebin"
+PATH="$fakebin:$PATH"
 
 accept_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta>]
   fm_dod_accept_ship_done "$@"
@@ -615,7 +618,98 @@ test_wait_and_drive_text_match_the_runtime() {
   pass "each runtime receives only its own wait and pipeline drive procedure"
 }
 
+# The no-mistakes custody check against `axi status` as v1.108.0 renders a
+# terminal run. FM_TEST_NM_* shape the stubbed answer.
+custody_case() {  # <name> -> sets CUSTODY_WT, puts a stub no-mistakes first on PATH
+  local repo="$TMP_ROOT/$1-repo" fake="$TMP_ROOT/$1-fake"
+  CUSTODY_WT="$TMP_ROOT/$1-wt"
+  fm_git_worktree "$repo" "$CUSTODY_WT" "fm/$1"
+  git -C "$CUSTODY_WT" commit -q --allow-empty -m 'validated work'
+  mkdir -p "$fake"
+  cat > "$fake/no-mistakes" <<'SH'
+#!/usr/bin/env bash
+if [ "$*" = axi ]; then printf 'repo: %s\n' "$PWD"; exit 0; fi
+[ "$*" = 'axi status' ] || exit 2
+head=$(git rev-parse HEAD)
+printf 'run:\n  id: "01RUN"\n  branch: %s\n  status: %s\n  head_sha: %s\n' \
+  "$(git symbolic-ref --short HEAD)" "$FM_TEST_NM_STATUS" "$head"
+printf '  pr: "https://github.com/o/r/pull/1"\nbranch_sync:\n  state: %s\n' "${FM_TEST_NM_SYNC_STATE:-synchronized}"
+printf '  pipeline:\n    run: "01RUN"\n    status: %s\n    current_head: %s\n' "$FM_TEST_NM_STATUS" "$head"
+[ -z "${FM_TEST_NM_NEXT_ACTION:-}" ] \
+  || printf '  next_action:\n    code: %s\n    command: no-mistakes axi sync --recover\n' "$FM_TEST_NM_NEXT_ACTION"
+printf 'outcome: %s\n' "$FM_TEST_NM_OUTCOME"
+SH
+  chmod +x "$fake/no-mistakes"
+  CUSTODY_PATH="$fake:$PATH"
+}
+
+custody_returned() {  # <status> <outcome> [<next-action>] [<sync-state>]
+  PATH="$CUSTODY_PATH" FM_TEST_NM_STATUS=$1 FM_TEST_NM_OUTCOME=$2 FM_TEST_NM_NEXT_ACTION=${3:-} \
+    FM_TEST_NM_SYNC_STATE=${4:-} fm_dod_nm_custody_returned "$CUSTODY_WT"
+}
+
+test_released_green_runs_count_as_a_pass() {
+  local reason rc pair
+  custody_case custody-pass
+  for pair in completed:passed checks_passed:checks-passed checks_passed:passed-with-override handed_off:handed-off; do
+    reason=$(custody_returned "${pair%%:*}" "${pair##*:}"); rc=$?
+    [ "$rc" -eq 0 ] || fail "a ${pair%%:*} run with outcome ${pair##*:} was refused: $reason"
+  done
+  for pair in failed:failed cancelled:cancelled ci_monitor_interrupted:ci-monitor-interrupted; do
+    reason=$(custody_returned "${pair%%:*}" "${pair##*:}"); rc=$?
+    [ "$rc" -eq 1 ] || fail "a ${pair%%:*} run was accepted as validated"
+    assert_contains "$reason" "outcome ${pair##*:}, not a pass" "${pair%%:*} refusal did not name the outcome"
+  done
+  pass "checks-passed and handed-off outcomes validate published work; failed and cancelled never do"
+}
+
+test_remote_rewrite_recovery_is_refused() {
+  local reason rc pair
+  custody_case custody-rewritten
+  for pair in completed:passed checks_passed:checks-passed handed_off:handed-off; do
+    reason=$(custody_returned "${pair%%:*}" "${pair##*:}" recover_remote_rewritten remote_rewritten); rc=$?
+    [ "$rc" -eq 1 ] || fail "a ${pair%%:*} run awaiting recover_remote_rewritten was accepted"
+    assert_contains "$reason" "recover_remote_rewritten" "the rewrite refusal did not name its next action"
+    assert_contains "$reason" "rewritten outside the no-mistakes run" "the rewrite refusal did not say what happened"
+    reason=$(custody_returned "${pair%%:*}" "${pair##*:}" recover_custody pipeline_owned); rc=$?
+    [ "$rc" -eq 1 ] || fail "a ${pair%%:*} run awaiting recover_custody was accepted"
+    assert_contains "$reason" "still holds this copy's branch" "the custody refusal changed"
+  done
+  pass "a push target rewritten outside the run refuses even when this copy carries the run's tree"
+}
+
+test_rewritten_target_blocks_published_done() {
+  local state meta reason proof mode line='done: PR https://github.com/o/r/pull/1 checks green'
+  custody_case rewritten-done
+  state="$TMP_ROOT/rewritten-state"
+  mkdir -p "$state"
+  meta="$state/task.meta"
+  local PATH=$CUSTODY_PATH
+  local -x FM_TEST_NM_STATUS=handed_off FM_TEST_NM_OUTCOME=handed-off
+  for proof in recorded reachable; do
+    if [ "$proof" = recorded ]; then
+      printf 'pr=https://github.com/o/r/pull/1\npr_head=%s\n' "$(git -C "$CUSTODY_WT" rev-parse HEAD)" > "$meta"
+    else
+      rm "$meta"
+      git -C "$CUSTODY_WT" update-ref refs/remotes/origin/task HEAD
+    fi
+    for mode in no-mistakes ''; do
+      accept_done ship "$mode" "$CUSTODY_WT" "" "$line" "$state" task "$meta" \
+        || fail "a synchronized handed-off run with a $proof head was refused"
+      if reason=$(FM_TEST_NM_NEXT_ACTION=recover_remote_rewritten FM_TEST_NM_SYNC_STATE=remote_rewritten \
+        accept_done ship "$mode" "$CUSTODY_WT" "" "$line" "$state" task "$meta"); then
+        fail "a $proof head bypassed remote rewrite recovery"
+      fi
+      assert_contains "$reason" recover_remote_rewritten "the $proof refusal must name the recovery action"
+    done
+  done
+  pass "neither a recorded PR nor a reachable commit validates a rewritten push target"
+}
+
 test_pipeline_recovery_is_runtime_neutral
 test_wait_and_drive_text_match_the_runtime
+test_released_green_runs_count_as_a_pass
+test_remote_rewrite_recovery_is_refused
+test_rewritten_target_blocks_published_done
 
 echo "all fm-dod-lib tests passed"

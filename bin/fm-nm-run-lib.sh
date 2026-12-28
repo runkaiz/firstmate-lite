@@ -80,6 +80,18 @@ fm_nm_field() {  # <toon-output> <key>
   printf '%s\n' "$1" | sed -n "s/^[[:space:]]*$2:[[:space:]]*\(.*\)/\1/p" | head -1
 }
 
+fm_nm_repo_uninitialized() {
+  [ "$(fm_nm_strip_quotes "$(printf '%s\n' "$1" | sed -n 's/^error: //p')")" = "repo not initialized (run 'no-mistakes init' first)" ]
+}
+
+fm_nm_has_run_status() {
+  local key
+  printf '%s\n' "$1" | grep -Eq '^(run|other_branch_run):' || return 1
+  for key in id branch status; do
+    [ -n "$(fm_nm_strip_quotes "$(fm_nm_field "$1" "$key")")" ] || return 1
+  done
+}
+
 # Full commit sha for sha-ish $2 as seen from worktree $1's own object store;
 # empty when the object is absent or ambiguous. Read-only: never fetches,
 # never moves refs or custody.
@@ -126,9 +138,12 @@ fm_nm_head_matches_worktree() {  # <worktree> <run_head>
 # The coarse `no-mistakes runs` ledger emits database status words; an
 # `axi status` run object reports its terminal result through its own outcome
 # field as well, which fm_nm_run_is_active below checks directly.
+# `checks_passed` (the opt-in ci.release_after_checks_pass verdict) and
+# `handed_off` (`axi handoff`) are terminal with the PR still open; the class
+# says only that the run ended, never that it passed.
 fm_nm_run_status_class() {  # <status_word>
   case "${1:-}" in
-    completed|failed|cancelled) printf 'terminal' ;;
+    completed|failed|cancelled|checks_passed|handed_off) printf 'terminal' ;;
     pending|running)            printf 'live' ;;
     *)                          printf 'unknown' ;;
   esac
@@ -168,8 +183,9 @@ fm_nm_run_status_class() {  # <status_word>
 # an inactivity verdict, including a live row older than the selected row.
 #
 # Prints selected|id|status|candidate-ids, unknown|reason, absent (no row
-# for this branch), or unavailable (CLI has no overview table). Malformed or
-# structurally truncated tables report unknown, retaining every readable
+# for this branch), or unavailable (legacy overview with an absolute repo
+# path and no count, table or error). Empty replies, detail alone and
+# malformed or truncated tables report unknown, retaining every readable
 # same-branch candidate id.
 fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [require-inactive]
   local selection inventory available_ids timeout_secs=${4:-10} live_policy=${5:-}
@@ -197,6 +213,8 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [requi
       }
       return n
     }
+    /^repo: "?\// { legacy = 1 }
+    /^error:/ { failed = 1 }
     /^count: / {
       if (counts++) bad = 1
       count = scalar(substr($0, 8))
@@ -226,12 +244,13 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [requi
       }
       if (first == "") { first = id; first_status = st }
       if (st == "running" || st == "pending") live++
-      if (st !~ /^(pending|running|completed|failed|cancelled)$/) unknown_status = 1
+      if (st !~ /^(pending|running|completed|failed|cancelled|checks_passed|handed_off)$/) unknown_status = 1
       next
     }
     inrows { inrows = 0 }
     END {
-      if (!found) print "unavailable"
+      if (!found && !counts && legacy && !failed) print "unavailable"
+      else if (!found) print "unknown|run inventory unavailable; run ids: " ids
       else if (bad || counts != 1 || (seen+0) != (expected+0) || (seen+0) != (shown+0) || (total+0) < (shown+0))
         print "unknown|unreadable runs table; run ids: " ids
       else if ((shown+0) < (total+0)) print "incomplete|" ids
@@ -244,7 +263,7 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [requi
         print "unknown|competing live runs; run ids: " ids
       else print "selected|" first "|" first_status "|" ids
     }
-  ')
+  ') || { printf 'unknown|run inventory unavailable\n'; return; }
   case "$selection" in
     incomplete\|*) available_ids=${selection#*|} ;;
     *) printf '%s\n' "$selection"; return ;;
@@ -308,6 +327,34 @@ PY
   esac
 }
 
+fm_nm_run_identity_matches() {
+  [ "$(fm_nm_strip_quotes "$(fm_nm_field "$1" id)")" = "$2" ] \
+    && [ "$(fm_nm_strip_quotes "$(fm_nm_field "$1" branch)")" = "$3" ]
+}
+
+fm_nm_selected_run_detail() {
+  local wt=$1 timeout_secs=$2 branch=$3 id=$4 status=$5 out current_class
+  if ! out=$(fm_nm_run_checked "$wt" "$timeout_secs" axi status --run "$id"); then
+    printf 'selected run unreadable\n'
+    return 1
+  fi
+  if ! fm_nm_run_identity_matches "$out" "$id" "$branch"; then
+    printf 'selected run unavailable or mismatched\n'
+    return 1
+  fi
+  case "$(fm_nm_strip_quotes "$(fm_nm_field "$out" status)")" in
+    pending|running|fixing|ci|awaiting_approval|fix_review) ;;
+    completed|failed|cancelled|checks_passed|handed_off) ;;
+    *) printf 'selected run status unverified\n'; return 1 ;;
+  esac
+  if fm_nm_run_is_active "$out"; then current_class=live; else current_class=terminal; fi
+  if [ "$(fm_nm_run_status_class "$status")" != "$current_class" ]; then
+    printf 'selected run status disagrees with inventory\n'
+    return 1
+  fi
+  printf '%s\n' "$out"
+}
+
 # branch_sync.state from captured `axi status` TOON $1: the scalar directly
 # under the top-level `branch_sync:` block. The first `state:` inside the
 # block is the direct child (the nested local/pipeline/target/remote
@@ -346,6 +393,10 @@ fm_nm_branch_sync_nested() {  # <toon-output> <sub-block> <key>
   fm_nm_strip_quotes "$s"
 }
 
+fm_nm_remote_rewritten() {
+  [ "$(fm_nm_branch_sync_nested "$1" next_action code)" = recover_remote_rewritten ]
+}
+
 # 0 if the run in captured `axi status` TOON $1 is still in flight: no
 # terminal outcome and no terminal status.
 fm_nm_run_is_active() {  # <toon-output>
@@ -353,7 +404,7 @@ fm_nm_run_is_active() {  # <toon-output>
   status=$(fm_nm_strip_quotes "$(fm_nm_field "$1" status)")
   outcome=$(fm_nm_strip_quotes "$(fm_nm_field "$1" outcome)")
   [ -z "$outcome" ] || return 1
-  case "$status" in completed|failed|cancelled) return 1 ;; esac
+  [ "$(fm_nm_run_status_class "$status")" != terminal ]
 }
 
 # The custody exemption to the head rule above: while the pipeline OWNS the
@@ -406,7 +457,7 @@ fm_nm_run_is_parked() {  # <toon-output>
 # daemon-down probe for exactly that reason.
 # All four accepted words reach here on BOTH surfaces. The overview table
 # fm_nm_select_run validates carries a narrower column
-# (pending|running|completed|failed|cancelled, its unknown_status check), but that column is not
+# (pending|running and the terminal words, its unknown_status check), but that column is not
 # what this predicate reads: the selected-run route re-reads the run by id and
 # passes that DETAIL object, whose own vocabulary check admits `fixing` and `ci`
 # as live, and the legacy bare-status route passes the same detail shape.

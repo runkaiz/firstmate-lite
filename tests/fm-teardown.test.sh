@@ -975,6 +975,7 @@ test_squash_merged_stale_local_refuses_when_forge_unreachable() {
 
 test_pr_check_does_not_refresh_stale_pr_head() {
   local case_dir rc pr_head new_head count
+  local -x FM_FAKE_AXI_OVERVIEW=$'count: 0 of 0 total\nruns[0]{id,branch,status,head,pr}:'
   case_dir=$(make_case pr-check-stale)
   write_meta "$case_dir" no-mistakes ship
   wt_commit_file "$case_dir" feature.txt hello "add feature"
@@ -1011,6 +1012,7 @@ test_pr_check_does_not_refresh_stale_pr_head() {
 
 test_pr_check_records_remote_head_when_local_lags() {
   local case_dir local_head pr_head
+  local -x FM_FAKE_AXI_OVERVIEW=$'count: 0 of 0 total\nruns[0]{id,branch,status,head,pr}:'
   case_dir=$(make_case pr-check-local-lags)
   write_meta "$case_dir" no-mistakes ship
   wt_commit_file "$case_dir" feature.txt hello "add feature"

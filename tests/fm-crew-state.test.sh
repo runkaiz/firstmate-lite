@@ -90,7 +90,7 @@ case "${1:-}" in
   axi)
     shift
     if [ "$#" = 0 ]; then
-      printf '%s\n' "${FM_FAKE_AXI_HOME:-${FM_FAKE_AXI_STATUS:-}}"
+      printf '%s\n' "${FM_FAKE_AXI_HOME:-repo: $PWD}"
       exit "${FM_FAKE_AXI_HOME_ERROR:-0}"
     fi
     case "${1:-}" in
@@ -129,7 +129,15 @@ case "${1:-}" in
     [ -z "${FM_FAKE_DAEMON_PROBE_LOG:-}" ] || printf 'probe\n' >> "$FM_FAKE_DAEMON_PROBE_LOG"
     [ "${FM_FAKE_DAEMON_TIMEOUT:-0}" = 1 ] && exit 124
     [ "${FM_FAKE_DAEMON_DOWN:-0}" = 1 ] && exit 1
-    printf '%s\n' 'daemon running (pid 4242)'
+    # FM_FAKE_DAEMON_STOPPED: a cleanly stopped daemon answers, exits 0, and
+    # says so only in its text (no-mistakes v1.84.0 through v1.108.0).
+    # FM_FAKE_DAEMON_STOPPED=silent answers 0 with no text at all.
+    case "${FM_FAKE_DAEMON_STOPPED:-0}" in
+      1) printf '%s\n' '  ○ daemon not running'; exit 0 ;;
+      silent) exit 0 ;;
+      unknown) printf '%s\n' 'daemon status unavailable'; exit 0 ;;
+    esac
+    printf '%s\n' '  ● daemon running (pid 4242)'
     exit 0 ;;
 esac
 exit 0
@@ -329,6 +337,7 @@ reset_fakes() {
   FM_FAKE_CI_LOGS=""
   FM_FAKE_DAEMON_DOWN=0
   FM_FAKE_DAEMON_TIMEOUT=0
+  FM_FAKE_DAEMON_STOPPED=0
   FM_FAKE_DAEMON_PROBE_LOG=
   FM_FAKE_PR_STATE=MERGED
   FM_FAKE_PR_MERGED=true
@@ -350,7 +359,7 @@ reset_fakes() {
   unset FM_FAKE_PR_47_STATE FM_FAKE_PR_47_MERGED FM_FAKE_PR_48_STATE FM_FAKE_PR_48_MERGED
   export FM_FAKE_AXI_STATUS FM_FAKE_AXI_STATUS_RUN FM_FAKE_RUNS_LIST FM_FAKE_BUSY FM_FAKE_BUSY_TEXT
   export FM_FAKE_HERDR_BUSY FM_FAKE_HERDR_MISSING FM_FAKE_HERDR_READ_FAIL FM_FAKE_HERDR_HUSK FM_FAKE_HERDR_AGENT_STATUS FM_FAKE_HERDR_PROCESS FM_FAKE_HERDR_SHELL_PID FM_FAKE_CI_LOGS
-  export FM_FAKE_DAEMON_DOWN FM_FAKE_DAEMON_TIMEOUT FM_FAKE_DAEMON_PROBE_LOG FM_FAKE_AXI_HOME
+  export FM_FAKE_DAEMON_DOWN FM_FAKE_DAEMON_TIMEOUT FM_FAKE_DAEMON_STOPPED FM_FAKE_DAEMON_PROBE_LOG FM_FAKE_AXI_HOME
   export FM_FAKE_AXI_HOME_ERROR FM_FAKE_AXI_STATUS_RUN_ERROR FM_FAKE_AXI_STATUS_ERROR
   export FM_FAKE_PR_STATE FM_FAKE_PR_MERGED FM_FAKE_PR_READ_FAIL FM_FAKE_PR_READ_LOG FM_FAKE_PR_STATE_AXI
   export FM_FAKE_GLAB_STATE FM_FAKE_GLAB_READ_FAIL FM_FAKE_GLAB_READ_LOG
@@ -642,6 +651,22 @@ run:
   pr: "$2"
   findings: none
 outcome: passed
+EOF
+}
+
+# A run that ended on green checks with its PR still open, as no-mistakes
+# v1.108.0 renders it: `checks_passed`/`checks-passed` under the opt-in
+# ci.release_after_checks_pass, `handed_off`/`handed-off` after `axi handoff`.
+run_released_green() {  # <branch> <status> <outcome>
+  cat <<EOF
+run:
+  id: "01RUN"
+  branch: $1
+  status: $2
+  head: "${FM_FAKE_RUN_HEAD:-abc1234}"
+  pr: "https://github.com/o/r/pull/1"
+  findings: none
+outcome: $3
 EOF
 }
 
@@ -1159,6 +1184,10 @@ test_ci_ready_done_log_beats_monitoring_run() {
   assert_contains "$out" "source: status-log" "ci-ready state comes from the status log"
   assert_contains "$out" "checks green" "ci-ready detail preserves the report"
   assert_not_contains "$out" "state: working" "ci-ready is not hidden by monitoring run"
+  FM_FAKE_AXI_STATUS+=$'\nbranch_sync:\n  next_action:\n    code: recover_remote_rewritten'
+  out=$(run_crew_state "$d" feat-ci)
+  assert_contains "$out" "state: blocked" "a green log must not override a rewritten push target"
+  assert_contains "$out" "recover_remote_rewritten" "the log refusal names the recovery action"
   pass "ci-ready status log beats monitoring run"
 }
 
@@ -1185,6 +1214,9 @@ EOF
   assert_contains "$out" "source: run-step" "green ci-monitor -> run-step source"
   assert_contains "$out" "checks green" "green ci-monitor detail mentions checks green"
   assert_not_contains "$out" "state: working" "green ci-monitor must not read as still validating"
+  FM_FAKE_AXI_STATUS+=$'\nbranch_sync:\n  next_action:\n    code: recover_remote_rewritten'
+  out=$(run_crew_state "$d" feat-cigreen)
+  assert_contains "$out" "state: blocked" "a CI log cannot validate a rewritten target"
   pass "ci-monitoring run with checks already green surfaces done"
 }
 
@@ -1925,6 +1957,137 @@ EOF
 # went down after that answer (a flapping daemon under incident load) - the
 # two calls are separate socket connections. With the daemon up, the same
 # record keeps its failure verdict.
+# no-mistakes v1.108.0 ends a run as checks_passed (opt-in release at the
+# checks verdict) or handed_off (`axi handoff`): green checks, PR still open.
+# Every attribution route must read both as a PR ready for review.
+test_released_green_runs_read_done_on_every_route() {
+  local status outcome phrase route d out id
+  local rewrite='branch_sync:
+  state: remote_rewritten
+  next_action:
+    code: recover_remote_rewritten'
+  for status in checks_passed handed_off; do
+    case "$status" in
+      checks_passed) outcome=checks-passed; phrase="checks green: PR ready for review" ;;
+      handed_off) outcome=handed-off; phrase="checks green: PR handed off for review" ;;
+    esac
+    for route in outcome status-only selected coarse; do
+      reset_fakes
+      id="rel-${status%%_*}-$route"
+      d=$(new_case "$id")
+      make_repo_on_branch "$d/wt" "fm/$id"
+      make_fakebin "$d" >/dev/null
+      fm_write_meta "$d/state/$id.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
+      FM_FAKE_AXI_STATUS="$(run_released_green "fm/$id" "$status" "$outcome")"
+      case "$route" in
+        status-only) FM_FAKE_AXI_STATUS=$(printf '%s\n' "$FM_FAKE_AXI_STATUS" | sed '/^outcome:/d') ;;
+        selected)
+          FM_FAKE_AXI_STATUS_RUN=$FM_FAKE_AXI_STATUS
+          FM_FAKE_AXI_HOME="count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  01RUN,fm/$id,$status,$FM_FAKE_RUN_HEAD,\"https://github.com/o/r/pull/1\""
+          ;;
+        coarse)
+          # The CLI's own envelope for a default run on another branch.
+          FM_FAKE_AXI_STATUS="$(run_running fm/another)"
+          FM_FAKE_AXI_STATUS="current_branch: fm/$id
+other_branch_run:${FM_FAKE_AXI_STATUS#run:}"
+          FM_FAKE_RUNS_LIST="  $status  fm/$id $FM_FAKE_RUN_HEAD  2026-12-27 17:00"
+          ;;
+      esac
+      out=$(run_crew_state "$d" "$id")
+      assert_contains "$out" "state: done" "$status via $route -> done"
+      assert_contains "$out" "source: run-step" "$status via $route -> run-step source"
+      assert_contains "$out" "$phrase" "$status via $route names the green open PR"
+      assert_not_contains "$out" "merged" "$status via $route must not claim a merge the run never observed"
+      assert_not_contains "$out" "run active" "$status via $route must not read as in flight"
+      assert_not_contains "$out" "https://" "$status via $route reports only the review disposition"
+      case "$route" in
+        selected)
+          FM_FAKE_AXI_STATUS+=$'\n'"$rewrite"
+          out=$(run_crew_state "$d" "$id")
+          assert_contains "$out" "state: blocked" "selecting a run cannot erase a branch rewrite"
+          FM_FAKE_AXI_STATUS=${FM_FAKE_AXI_STATUS/01RUN/01OLD}
+          FM_FAKE_AXI_HOME="count: 2 of 2 total
+runs[2]{id,branch,status,head,pr}:
+  01RUN,fm/$id,$status,$FM_FAKE_RUN_HEAD,\"https://github.com/o/r/pull/1\"
+  01OLD,fm/$id,$status,$FM_FAKE_RUN_HEAD,\"https://github.com/o/r/pull/1\""
+          out=$(FM_FAKE_AXI_STATUS_RUN="$FM_FAKE_AXI_STATUS_RUN"$'\nbranch_sync:\n  state: synchronized' run_crew_state "$d" "$id")
+          assert_contains "$out" "state: done" "an older run's rewrite cannot block its synchronized successor"
+          assert_contains "$out" "run: 01RUN" "the selected successor owns the completion verdict"
+          FM_FAKE_AXI_STATUS=$FM_FAKE_AXI_STATUS_RUN
+          FM_FAKE_AXI_STATUS_RUN+=$'\n'"$rewrite" ;;
+        coarse)
+          FM_FAKE_AXI_STATUS+=$'\n'"$rewrite"
+          out=$(run_crew_state "$d" "$id")
+          assert_contains "$out" "state: done" "another branch's rewrite must not block this task"
+          FM_FAKE_AXI_STATUS="$(run_passed "fm/$id")"$'\n'"$rewrite" ;;
+        *) FM_FAKE_AXI_STATUS+=$'\n'"$rewrite" ;;
+      esac
+      out=$(run_crew_state "$d" "$id")
+      assert_contains "$out" "state: blocked" "$status via $route cannot validate a rewritten target"
+      assert_contains "$out" "recover_remote_rewritten" "$status via $route identifies the required recovery"
+      assert_not_contains "$out" "checks green" "a rewritten push cannot inherit the run's green checks"
+    done
+  done
+  pass "checks_passed and handed_off runs read done with the PR ready for review on every route"
+}
+
+# The new terminal words widen only the passing side: a failed or cancelled
+# run on the same routes keeps its verdict.
+test_released_green_words_do_not_pass_a_failed_or_cancelled_run() {
+  reset_fakes
+  local d out; d=$(new_case rel-not-failed)
+  make_repo_on_branch "$d/wt" fm/rel-not-failed
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/rel-not-failed.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
+  FM_FAKE_AXI_STATUS="$(run_released_green fm/rel-not-failed failed failed)"
+  FM_FAKE_AXI_STATUS_RUN=$FM_FAKE_AXI_STATUS
+  FM_FAKE_AXI_HOME="count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  01RUN,fm/rel-not-failed,failed,$FM_FAKE_RUN_HEAD,\"\""
+  out=$(run_crew_state "$d" rel-not-failed)
+  assert_contains "$out" "state: failed" "a failed run stays failed"
+  assert_not_contains "$out" "checks green" "a failed run never reads as green"
+  # An inventory row that says the run released green while the run itself
+  # reports failed is a contradiction, not a pass.
+  FM_FAKE_AXI_HOME="count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  01RUN,fm/rel-not-failed,running,$FM_FAKE_RUN_HEAD,\"\""
+  FM_FAKE_AXI_STATUS_RUN="$(run_released_green fm/rel-not-failed checks_passed checks-passed)"
+  out=$(run_crew_state "$d" rel-not-failed)
+  assert_contains "$out" "state: unknown" "a live inventory row against a terminal run reads unknown"
+  assert_contains "$out" "selected run status disagrees with inventory" "the disagreement is named"
+  pass "the new terminal statuses never turn a failed, cancelled, or contradictory run green"
+}
+
+# `no-mistakes daemon status` exits 0 for a cleanly stopped daemon and says
+# "daemon not running" only in its text, so the exit code alone cannot answer
+# `up`.
+test_cleanly_stopped_daemon_reads_down() {
+  local answer d short out
+  for answer in 1 silent unknown; do
+    reset_fakes
+    d=$(new_case "daemon-stopped-$answer")
+    make_repo_on_branch "$d/wt" fm/feat-stopped
+    short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
+    make_fakebin "$d" >/dev/null
+    fm_write_meta "$d/state/feat-stopped.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
+    FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
+    FM_FAKE_RUNS_LIST="  failed     fm/feat-stopped ${short}  2026-09-05 21:00"
+    FM_FAKE_DAEMON_STOPPED=$answer
+    out=$(run_crew_state "$d" feat-stopped)
+    assert_contains "$out" "state: unknown" "exit 0 without a running answer ($answer) leaves failure unverified"
+    assert_contains "$out" "no-mistakes daemon unreachable; last ledger record failed - unverified" \
+      "the stopped daemon ($answer) is named as the dead instrument"
+    assert_not_contains "$out" "state: failed" "a stopped daemon ($answer) never reads as work failure"
+    FM_FAKE_DAEMON_STOPPED=0
+    out=$(run_crew_state "$d" feat-stopped)
+    assert_contains "$out" "state: failed" "a daemon that says it is running keeps the failed verdict"
+  done
+  pass "a coarse failure needs a positive running answer"
+}
+
 test_coarse_failed_ledger_with_daemon_down_reports_unknown() {
   reset_fakes
   local d short; d=$(new_case coarse-daemon-down-failed)
@@ -2159,6 +2322,8 @@ test_coarse_run_does_not_probe_other_branch_ci_log_for_ready_status() {
   fm_write_meta "$d/state/feat-coarseready.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/4 checks green\n' > "$d/state/feat-coarseready.status"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/other-crew)"
+  FM_FAKE_AXI_STATUS="current_branch: fm/feat-coarseready
+other_branch_run:${FM_FAKE_AXI_STATUS#run:}"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-07-02 22:10
   running    fm/feat-coarseready ${short}  2026-07-02 22:05
@@ -2211,7 +2376,8 @@ test_unpushed_ship_done_is_blocked() {
     "kind=ship" "mode=no-mistakes" "harness=claude"
   printf 'done: PR https://example.test/o/r/pull/9 checks green\n' \
     > "$d/state/unpushed.status"
-  FM_FAKE_AXI_STATUS=""
+  FM_FAKE_AXI_STATUS=$(cat "$ROOT/tests/captures/no-mistakes-v1.70.1/uninitialized.toon")
+  FM_FAKE_AXI_STATUS_ERROR=1
   FM_FAKE_RUNS_LIST=""
   FM_FAKE_BUSY=0
   arm_idle_record "$d/state" unpushed
@@ -2221,6 +2387,12 @@ test_unpushed_ship_done_is_blocked() {
   assert_contains "$out" "named head $sha is unreachable outside the worker copy" \
     "refusal must name the unpushed head"
   assert_not_contains "$out" "state: done" "unpushed ship done: must not remain done"
+  git -C "$d/wt" update-ref refs/remotes/origin/task HEAD
+  out=$(run_crew_state "$d" unpushed)
+  assert_contains "$out" "state: done" "an explicitly uninitialized gate permits a reachable head"
+  FM_FAKE_AXI_STATUS=""
+  out=$(run_crew_state "$d" unpushed)
+  assert_contains "$out" "state: blocked" "an unanswered status cannot validate a reachable head"
   pass "unpushed ship done: is current-state blocked"
 }
 
@@ -2912,6 +3084,9 @@ test_landed_run_preserves_endpoint_and_run_precedence() {
   done
   FM_FAKE_HERDR_PROCESS=shell
   FM_FAKE_HERDR_AGENT_STATUS=idle
+  FM_FAKE_AXI_STATUS+=$'\nbranch_sync:\n  next_action:\n    code: recover_remote_rewritten'
+  out=$(run_crew_state "$d" feat-landed)
+  assert_contains "$out" "state: blocked" "a retired PR receipt cannot clear rewrite recovery"
   printf 'done: branch ready\n' > "$state/feat-landed.status"
   FM_FAKE_AXI_STATUS="$(run_passed_with_pr fm/feat-landed https://github.com/o/r/pull/2)"
   out=$(run_crew_state "$d" feat-landed)
@@ -4414,6 +4589,11 @@ runs[1]{id,branch,status,head,pr}:
   out=$(run_crew_state "$d" seldiv)
   assert_not_contains "$out" "source: run-step" "an unproven record must not bind on the selected route either"
   assert_contains "$out" "source: pane" "the crew's own evidence answers instead"
+  FM_FAKE_DAEMON_DOWN=0
+  FM_FAKE_DAEMON_STOPPED=unknown
+  out=$(run_crew_state "$d" seldiv)
+  assert_contains "$out" "state: working" "an unfamiliar daemon response must retain the selected live run"
+  assert_contains "$out" "source: run-step" "the selected run remains authoritative"
   pass "an unproven record at a diverged head does not answer on the selected route"
 }
 
@@ -4920,6 +5100,9 @@ EOF
   out=$(run_crew_state "$d" selanchorup)
   assert_contains "$out" "source: run-step" "the selected anchored route binds with the daemon answering"
   assert_contains "$out" "state: working" "the anchored fix round still reads working"
+  FM_FAKE_DAEMON_STOPPED=silent
+  out=$(run_crew_state "$d" selanchorup)
+  assert_contains "$out" "state: working" "silence cannot invalidate an anchored fix round"
   pass "the selected-run anchored continuation binds while the daemon answers"
 }
 
@@ -4958,7 +5141,7 @@ EOF
 # working and failed on probe latency alone.
 test_unanswered_daemon_probe_does_not_suppress_live_run() {
   reset_fakes
-  local d rebased out; d=$(new_case probe-timeout)
+  local d rebased out answer; d=$(new_case probe-timeout)
   make_repo_on_branch "$d/wt" fm/feat-probeto
   rebased=$(make_rebased_head "$d/wt")
   make_fakebin "$d" >/dev/null
@@ -4976,6 +5159,17 @@ branch_sync:
   assert_contains "$out" "source: run-step" "an unanswered probe must not unbind the live run"
   assert_contains "$out" "state: working" "the live rebased run still reads working"
   assert_not_contains "$out" "state: failed" "the stale failed event must not answer on probe latency"
+  FM_FAKE_DAEMON_TIMEOUT=0
+  for answer in silent unknown 1; do
+    FM_FAKE_DAEMON_STOPPED=$answer
+    out=$(run_crew_state "$d" feat-probeto)
+    if [ "$answer" = 1 ]; then
+      assert_contains "$out" "state: failed" "an explicit stop leaves the log authoritative"
+    else
+      assert_contains "$out" "state: working" "$answer output cannot displace an executing run"
+      assert_contains "$out" "source: run-step" "$answer output must retain the rebased run"
+    fi
+  done
   pass "an unanswered daemon probe leaves a live rebased run bound"
 }
 
@@ -5139,7 +5333,7 @@ test_legacy_conflicting_run_records_report_unknown() {
   make_competing_runs_case legacy-conflict failed running
   local d=$TMP_ROOT/legacy-conflict out
   FM_FAKE_AXI_STATUS="$(run_running fm/competing | sed 's/01RUN/01OLD/')"
-  FM_FAKE_AXI_HOME=$FM_FAKE_AXI_STATUS
+  FM_FAKE_AXI_HOME="repo: $d/wt"
   out=$(run_crew_state "$d" competing)
   assert_contains "$out" 'state: unknown' 'conflicting records without identities cannot prove authority'
   assert_contains "$out" '01OLD' 'legacy ambiguity preserves the available run id'
@@ -5331,6 +5525,9 @@ test_terminal_failed_ci_orphan_second_failed_step_stays_failed
 test_cross_branch_attribution_via_runs_list
 test_coarse_socket_refusal_reports_blocked
 test_coarse_failed_ledger_with_daemon_down_reports_unknown
+test_cleanly_stopped_daemon_reads_down
+test_released_green_runs_read_done_on_every_route
+test_released_green_words_do_not_pass_a_failed_or_cancelled_run
 test_cross_branch_attribution_picks_most_recent_row
 test_terminal_run_keeps_newer_failure_over_live_sibling
 test_runs_list_newer_failure_outranks_older_live_row

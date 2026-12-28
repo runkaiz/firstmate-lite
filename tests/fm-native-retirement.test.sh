@@ -279,7 +279,7 @@ make_pipeline_case() {
   git -C "$PROJ" switch -q "$MAIN"
 }
 make_pipeline_case pipeline
-write_sync() { # <submitted> <pushed> <clean> <pr-state>
+write_sync() { # <submitted> <pushed> <clean> <pr-state> [<run-status>]
   cat > "$CASE/sync" <<EOF
 branch_sync:
   state: merged_remote_retained
@@ -289,7 +289,7 @@ branch_sync:
     clean: $3
   pipeline:
     run: "01RUN"
-    status: completed
+    status: ${5:-completed}
     submitted_head: $1
     current_head: $2
     pushed_head: $2
@@ -300,15 +300,19 @@ branch_sync:
 EOF
 }
 pipeline_teardown() { FM_TEST_PR_HEAD=$pr_head FM_TEST_SYNC_FILE="$CASE/sync" teardown "$@"; }
-for fault in no-binding other-submission other-push unmerged open-pr; do
+for fault in no-binding other-submission other-push rewritten unmerged open-pr failed-run cancelled-run live-run; do
   write_sync "$submitted" "$pr_head" true merged
   rm_sync=0 state=MERGED
   case "$fault" in
     no-binding) rm_sync=1 ;;
     other-submission) write_sync "$BASE" "$pr_head" true merged ;;
     other-push) write_sync "$submitted" "$BASE" true merged ;;
+    rewritten) printf '  next_action:\n    code: recover_remote_rewritten\n' >> "$CASE/sync" ;;
     unmerged) write_sync "$submitted" "$pr_head" true open ;;
     open-pr) state=OPEN ;;
+    failed-run) write_sync "$submitted" "$pr_head" true merged failed ;;
+    cancelled-run) write_sync "$submitted" "$pr_head" true merged cancelled ;;
+    live-run) write_sync "$submitted" "$pr_head" true merged running ;;
   esac
   [ "$rm_sync" = 0 ] || rm "$CASE/sync"
   if out=$(FM_TEST_PR_STATE=$state pipeline_teardown 2>&1); then fail "pipeline proof accepted $fault"; fi
@@ -323,6 +327,24 @@ out=$(pipeline_teardown 2>&1)
 expect_code 0 "$?" "pipeline-bound merged PR was not retired: $out"
 retired || fail 'pipeline-bound retirement left resources'
 pass 'a merged PR rewritten by its pipeline retires only when the pipeline binds this exact clean HEAD to the merged head'
+
+# no-mistakes v1.108.0 ends a run on green checks before the merge as
+# checks_passed (ci.release_after_checks_pass) or handed_off (`axi handoff`).
+# Both carry the same push binding, and still need the merged PR.
+for released in checks_passed handed_off; do
+  make_pipeline_case "pipeline-${released%%_*}"
+  write_sync "$submitted" "$pr_head" true open "$released"
+  if out=$(pipeline_teardown 2>&1); then fail "$released run retired a copy whose PR is not merged"; fi
+  retained || fail "$released open-PR refusal lost the copy"
+  write_sync "$submitted" "$BASE" true merged "$released"
+  if out=$(pipeline_teardown 2>&1); then fail "$released run retired a copy bound to another push"; fi
+  retained || fail "$released other-push refusal lost the copy"
+  write_sync "$submitted" "$pr_head" true merged "$released"
+  out=$(pipeline_teardown 2>&1)
+  expect_code 0 "$?" "$released pipeline-bound merged PR was not retired: $out"
+  retired || fail "$released pipeline-bound retirement left resources"
+done
+pass 'a run that ended as checks_passed or handed_off retires its merged PR under the same pipeline binding'
 
 make_pipeline_case pipeline-preserve
 write_sync "$submitted" "$pr_head" false merged
