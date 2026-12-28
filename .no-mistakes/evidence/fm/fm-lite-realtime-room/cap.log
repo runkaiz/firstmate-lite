@@ -1,0 +1,62 @@
+{run-worktree}/fm-lab.XHRriI/fm-lab.yWWvEN
++ fm-room.sh create sprint --members alice,bob --max-turns 4
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI/fm-lab.yWWvEN
+created room sprint for alice,bob (4 turns); fm-room.sh read sprint
+exit 0
++ fm-room.sh post sprint --from alice --message sample 1
++ fm-room.sh post sprint --from alice --message sample 2
++ fm-room.sh post sprint --from alice --message sample 4
++ fm-room.sh status sprint
++ fm-room.sh post sprint --from alice --message sample 3
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI/fm-lab.yWWvEN
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI/fm-lab.yWWvEN
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI/fm-lab.yWWvEN
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI/fm-lab.yWWvEN
+room: sprint
+state: open
+members: alice,bob
+turns: 0/4
+last: none
+read: fm-room.sh read sprint
+exit 0
+posted message 1 of at most 4 to room sprint
+exit 0
+posted message 2 of at most 4 to room sprint
+exit 0
+posted message 3 of at most 4 to room sprint
+exit 0
+posted message 4 of at most 4 to room sprint
+exit 0
++ fm-room.sh status sprint
+room: sprint
+state: open
+members: alice,bob
+turns: 4/4
+last: #4 from alice at 2026-12-28T21:49:48Z
+read: fm-room.sh read sprint
+exit 0
++ fm-room.sh read sprint
+### #1 alice (2026-12-28T21:49:48Z)
+
+> sample 2
+
+### #2 alice (2026-12-28T21:49:48Z)
+
+> sample 4
+
+### #3 alice (2026-12-28T21:49:48Z)
+
+> sample 3
+
+### #4 alice (2026-12-28T21:49:48Z)
+
+> sample 1
+
+exit 0
++ fm-room.sh post sprint --from bob --message extra
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI/fm-lab.yWWvEN
+error: room 'sprint' has used all 4 turns; nothing was recorded, and firstmate has been told
+exit 1
+1798494588	1	check	room-cap:sprint	check: room-cap sprint - the discussion used all 4 turns; fm-room.sh read sprint
+check: discussion room used all its turns: room-cap:sprint
+watch exit=0

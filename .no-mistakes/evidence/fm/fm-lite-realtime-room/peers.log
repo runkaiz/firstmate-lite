@@ -1,0 +1,40 @@
++ fm-room.sh create timing --members alice,bob --max-turns 5
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI
+created room timing for alice,bob (5 turns); fm-room.sh read timing
+exit 0
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  2 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the requested message WILL still be sent.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at {run-worktree}/fm-lab.XHRriI/state/alice.inbox/001.msg and the watcher will re-ring
+ring-result: 1
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+ring-result: 0
++ fm-room.sh post timing --from firstmate --mention all --message How many seconds are three 12-second intervals plus a 5-second pause?
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI
+posted message 1 of at most 5 to room timing
+rang: alice,bob
+exit 0
++ fm-room.sh read timing
+### #1 firstmate -> alice, bob (2026-12-28T21:49:15Z)
+
+> How many seconds are three 12-second intervals plus a 5-second pause?
+
+### #2 alice -> bob (2026-12-28T21:49:31Z)
+
+> 3 x 12 s + 5 s = 36 s + 5 s = 41 seconds.
+
+### #3 bob -> alice (2026-12-28T21:49:45Z)
+
+> 3 × 12 seconds + 5 seconds = 41 seconds.
+
+exit 0
++ fm-room.sh close timing --reason 41 seconds
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/fm-lab.XHRriI
+closed room timing after 3 turns; fm-room.sh read timing
+exit 0
