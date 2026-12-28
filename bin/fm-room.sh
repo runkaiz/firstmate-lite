@@ -57,7 +57,7 @@ usage() {
 }
 
 die() {
-  echo "error: $*" >&2
+  printf 'error: %s\n' "$*" >&2
   exit 1
 }
 
@@ -135,8 +135,11 @@ in_list() {  # <id> <comma-separated list>
 }
 
 one_line() {
-  printf '%s' "$1" | tr '\t\r\n' '   '
+  printf '%s' "${1//$'\r\n'/$'\n'}" | tr '\r\n' '  '
 }
+
+JQ_DISPLAY='def display_text:
+  gsub("\r\n?"; "\n") | gsub("[\u0000-\u0008\u000b-\u001f\u007f-\u009f]"; "");'
 
 now() {
   date -u +%Y-%m-%dT%H:%M:%SZ
@@ -179,7 +182,9 @@ load_room() {
   MAX_TURNS=$(field max_turns)
   CREATED_AT=$(field created_at)
   CLOSED_AT=$(field closed_at)
-  CLOSE_REASON=$(field close_reason)
+  if [ -n "$CLOSED_AT" ]; then
+    CLOSE_REASON=$(field close_reason | jq -Rr "$JQ_DISPLAY display_text")
+  fi
   TURNS=$(awk 'END { print NR }' "$ROOM/messages.jsonl") || die "room '$ID' has no readable message log"
 }
 
@@ -191,9 +196,10 @@ render_meta() {
 
 # Bodies are quoted so message text can never look like a message heading.
 render_messages() {  # <since>
-  jq -r --argjson since "$1" 'select(.seq > $since)
+  jq -r --argjson since "$1" "$JQ_DISPLAY"'
+    select(.seq > $since)
     | "### #\(.seq) \(.from)\(if .mentions == [] then "" else " -> " + (.mentions | join(", ")) end) (\(.at))\n\n"
-      + (.text | split("\n") | map("> " + .) | join("\n")) + "\n"' "$ROOM/messages.jsonl"
+      + (.text | display_text | split("\n") | map("> " + .) | join("\n")) + "\n"' "$ROOM/messages.jsonl"
 }
 
 # shellcheck disable=SC2329 # Invoked by name through publish.
@@ -412,7 +418,11 @@ cmd_status() {
   fi
   unlock
   echo "room: $ID"
-  if [ -z "$CLOSED_AT" ]; then echo "state: open"; else echo "state: closed at $CLOSED_AT - ${CLOSE_REASON:-no reason given}"; fi
+  if [ -z "$CLOSED_AT" ]; then
+    echo "state: open"
+  else
+    printf 'state: closed at %s - %s\n' "$CLOSED_AT" "${CLOSE_REASON:-no reason given}"
+  fi
   echo "members: $MEMBERS"
   echo "turns: $TURNS/$MAX_TURNS"
   echo "last: $last"
