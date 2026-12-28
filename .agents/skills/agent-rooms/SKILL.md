@@ -30,6 +30,8 @@ A room never adds a review stage to a delivery path; `AGENTS.md` section 7 owns 
    Membership survives a relaunch and ends when the task retires, even if another task takes its name.
 2. Steer each member once with `bin/fm-send.sh`: ask it to take part, state the single question, and say what would settle it.
    A room message cannot assign work, so this request must be a steer.
+   The [worker role contract](../../../bin/fm-dod-lib.sh) owns the room exception.
+   For a worker launched before that rule existed, give it the same narrow permission in this direct steer before sending any room doorbell.
    Tell a member with nothing else to do to declare a `paused:` wait for the room before it ends its turn.
 3. Post the opening question with `--from firstmate --mention all`.
 4. Leave the peers alone while they exchange; their doorbells wake them, and `status` shows progress without spending a worker's turn.

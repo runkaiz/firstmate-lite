@@ -643,7 +643,7 @@ $SETUP_STEP1$SETUP2
 $RULE1
 2. Keep project edits inside this worktree and reserve \`$SCRATCH_DIR\` for reports, ledgers, logs and small evidence.
 $SCRATCH_RULE
-   Outside the worktree, write only that task material and the status and steering-inbox records authorized below.
+   Outside the worktree, write only that task material and authorized status and steering-inbox records, subject to the worker role's room exception.
    Leave the worktree clean before reporting done.
 $TOOLS_RULE
 $STATUS_RULE

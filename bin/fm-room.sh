@@ -2,7 +2,7 @@
 # fm-room.sh - a shared board where live workers on any harness discuss directly.
 #
 # Usage:
-#   fm-room.sh create <room-id> --members <id1,id2,...> [--max-turns <N>] [--topic <text>]
+#   fm-room.sh create <room-id> --members <id1,id2,...> [--max-turns <N>]
 #   fm-room.sh post <room-id> --from <member-id|firstmate> [--mention <id1,id2|all>]
 #                   (--message <text> | --message-file <path>)
 #   fm-room.sh read <room-id> [--since <seq>]
@@ -19,7 +19,7 @@
 # read    Prints messages after --since (default 0, everything), even after close.
 #         Like fm-queue.sh and data/, reads trust everyone sharing one FM_HOME.
 #         There are no per-caller access checks.
-# status  Prints open or closed, topic, members, turns used, and the last message.
+# status  Prints open or closed, members, turns used, and the last message.
 # close   Refuses later posts and keeps the board. Closing again is a no-op.
 #
 # FM_HOME must be explicit so a post cannot silently reach another home.
@@ -39,11 +39,11 @@
 #                                     seq, at, from, mentions, text; each post
 #                                     replaces the file with itself plus one line,
 #                                     so a reader needs no lock
-#   state/rooms/<id>/rung-<member>    last message that member was rung for; its
+#   state/rooms/<id>/rung-<member>    highest confirmed sequence for a member; its
 #                                     next doorbell reads from there
 #   state/rooms/<id>/cap-announced    present once the turn-cap wake is queued
 #
-# Exit status: 0 done (including a deferred ring or a member reported not live),
+# Exit status: 0 done (including deferred or unconfirmed rings and absent members),
 # 1 refused, 3 refused for a no-mistakes gate agent, 4 message recorded but
 # a send failed, a worker exited, or the turn-cap wake failed. Do not repost.
 set -eu
@@ -175,7 +175,6 @@ require_room() {
 }
 
 load_room() {
-  TOPIC=$(field topic)
   MEMBERS=$(field members)
   MAX_TURNS=$(field max_turns)
   CREATED_AT=$(field created_at)
@@ -186,8 +185,8 @@ load_room() {
 
 # shellcheck disable=SC2329 # Invoked by name through publish.
 render_meta() {
-  printf 'schema=fm-room.v1\ncreated_at=%s\ntopic=%s\nmembers=%s\nmax_turns=%s\nclosed_at=%s\nclose_reason=%s\n' \
-    "$CREATED_AT" "$TOPIC" "$MEMBERS" "$MAX_TURNS" "$CLOSED_AT" "$CLOSE_REASON"
+  printf 'schema=fm-room.v1\ncreated_at=%s\nmembers=%s\nmax_turns=%s\nclosed_at=%s\nclose_reason=%s\n' \
+    "$CREATED_AT" "$MEMBERS" "$MAX_TURNS" "$CLOSED_AT" "$CLOSE_REASON"
 }
 
 # Bodies are quoted so message text can never look like a message heading.
@@ -212,13 +211,27 @@ announce_cap() {
     && : > "$ROOM/cap-announced"
 }
 
+last_rung() {
+  local seq
+  seq=$(cat "$ROOM/rung-$1" 2>/dev/null) || seq=0
+  is_count "$seq" || seq=0
+  printf '%s' "$seq"
+}
+
+advance_cursor() {
+  fm_lock_acquire_wait_max "$ROOM/.lock" 1 || return 0
+  if [ "$(last_rung "$1")" -lt "$SEQ" ]; then
+    publish "$ROOM/rung-$1" printf '%s\n' "$SEQ" || true
+  fi
+  fm_lock_release "$ROOM/.lock"
+}
+
 doorbell() {  # <member>
   local run since reply_to=$FROM
   printf -v run 'FM_HOME=%q' "$FM_HOME"
   [ -z "${FM_STATE_OVERRIDE:-}" ] || printf -v run '%s FM_STATE_OVERRIDE=%q' "$run" "$FM_STATE_OVERRIDE"
   printf -v run '%s %q' "$run" "$SCRIPT_DIR/fm-room.sh"
-  since=$(cat "$ROOM/rung-$1" 2>/dev/null) || since=0
-  is_count "$since" || since=0
+  since=$(last_rung "$1")
   # A racing post may already have rung this member for a later message.
   [ "$since" -lt "$SEQ" ] || since=$((SEQ - 1))
   [ "$FROM" != firstmate ] || reply_to=all
@@ -234,9 +247,8 @@ doorbell() {  # <member>
   fi
 }
 
-# Runs without the room lock: a doorbell can take seconds.
 deliver() {
-  local member out rung='' not_live='' failed='' deferred='' exited='' skipped=''
+  local member out rung='' not_live='' failed='' deferred='' exited='' skipped='' unconfirmed=''
   for member in ${MENTIONS//,/ }; do
     if ! fm_meta_room_eligible "$STATE/$member.meta" "$ID"; then
       not_live="$not_live${not_live:+,}$member"
@@ -247,11 +259,12 @@ deliver() {
       case "${out##*$'\n'}" in
         'ring-result: 0')
           rung="$rung${rung:+,}$member"
-          publish "$ROOM/rung-$member" printf '%s\n' "$SEQ" || true
+          advance_cursor "$member"
           ;;
         'ring-result: 1' | 'ring-result: 2') deferred="$deferred${deferred:+,}$member" ;;
         'ring-result: 3') exited="$exited${exited:+,}$member" ;;
         'ring-result: 4') skipped="$skipped${skipped:+,}$member" ;;
+        'ring-result: 5') unconfirmed="$unconfirmed${unconfirmed:+,}$member" ;;
         *) failed="$failed${failed:+,}$member" ;;
       esac
     elif ! fm_meta_room_eligible "$STATE/$member.meta" "$ID"; then
@@ -263,6 +276,7 @@ deliver() {
     printf '%s\n' "$out" | grep -E '^(error|fm-send): ' >&2 || true
   done
   [ -z "$rung" ] || echo "rang: $rung"
+  [ -z "$unconfirmed" ] || echo "recorded but ring unconfirmed: $unconfirmed"
   [ -z "$deferred" ] || echo "recorded but not rung yet, watcher will re-ring: $deferred"
   [ -z "$skipped" ] || echo "recorded and already read or handled, not rung: $skipped"
   [ -z "$not_live" ] || echo "not live, not rung: $not_live"
@@ -276,13 +290,12 @@ need_value() {  # <remaining-arg-count> <flag>
 
 cmd_create() {
   local member meta ordered
-  TOPIC='' MEMBERS='' MAX_TURNS=20 CLOSED_AT='' CLOSE_REASON=''
+  MEMBERS='' MAX_TURNS=20 CLOSED_AT='' CLOSE_REASON=''
   while [ $# -gt 0 ]; do
     need_value $# "$1"
     case "$1" in
       --members) MEMBERS=$2 ;;
       --max-turns) MAX_TURNS=$2 ;;
-      --topic) TOPIC=$(one_line "$2") ;;
       *) die "unknown create option '$1'" ;;
     esac
     shift 2
@@ -399,7 +412,6 @@ cmd_status() {
   unlock
   echo "room: $ID"
   if [ -z "$CLOSED_AT" ]; then echo "state: open"; else echo "state: closed at $CLOSED_AT - ${CLOSE_REASON:-no reason given}"; fi
-  echo "topic: ${TOPIC:-none}"
   echo "members: $MEMBERS"
   echo "turns: $TURNS/$MAX_TURNS"
   echo "last: $last"

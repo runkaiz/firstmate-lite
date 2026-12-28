@@ -17,8 +17,9 @@
 # A failed enqueue is loud and never claims delivery.
 # FM_SEND_EXPECTED_ROOM requires the exact task to remain a live member at enqueue.
 # FM_SEND_PRINT_RING_RESULT=1 prints "ring-result: N" after an inbox send.
-# 0 rang, 1 pending draft, 2 submission failed, 3 worker exited, 4 already read
-# or handled. The watcher retries 1 and 2. These results do not change exit status.
+# 0 confirmed, 1 pending draft, 2 submission failed, 3 worker exited, 4 already
+# read or handled, 5 typed but submission unconfirmed. The watcher retries 1
+# and 2. These results do not change exit status.
 #
 # TYPED: leading slash invocations, a leading dollar sign for
 # Codex, and explicit backend endpoints reach the harness parser through its
@@ -640,8 +641,9 @@ else
     # Ring the doorbell, best-effort: no ring outcome changes the exit status,
     # because the watcher owns loss detection from here, either through its
     # bounded re-ring ladder or direct unavailable-endpoint recovery.
-    ring_rc=0
-    fm_task_inbox_ring "$TARGET_BACKEND" "$T" "$INBOX_RECORD" "$EXPECTED_LABEL" || ring_rc=$?
+    ring_rc=0 ring_verdict='' ring_output=''
+    if [ "${FM_SEND_PRINT_RING_RESULT:-0}" = 1 ]; then ring_output=ring_verdict; fi
+    fm_task_inbox_ring "$TARGET_BACKEND" "$T" "$INBOX_RECORD" "$EXPECTED_LABEL" "$ring_output" || ring_rc=$?
     ring_retry="the watcher will re-ring"
     case "$ring_rc" in
     1) echo "fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at $INBOX_RECORD and $ring_retry" >&2 ;;
@@ -651,7 +653,8 @@ else
     if [ "${FM_SEND_PRINT_INBOX_RECORD:-0}" = 1 ]; then
       printf 'inbox-record: %s\n' "${INBOX_RECORD##*/}"
     fi
-    if [ "${FM_SEND_PRINT_RING_RESULT:-0}" = 1 ]; then
+    if [ -n "$ring_output" ]; then
+      if [ "$ring_rc" = 0 ] && [ "$ring_verdict" != empty ]; then ring_rc=5; fi
       printf 'ring-result: %s\n' "$ring_rc"
     fi
     exit 0

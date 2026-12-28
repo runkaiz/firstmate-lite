@@ -360,7 +360,7 @@ fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
 
 # Ring the doorbell, best-effort: one endpoint-liveness pre-check, one advisory
 # composer pre-check, then the backend's submit machinery with a minimal retry
-# budget, verdict discarded.
+# budget.
 # Returns 0 rang, 1 skipped because the composer PROVENLY holds pending text
 # other than our own doorbell (the watcher re-rings later), 2 the backend send
 # failed, 3 skipped because the endpoint is positively dead or missing (nothing
@@ -377,7 +377,7 @@ fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
 # whose Enter never landed, so on an agent not reported busy it is submitted
 # rather than skipped; skipping it would block every later ring. On both paths
 # a lost first Enter gets one confirmed retry.
-fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
+fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label] [verdict-variable]
   local backend=$1 target=$2 rec=$3 label=${4:-} line cstate verdict rc=0
   case "$(fm_backend_agent_state "$backend" "$target" 2>/dev/null || true)" in
     dead|missing) return 3 ;;
@@ -397,9 +397,15 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
       fm_backend_send_key "$backend" "$target" Enter "$label" \
         fm_task_inbox_delivery_pending "$rec" >/dev/null 2>&1 || return "$(( $? == 4 ? 4 : 2 ))"
       sleep 0.3
-      fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 0
-      fm_backend_send_key "$backend" "$target" Enter "$label" \
-        fm_task_inbox_delivery_pending "$rec" >/dev/null 2>&1 || return "$(( $? == 4 ? 4 : 2 ))"
+      if fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label"; then
+        fm_backend_send_key "$backend" "$target" Enter "$label" \
+          fm_task_inbox_delivery_pending "$rec" >/dev/null 2>&1 || return "$(( $? == 4 ? 4 : 2 ))"
+        [ -z "${5:-}" ] || sleep 0.3
+      fi
+      if [ -n "${5:-}" ]; then
+        verdict=$(fm_backend_composer_state "$backend" "$target" "$label" 2>/dev/null) || verdict=unknown
+        printf -v "$5" '%s' "$verdict"
+      fi
       return 0
       ;;
   esac
@@ -411,9 +417,8 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label]
     fm_task_inbox_delivery_pending "$rec" 2>/dev/null) || rc=$?
   [ "$rc" -ne 4 ] || return 4
   [ "$rc" -eq 0 ] || return 2
-  # The verdict is read only to report a failed keystroke; every other value
-  # (empty, pending, unknown, ...) is deliberately ignored, never proof.
   [ "$verdict" != send-failed ] || return 2
+  [ -z "${5:-}" ] || printf -v "$5" '%s' "$verdict"
   return 0
 }
 

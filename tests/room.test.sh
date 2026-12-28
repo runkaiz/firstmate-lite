@@ -66,12 +66,11 @@ steer() {  # <member> <NNN>
 
 test_create_and_status() {
   new_home create
-  ok create parser --members alice,bob --topic $'which\nparser?'
+  ok create parser --members alice,bob
   assert_contains "$OUT" "fm-room.sh read parser" "create points to the board"
   assert_absent "$HOME_DIR/data" "a room needs only state storage"
   ok status parser
   assert_contains "$OUT" "state: open" "a new room is open"
-  assert_contains "$OUT" "topic: which parser?" "the topic is kept on one line"
   assert_contains "$OUT" "members: alice,bob" "status lists members"
   assert_contains "$OUT" "turns: 0/20" "the turn cap defaults to 20"
   assert_contains "$OUT" "last: none" "a new room has no last message"
@@ -316,6 +315,87 @@ test_ring_outcomes() {
   pass "deferred and exited doorbells preserve the inbox without claiming a ring"
 }
 
+test_unconfirmed_rings() {
+  local cursor calls
+  new_home unconfirmed
+  live_worker alice claude
+  fm_test_fake_herdr_pane_set "$FAKEBIN" walice:p1 agent claude
+  cursor="$HOME_DIR/state/rooms/r/rung-alice"
+  calls="$HOME_DIR/calls"
+  ok create r --members alice,bob
+  FM_FAKE_HERDR_LOG="$calls" FM_FAKE_HERDR_SEND_KEY_FAIL=ctrl+u ok post r --from bob --mention alice --message withheld
+  assert_grep $'\x1fctrl+u\x1f' "$calls" "the backend attempted to clear the unverified payload"
+  assert_no_grep $'\x1fenter\x1f' "$calls" "Enter must be withheld after failed payload proof"
+  assert_contains "$OUT" "recorded but ring unconfirmed: alice" "withheld Enter cannot confirm a ring"
+  assert_absent "$cursor" "typing without Enter cannot advance the cursor"
+
+  cat > "$FAKEBIN/.herdr-hook" <<'SH'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "pane send-text")
+    rule=$(printf '%*s' "$((${#4} + 2))" '' | sed 's/ /─/g')
+    printf '╭%s╮\n│ %s │\n╰%s╯\n' "$rule" "$4" "$rule" > "$FM_FAKE_HERDR_SCREEN" ;;
+  "pane send-keys")
+    if [ "$4" = enter ] && [ "${ACCEPT_ENTER:-0}" = 1 ]; then
+      printf '╭────╮\n│    │\n╰────╯\n' > "$FM_FAKE_HERDR_SCREEN"
+    fi ;;
+esac
+SH
+  chmod +x "$FAKEBIN/.herdr-hook"
+  local attempt
+  for attempt in fresh stuck; do
+    : > "$calls"
+    FM_FAKE_HERDR_LOG="$calls" ok post r --from bob --mention alice --message "$attempt"
+    assert_equals 2 "$(grep -Fc $'\x1fenter\x1f' "$calls")" "$attempt doorbell exhausted both Enter attempts"
+    if [ "$attempt" = stuck ]; then
+      assert_no_grep $'\x1fsend-text\x1f' "$calls" "a stuck doorbell is retried without retyping"
+    fi
+    assert_contains "$OUT" "recorded but ring unconfirmed: alice" "pending $attempt doorbell remains unconfirmed"
+    assert_not_contains "$OUT" "rang:" "a pending doorbell cannot claim success"
+    assert_absent "$cursor" "pending text cannot advance the cursor"
+  done
+  ACCEPT_ENTER=1 ok post r --from bob --mention alice --message accepted
+  assert_contains "$OUT" "rang: alice" "an accepted pending doorbell confirms the ring"
+  assert_contains "$(steer alice 004)" "read r --since 0" "the next confirmed ring includes every unconfirmed post"
+  assert_equals 4 "$(cat "$cursor")" "the accepted retry advances the cursor"
+  pass "only confirmed submission counts for fresh and already typed doorbells"
+}
+
+test_reverse_ring_order() {
+  local pid i
+  new_home reverse
+  live_worker alice codex
+  ok create r --members alice,bob
+  cat > "$FAKEBIN/.herdr-hook" <<'SH'
+#!/usr/bin/env bash
+if [ "$1 $2" = "pane send-text" ] && [ -n "${HOLD_SEND:-}" ]; then
+  : > "$HOLD_SEND.waiting"
+  for ((i=0; i<200; i++)); do
+    [ ! -f "$HOLD_SEND.release" ] || exit 0
+    sleep 0.05
+  done
+  exit 1
+fi
+SH
+  chmod +x "$FAKEBIN/.herdr-hook"
+  in_room_env FM_HOME="$HOME_DIR" HOLD_SEND="$HOME_DIR/first" "$ROOM" post r --from bob --mention all \
+    --message slow > "$HOME_DIR/slow.out" 2>&1 &
+  pid=$!
+  for ((i=0; i<200; i++)); do
+    [ ! -f "$HOME_DIR/first.waiting" ] || break
+    sleep 0.05
+  done
+  assert_present "$HOME_DIR/first.waiting" "first send must reach the terminal before the second post"
+  ok post r --from bob --mention alice --message fast
+  assert_contains "$OUT" "rang: alice" "second send completes while the first is held"
+  : > "$HOME_DIR/first.release"
+  wait "$pid" || fail "first send failed"
+  assert_grep "rang: alice" "$HOME_DIR/slow.out" "the late first send also rang"
+  ok post r --from bob --mention alice --message next
+  assert_contains "$(steer alice 003)" "read r --since 2" "the late first send must not replay the second post"
+  pass "a slower earlier ring cannot move a member's read position backwards"
+}
+
 test_turn_cap_ends_the_exchange() {
   local bell
   new_home cap
@@ -418,6 +498,8 @@ test_concurrent_posts
 test_mentions_ring_every_harness
 test_undelivered_mentions
 test_ring_outcomes
+test_unconfirmed_rings
+test_reverse_ring_order
 test_turn_cap_ends_the_exchange
 test_turn_cap_wakes_firstmate
 test_close
