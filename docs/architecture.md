@@ -146,6 +146,9 @@ The current operator boundary is in [Composer and injection safety](herdr-backen
 Ordinary text steers from `fm-send.sh` follow the [steering inbox contract](../bin/fm-task-inbox-lib.sh), which owns durable delivery, doorbell safety, and unavailable-endpoint recovery.
 Its local typed plane uses a pre-Enter pause for slash commands and uses the recorded harness to recognize Codex `$...` skill invocations that need the same pause.
 After a successful typed send, `FM_SEND_SETTLE` gives the receiving turn time to start before an immediate peek.
+Workers can also discuss a question directly in a room: [`bin/fm-room.sh`](../bin/fm-room.sh) records each message once under a per-room lock and rings the mentioned peers through `fm-send.sh`, so a room needs no daemon and no harness-specific delivery.
+A doorbell names the message but never quotes it, which keeps peer text out of the inbox a worker treats as firstmate's instructions.
+A room that uses its last turn queues a check wake that the watcher surfaces, and the [agent-rooms skill](../.agents/skills/agent-rooms/SKILL.md) owns how firstmate runs one.
 
 Text for a worker to read and commands that drive a worker's process are separate planes.
 `fm-send.sh` is the text data plane; lifecycle actions use the verified control entry point instead of sending chat that an agent would have to interpret.

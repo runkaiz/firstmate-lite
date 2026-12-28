@@ -94,6 +94,7 @@ Each effective `FM_HOME` contains private operational directories.
 - Watcher and wake-queue coordination.
 - Inactive terminal-outcome receipts under `state/terminal-outcomes/`.
 - Per-task steering-inbox records under `state/<id>.inbox/` (`bin/fm-task-inbox-lib.sh`).
+- Discussion-room records under `state/rooms/`, with their transcripts under `data/rooms/` (`bin/fm-room.sh`).
 
 `config/` holds local gitignored operating choices.
 

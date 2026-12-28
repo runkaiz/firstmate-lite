@@ -13,7 +13,8 @@
 # instructions and stamps NO_MISTAKES_GATE into the gate agent's environment).
 # THIS is the firstmate capability boundary: an enforceable script check,
 # not a prose rule the neutralized agent would never read. It is sourced by the
-# four fleet-lifecycle entrypoints and called before their fleet mutation, so
+# four fleet-lifecycle entrypoints and by bin/fm-room.sh, whose posts steer
+# workers, and called before their fleet mutation, so
 # a gate agent that reaches for the real fleet is stopped cold.
 #
 # Two independent gate-context signals, either of which triggers the check:
