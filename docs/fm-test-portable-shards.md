@@ -21,6 +21,9 @@ A failed script's duration is excluded even when its lane uploaded an artifact.
 In particular, run 36664663190's serial 5 finished in 22m15s with an assertion failure, not a timeout; treating that as a healthy whole-lane sample would hide the failure.
 Collect successful per-script measurements for every member before calculating a split.
 
+The serial scripts that still had no hint on 2026-12-28 were measured the same way from five green Firstmate-lite runs: [51903342754](https://github.com/runkaiz/firstmate-lite/actions/runs/51903342754), [52193844993](https://github.com/runkaiz/firstmate-lite/actions/runs/52193844993), [52211873710](https://github.com/runkaiz/firstmate-lite/actions/runs/52211873710), [52240658476](https://github.com/runkaiz/firstmate-lite/actions/runs/52240658476), and [52245183187](https://github.com/runkaiz/firstmate-lite/actions/runs/52245183187).
+That pass added only missing rows and changed no existing hint.
+
 The session-start hint retains its pre-optimization maximum until CI measures a shorter run; do not discount a local speedup from CI packing weights.
 
 ## Parallel lanes

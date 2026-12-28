@@ -887,8 +887,9 @@ scan_signals() {
 }
 
 # Deliver queued process-event results and diagnostics to firstmate. Publication
-# belongs to bin/fm-procevent.sh's runner/reconcile and, for zero-check notices,
-# bin/fm-procevent-ci.sh, so this decides only whether a queued check record has been
+# belongs to bin/fm-procevent.sh's runner/reconcile, for zero-check notices to
+# bin/fm-procevent-ci.sh, and for a discussion's spent turn cap to bin/fm-room.sh,
+# so this decides only whether a queued check record has been
 # surfaced yet, then reports it through the same actionable exit every other wake
 # uses. Without it a captured result sits on the queue until something else
 # happens to wake firstmate, which is exactly the missed delivery this repairs.
@@ -917,11 +918,11 @@ procevent_surface_after_output() {
 }
 
 procevent_surface_queued() {
-  local key reason captured="" stranded="" unstarted="" no_checks=""
+  local key reason captured="" stranded="" unstarted="" no_checks="" room_caps=""
   PROCEVENT_SURFACED=
   [ -s "$FM_WAKE_QUEUE" ] || return 0
   while IFS= read -r key; do
-    case "$key" in procevent:*|ci-no-checks:*) ;; *) continue ;; esac
+    case "$key" in procevent:*|ci-no-checks:*|room-cap:*) ;; *) continue ;; esac
     [ -e "$(procevent_surfaced_marker "$key")" ] && continue
     PROCEVENT_SURFACED="$PROCEVENT_SURFACED $key"
     # A stranded source or one whose launch never proved itself is the opposite
@@ -932,6 +933,7 @@ procevent_surface_queued() {
       procevent:*:stranded:*) stranded="$stranded $key" ;;
       procevent:*:launch-failed:*) unstarted="$unstarted $key" ;;
       ci-no-checks:*) no_checks="$no_checks $key" ;;
+      room-cap:*) room_caps="$room_caps $key" ;;
       *) captured="$captured $key" ;;
     esac
   done < <(fm_wake_queued_keys_locked check)
@@ -951,6 +953,10 @@ procevent_surface_queued() {
   if [ -n "$no_checks" ]; then
     [ "$reason" = "check:" ] || reason="$reason;"
     reason="$reason no-mistakes CI wait has zero registered checks:$no_checks"
+  fi
+  if [ -n "$room_caps" ]; then
+    [ "$reason" = "check:" ] || reason="$reason;"
+    reason="$reason discussion room used all its turns:$room_caps"
   fi
   # shellcheck disable=SC2034 # Consumed by wake() in the separately linted transition owner.
   FM_WAKE_POST_OUTPUT_ACTION=procevent_surface_after_output

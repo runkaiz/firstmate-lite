@@ -71,6 +71,10 @@
   ],
   "surfaces": [
     {
+      "path": ".agents/skills/agent-rooms/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/ahoy/SKILL.md",
       "audience": "agent-runtime"
     },

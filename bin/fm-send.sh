@@ -15,6 +15,11 @@
 # bin/fm-task-inbox-lib.sh for receipts, completion, and watcher recovery.
 # A repeat send is a NEW record.
 # A failed enqueue is loud and never claims delivery.
+# FM_SEND_EXPECTED_ROOM requires the exact task to remain a live member at enqueue.
+# FM_SEND_PRINT_RING_RESULT=1 prints "ring-result: N" after an inbox send.
+# 0 confirmed, 1 pending draft, 2 submission failed, 3 worker exited, 4 already
+# read or handled, 5 submission unconfirmed. These results do not change exit
+# status. The watcher bases retries on unread records, independent of this result.
 #
 # TYPED: leading slash invocations, a leading dollar sign for
 # Codex, and explicit backend endpoints reach the harness parser through its
@@ -202,6 +207,10 @@ fm_send_resolve_target() { # <raw-target>
   RESOLUTION_TRIED=""
 
   meta=$(fm_backend_meta_for_selector "$raw" "$STATE" 2>/dev/null || true)
+  if [ -n "${FM_SEND_EXPECTED_ROOM:-}" ] && [ "$meta" != "$STATE/$raw.meta" ]; then
+    echo "error: $raw is not an exact room task" >&2
+    return 1
+  fi
   if [ -n "$meta" ]; then
     RESOLUTION_TRIED="meta=$meta; backend=from-meta"
     target=$(fm_backend_target_of_meta "$meta")
@@ -606,6 +615,11 @@ else
       echo "error: steer not sent to $INBOX_TASK_ID: the task retired or changed endpoint during target resolution" >&2
       exit 1
     fi
+    if [ -n "${FM_SEND_EXPECTED_ROOM:-}" ] && ! fm_meta_room_eligible "$TARGET_META" "$FM_SEND_EXPECTED_ROOM"; then
+      fm_lock_release "$INBOX_META_LOCK"
+      echo "error: $INBOX_TASK_ID is not a live member of room '$FM_SEND_EXPECTED_ROOM'" >&2
+      exit 1
+    fi
     if [ "${FM_SEND_IDEMPOTENT:-0}" = 1 ]; then
       INBOX_RECORD=$(fm_task_inbox_write_idempotent "$STATE" "$INBOX_TASK_ID" "$MESSAGE") || inbox_write_rc=$?
     else
@@ -627,8 +641,9 @@ else
     # Ring the doorbell, best-effort: no ring outcome changes the exit status,
     # because the watcher owns loss detection from here, either through its
     # bounded re-ring ladder or direct unavailable-endpoint recovery.
-    ring_rc=0
-    fm_task_inbox_ring "$TARGET_BACKEND" "$T" "$INBOX_RECORD" "$EXPECTED_LABEL" || ring_rc=$?
+    ring_rc=0 ring_verdict='' ring_output=''
+    if [ "${FM_SEND_PRINT_RING_RESULT:-0}" = 1 ]; then ring_output=ring_verdict; fi
+    fm_task_inbox_ring "$TARGET_BACKEND" "$T" "$INBOX_RECORD" "$EXPECTED_LABEL" "$ring_output" || ring_rc=$?
     ring_retry="the watcher will re-ring"
     case "$ring_rc" in
     1) echo "fm-send: doorbell skipped (composer visibly holds pending text); the steer is durably recorded at $INBOX_RECORD and $ring_retry" >&2 ;;
@@ -637,6 +652,10 @@ else
     esac
     if [ "${FM_SEND_PRINT_INBOX_RECORD:-0}" = 1 ]; then
       printf 'inbox-record: %s\n' "${INBOX_RECORD##*/}"
+    fi
+    if [ -n "$ring_output" ]; then
+      if [ "$ring_rc" = 0 ] && [ "$ring_verdict" != empty ]; then ring_rc=5; fi
+      printf 'ring-result: %s\n' "$ring_rc"
     fi
     exit 0
   fi

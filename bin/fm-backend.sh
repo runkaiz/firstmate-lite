@@ -187,6 +187,14 @@ fm_meta_is_worker() {  # <meta-file>
   esac
 }
 
+fm_meta_room_eligible() {
+  [ -f "$1" ] && fm_meta_is_worker "$1" && awk -v room="${2:-}" '
+    /^worker_stopped=/ { stopped = 1 }
+    $0 == "room=" room { member = 1 }
+    END { exit (stopped || (room != "" && !member)) }
+  ' "$1"
+}
+
 # fm_backend_of_meta: the backend recorded in <meta-file>. An absent field names
 # a legacy tmux task (the legacy-record contract in this file's header), which
 # every consumer then refuses as a removed backend.

@@ -146,6 +146,12 @@ The current operator boundary is in [Composer and injection safety](herdr-backen
 Ordinary text steers from `fm-send.sh` follow the [steering inbox contract](../bin/fm-task-inbox-lib.sh), which owns durable delivery, doorbell safety, and unavailable-endpoint recovery.
 Its local typed plane uses a pre-Enter pause for slash commands and uses the recorded harness to recognize Codex `$...` skill invocations that need the same pause.
 After a successful typed send, `FM_SEND_SETTLE` gives the receiving turn time to start before an immediate peek.
+Workers discuss a question directly on one board in `state/rooms/<id>/messages.jsonl`.
+[`bin/fm-room.sh`](../bin/fm-room.sh) serializes posts and status snapshots under a room lock, then sends mentions through `fm-send.sh` outside that lock.
+Membership lives in each task record, so a relaunched worker keeps its rooms and a new task reusing its name starts without them.
+`fm-send.sh` checks membership under the task lock before enqueue and reports the ring outcome separately.
+A doorbell names the message but never quotes it, which keeps peer text out of the inbox a worker treats as firstmate's instructions.
+A room that uses its last turn queues a check wake that the watcher surfaces, and the [agent-rooms skill](../.agents/skills/agent-rooms/SKILL.md) owns how firstmate runs one.
 
 Text for a worker to read and commands that drive a worker's process are separate planes.
 `fm-send.sh` is the text data plane; lifecycle actions use the verified control entry point instead of sending chat that an agent would have to interpret.
@@ -207,7 +213,7 @@ Placement is proven only at launch, so `bin/fm-spawn.sh` also exports the task i
 
 Firstmate's own no-mistakes gate runs agents inside a checkout that also contains the fleet-captain identity in `AGENTS.md`, so gate execution needs an authority boundary separate from ordinary crewmate worktree isolation.
 The tracked `.no-mistakes.yaml` sets `disable_project_settings: true`; no-mistakes honors that setting only from the trusted default-branch copy, so a pushed branch cannot enable its own project instructions during validation.
-Independently, the fleet lifecycle entrypoints use `bin/fm-gate-refuse-lib.sh` to refuse gate calls against the real fleet, while permitting validation against a disposable lab home minted by `bin/fm-lab-home.sh`.
+The fleet lifecycle entrypoints and room mutations use [the gate refusal library](../bin/fm-gate-refuse-lib.sh) to block gate calls against the real fleet while permitting validation against a disposable lab home minted by `bin/fm-lab-home.sh`.
 A normal primary checkout or crewmate worktree remains unaffected.
 The refusal library's header owns the gate detection, lab-home exception, test-harness bypass, and relationship to no-mistakes' HEAD-continuity guard; the lab helper's header owns its usage.
 

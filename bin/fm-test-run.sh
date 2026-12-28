@@ -359,7 +359,8 @@ family_for_basename() {
     fm-trace-context-spawn.test.sh|\
     fm-spawn-compact-adviser-disable.test.sh|\
     fm-project-capacity.test.sh|\
-    fm-teardown-endpoint-safety.test.sh)
+    fm-teardown-endpoint-safety.test.sh|\
+    room.test.sh)
       printf '%s\n' backend-dispatch
       ;;
     fm-check-unregister.test.sh|fm-pipeline-spend.test.sh|fm-pr-check-security.test.sh|\
@@ -622,12 +623,15 @@ tests/fm-backlog-atomicity.test.sh 219379
 tests/fm-backlog-read-bound.test.sh 24743
 tests/fm-bearings-snapshot.test.sh 186219
 tests/fm-bootstrap.test.sh 50965
+tests/fm-browser-mcp-live-e2e.test.sh 84
+tests/fm-browser-mcp.test.sh 944
 tests/fm-busy-adapter-wiring.test.sh 31642
 tests/fm-busy-state.test.sh 3185
 tests/fm-check-unregister.test.sh 469
 tests/fm-ci-workflow.test.sh 5833
 tests/fm-classify-corr-token.test.sh 23085
 tests/fm-classify-decision-key.test.sh 4362
+tests/fm-claude-background-wait-live-e2e.test.sh 82
 tests/fm-claude-stop-autoarm-live-e2e.test.sh 73
 tests/fm-claude-stop-autoarm.test.sh 61189
 tests/fm-claude-trust.test.sh 12010
@@ -646,6 +650,7 @@ tests/fm-fleet-sync.test.sh 40541
 tests/fm-fork-free-helpers.test.sh 746
 tests/fm-gate-refuse.test.sh 9953
 tests/fm-git-strip-ai-trailers.test.sh 2067
+tests/fm-git-worktree.test.sh 177061
 tests/fm-gitignore-config.test.sh 59
 tests/fm-gotmp.test.sh 1509
 tests/fm-guard-stale-banner.test.sh 17234
@@ -656,27 +661,39 @@ tests/fm-herdr-pi-stale-registration-live-e2e.test.sh 55
 tests/fm-herdr-session-cleanup.test.sh 7425
 tests/fm-herdr-submit-confirm-live-e2e.test.sh 51
 tests/fm-herdr-version-floor-live-e2e.test.sh 50
+tests/fm-hold-reason.test.sh 4231
 tests/fm-inactive-reconcile.test.sh 60823
 tests/fm-inbox.test.sh 6062
 tests/fm-jev-mem-guard.test.sh 336
 tests/fm-lint-workflows.test.sh 872
 tests/fm-live-gate.test.sh 7452
+tests/fm-native-retirement.test.sh 120733
 tests/fm-nm-test-contract.test.sh 853
 tests/fm-no-mistakes-required.test.sh 270
 tests/fm-omp-harness.test.sh 63796
 tests/fm-omp-primary-live-e2e.test.sh 74
 tests/fm-operational-input.test.sh 2404
+tests/fm-pipeline-spend.test.sh 2495
 tests/fm-pr-check-security.test.sh 300675
 tests/fm-pr-reviewers.test.sh 157
 tests/fm-pr-state-live-e2e.test.sh 47
 tests/fm-pr-state.test.sh 525
+tests/fm-procevent-ci.test.sh 103460
 tests/fm-procevent-quota.test.sh 2459
 tests/fm-procevent-when.test.sh 25674
 tests/fm-procevent.test.sh 292297
+tests/fm-project-capacity.test.sh 11952
+tests/fm-project-mode.test.sh 809
 tests/fm-project-origin.test.sh 123
+tests/fm-queue.test.sh 66872
 tests/fm-quota-array-dispatch-live-e2e.test.sh 50
 tests/fm-quota-choose.test.sh 2860
 tests/fm-quota-failover.test.sh 361
+tests/fm-reconcile-underway.test.sh 45887
+tests/fm-remote-removal.test.sh 1175
+tests/fm-resource-lock.test.sh 22185
+tests/fm-review-page.test.sh 137
+tests/fm-self-repo-role.test.sh 6986
 tests/fm-send-agy-confirm.test.sh 4440
 tests/fm-send-inbox.test.sh 41713
 tests/fm-send-resolve-key.test.sh 47317
@@ -685,6 +702,8 @@ tests/fm-session-start.test.sh 363574
 tests/fm-sessionstart-nudge.test.sh 71802
 tests/fm-spawn-compact-adviser-disable.test.sh 21654
 tests/fm-spawn-dispatch-profile.test.sh 197548
+tests/fm-split-home.test.sh 13858
+tests/fm-startup-growth-check.test.sh 5256
 tests/fm-startup-memory-budget.test.sh 8086
 tests/fm-startup-network.test.sh 72106
 tests/fm-stat-shadowing.test.sh 75

@@ -99,6 +99,8 @@ The old `/bearings` alias, the visual board, and `/ahoy file` mode are retired.
 - **One conversation** - you never manage workers directly; the first mate dispatches, supervises, and summarizes.
 - **Parallel work** - each task gets its own worker and its own copy of the project, so several fixes can run at once.
 - **Two kinds of jobs** - a *ship* produces a change (a pull request or a local merge); a *scout* investigates and hands you a written report.
+- **Workers can talk to each other** - the first mate can open a room where live workers on different agents and models discuss a question directly, up to a set number of messages.
+  The shared board stays readable after the room closes.
 - **Your delivery style, per project** - pick full review-and-PR, a plain PR, or local-only branches for each project.
 - **Quiet supervision** - a tiny background watcher waits without spending model tokens, then wakes the first mate when attention is needed.
 - **Survives restarts** - everything is written to disk, so a new session picks up where the last one left off.

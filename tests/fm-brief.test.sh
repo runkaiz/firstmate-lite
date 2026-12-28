@@ -1248,6 +1248,8 @@ test_crewmate_scaffolds_forbid_pool_administration() {
       "$mode ship brief did not name the concrete git worktree commands"
     assert_grep "equivalent runtime-backend operations" "$brief" \
       "$mode ship brief pinned one command set instead of covering every equivalent operation"
+    assert_grep "authorized status and steering-inbox records, subject to the worker role's room exception" "$brief" \
+      "$mode ship brief must preserve the worker role's limited room permission"
     assert_grep "sibling worktree" "$brief" \
       "$mode ship brief did not forbid writing into a sibling worktree"
     # shellcheck disable=SC2016 # Literal backticks and braces must remain unexpanded.

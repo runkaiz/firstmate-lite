@@ -295,7 +295,7 @@ This section supersedes every earlier brief instruction about delivery mode.
 These current ship instructions supersede the scout delivery rules and report-based Definition of done.
 Any earlier "Never push" or scout-only delivery language in this file is superseded.
 Keep project edits inside this worktree and follow the brief's rules for storing task output.
-Outside the worktree, write only that task material and the status and steering-inbox records authorized below.
+Outside the worktree, write only that task material and authorized status and steering-inbox records, subject to the worker role's room exception.
 Leave the worktree clean before reporting done.
 The mode-specific Definition of done below is the current delivery contract.
 
