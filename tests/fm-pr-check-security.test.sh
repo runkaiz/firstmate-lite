@@ -793,7 +793,7 @@ SH
     fi
     assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the same-branch inventory failure"
     for failure in '' '  ' 'run:' $'run:\n  status: running' $'other_branch_run:\n  status: completed\nerror: database locked' \
-      $'repo: /project\nerror: database locked' $'repo: /project\ncount: 2 of 2 total'; do
+      $'repo: /project\nerror: database locked' $'repo: /project\ncount: 2 of 2 total' 'current_branch: fm/task'; do
       if FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_INVENTORY_BODY=$failure \
         "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
         fail "$entry mistook an unreadable inventory for a legacy response"

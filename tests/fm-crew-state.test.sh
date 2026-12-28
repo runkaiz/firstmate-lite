@@ -1988,7 +1988,10 @@ runs[1]{id,branch,status,head,pr}:
   01RUN,fm/$id,$status,$FM_FAKE_RUN_HEAD,\"https://github.com/o/r/pull/1\""
           ;;
         coarse)
+          # The CLI's own envelope for a default run on another branch.
           FM_FAKE_AXI_STATUS="$(run_running fm/another)"
+          FM_FAKE_AXI_STATUS="current_branch: fm/$id
+other_branch_run:${FM_FAKE_AXI_STATUS#run:}"
           FM_FAKE_RUNS_LIST="  $status  fm/$id $FM_FAKE_RUN_HEAD  2026-12-27 17:00"
           ;;
       esac
@@ -2319,6 +2322,8 @@ test_coarse_run_does_not_probe_other_branch_ci_log_for_ready_status() {
   fm_write_meta "$d/state/feat-coarseready.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
   printf 'done: PR https://github.com/o/r/pull/4 checks green\n' > "$d/state/feat-coarseready.status"
   FM_FAKE_AXI_STATUS="$(run_ci_monitoring fm/other-crew)"
+  FM_FAKE_AXI_STATUS="current_branch: fm/feat-coarseready
+other_branch_run:${FM_FAKE_AXI_STATUS#run:}"
   FM_FAKE_RUNS_LIST="$(cat <<EOF
   running    fm/other-crew aaaaaaa  2026-07-02 22:10
   running    fm/feat-coarseready ${short}  2026-07-02 22:05

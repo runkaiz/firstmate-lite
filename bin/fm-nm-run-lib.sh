@@ -86,7 +86,7 @@ fm_nm_repo_uninitialized() {
 
 fm_nm_has_run_status() {
   local key
-  printf '%s\n' "$1" | grep -q '^run:' || return 1
+  printf '%s\n' "$1" | grep -Eq '^(run|other_branch_run):' || return 1
   for key in id branch status; do
     [ -n "$(fm_nm_strip_quotes "$(fm_nm_field "$1" "$key")")" ] || return 1
   done
@@ -212,7 +212,7 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [requi
       }
       return n
     }
-    /^repo: "?\// || /^current_branch: [^[:space:]]/ { legacy = 1 }
+    /^repo: "?\// { legacy = 1 }
     /^error:/ { failed = 1 }
     /^count: / {
       if (counts++) bad = 1
