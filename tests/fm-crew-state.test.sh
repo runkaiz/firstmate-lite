@@ -90,7 +90,7 @@ case "${1:-}" in
   axi)
     shift
     if [ "$#" = 0 ]; then
-      printf '%s\n' "${FM_FAKE_AXI_HOME:-${FM_FAKE_AXI_STATUS:-}}"
+      printf '%s\n' "${FM_FAKE_AXI_HOME:-repo: $PWD}"
       exit "${FM_FAKE_AXI_HOME_ERROR:-0}"
     fi
     case "${1:-}" in
@@ -5328,7 +5328,7 @@ test_legacy_conflicting_run_records_report_unknown() {
   make_competing_runs_case legacy-conflict failed running
   local d=$TMP_ROOT/legacy-conflict out
   FM_FAKE_AXI_STATUS="$(run_running fm/competing | sed 's/01RUN/01OLD/')"
-  FM_FAKE_AXI_HOME=$FM_FAKE_AXI_STATUS
+  FM_FAKE_AXI_HOME="repo: $d/wt"
   out=$(run_crew_state "$d" competing)
   assert_contains "$out" 'state: unknown' 'conflicting records without identities cannot prove authority'
   assert_contains "$out" '01OLD' 'legacy ambiguity preserves the available run id'

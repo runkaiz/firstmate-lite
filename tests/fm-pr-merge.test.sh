@@ -163,9 +163,10 @@ case "${1:-} ${2:-}" in
           call_m=$(sed -n "${call_n}p" "$FM_TEST_GH_MERGEABLE_SEQUENCE")
           [ -n "$call_m" ] || call_m=$(tail -n1 "$FM_TEST_GH_MERGEABLE_SEQUENCE")
           # An optional second word overrides the first check's conclusion.
-          read -r call_m call_c <<< "$call_m"
-          jq -c --arg m "$call_m" --arg c "${call_c:-}" \
-            '.mergeable = $m | if $c != "" then .statusCheckRollup[0].conclusion = $c else . end' \
+          read -r call_m call_c call_head <<< "$call_m"
+          [ -z "$call_head" ] || printf '%s\n' "$call_head" > "$FM_TEST_GH_HEAD"
+          jq -c --arg m "$call_m" --arg c "${call_c:-}" --arg head "$(cat "$FM_TEST_GH_HEAD")" \
+            '.mergeable = $m | .headRefOid = $head | if $c != "" then .statusCheckRollup[0].conclusion = $c else . end' \
             "$FM_TEST_GH_VIEW_JSON"
         else
           cat "$FM_TEST_GH_VIEW_JSON"
@@ -835,6 +836,35 @@ test_github_mergeable_conflicting_is_not_retried() {
   assert_no_grep 'pr merge' "$case_dir/gh.log" \
     "github-mergeable-conflicting: gh pr merge ran on a conflicting PR"
   pass "fm-pr-merge refuses a genuine mergeable conflict immediately, without retrying"
+}
+
+test_mergeability_retry_refuses_rewritten_head() {
+  local case_dir head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa replacement=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+  case_dir=$(make_case rewritten-during-retry)
+  add_gh_mocks "$case_dir" "$head"
+  printf '%s\n' UNKNOWN "MERGEABLE SUCCESS $replacement" > "$case_dir/mergeable-sequence"
+  cat > "$case_dir/fakebin/no-mistakes" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  axi) printf 'repo: %s\n' "$PWD" ;;
+  'axi status')
+    printf 'run:\n  id: TASK\n  branch: %s\n  status: checks_passed\noutcome: checks-passed\n' "$(git symbolic-ref --short HEAD)"
+    if [ "$(cat "$FM_TEST_GH_HEAD")" != "$FM_TEST_NM_VERIFIED_HEAD" ]; then
+      printf 'branch_sync:\n  state: remote_rewritten\n  next_action:\n    code: recover_remote_rewritten\n'
+    fi ;;
+  *) exit 2 ;;
+esac
+SH
+  if FM_TEST_NM_VERIFIED_HEAD="$head" FM_TEST_GH_MERGEABLE_SEQUENCE="$case_dir/mergeable-sequence" FM_PR_GITHUB_MERGEABLE_RETRY_DELAY=0 \
+    run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/87 \
+      > "$case_dir/stdout" 2> "$case_dir/stderr"; then
+    fail "the replacement head inherited the original head's publication check"
+  fi
+  assert_grep "pr_head=$head" "$case_dir/state/task-x1.meta" "registration did not cover the original head"
+  assert_equals "$replacement" "$(cat "$case_dir/github-head")" "the retry never saw the replacement head"
+  assert_grep 'recover_remote_rewritten' "$case_dir/stderr" "merge refusal did not identify rewrite recovery"
+  assert_no_grep 'pr merge ' "$case_dir/gh.log" "the rewritten head reached the forge merge command"
+  pass "green checks on a rewritten head cannot authorize a merge during a mergeability retry"
 }
 
 test_github_unreadable_outcome_keeps_pr_bookkeeping() {
@@ -1844,6 +1874,7 @@ test_github_open_unqueued_outcome_refuses
 test_github_mergeable_unknown_retries_then_succeeds
 test_github_mergeable_unknown_exhausts_bound_and_reports_pending
 test_github_mergeable_unknown_retry_rechecks_checks
+test_mergeability_retry_refuses_rewritten_head
 test_github_mergeable_conflicting_is_not_retried
 test_github_unreadable_outcome_keeps_pr_bookkeeping
 test_github_refusal_quotes_the_forge_output

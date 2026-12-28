@@ -799,3 +799,10 @@ fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state
   printf '%s\n' "named head $sha is unreachable outside the worker copy"
   return 1
 }
+
+fm_dod_accept_pr_head() {
+  local state=$1 id=$2 meta=$3 kind=$4 wt=$5 url=$6 head=$7 mode project
+  mode=$(fm_dod_meta_value "$meta" mode)
+  project=$(fm_dod_meta_value "$meta" project)
+  fm_dod_accept_ship_done "${kind:-ship}" "$mode" "$wt" "$project" "done: PR $url" "$state" "$id" "$meta" "$head"
+}

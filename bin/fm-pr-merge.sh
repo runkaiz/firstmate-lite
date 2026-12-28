@@ -109,8 +109,8 @@ FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 
-# shellcheck source=bin/fm-pr-lib.sh
-. "$SCRIPT_DIR/fm-pr-lib.sh"
+# shellcheck source=bin/fm-dod-lib.sh
+. "$SCRIPT_DIR/fm-dod-lib.sh"
 # shellcheck source=bin/fm-backlog-transition-lib.sh
 . "$SCRIPT_DIR/fm-backlog-transition-lib.sh"
 # shellcheck source=bin/fm-merge-outcome-lib.sh
@@ -1042,6 +1042,7 @@ github_report_unmerged_outcome() {
 resolve_merge_authority || exit 1
 require_recorded_pr_identity || exit 1
 record_pr_metadata || exit 1
+registered_head=$(fm_dod_meta_value "$META" pr_head)
 require_released_captain_hold || exit 1
 
 case "$PROVIDER" in
@@ -1080,6 +1081,14 @@ case "$PROVIDER" in
         printf 'error: mergeability for %s is still being computed by GitHub; retry shortly\n' "$URL" >&2
       fi
       exit 1
+    fi
+    if [ "$FM_PR_MERGE_HEAD" != "$registered_head" ]; then
+      kind=$(fm_dod_meta_value "$META" kind)
+      wt=$(fm_dod_meta_value "$META" worktree)
+      if ! reason=$(fm_dod_accept_pr_head "$STATE" "$ID" "$META" "$kind" "$wt" "$URL" "$FM_PR_MERGE_HEAD"); then
+        echo "error: $reason" >&2
+        exit 1
+      fi
     fi
     if [ "$PROACTIVE" = true ]; then
       if [ "$("$SCRIPT_DIR/fm-proactive.sh" status)" != 'PROACTIVE MODE: on' ]; then

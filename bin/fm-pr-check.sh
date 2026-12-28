@@ -106,13 +106,7 @@ if [ "$PROVIDER" = github ] && [ -n "$WT" ] && [ -d "$WT" ] && command -v gh >/d
   fi
 fi
 
-MODE=$(grep '^mode=' "$META" | tail -1 | cut -d= -f2- || true)
-PROJECT=$(grep '^project=' "$META" | tail -1 | cut -d= -f2- || true)
-case "$PROVIDER:$MODE" in
-  *:no-mistakes|*:) DONE_LINE="done: PR $URL checks green" ;;
-  *) DONE_LINE="done: PR $URL" ;;
-esac
-if ! GATE_REASON=$(fm_dod_accept_ship_done "${KIND:-ship}" "$MODE" "$WT" "$PROJECT" "$DONE_LINE" "$STATE" "$ID" "$META" "$PR_HEAD"); then
+if ! GATE_REASON=$(fm_dod_accept_pr_head "$STATE" "$ID" "$META" "$KIND" "$WT" "$URL" "$PR_HEAD"); then
   echo "error: $GATE_REASON" >&2
   exit 1
 fi
