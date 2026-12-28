@@ -679,21 +679,32 @@ fm_dod_nm_target_intact() {
 }
 
 fm_dod_nm_publication_status() {
-  local wt=$1 out=$2 branch overview choice id status
-  fm_dod_nm_target_intact "$wt" "$out" || return 1
-  branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) || return 0
-  overview=$(fm_nm_run "$wt" 15 axi)
+  local wt=$1 out=$2 branch overview choice id status reported_branch
+  branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) || {
+    fm_dod_nm_target_intact "$wt" "$out"
+    return
+  }
+  overview=$(fm_nm_run_checked "$wt" 15 axi) || overview=
   choice=$(fm_nm_select_run "$branch" "$overview" "$wt" 15)
   case "$choice" in
     selected\|*)
       IFS='|' read -r _ id status _ <<< "$choice"
+      if fm_nm_run_identity_matches "$out" "$id" "$branch"; then
+        fm_dod_nm_target_intact "$wt" "$out" || return 1
+      fi
       fm_nm_selected_run_detail "$wt" 15 "$branch" "$id" "$status" ;;
     unknown\|*)
       printf '%s\n' "${choice#*|}"
       return 1 ;;
     absent|unavailable)
-      if [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" = "$branch" ]; then
+      reported_branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
+      if [ "$reported_branch" = "$branch" ]; then
         printf '%s\n' "$out"
+      elif [ "$choice" = unavailable ] && [ -n "$reported_branch" ]; then
+        printf 'run inventory unavailable; cannot verify the push target for %s\n' "$branch"
+        return 1
+      else
+        fm_dod_nm_target_intact "$wt" "$out"
       fi ;;
   esac
 }

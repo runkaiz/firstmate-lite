@@ -2004,6 +2004,14 @@ runs[1]{id,branch,status,head,pr}:
           FM_FAKE_AXI_STATUS+=$'\n'"$rewrite"
           out=$(run_crew_state "$d" "$id")
           assert_contains "$out" "state: blocked" "selecting a run cannot erase a branch rewrite"
+          FM_FAKE_AXI_STATUS=${FM_FAKE_AXI_STATUS/01RUN/01OLD}
+          FM_FAKE_AXI_HOME="count: 2 of 2 total
+runs[2]{id,branch,status,head,pr}:
+  01RUN,fm/$id,$status,$FM_FAKE_RUN_HEAD,\"https://github.com/o/r/pull/1\"
+  01OLD,fm/$id,$status,$FM_FAKE_RUN_HEAD,\"https://github.com/o/r/pull/1\""
+          out=$(FM_FAKE_AXI_STATUS_RUN="$FM_FAKE_AXI_STATUS_RUN"$'\nbranch_sync:\n  state: synchronized' run_crew_state "$d" "$id")
+          assert_contains "$out" "state: done" "an older run's rewrite cannot block its synchronized successor"
+          assert_contains "$out" "run: 01RUN" "the selected successor owns the completion verdict"
           FM_FAKE_AXI_STATUS=$FM_FAKE_AXI_STATUS_RUN
           FM_FAKE_AXI_STATUS_RUN+=$'\n'"$rewrite" ;;
         coarse)

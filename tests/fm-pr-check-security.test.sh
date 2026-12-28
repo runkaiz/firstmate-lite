@@ -258,8 +258,8 @@ SH
 [ "${FM_TEST_NM_FAIL:-0}" = 0 ] || exit 1
 head=$(git rev-parse HEAD 2>/dev/null) || exit 1
 pipeline=${FM_TEST_NM_PIPELINE_HEAD:-$head}
-printf 'run:\n  id: "RUNFIXTURE"\n  branch: fm/task\n  status: completed\n  head_sha: %s\noutcome: %s\n' \
-  "$pipeline" "${FM_TEST_NM_OUTCOME-passed}"
+printf 'run:\n  id: "RUNFIXTURE"\n  branch: %s\n  status: completed\n  head_sha: %s\noutcome: %s\n' \
+  "$(git symbolic-ref --quiet --short HEAD)" "$pipeline" "${FM_TEST_NM_OUTCOME-passed}"
 printf 'branch_sync:\n  state: %s\n  local:\n    head: %s\n  pipeline:\n    current_head: %s\n' \
   "${FM_TEST_NM_SYNC_STATE:-synchronized}" "$head" "$pipeline"
 if [ -n "${FM_TEST_NM_NEXT_ACTION:-}" ]; then
@@ -742,21 +742,33 @@ test_registration_checks_selected_run() {
   cat > "$dir/fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
 head=$(git rev-parse HEAD)
+other=${FM_TEST_NM_DEFAULT_BRANCH:-fm/other}
 case "$*" in
   axi)
-    printf 'count: 2 of 2 total\nruns[2]{id,branch,status,head,pr}:\n  OTHER,fm/other,completed,%s,""\n  TASK,fm/task,handed_off,%s,""\n' "$head" "$head"
+    if [ -n "${FM_TEST_NM_INVENTORY_RC:-}" ]; then
+      printf 'count: 1 of 1 total\nruns[1]{id,branch,status,head,pr}:\n  OTHER,fm/other,completed,%s,""\n' "$head"
+      exit "$FM_TEST_NM_INVENTORY_RC"
+    fi
+    printf 'count: 2 of 2 total\nruns[2]{id,branch,status,head,pr}:\n  TASK,fm/task,handed_off,%s,""\n  OTHER,%s,completed,%s,""\n' "$head" "$other" "$head"
     exit 0 ;;
   'axi status')
-    printf 'run:\n  id: OTHER\n  branch: fm/other\n  status: completed\noutcome: passed\n'
+    printf 'run:\n  id: OTHER\n  branch: %s\n  status: completed\noutcome: passed\n' "$other"
     [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" = OTHER ] || exit 0 ;;
   'axi status --run TASK')
     printf 'run:\n  id: TASK\n  branch: fm/task\n  status: handed_off\noutcome: handed-off\n'
-    [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" = TASK ] || exit 0 ;;
+    if [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" != TASK ]; then
+      printf 'branch_sync:\n  state: synchronized\n'
+      exit 0
+    fi ;;
   *) exit 2 ;;
 esac
 printf 'branch_sync:\n  state: remote_rewritten\n  next_action:\n    code: recover_remote_rewritten\n'
 SH
   for entry in run_check_entry run_merge_entry; do
+    if FM_TEST_NM_INVENTORY_RC=124 "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+      fail "$entry trusted a foreign default after the inventory timed out"
+    fi
+    assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the inventory failure"
     if "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
       fail "$entry accepted a rewritten task branch behind a foreign default run"
     fi
@@ -768,6 +780,11 @@ SH
   FM_TEST_GH_HEAD=unavailable run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
     && fail "a reachable commit bypassed the selected run's rewrite"
   assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "reachable head refusal lost the rewrite"
+  FM_TEST_NM_INVENTORY_RC=0 run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    || fail "a complete inventory proving the task absent blocked registration: $(cat "$dir/stderr")"
+  FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_REWRITTEN_RUN=OTHER \
+    run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    || fail "a superseded rewrite blocked registration of the synchronized successor: $(cat "$dir/stderr")"
   FM_TEST_NM_REWRITTEN_RUN=OTHER run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
     || fail "a different branch's rewrite blocked the synchronized task: $(cat "$dir/stderr")"
   fm_pr_poll_artifacts_valid "$dir/home/state" task-a "$POLL" || fail "the synchronized task was not armed"

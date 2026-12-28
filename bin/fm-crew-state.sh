@@ -861,7 +861,9 @@ if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/n
         IFS='|' read -r _ selected_id selected_status candidate_ids <<< "$run_choice"
         RUN_OUT=$(fm_nm_selected_run_detail "$WT" "$NM_TIMEOUT" "$CREW_BRANCH" "$selected_id" "$selected_status") \
           || emit unknown run-step "$RUN_OUT; run ids: $candidate_ids"
-        if fm_nm_remote_rewritten "$RUN_OUT"; then NM_BRANCH_STATUS=$RUN_OUT; fi
+        if fm_nm_remote_rewritten "$RUN_OUT" || ! fm_nm_run_identity_matches "$NM_BRANCH_STATUS" "$selected_id" "$CREW_BRANCH"; then
+          NM_BRANCH_STATUS=$RUN_OUT
+        fi
         if nm_run_head_matches_worktree || fm_nm_run_is_pipeline_owned_active "$RUN_OUT" \
           || { fm_nm_run_is_executing "$RUN_OUT" && ! nm_daemon_answered_down; }; then
           HAVE_RUN=1

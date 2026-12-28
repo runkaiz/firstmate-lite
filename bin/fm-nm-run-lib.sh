@@ -311,14 +311,18 @@ PY
   esac
 }
 
+fm_nm_run_identity_matches() {
+  [ "$(fm_nm_strip_quotes "$(fm_nm_field "$1" id)")" = "$2" ] \
+    && [ "$(fm_nm_strip_quotes "$(fm_nm_field "$1" branch)")" = "$3" ]
+}
+
 fm_nm_selected_run_detail() {
   local wt=$1 timeout_secs=$2 branch=$3 id=$4 status=$5 out current_class
   if ! out=$(fm_nm_run_checked "$wt" "$timeout_secs" axi status --run "$id"); then
     printf 'selected run unreadable\n'
     return 1
   fi
-  if [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" id)")" != "$id" ] \
-    || [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" != "$branch" ]; then
+  if ! fm_nm_run_identity_matches "$out" "$id" "$branch"; then
     printf 'selected run unavailable or mismatched\n'
     return 1
   fi
