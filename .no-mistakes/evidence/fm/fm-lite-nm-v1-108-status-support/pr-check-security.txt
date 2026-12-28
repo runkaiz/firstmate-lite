@@ -1,0 +1,79 @@
+registration  
+error: the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+run_check_entry database 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_check_entry timeout 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_check_entry empty 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_check_entry partial 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_check_entry foreign default, inventory timeout 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_check_entry same branch, inventory timeout 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_check_entry  
+error: run inventory unavailable; run ids: 
+run_check_entry    
+error: run inventory unavailable; run ids: 
+run_check_entry run: 
+error: run inventory unavailable; run ids: 
+run_check_entry run:
+  status: running 
+error: run inventory unavailable; run ids: 
+run_check_entry other_branch_run:
+  status: completed
+error: database locked 
+error: run inventory unavailable; run ids: 
+run_check_entry repo: /project
+error: database locked 
+error: run inventory unavailable; run ids: 
+run_check_entry repo: /project
+count: 2 of 2 total 
+error: run inventory unavailable; run ids: 
+run_check_entry current_branch: fm/task 
+error: run inventory unavailable; run ids: 
+run_check_entry selected task rewritten 
+error: the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+run_merge_entry database 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_merge_entry timeout 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_merge_entry empty 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_merge_entry partial 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_merge_entry foreign default, inventory timeout 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_merge_entry same branch, inventory timeout 
+error: run inventory unavailable; cannot verify the push target for fm/task
+run_merge_entry  
+error: run inventory unavailable; run ids: 
+run_merge_entry    
+error: run inventory unavailable; run ids: 
+run_merge_entry run: 
+error: run inventory unavailable; run ids: 
+run_merge_entry run:
+  status: running 
+error: run inventory unavailable; run ids: 
+run_merge_entry other_branch_run:
+  status: completed
+error: database locked 
+error: run inventory unavailable; run ids: 
+run_merge_entry repo: /project
+error: database locked 
+error: run inventory unavailable; run ids: 
+run_merge_entry repo: /project
+count: 2 of 2 total 
+error: run inventory unavailable; run ids: 
+run_merge_entry current_branch: fm/task 
+error: run inventory unavailable; run ids: 
+run_merge_entry selected task rewritten 
+error: the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+run_check_entry reachable commit
+error: the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+project={run-worktree}/.gate-local/tmp/fm-pr-check-security.X2KmQP/selected-rewrite/project
+pr=https://github.com/o/r/pull/4
+pr_head=0123456789abcdef0123456789abcdef01234567
+run_check_entry recorded PR
+error: the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result

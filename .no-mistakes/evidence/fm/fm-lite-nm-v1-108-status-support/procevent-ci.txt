@@ -1,0 +1,147 @@
+fm-procevent-ci.sh poll rewritten
+ci_wait: head-changed
+task: task
+run_id: RUN1
+pr: https://github.com/example/repo/pull/1
+evidence:
+run:
+  id: RUN1
+  branch: fm/ci
+  status: running
+  head_sha: a22fa13ad0280f7bd01605910d1bafe0724e1b96
+  pr: https://github.com/example/repo/pull/1
+  steps[9]{step,status,findings,duration_ms}:
+    intent,completed,0,0
+    rebase,completed,0,0
+    review,completed,0,0
+    test,completed,0,0
+    document,completed,0,0
+    lint,completed,0,0
+    push,completed,0,0
+    pr,completed,0,0
+    ci,running,0,0
+branch_sync:
+  next_action:
+    code: recover_remote_rewritten
+drives=0
+fm-procevent-ci.sh poll rewritten-after
+ci_wait: head-changed
+task: task
+run_id: RUN1
+pr: https://github.com/example/repo/pull/1
+evidence:
+run:
+  id: RUN1
+  branch: fm/ci
+  status: running
+  head_sha: a22fa13ad0280f7bd01605910d1bafe0724e1b96
+  pr: https://github.com/example/repo/pull/1
+  steps[9]{step,status,findings,duration_ms}:
+    intent,completed,0,0
+    rebase,completed,0,0
+    review,completed,0,0
+    test,completed,0,0
+    document,completed,0,0
+    lint,completed,0,0
+    push,completed,0,0
+    pr,completed,0,0
+    ci,running,0,0
+branch_sync:
+  next_action:
+    code: recover_remote_rewritten
+drives=1
+fm-procevent-ci.sh poll rewritten-drive
+ci_wait: head-changed
+task: task
+run_id: RUN1
+pr: https://github.com/example/repo/pull/1
+evidence:
+run:
+  id: RUN1
+  branch: fm/ci
+  status: running
+  head_sha: a22fa13ad0280f7bd01605910d1bafe0724e1b96
+  pr: https://github.com/example/repo/pull/1
+outcome: handed-off
+branch_sync:
+  next_action:
+    code: recover_remote_rewritten
+drives=1
+fm-procevent-ci.sh poll handoff
+ci_wait: action
+task: task
+run_id: RUN1
+pr: https://github.com/example/repo/pull/1
+evidence:
+run:
+  id: RUN1
+  branch: fm/ci
+  status: running
+  head_sha: a22fa13ad0280f7bd01605910d1bafe0724e1b96
+  pr: https://github.com/example/repo/pull/1
+handed_off: true
+outcome: handed-off
+drives=1
+fm-procevent-ci.sh poll stale-handoff
+ci_wait: head-changed
+task: task
+run_id: RUN1
+pr: https://github.com/example/repo/pull/1
+evidence:
+run:
+  id: RUN1
+  branch: fm/ci
+  status: running
+  head_sha: a22fa13ad0280f7bd01605910d1bafe0724e1b96
+  pr: https://github.com/example/repo/pull/1
+handed_off: true
+outcome: handed-off
+drives=1
+fm-procevent-ci.sh poll released
+ci_wait: action
+task: task
+run_id: RUN1
+pr: https://github.com/example/repo/pull/1
+evidence:
+run:
+  id: RUN1
+  branch: fm/ci
+  status: checks_passed
+  head_sha: a22fa13ad0280f7bd01605910d1bafe0724e1b96
+  pr: https://github.com/example/repo/pull/1
+  steps[9]{step,status,findings,duration_ms}:
+    intent,completed,0,0
+    rebase,completed,0,0
+    review,completed,0,0
+    test,completed,0,0
+    document,completed,0,0
+    lint,completed,0,0
+    push,completed,0,0
+    pr,completed,0,0
+    ci,completed,0,0
+outcome: checks-passed
+drives=0
+fm-procevent-ci.sh poll handed
+ci_wait: action
+task: task
+run_id: RUN1
+pr: https://github.com/example/repo/pull/1
+evidence:
+run:
+  id: RUN1
+  branch: fm/ci
+  status: handed_off
+  head_sha: a22fa13ad0280f7bd01605910d1bafe0724e1b96
+  pr: https://github.com/example/repo/pull/1
+  steps[9]{step,status,findings,duration_ms}:
+    intent,completed,0,0
+    rebase,completed,0,0
+    review,completed,0,0
+    test,completed,0,0
+    document,completed,0,0
+    lint,completed,0,0
+    push,completed,0,0
+    pr,completed,0,0
+    ci,cancelled,0,0
+outcome: handed-off
+drives=0

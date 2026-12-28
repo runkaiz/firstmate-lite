@@ -1,0 +1,9 @@
+failed in_flight=0
+fm-turnend-guard.sh exit=0 output=[]
+cancelled in_flight=0
+fm-turnend-guard.sh exit=0 output=[]
+checks_passed in_flight=0
+fm-turnend-guard.sh exit=0 output=[]
+handed_off in_flight=0
+fm-turnend-guard.sh exit=0 output=[]
+unknown status in_flight=1

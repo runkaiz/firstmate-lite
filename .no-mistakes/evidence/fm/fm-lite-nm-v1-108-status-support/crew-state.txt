@@ -1,0 +1,82 @@
+Probe key for daemon cases: 1 = real isolated daemon status, 0 = synthetic running reply unless timeout=1. Run records are synthetic.
+Isolated no-mistakes daemon status
+  ○ daemon not running
+exit=0
+fm-crew-state.sh rel-checks-outcome probe=0 timeout=0
+state: done · source: run-step · checks green: PR ready for review
+fm-crew-state.sh rel-checks-outcome probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh rel-checks-status-only probe=0 timeout=0
+state: done · source: run-step · checks green: PR ready for review
+fm-crew-state.sh rel-checks-status-only probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh rel-checks-selected probe=0 timeout=0
+state: done · source: run-step · checks green: PR ready for review · run: 01RUN
+fm-crew-state.sh rel-checks-selected probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result · run: 01RUN
+fm-crew-state.sh rel-checks-selected probe=0 timeout=0
+state: done · source: run-step · checks green: PR ready for review · run: 01RUN
+fm-crew-state.sh rel-checks-selected probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result · run: 01RUN
+fm-crew-state.sh rel-checks-coarse probe=0 timeout=0
+state: done · source: run-step · checks green: PR ready for review
+fm-crew-state.sh rel-checks-coarse probe=0 timeout=0
+state: done · source: run-step · checks green: PR ready for review
+fm-crew-state.sh rel-checks-coarse probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh rel-handed-outcome probe=0 timeout=0
+state: done · source: run-step · checks green: PR handed off for review
+fm-crew-state.sh rel-handed-outcome probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh rel-handed-status-only probe=0 timeout=0
+state: done · source: run-step · checks green: PR handed off for review
+fm-crew-state.sh rel-handed-status-only probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh rel-handed-selected probe=0 timeout=0
+state: done · source: run-step · checks green: PR handed off for review · run: 01RUN
+fm-crew-state.sh rel-handed-selected probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result · run: 01RUN
+fm-crew-state.sh rel-handed-selected probe=0 timeout=0
+state: done · source: run-step · checks green: PR handed off for review · run: 01RUN
+fm-crew-state.sh rel-handed-selected probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result · run: 01RUN
+fm-crew-state.sh rel-handed-coarse probe=0 timeout=0
+state: done · source: run-step · checks green: PR handed off for review
+fm-crew-state.sh rel-handed-coarse probe=0 timeout=0
+state: done · source: run-step · checks green: PR handed off for review
+fm-crew-state.sh rel-handed-coarse probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh rel-not-failed probe=0 timeout=0
+state: failed · source: run-step · run failed · run: 01RUN
+fm-crew-state.sh rel-not-failed probe=0 timeout=0
+state: unknown · source: run-step · selected run status disagrees with inventory; run ids: 01RUN
+fm-crew-state.sh daemon-stopped-1 probe=1 timeout=0
+state: unknown · source: run-step · no-mistakes daemon unreachable; last ledger record failed - unverified
+fm-crew-state.sh daemon-stopped-1 probe=0 timeout=0
+state: failed · source: run-step · run failed
+fm-crew-state.sh daemon-stopped-silent probe=silent timeout=0
+state: unknown · source: run-step · no-mistakes daemon unreachable; last ledger record failed - unverified
+fm-crew-state.sh daemon-stopped-silent probe=0 timeout=0
+state: failed · source: run-step · run failed
+fm-crew-state.sh daemon-stopped-unknown probe=unknown timeout=0
+state: unknown · source: run-step · no-mistakes daemon unreachable; last ledger record failed - unverified
+fm-crew-state.sh daemon-stopped-unknown probe=0 timeout=0
+state: failed · source: run-step · run failed
+fm-crew-state.sh probe-timeout probe=0 timeout=1
+state: working · source: run-step · validating (running)
+fm-crew-state.sh probe-timeout probe=silent timeout=0
+state: working · source: run-step · validating (running)
+fm-crew-state.sh probe-timeout probe=unknown timeout=0
+state: working · source: run-step · validating (running)
+fm-crew-state.sh probe-timeout probe=1 timeout=0
+state: failed · source: status-log · earlier run failed
+fm-crew-state.sh ci-ready probe=0 timeout=0
+state: done · source: status-log · PR https://github.com/o/r/pull/2 checks green · run still monitoring PR
+fm-crew-state.sh ci-ready probe=0 timeout=0
+state: blocked · source: status-log · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh ci-green probe=0 timeout=0
+state: done · source: run-step · checks green: PR ready for review (still monitoring for merge/close): https://github.com/o/r/pull/2
+fm-crew-state.sh ci-green probe=0 timeout=0
+state: blocked · source: run-step · the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result
+fm-crew-state.sh coarse-ready-other-log probe=0 timeout=0
+state: done · source: status-log · PR https://github.com/o/r/pull/4 checks green · run still monitoring PR

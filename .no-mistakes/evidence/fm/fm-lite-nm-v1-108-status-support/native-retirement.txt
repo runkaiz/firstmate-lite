@@ -1,0 +1,21 @@
+no-binding error: native worktree: task delivery is not proven landed; preserving copy
+other-submission error: native worktree: task delivery is not proven landed; preserving copy
+other-push error: native worktree: task delivery is not proven landed; preserving copy
+rewritten error: native worktree: task delivery is not proven landed; preserving copy
+unmerged error: native worktree: task delivery is not proven landed; preserving copy
+open-pr error: native worktree: task delivery is not proven landed; preserving copy
+failed-run error: native worktree: task delivery is not proven landed; preserving copy
+cancelled-run error: native worktree: task delivery is not proven landed; preserving copy
+live-run error: native worktree: task delivery is not proven landed; preserving copy
+checks_passed open error: native worktree: task delivery is not proven landed; preserving copy
+checks_passed mismatched push error: native worktree: task delivery is not proven landed; preserving copy
+checks_passed merged {run-worktree}/.gate-local/tmp/fm-native-retirement.eA7biJ/pipeline-checks/project: skipped: no origin remote
+teardown retire-pipeline-checks complete (window fm-test:wretire-pipeline-checks:p1, worktree {run-worktree}/.gate-local/tmp/fm-native-retirement.eA7biJ/pipeline-checks/copies/retire-pipeline-checks/worktree)
+Backlog: retire-pipeline-checks just finished (config/backlog-backend selects manual editing). Update {run-worktree}/.gate-local/tmp/fm-native-retirement.eA7biJ/pipeline-checks/home/data/backlog.md - move retire-pipeline-checks to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+remaining copy=no
+handed_off open error: native worktree: task delivery is not proven landed; preserving copy
+handed_off mismatched push error: native worktree: task delivery is not proven landed; preserving copy
+handed_off merged {run-worktree}/.gate-local/tmp/fm-native-retirement.eA7biJ/pipeline-handed/project: skipped: no origin remote
+teardown retire-pipeline-handed complete (window fm-test:wretire-pipeline-handed:p1, worktree {run-worktree}/.gate-local/tmp/fm-native-retirement.eA7biJ/pipeline-handed/copies/retire-pipeline-handed/worktree)
+Backlog: retire-pipeline-handed just finished (config/backlog-backend selects manual editing). Update {run-worktree}/.gate-local/tmp/fm-native-retirement.eA7biJ/pipeline-handed/home/data/backlog.md - move retire-pipeline-handed to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+remaining copy=no
