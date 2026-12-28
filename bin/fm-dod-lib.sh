@@ -692,7 +692,10 @@ fm_dod_nm_publication_status() {
     printf '%s\n' 'worktree branch unavailable; cannot verify the push target'
     return 1
   }
-  overview=$(fm_nm_run_checked "$wt" 15 axi) || overview=
+  if ! overview=$(fm_nm_run_checked "$wt" 15 axi); then
+    printf 'run inventory unavailable; cannot verify the push target for %s\n' "$branch"
+    return 1
+  fi
   choice=$(fm_nm_select_run "$branch" "$overview" "$wt" 15)
   case "$choice" in
     selected\|*)

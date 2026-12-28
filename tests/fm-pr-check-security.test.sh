@@ -246,7 +246,7 @@ printf '{"ok":true,"op":"show","count":1,"missing":[],"changes":[{"change":%s,"s
   "${FM_TEST_GERRIT_REVISION:-5f07a68436929a527ddc7abadc8ef1abceae40ed}" \
   "${FM_TEST_GERRIT_URL:-https://gerrit.example/c/group/apps/console/+/4201}"
 SH
-  # no-mistakes, answering only `axi status` the way the real CLI does from a
+  # no-mistakes, answering `axi status` the way the real CLI does from a
   # worker copy: a run object, then its branch_sync block. By default the run's
   # result is the copy's own passed HEAD and custody is returned; a case
   # overrides the outcome, the pipeline head, the next action, or makes the read
@@ -254,6 +254,7 @@ SH
   cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
 [ -z "${FM_TEST_NM_LOG:-}" ] || printf '%s\n' "$*" >> "$FM_TEST_NM_LOG"
+if [ "$*" = axi ]; then printf 'repo: %s\n' "$PWD"; exit 0; fi
 [ "${1:-} ${2:-}" = "axi status" ] || exit 2
 [ "${FM_TEST_NM_FAIL:-0}" = 0 ] || exit 1
 head=$(git rev-parse HEAD 2>/dev/null) || exit 1
@@ -745,11 +746,15 @@ head=$(git rev-parse HEAD)
 other=${FM_TEST_NM_DEFAULT_BRANCH:-fm/other}
 case "$*" in
   axi)
+    if [ -n "${FM_TEST_NM_INVENTORY_BODY+x}" ]; then
+      printf '%s\n' "$FM_TEST_NM_INVENTORY_BODY"
+      exit "${FM_TEST_NM_INVENTORY_RC:-0}"
+    fi
     if [ -n "${FM_TEST_NM_INVENTORY_RC:-}" ]; then
       printf 'count: 1 of 1 total\nruns[1]{id,branch,status,head,pr}:\n  OTHER,fm/other,completed,%s,""\n' "$head"
       exit "$FM_TEST_NM_INVENTORY_RC"
     fi
-    printf 'count: 2 of 2 total\nruns[2]{id,branch,status,head,pr}:\n  TASK,fm/task,handed_off,%s,""\n  OTHER,%s,completed,%s,""\n' "$head" "$other" "$head"
+    printf 'count: 2 of 2 total\nruns[2]{id,branch,status,head,pr}:\n  TASK,fm/task,handed_off,%s,""\n  OTHER,%s,running,%s,""\n' "$head" "$other" "$head"
     exit 0 ;;
   'axi status')
     case "${FM_TEST_NM_STATUS_FAILURE:-}" in
@@ -758,7 +763,7 @@ case "$*" in
       empty) exit 0 ;;
       partial) printf 'run:\n  id: TASK\n  branch: fm/task\n  status: handed_off\n'; exit 1 ;;
     esac
-    printf 'run:\n  id: OTHER\n  branch: %s\n  status: completed\noutcome: passed\n' "$other"
+    printf 'run:\n  id: OTHER\n  branch: %s\n  status: running\n' "$other"
     [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" = OTHER ] || exit 0 ;;
   'axi status --run TASK')
     printf 'run:\n  id: TASK\n  branch: fm/task\n  status: handed_off\noutcome: handed-off\n'
@@ -782,6 +787,18 @@ SH
       fail "$entry trusted a foreign default after the inventory timed out"
     fi
     assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the inventory failure"
+    if FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_INVENTORY_BODY="repo: $dir/wt" FM_TEST_NM_INVENTORY_RC=124 \
+      "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+      fail "$entry trusted an older live run on the task branch after the inventory timed out"
+    fi
+    assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the same-branch inventory failure"
+    for failure in '' '  ' 'run:' $'repo: /project\nerror: database locked' $'repo: /project\ncount: 2 of 2 total'; do
+      if FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_INVENTORY_BODY=$failure \
+        "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+        fail "$entry mistook an unreadable inventory for a legacy response"
+      fi
+      assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the unreadable inventory"
+    done
     if "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
       fail "$entry accepted a rewritten task branch behind a foreign default run"
     fi

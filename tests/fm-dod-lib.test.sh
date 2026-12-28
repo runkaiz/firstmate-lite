@@ -628,6 +628,7 @@ custody_case() {  # <name> -> sets CUSTODY_WT, puts a stub no-mistakes first on 
   mkdir -p "$fake"
   cat > "$fake/no-mistakes" <<'SH'
 #!/usr/bin/env bash
+if [ "$*" = axi ]; then printf 'repo: %s\n' "$PWD"; exit 0; fi
 [ "$*" = 'axi status' ] || exit 2
 head=$(git rev-parse HEAD)
 printf 'run:\n  id: "01RUN"\n  branch: %s\n  status: %s\n  head_sha: %s\n' \

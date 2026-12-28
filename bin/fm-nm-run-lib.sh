@@ -212,6 +212,10 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [requi
       }
       return n
     }
+    /^repo: "?\// || /^current_branch: [^[:space:]]/ { legacy = 1 }
+    /^error:/ { failed = 1 }
+    /^(other_branch_)?run:[[:space:]]*$/ { detail = 1 }
+    detail && /^[[:space:]]*status: [^[:space:]]/ { has_status = 1 }
     /^count: / {
       if (counts++) bad = 1
       count = scalar(substr($0, 8))
@@ -246,7 +250,8 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [requi
     }
     inrows { inrows = 0 }
     END {
-      if (!found) print "unavailable"
+      if (!found && !counts && (detail ? has_status : legacy && !failed)) print "unavailable"
+      else if (!found) print "unknown|run inventory unavailable; run ids: " ids
       else if (bad || counts != 1 || (seen+0) != (expected+0) || (seen+0) != (shown+0) || (total+0) < (shown+0))
         print "unknown|unreadable runs table; run ids: " ids
       else if ((shown+0) < (total+0)) print "incomplete|" ids
@@ -259,7 +264,7 @@ fm_nm_select_run() {  # <branch> <axi-overview> <worktree> [timeout_secs] [requi
         print "unknown|competing live runs; run ids: " ids
       else print "selected|" first "|" first_status "|" ids
     }
-  ')
+  ') || { printf 'unknown|run inventory unavailable\n'; return; }
   case "$selection" in
     incomplete\|*) available_ids=${selection#*|} ;;
     *) printf '%s\n' "$selection"; return ;;
