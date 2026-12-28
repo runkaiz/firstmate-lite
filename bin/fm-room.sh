@@ -326,6 +326,7 @@ cmd_create() {
   : > "$ROOM/messages.jsonl"
   for member in $ordered; do
     meta="$STATE/$member.meta"
+    # shellcheck disable=SC2016 # $0 is awk's current record.
     publish "$meta" awk -v entry="room=$ID" '
       $0 == entry { next }
       /^pr=/ && !added { print entry; added = 1 }
