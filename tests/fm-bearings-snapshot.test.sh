@@ -1593,7 +1593,11 @@ EOF
     "harness=claude" "kind=ship" "mode=no-mistakes" "pr=https://github.com/o/r/pull/1"
   cat > "$fakebin/no-mistakes" <<'SH'
 #!/usr/bin/env bash
-[ "${1:-}" = axi ] || exit 0
+case "$*" in
+  axi) printf 'repo: %s\n' "$PWD"; exit 0 ;;
+  "axi status") ;;
+  *) exit 0 ;;
+esac
 cat <<EOF
 run:
   id: "01RUN"
