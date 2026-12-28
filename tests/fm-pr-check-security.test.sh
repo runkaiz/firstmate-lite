@@ -735,7 +735,7 @@ test_forge_head_cannot_bypass_remote_rewrite() {
 }
 
 test_registration_checks_selected_run() {
-  local dir entry url=https://github.com/o/r/pull/4
+  local dir entry failure url=https://github.com/o/r/pull/4
   dir=$(make_case selected-rewrite)
   write_task_meta "$dir"
   git -C "$dir/wt" checkout -qb fm/task
@@ -752,6 +752,12 @@ case "$*" in
     printf 'count: 2 of 2 total\nruns[2]{id,branch,status,head,pr}:\n  TASK,fm/task,handed_off,%s,""\n  OTHER,%s,completed,%s,""\n' "$head" "$other" "$head"
     exit 0 ;;
   'axi status')
+    case "${FM_TEST_NM_STATUS_FAILURE:-}" in
+      database) printf 'error: "database locked"\n'; exit 1 ;;
+      timeout) exit 124 ;;
+      empty) exit 0 ;;
+      partial) printf 'run:\n  id: TASK\n  branch: fm/task\n  status: handed_off\n'; exit 1 ;;
+    esac
     printf 'run:\n  id: OTHER\n  branch: %s\n  status: completed\noutcome: passed\n' "$other"
     [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" = OTHER ] || exit 0 ;;
   'axi status --run TASK')
@@ -765,6 +771,13 @@ esac
 printf 'branch_sync:\n  state: remote_rewritten\n  next_action:\n    code: recover_remote_rewritten\n'
 SH
   for entry in run_check_entry run_merge_entry; do
+    for failure in database timeout empty partial; do
+      if FM_TEST_NM_STATUS_FAILURE=$failure FM_TEST_NM_INVENTORY_RC=124 \
+        "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+        fail "$entry accepted unresolved publication after $failure and a failed inventory"
+      fi
+      assert_contains "$(cat "$dir/stderr")" "inventory unavailable" "$entry lost the unresolved $failure read"
+    done
     if FM_TEST_NM_INVENTORY_RC=124 "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
       fail "$entry trusted a foreign default after the inventory timed out"
     fi
@@ -780,7 +793,7 @@ SH
   FM_TEST_GH_HEAD=unavailable run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
     && fail "a reachable commit bypassed the selected run's rewrite"
   assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "reachable head refusal lost the rewrite"
-  FM_TEST_NM_INVENTORY_RC=0 run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+  FM_TEST_NM_STATUS_FAILURE=database FM_TEST_NM_INVENTORY_RC=0 run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
     || fail "a complete inventory proving the task absent blocked registration: $(cat "$dir/stderr")"
   FM_TEST_NM_DEFAULT_BRANCH=fm/task FM_TEST_NM_REWRITTEN_RUN=OTHER \
     run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \

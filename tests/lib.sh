@@ -594,6 +594,16 @@ SH
   done
 }
 
+fm_fake_nm_uninitialized() {
+  cat > "$1/no-mistakes" <<SH
+#!/usr/bin/env bash
+[ "\$*" = 'axi status' ] || exit 0
+cat "$ROOT/tests/captures/no-mistakes-v1.70.1/uninitialized.toon"
+exit 1
+SH
+  chmod +x "$1/no-mistakes"
+}
+
 # fm_fake_crash_injector <fakebin>
 # Drops an `fm-crash-inject <pid>` shim that a PATH fake calls to simulate a
 # hard crash of the process under test. It SIGKILLs <pid> and then returns only

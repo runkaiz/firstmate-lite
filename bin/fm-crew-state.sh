@@ -833,11 +833,13 @@ SELECTED_RUN_ID=""
 # Scouts never drive a no-mistakes validation of their own
 # worktree, so skip the lookup for them and read state from pane/log directly.
 if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/null 2>&1; then
-  RUN_OUT=$(nm_run axi status)
-  if [ "$(strip_quotes "$(printf '%s\n' "$RUN_OUT" | sed -n 's/^error: //p')")" = "repo not initialized (run 'no-mistakes init' first)" ]; then
+  status_ok=1
+  RUN_OUT=$(fm_nm_run_checked "$WT" "$NM_TIMEOUT" axi status) || status_ok=0
+  if fm_nm_repo_uninitialized "$RUN_OUT"; then
+    NM_BRANCH_STATUS=$RUN_OUT
     RUN_OUT=""
-  fi
-  if [ -n "$RUN_OUT" ]; then
+  elif [ -n "$RUN_OUT" ]; then
+    [ "$status_ok" = 1 ] || RUN_OUT=""
     NM_BRANCH_STATUS=$RUN_OUT
     # The overview includes run ids and creation order, which the plain runs
     # listing omits. Keep the primary empty-call bound above: a nonresponding
@@ -850,6 +852,10 @@ if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/n
     run_choice=$(fm_nm_select_run "$CREW_BRANCH" "$run_overview" "$WT" "$NM_TIMEOUT")
     [ "$overview_ok" = 1 ] || emit unknown run-step "run inventory unreadable; run ids: $(strip_quotes "$(nm_field id)"), ${run_choice##*|}"
     case "$run_choice" in
+      absent)
+        [ -n "$NM_BRANCH_STATUS" ] || NM_BRANCH_STATUS=$run_overview ;;
+      unavailable)
+        fm_nm_has_run_status "$RUN_OUT" || NM_BRANCH_STATUS="" ;;
       unknown\|*)
         known_run_id=""
         if [ "$(strip_quotes "$(nm_field branch)")" = "$CREW_BRANCH" ]; then

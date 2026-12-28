@@ -80,6 +80,18 @@ fm_nm_field() {  # <toon-output> <key>
   printf '%s\n' "$1" | sed -n "s/^[[:space:]]*$2:[[:space:]]*\(.*\)/\1/p" | head -1
 }
 
+fm_nm_repo_uninitialized() {
+  [ "$(fm_nm_strip_quotes "$(printf '%s\n' "$1" | sed -n 's/^error: //p')")" = "repo not initialized (run 'no-mistakes init' first)" ]
+}
+
+fm_nm_has_run_status() {
+  local key
+  printf '%s\n' "$1" | grep -q '^run:' || return 1
+  for key in id branch status; do
+    [ -n "$(fm_nm_strip_quotes "$(fm_nm_field "$1" "$key")")" ] || return 1
+  done
+}
+
 # Full commit sha for sha-ish $2 as seen from worktree $1's own object store;
 # empty when the object is absent or ambiguous. Read-only: never fetches,
 # never moves refs or custody.

@@ -12,7 +12,7 @@ set -u
 TMP_ROOT=$(fm_test_tmproot fm-dod-lib)
 fm_git_identity fmtest fmtest@example.invalid
 fakebin=$(fm_fakebin "$TMP_ROOT")
-fm_fake_exit0 "$fakebin" no-mistakes
+fm_fake_nm_uninitialized "$fakebin"
 PATH="$fakebin:$PATH"
 
 accept_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta>]

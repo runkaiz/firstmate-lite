@@ -2371,7 +2371,8 @@ test_unpushed_ship_done_is_blocked() {
     "kind=ship" "mode=no-mistakes" "harness=claude"
   printf 'done: PR https://example.test/o/r/pull/9 checks green\n' \
     > "$d/state/unpushed.status"
-  FM_FAKE_AXI_STATUS=""
+  FM_FAKE_AXI_STATUS=$(cat "$ROOT/tests/captures/no-mistakes-v1.70.1/uninitialized.toon")
+  FM_FAKE_AXI_STATUS_ERROR=1
   FM_FAKE_RUNS_LIST=""
   FM_FAKE_BUSY=0
   arm_idle_record "$d/state" unpushed
@@ -2381,6 +2382,12 @@ test_unpushed_ship_done_is_blocked() {
   assert_contains "$out" "named head $sha is unreachable outside the worker copy" \
     "refusal must name the unpushed head"
   assert_not_contains "$out" "state: done" "unpushed ship done: must not remain done"
+  git -C "$d/wt" update-ref refs/remotes/origin/task HEAD
+  out=$(run_crew_state "$d" unpushed)
+  assert_contains "$out" "state: done" "an explicitly uninitialized gate permits a reachable head"
+  FM_FAKE_AXI_STATUS=""
+  out=$(run_crew_state "$d" unpushed)
+  assert_contains "$out" "state: blocked" "an unanswered status cannot validate a reachable head"
   pass "unpushed ship done: is current-state blocked"
 }
 

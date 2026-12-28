@@ -12,8 +12,7 @@ new_home() {
   local home="$TMP_ROOT/$1"
   mkdir -p "$home/data" "$home/state" "$home/config" "$home/projects" "$home/fakebin"
   printf '# Backlog\n\n## Queued\n' > "$home/data/backlog.md"
-  printf '#!/bin/sh\nexit 0\n' > "$home/fakebin/no-mistakes"
-  chmod +x "$home/fakebin/"*
+  fm_fake_nm_uninitialized "$home/fakebin"
   printf '%s\n' "$home"
 }
 

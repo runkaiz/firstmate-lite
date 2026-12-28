@@ -667,6 +667,10 @@ fm_dod_recorded_pr_on_forge() {  # <state> <id> <meta> <mode> <url>
 
 fm_dod_nm_target_intact() {
   local wt=$1 out=$2 branch current
+  if [[ "$out" != *[![:space:]]* ]]; then
+    printf '%s\n' 'no-mistakes status unavailable; cannot verify the push target'
+    return 1
+  fi
   fm_nm_remote_rewritten "$out" || return 0
   branch=$(fm_nm_branch_sync_nested "$out" local branch)
   [ -n "$branch" ] || branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
@@ -679,10 +683,14 @@ fm_dod_nm_target_intact() {
 }
 
 fm_dod_nm_publication_status() {
-  local wt=$1 out=$2 branch overview choice id status reported_branch
+  local wt=$1 out branch overview choice id status rc=0
+  [ -d "$wt" ] || { printf '%s\n' 'named head cannot be verified: worktree missing'; return 1; }
+  out=$(fm_nm_run_checked "$wt" 15 axi status) || rc=$?
+  fm_nm_repo_uninitialized "$out" && return 0
+  [ "$rc" = 0 ] || out=
   branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) || {
-    fm_dod_nm_target_intact "$wt" "$out"
-    return
+    printf '%s\n' 'worktree branch unavailable; cannot verify the push target'
+    return 1
   }
   overview=$(fm_nm_run_checked "$wt" 15 axi) || overview=
   choice=$(fm_nm_select_run "$branch" "$overview" "$wt" 15)
@@ -692,32 +700,32 @@ fm_dod_nm_publication_status() {
       if fm_nm_run_identity_matches "$out" "$id" "$branch"; then
         fm_dod_nm_target_intact "$wt" "$out" || return 1
       fi
-      fm_nm_selected_run_detail "$wt" 15 "$branch" "$id" "$status" ;;
+      out=$(fm_nm_selected_run_detail "$wt" 15 "$branch" "$id" "$status") || { printf '%s\n' "$out"; return 1; } ;;
     unknown\|*)
       printf '%s\n' "${choice#*|}"
       return 1 ;;
-    absent|unavailable)
-      reported_branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
-      if [ "$reported_branch" = "$branch" ]; then
-        printf '%s\n' "$out"
-      elif [ "$choice" = unavailable ] && [ -n "$reported_branch" ]; then
+    absent)
+      if [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" != "$branch" ]; then
+        [ -z "$out" ] || fm_dod_nm_target_intact "$wt" "$out"
+        return
+      fi ;;
+    unavailable)
+      if ! fm_nm_has_run_status "$out" || [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" != "$branch" ]; then
         printf 'run inventory unavailable; cannot verify the push target for %s\n' "$branch"
         return 1
-      else
-        fm_dod_nm_target_intact "$wt" "$out"
       fi ;;
   esac
+  fm_dod_nm_target_intact "$wt" "$out" || return 1
+  printf '%s\n' "$out"
 }
 
 fm_dod_nm_custody_returned() {  # <worktree>
   local wt=$1 out outcome code pipeline_head head_tree pipeline_tree
-  out=$(fm_nm_run_checked "$wt" 15 axi status) || out=
-  out=$(fm_dod_nm_publication_status "$wt" "$out") || { printf '%s\n' "$out"; return 1; }
-  if ! printf '%s\n' "$out" | grep -q '^run:'; then
+  out=$(fm_dod_nm_publication_status "$wt") || { printf '%s\n' "$out"; return 1; }
+  if ! fm_nm_has_run_status "$out"; then
     printf '%s\n' "the no-mistakes run for this copy could not be read, so its fixes cannot be proven recovered"
     return 1
   fi
-  fm_dod_nm_target_intact "$wt" "$out" || return 1
   outcome=$(fm_nm_strip_quotes "$(fm_nm_field "$out" outcome)")
   case "$outcome" in
     passed|passed-with-skips|passed-with-override|checks-passed|handed-off) ;;
@@ -759,11 +767,11 @@ fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state
   local forge_head=${9:-} out=${10:-}
   fm_dod_should_gate_ship_done "$kind" "$mode" "$line" || return 0
   if fm_dod_forge_head_is_named_head "$mode"; then
-    if [ "$#" -lt 10 ] && [ -d "$wt" ] && command -v no-mistakes >/dev/null 2>&1; then
-      out=$(fm_nm_run "$wt" 15 axi status)
-      out=$(fm_dod_nm_publication_status "$wt" "$out") || { printf '%s\n' "$out"; return 1; }
+    if [ "$#" -lt 10 ]; then
+      out=$(fm_dod_nm_publication_status "$wt") || { printf '%s\n' "$out"; return 1; }
+    else
+      fm_dod_nm_target_intact "$wt" "$out" || return 1
     fi
-    fm_dod_nm_target_intact "$wt" "$out" || return 1
     if fm_pr_head_valid "$forge_head"; then return 0; fi
   fi
   if url=$(fm_dod_pr_url_from_done_note "$(status_line_note "$line")") \
