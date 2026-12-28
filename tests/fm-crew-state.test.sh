@@ -1998,10 +1998,7 @@ runs[1]{id,branch,status,head,pr}:
       assert_contains "$out" "$phrase" "$status via $route names the green open PR"
       assert_not_contains "$out" "merged" "$status via $route must not claim a merge the run never observed"
       assert_not_contains "$out" "run active" "$status via $route must not read as in flight"
-      case "$route" in
-        coarse) ;;
-        *) assert_contains "$out" "$phrase: https://github.com/o/r/pull/1" "$status via $route carries the run's PR URL" ;;
-      esac
+      assert_not_contains "$out" "https://" "$status via $route reports only the review disposition"
       case "$route" in
         selected)
           FM_FAKE_AXI_STATUS+=$'\n'"$rewrite"

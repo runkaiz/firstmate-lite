@@ -678,9 +678,31 @@ fm_dod_nm_target_intact() {
   return 1
 }
 
+fm_dod_nm_publication_status() {
+  local wt=$1 out=$2 branch overview choice id status
+  fm_dod_nm_target_intact "$wt" "$out" || return 1
+  branch=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) || return 0
+  overview=$(fm_nm_run "$wt" 15 axi)
+  choice=$(fm_nm_select_run "$branch" "$overview" "$wt" 15)
+  case "$choice" in
+    selected\|*)
+      IFS='|' read -r _ id status _ <<< "$choice"
+      fm_nm_selected_run_detail "$wt" 15 "$branch" "$id" "$status" ;;
+    unknown\|*)
+      printf '%s\n' "${choice#*|}"
+      return 1 ;;
+    absent|unavailable)
+      if [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" = "$branch" ]; then
+        printf '%s\n' "$out"
+      fi ;;
+  esac
+}
+
 fm_dod_nm_custody_returned() {  # <worktree>
   local wt=$1 out outcome code pipeline_head head_tree pipeline_tree
-  if ! out=$(fm_nm_run_checked "$wt" 15 axi status) || ! printf '%s\n' "$out" | grep -q '^run:'; then
+  out=$(fm_nm_run_checked "$wt" 15 axi status) || out=
+  out=$(fm_dod_nm_publication_status "$wt" "$out") || { printf '%s\n' "$out"; return 1; }
+  if ! printf '%s\n' "$out" | grep -q '^run:'; then
     printf '%s\n' "the no-mistakes run for this copy could not be read, so its fixes cannot be proven recovered"
     return 1
   fi
@@ -728,6 +750,7 @@ fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state
   if fm_dod_forge_head_is_named_head "$mode"; then
     if [ "$#" -lt 10 ] && [ -d "$wt" ] && command -v no-mistakes >/dev/null 2>&1; then
       out=$(fm_nm_run "$wt" 15 axi status)
+      out=$(fm_dod_nm_publication_status "$wt" "$out") || { printf '%s\n' "$out"; return 1; }
     fi
     fm_dod_nm_target_intact "$wt" "$out" || return 1
     if fm_pr_head_valid "$forge_head"; then return 0; fi

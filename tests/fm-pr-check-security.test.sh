@@ -734,6 +734,49 @@ test_forge_head_cannot_bypass_remote_rewrite() {
   pass "a fresh forge head cannot authorize registration of a rewritten target"
 }
 
+test_registration_checks_selected_run() {
+  local dir entry url=https://github.com/o/r/pull/4
+  dir=$(make_case selected-rewrite)
+  write_task_meta "$dir"
+  git -C "$dir/wt" checkout -qb fm/task
+  cat > "$dir/fakebin/no-mistakes" <<'SH'
+#!/usr/bin/env bash
+head=$(git rev-parse HEAD)
+case "$*" in
+  axi)
+    printf 'count: 2 of 2 total\nruns[2]{id,branch,status,head,pr}:\n  OTHER,fm/other,completed,%s,""\n  TASK,fm/task,handed_off,%s,""\n' "$head" "$head"
+    exit 0 ;;
+  'axi status')
+    printf 'run:\n  id: OTHER\n  branch: fm/other\n  status: completed\noutcome: passed\n'
+    [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" = OTHER ] || exit 0 ;;
+  'axi status --run TASK')
+    printf 'run:\n  id: TASK\n  branch: fm/task\n  status: handed_off\noutcome: handed-off\n'
+    [ "${FM_TEST_NM_REWRITTEN_RUN:-TASK}" = TASK ] || exit 0 ;;
+  *) exit 2 ;;
+esac
+printf 'branch_sync:\n  state: remote_rewritten\n  next_action:\n    code: recover_remote_rewritten\n'
+SH
+  for entry in run_check_entry run_merge_entry; do
+    if "$entry" "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr"; then
+      fail "$entry accepted a rewritten task branch behind a foreign default run"
+    fi
+    assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "$entry must report the task's rewrite"
+    ! grep -q '^pr=' "$dir/home/state/task-a.meta" || fail "$entry recorded the rewritten PR"
+    [ ! -e "$dir/home/state/task-a.check.sh" ] || fail "$entry armed a poll for the rewritten PR"
+  done
+  ! grep -q '^pr merge ' "$dir/gh.log" || fail "a rewritten target reached the merge command"
+  FM_TEST_GH_HEAD=unavailable run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    && fail "a reachable commit bypassed the selected run's rewrite"
+  assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "reachable head refusal lost the rewrite"
+  FM_TEST_NM_REWRITTEN_RUN=OTHER run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    || fail "a different branch's rewrite blocked the synchronized task: $(cat "$dir/stderr")"
+  fm_pr_poll_artifacts_valid "$dir/home/state" task-a "$POLL" || fail "the synchronized task was not armed"
+  FM_TEST_GH_HEAD=unavailable run_check_entry "$dir" task-a "$url" > "$dir/stdout" 2> "$dir/stderr" \
+    && fail "a recorded PR bypassed the selected run's rewrite"
+  assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "recorded PR refusal lost the rewrite"
+  pass "registration and merge inspect the task run even when another branch is the default"
+}
+
 test_valid_recording_and_merge_derivation() {
   local dir expected sidecar count rc
   dir=$(make_case valid-recording)
@@ -2876,6 +2919,7 @@ test_draft_pull_request_is_not_armed
 test_non_delivery_record_refuses_a_pr_watch
 test_unpushed_named_head_refuses_registration
 test_forge_head_cannot_bypass_remote_rewrite
+test_registration_checks_selected_run
 test_direct_pr_unpushed_commit_refuses_registration
 test_valid_recording_and_merge_derivation
 test_rejected_metacharacter_bytes_are_inert

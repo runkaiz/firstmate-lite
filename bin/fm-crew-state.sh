@@ -667,15 +667,6 @@ nm_reclassify_failed_run_as_held_green() {
   return 0
 }
 
-# Detail for a run that ended on green checks with its PR still open
-# (checks_passed or handed_off). The run's own PR URL keeps the reading
-# actionable when the worker never reported it and no pr= was recorded.
-released_green_detail() {  # <disposition>
-  local pr_url
-  pr_url=$(strip_quotes "$(nm_field pr)")
-  printf 'checks green: PR %s%s' "$1" "${pr_url:+: $pr_url}"
-}
-
 # 0 when an explicit probe proves the shared daemon down: `no-mistakes daemon
 # status` is the canonical down-probe (the same one fm-brief.sh hands crews
 # before a blocked append).
@@ -868,22 +859,9 @@ if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/n
         ;;
       selected\|*)
         IFS='|' read -r _ selected_id selected_status candidate_ids <<< "$run_choice"
-        RUN_OUT=$(fm_nm_run_checked "$WT" "$NM_TIMEOUT" axi status --run "$selected_id") \
-          || emit unknown run-step "selected run unreadable; run ids: $candidate_ids"
+        RUN_OUT=$(fm_nm_selected_run_detail "$WT" "$NM_TIMEOUT" "$CREW_BRANCH" "$selected_id" "$selected_status") \
+          || emit unknown run-step "$RUN_OUT; run ids: $candidate_ids"
         if fm_nm_remote_rewritten "$RUN_OUT"; then NM_BRANCH_STATUS=$RUN_OUT; fi
-        if [ "$(strip_quotes "$(nm_field id)")" != "$selected_id" ] \
-          || [ "$(strip_quotes "$(nm_field branch)")" != "$CREW_BRANCH" ]; then
-          emit unknown run-step "selected run unavailable or mismatched; run ids: $candidate_ids"
-        fi
-        case "$(strip_quotes "$(nm_field status)")" in
-          pending|running|fixing|ci|awaiting_approval|fix_review) ;;
-          completed|failed|cancelled|checks_passed|handed_off) ;;
-          *) emit unknown run-step "selected run status unverified; run ids: $candidate_ids" ;;
-        esac
-        if fm_nm_run_is_active "$RUN_OUT"; then current_class=live; else current_class=terminal; fi
-        if [ "$(fm_nm_run_status_class "$selected_status")" != "$current_class" ]; then
-          emit unknown run-step "selected run status disagrees with inventory; run ids: $candidate_ids"
-        fi
         if nm_run_head_matches_worktree || fm_nm_run_is_pipeline_owned_active "$RUN_OUT" \
           || { fm_nm_run_is_executing "$RUN_OUT" && ! nm_daemon_answered_down; }; then
           HAVE_RUN=1
@@ -1049,8 +1027,8 @@ if [ "$HAVE_RUN" = 1 ]; then
       case "$outcome" in
         passed|passed-with-override) RUN_STATE="done"; RUN_DETAIL=$(passed_pr_detail) ;;
         passed-with-skips) RUN_STATE="done"; RUN_DETAIL="$(passed_pr_detail) (publication/CI verification skipped)" ;;
-        checks-passed) RUN_STATE="done"; RUN_DETAIL=$(released_green_detail "ready for review") ;;
-        handed-off) RUN_STATE="done"; RUN_DETAIL=$(released_green_detail "handed off for review") ;;
+        checks-passed) RUN_STATE="done"; RUN_DETAIL="checks green: PR ready for review" ;;
+        handed-off) RUN_STATE="done"; RUN_DETAIL="checks green: PR handed off for review" ;;
         failed)
           if nm_reclassify_failed_run_as_held_green; then :; else
             RUN_STATE=failed; RUN_DETAIL="run failed"
@@ -1084,8 +1062,8 @@ if [ "$HAVE_RUN" = 1 ]; then
         ci)             RUN_STATE=working; RUN_DETAIL="ci running" ;;
         running|fixing) RUN_STATE=working; RUN_DETAIL="validating ($status)" ;;
         completed)      RUN_STATE="done"; RUN_DETAIL="run completed" ;;
-        checks_passed)  RUN_STATE="done"; RUN_DETAIL=$(released_green_detail "ready for review") ;;
-        handed_off)     RUN_STATE="done"; RUN_DETAIL=$(released_green_detail "handed off for review") ;;
+        checks_passed)  RUN_STATE="done"; RUN_DETAIL="checks green: PR ready for review" ;;
+        handed_off)     RUN_STATE="done"; RUN_DETAIL="checks green: PR handed off for review" ;;
         failed)
           if nm_reclassify_failed_run_as_held_green; then :; else
             RUN_STATE=failed; RUN_DETAIL="run failed"

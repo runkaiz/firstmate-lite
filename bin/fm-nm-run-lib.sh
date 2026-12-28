@@ -311,6 +311,30 @@ PY
   esac
 }
 
+fm_nm_selected_run_detail() {
+  local wt=$1 timeout_secs=$2 branch=$3 id=$4 status=$5 out current_class
+  if ! out=$(fm_nm_run_checked "$wt" "$timeout_secs" axi status --run "$id"); then
+    printf 'selected run unreadable\n'
+    return 1
+  fi
+  if [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" id)")" != "$id" ] \
+    || [ "$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")" != "$branch" ]; then
+    printf 'selected run unavailable or mismatched\n'
+    return 1
+  fi
+  case "$(fm_nm_strip_quotes "$(fm_nm_field "$out" status)")" in
+    pending|running|fixing|ci|awaiting_approval|fix_review) ;;
+    completed|failed|cancelled|checks_passed|handed_off) ;;
+    *) printf 'selected run status unverified\n'; return 1 ;;
+  esac
+  if fm_nm_run_is_active "$out"; then current_class=live; else current_class=terminal; fi
+  if [ "$(fm_nm_run_status_class "$status")" != "$current_class" ]; then
+    printf 'selected run status disagrees with inventory\n'
+    return 1
+  fi
+  printf '%s\n' "$out"
+}
+
 # branch_sync.state from captured `axi status` TOON $1: the scalar directly
 # under the top-level `branch_sync:` block. The first `state:` inside the
 # block is the direct child (the nested local/pipeline/target/remote
