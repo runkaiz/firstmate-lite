@@ -55,7 +55,10 @@ fm_sup_task_parked() {
     case "$(fm_nm_strip_quotes "$(fm_nm_field "$overview" repo)")" in /*) ;; *) return 1 ;; esac
     run=$(fm_nm_select_run "$branch" "$overview" "$worktree" 1 require-inactive) || return 1
     case "$run" in
-      absent|selected\|*\|completed\|*|selected\|*\|failed\|*|selected\|*\|cancelled\|*) ;;
+      absent) ;;
+      selected\|*)
+        run=${run#selected|*|}
+        [ "$(fm_nm_run_status_class "${run%%|*}")" = terminal ] || return 1 ;;
       *) return 1 ;;
     esac
   fi

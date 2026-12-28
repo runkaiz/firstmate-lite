@@ -168,7 +168,7 @@ test_predicate_task_pr_poll_is_not_a_custom_check() {
 
 test_predicate_retained_held_tasks() (
   command -v jq >/dev/null 2>&1 || { printf 'skip: jq not found\n'; return; }
-  local home="$TMP_ROOT/retained" state out status mode_record
+  local home="$TMP_ROOT/retained" state out status mode_record run_status
   state="$home/state"
   mkdir -p "$state" "$home/data" "$home/config" "$home/tools"
   git init -q -b main "$home"
@@ -240,6 +240,18 @@ SH
   if fm_supervision_needed "$state"; then
     fail "a terminal pipeline kept a stopped, held task active"
   fi
+  # no-mistakes v1.108.0 terminal statuses end the pipeline the same way; an
+  # unrecognized word still keeps the task supervised.
+  cp "$home/run-overview" "$home/completed-overview"
+  for run_status in failed cancelled checks_passed handed_off; do
+    sed "s/,completed,/,$run_status,/" "$home/completed-overview" > "$home/run-overview"
+    if fm_supervision_needed "$state"; then
+      fail "a $run_status pipeline kept a stopped, held task active"
+    fi
+  done
+  sed 's/,completed,/,mystery_state,/' "$home/completed-overview" > "$home/run-overview"
+  fm_supervision_needed "$state" || fail "an unrecognized run status discontinued supervision"
+  rm "$home/completed-overview"
   {
     printf 'repo: %s\ncurrent_branch: main\ncount: 2 of 2 total\n' "$home"
     printf 'runs[2]{id,branch,status,head,pr}:\n  terminal,main,completed,123abcd,""\n'

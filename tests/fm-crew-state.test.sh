@@ -129,7 +129,14 @@ case "${1:-}" in
     [ -z "${FM_FAKE_DAEMON_PROBE_LOG:-}" ] || printf 'probe\n' >> "$FM_FAKE_DAEMON_PROBE_LOG"
     [ "${FM_FAKE_DAEMON_TIMEOUT:-0}" = 1 ] && exit 124
     [ "${FM_FAKE_DAEMON_DOWN:-0}" = 1 ] && exit 1
-    printf '%s\n' 'daemon running (pid 4242)'
+    # FM_FAKE_DAEMON_STOPPED: a cleanly stopped daemon answers, exits 0, and
+    # says so only in its text (no-mistakes v1.84.0 through v1.108.0).
+    # FM_FAKE_DAEMON_STOPPED=silent answers 0 with no text at all.
+    case "${FM_FAKE_DAEMON_STOPPED:-0}" in
+      1) printf '%s\n' '  ○ daemon not running'; exit 0 ;;
+      silent) exit 0 ;;
+    esac
+    printf '%s\n' '  ● daemon running (pid 4242)'
     exit 0 ;;
 esac
 exit 0
@@ -329,6 +336,7 @@ reset_fakes() {
   FM_FAKE_CI_LOGS=""
   FM_FAKE_DAEMON_DOWN=0
   FM_FAKE_DAEMON_TIMEOUT=0
+  FM_FAKE_DAEMON_STOPPED=0
   FM_FAKE_DAEMON_PROBE_LOG=
   FM_FAKE_PR_STATE=MERGED
   FM_FAKE_PR_MERGED=true
@@ -350,7 +358,7 @@ reset_fakes() {
   unset FM_FAKE_PR_47_STATE FM_FAKE_PR_47_MERGED FM_FAKE_PR_48_STATE FM_FAKE_PR_48_MERGED
   export FM_FAKE_AXI_STATUS FM_FAKE_AXI_STATUS_RUN FM_FAKE_RUNS_LIST FM_FAKE_BUSY FM_FAKE_BUSY_TEXT
   export FM_FAKE_HERDR_BUSY FM_FAKE_HERDR_MISSING FM_FAKE_HERDR_READ_FAIL FM_FAKE_HERDR_HUSK FM_FAKE_HERDR_AGENT_STATUS FM_FAKE_HERDR_PROCESS FM_FAKE_HERDR_SHELL_PID FM_FAKE_CI_LOGS
-  export FM_FAKE_DAEMON_DOWN FM_FAKE_DAEMON_TIMEOUT FM_FAKE_DAEMON_PROBE_LOG FM_FAKE_AXI_HOME
+  export FM_FAKE_DAEMON_DOWN FM_FAKE_DAEMON_TIMEOUT FM_FAKE_DAEMON_STOPPED FM_FAKE_DAEMON_PROBE_LOG FM_FAKE_AXI_HOME
   export FM_FAKE_AXI_HOME_ERROR FM_FAKE_AXI_STATUS_RUN_ERROR FM_FAKE_AXI_STATUS_ERROR
   export FM_FAKE_PR_STATE FM_FAKE_PR_MERGED FM_FAKE_PR_READ_FAIL FM_FAKE_PR_READ_LOG FM_FAKE_PR_STATE_AXI
   export FM_FAKE_GLAB_STATE FM_FAKE_GLAB_READ_FAIL FM_FAKE_GLAB_READ_LOG
@@ -642,6 +650,22 @@ run:
   pr: "$2"
   findings: none
 outcome: passed
+EOF
+}
+
+# A run that ended on green checks with its PR still open, as no-mistakes
+# v1.108.0 renders it: `checks_passed`/`checks-passed` under the opt-in
+# ci.release_after_checks_pass, `handed_off`/`handed-off` after `axi handoff`.
+run_released_green() {  # <branch> <status> <outcome>
+  cat <<EOF
+run:
+  id: "01RUN"
+  branch: $1
+  status: $2
+  head: "${FM_FAKE_RUN_HEAD:-abc1234}"
+  pr: "https://github.com/o/r/pull/1"
+  findings: none
+outcome: $3
 EOF
 }
 
@@ -1925,6 +1949,107 @@ EOF
 # went down after that answer (a flapping daemon under incident load) - the
 # two calls are separate socket connections. With the daemon up, the same
 # record keeps its failure verdict.
+# no-mistakes v1.108.0 ends a run as checks_passed (opt-in release at the
+# checks verdict) or handed_off (`axi handoff`): green checks, PR still open.
+# Every attribution route must read both as a PR ready for review.
+test_released_green_runs_read_done_on_every_route() {
+  local status outcome phrase route d out id
+  for status in checks_passed handed_off; do
+    case "$status" in
+      checks_passed) outcome=checks-passed; phrase="checks green: PR ready for review" ;;
+      handed_off) outcome=handed-off; phrase="checks green: PR handed off for review" ;;
+    esac
+    for route in outcome status-only selected coarse; do
+      reset_fakes
+      id="rel-${status%%_*}-$route"
+      d=$(new_case "$id")
+      make_repo_on_branch "$d/wt" "fm/$id"
+      make_fakebin "$d" >/dev/null
+      fm_write_meta "$d/state/$id.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
+      FM_FAKE_AXI_STATUS="$(run_released_green "fm/$id" "$status" "$outcome")"
+      case "$route" in
+        status-only) FM_FAKE_AXI_STATUS=$(printf '%s\n' "$FM_FAKE_AXI_STATUS" | sed '/^outcome:/d') ;;
+        selected)
+          FM_FAKE_AXI_STATUS_RUN=$FM_FAKE_AXI_STATUS
+          FM_FAKE_AXI_HOME="count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  01RUN,fm/$id,$status,$FM_FAKE_RUN_HEAD,\"https://github.com/o/r/pull/1\""
+          ;;
+        coarse)
+          FM_FAKE_AXI_STATUS="$(run_running fm/another)"
+          FM_FAKE_RUNS_LIST="  $status  fm/$id $FM_FAKE_RUN_HEAD  2026-12-27 17:00"
+          ;;
+      esac
+      out=$(run_crew_state "$d" "$id")
+      assert_contains "$out" "state: done" "$status via $route -> done"
+      assert_contains "$out" "source: run-step" "$status via $route -> run-step source"
+      assert_contains "$out" "$phrase" "$status via $route names the green open PR"
+      assert_not_contains "$out" "merged" "$status via $route must not claim a merge the run never observed"
+      assert_not_contains "$out" "run active" "$status via $route must not read as in flight"
+      case "$route" in
+        coarse) ;;
+        *) assert_contains "$out" "$phrase: https://github.com/o/r/pull/1" "$status via $route carries the run's PR URL" ;;
+      esac
+    done
+  done
+  pass "checks_passed and handed_off runs read done with the PR ready for review on every route"
+}
+
+# The new terminal words widen only the passing side: a failed or cancelled
+# run on the same routes keeps its verdict.
+test_released_green_words_do_not_pass_a_failed_or_cancelled_run() {
+  reset_fakes
+  local d out; d=$(new_case rel-not-failed)
+  make_repo_on_branch "$d/wt" fm/rel-not-failed
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/rel-not-failed.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
+  FM_FAKE_AXI_STATUS="$(run_released_green fm/rel-not-failed failed failed)"
+  FM_FAKE_AXI_STATUS_RUN=$FM_FAKE_AXI_STATUS
+  FM_FAKE_AXI_HOME="count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  01RUN,fm/rel-not-failed,failed,$FM_FAKE_RUN_HEAD,\"\""
+  out=$(run_crew_state "$d" rel-not-failed)
+  assert_contains "$out" "state: failed" "a failed run stays failed"
+  assert_not_contains "$out" "checks green" "a failed run never reads as green"
+  # An inventory row that says the run released green while the run itself
+  # reports failed is a contradiction, not a pass.
+  FM_FAKE_AXI_HOME="count: 1 of 1 total
+runs[1]{id,branch,status,head,pr}:
+  01RUN,fm/rel-not-failed,running,$FM_FAKE_RUN_HEAD,\"\""
+  FM_FAKE_AXI_STATUS_RUN="$(run_released_green fm/rel-not-failed checks_passed checks-passed)"
+  out=$(run_crew_state "$d" rel-not-failed)
+  assert_contains "$out" "state: unknown" "a live inventory row against a terminal run reads unknown"
+  assert_contains "$out" "selected run status disagrees with inventory" "the disagreement is named"
+  pass "the new terminal statuses never turn a failed, cancelled, or contradictory run green"
+}
+
+# `no-mistakes daemon status` exits 0 for a cleanly stopped daemon and says
+# "daemon not running" only in its text, so the exit code alone cannot answer
+# `up`.
+test_cleanly_stopped_daemon_reads_down() {
+  local answer d short out
+  for answer in 1 silent; do
+    reset_fakes
+    d=$(new_case "daemon-stopped-$answer")
+    make_repo_on_branch "$d/wt" fm/feat-stopped
+    short=$(git -C "$d/wt" rev-parse --short=7 HEAD)
+    make_fakebin "$d" >/dev/null
+    fm_write_meta "$d/state/feat-stopped.meta" "window=default:w1:p2" "backend=herdr" "worktree=$d/wt" "kind=ship"
+    FM_FAKE_AXI_STATUS="$(run_running fm/other-crew)"
+    FM_FAKE_RUNS_LIST="  failed     fm/feat-stopped ${short}  2026-09-05 21:00"
+    FM_FAKE_DAEMON_STOPPED=$answer
+    out=$(run_crew_state "$d" feat-stopped)
+    assert_contains "$out" "state: unknown" "exit 0 without a running answer ($answer) -> daemon down"
+    assert_contains "$out" "no-mistakes daemon unreachable; last ledger record failed - unverified" \
+      "the stopped daemon ($answer) is named as the dead instrument"
+    assert_not_contains "$out" "state: failed" "a stopped daemon ($answer) never reads as work failure"
+    FM_FAKE_DAEMON_STOPPED=0
+    out=$(run_crew_state "$d" feat-stopped)
+    assert_contains "$out" "state: failed" "a daemon that says it is running keeps the failed verdict"
+  done
+  pass "a daemon that exits 0 without saying it is running reads down"
+}
+
 test_coarse_failed_ledger_with_daemon_down_reports_unknown() {
   reset_fakes
   local d short; d=$(new_case coarse-daemon-down-failed)
@@ -5331,6 +5456,9 @@ test_terminal_failed_ci_orphan_second_failed_step_stays_failed
 test_cross_branch_attribution_via_runs_list
 test_coarse_socket_refusal_reports_blocked
 test_coarse_failed_ledger_with_daemon_down_reports_unknown
+test_cleanly_stopped_daemon_reads_down
+test_released_green_runs_read_done_on_every_route
+test_released_green_words_do_not_pass_a_failed_or_cancelled_run
 test_cross_branch_attribution_picks_most_recent_row
 test_terminal_run_keeps_newer_failure_over_live_sibling
 test_runs_list_newer_failure_outranks_older_live_row

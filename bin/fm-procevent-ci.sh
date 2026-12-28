@@ -188,7 +188,7 @@ case "${1:-}" in
       if printf '%s\n' "$DRIVE" | grep -Eq '^[[:space:]]*(gate|outcome|error):'; then
         OUTCOME=$(fm_nm_strip_quotes "$(fm_nm_field "$DRIVE" outcome)")
         case "$OUTCOME" in
-          checks-passed|passed|passed-with-override)
+          checks-passed|handed-off|passed|passed-with-override)
             DRIVE_HEAD=$(fm_nm_strip_quotes "$(fm_nm_field "$DRIVE" head_sha)")
             if ! fm_pr_head_valid "$DRIVE_HEAD" \
               || [ "$(fm_nm_strip_quotes "$(fm_nm_field "$DRIVE" id)")" != "$RUN" ] \

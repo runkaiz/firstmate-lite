@@ -675,7 +675,7 @@ fm_dod_nm_custody_returned() {  # <worktree>
   fi
   outcome=$(fm_nm_strip_quotes "$(fm_nm_field "$out" outcome)")
   case "$outcome" in
-    passed|passed-with-skips|passed-with-override) ;;
+    passed|passed-with-skips|passed-with-override|checks-passed|handed-off) ;;
     *)
       printf '%s\n' "the no-mistakes run for this copy has outcome ${outcome:-(none)}, not a pass, so the published work is not validated"
       return 1 ;;
@@ -684,6 +684,9 @@ fm_dod_nm_custody_returned() {  # <worktree>
   case "$code" in
     recover_custody|continue_active_run)
       printf '%s\n' "the no-mistakes run still holds this copy's branch (next action $code), so its fixes are not recovered into the published work"
+      return 1 ;;
+    recover_remote_rewritten)
+      printf '%s\n' "the push target was rewritten outside the no-mistakes run (next action $code), so the published work is not proven to be the validated result"
       return 1 ;;
   esac
   pipeline_head=$(fm_nm_branch_sync_nested "$out" pipeline current_head)
