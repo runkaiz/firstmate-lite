@@ -719,6 +719,21 @@ test_direct_pr_unpushed_commit_refuses_registration() {
   pass "fm-pr-check refuses a direct-PR registration while a later commit is only in the copy"
 }
 
+test_forge_head_cannot_bypass_remote_rewrite() {
+  local dir
+  dir=$(make_case rewritten-forge-head)
+  write_task_meta "$dir"
+  git -C "$dir/wt" checkout -qb fm/task
+  FM_TEST_NM_NEXT_ACTION=recover_remote_rewritten FM_TEST_NM_SYNC_STATE=remote_rewritten \
+    FM_TEST_GH_HEAD=0123456789abcdef0123456789abcdef01234567 \
+    run_check_entry "$dir" task-a https://github.com/o/r/pull/4 > "$dir/stdout" 2> "$dir/stderr" \
+    && fail "a fresh forge head bypassed rewrite recovery"
+  assert_contains "$(cat "$dir/stderr")" recover_remote_rewritten "PR registration must identify the rewrite"
+  ! grep -q '^pr=' "$dir/home/state/task-a.meta" || fail "rewritten PR was recorded"
+  [ ! -e "$dir/home/state/task-a.check.sh" ] || fail "rewritten PR armed a poll"
+  pass "a fresh forge head cannot authorize registration of a rewritten target"
+}
+
 test_valid_recording_and_merge_derivation() {
   local dir expected sidecar count rc
   dir=$(make_case valid-recording)
@@ -2860,6 +2875,7 @@ test_invalid_entrypoints_have_zero_side_effects
 test_draft_pull_request_is_not_armed
 test_non_delivery_record_refuses_a_pr_watch
 test_unpushed_named_head_refuses_registration
+test_forge_head_cannot_bypass_remote_rewrite
 test_direct_pr_unpushed_commit_refuses_registration
 test_valid_recording_and_merge_derivation
 test_rejected_metacharacter_bytes_are_inert

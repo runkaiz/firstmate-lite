@@ -349,6 +349,10 @@ fm_nm_branch_sync_nested() {  # <toon-output> <sub-block> <key>
   fm_nm_strip_quotes "$s"
 }
 
+fm_nm_remote_rewritten() {
+  [ "$(fm_nm_branch_sync_nested "$1" next_action code)" = recover_remote_rewritten ]
+}
+
 # 0 if the run in captured `axi status` TOON $1 is still in flight: no
 # terminal outcome and no terminal status.
 fm_nm_run_is_active() {  # <toon-output>

@@ -46,6 +46,7 @@ snapshot() {
   fm_pr_head_valid "$(field head_sha)"
 }
 ci_only() {
+  fm_nm_remote_rewritten "$SNAPSHOT" && return 1
   fm_nm_run_is_executing "$SNAPSHOT" || return 1
   [ "$(field status)" != fixing ] || return 1
   # Read the declared table, not free text or a log's historical green marker.
@@ -168,6 +169,7 @@ case "${1:-}" in
     trap 'exit 143' TERM
     while :; do
       if ! snapshot; then result monitor-error 'bound run/branch/PR unavailable or changed'; break; fi
+      if fm_nm_remote_rewritten "$SNAPSHOT"; then result head-changed; break; fi
       if ! fm_nm_run_is_executing "$SNAPSHOT"; then result action; break; fi
       rc=0
       # AXI writes its structured response to stdout and progress to stderr.
@@ -175,6 +177,8 @@ case "${1:-}" in
       # A gate, failure, revalidation, or unreadable daemon must reach the
       # original driver. Never respond, restart, or turn a CLI error into green.
       if ! snapshot; then drive_monitor_error; break; fi
+      if fm_nm_remote_rewritten "$SNAPSHOT"; then result head-changed; break; fi
+      if fm_nm_remote_rewritten "$DRIVE"; then result head-changed "$DRIVE"; break; fi
       # v1.84.0 (4822244), emitAxiWaitElapsed/emitError: an elapsed
       # supported hold is error:<message>, exit 1, not a run-shaped success.
       # Match only our exact requested bound; all other errors stay visible.

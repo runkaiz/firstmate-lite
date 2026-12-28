@@ -215,6 +215,7 @@ SEP=' · '
 
 # Emit the one canonical line and exit 0. Detail is optional.
 emit() {  # <state> <source> [detail]
+  local reason
   case "$1:$2:${TASK_BACKEND:-}" in
     done:status-log:herdr|done:run-step:herdr)
       if [ -n "$BACKEND_TARGET" ]; then
@@ -224,6 +225,12 @@ emit() {  # <state> <source> [detail]
               set -- "done" landed "finished, landed on $LANDED_ON; awaiting cleanup"
             fi ;;
         esac
+      fi ;;
+  esac
+  case "$1:$2" in
+    done:run-step|done:landed)
+      if fm_dod_forge_head_is_named_head "$(meta_value mode)" && ! reason=$(fm_dod_nm_target_intact "$WT" "$NM_BRANCH_STATUS"); then
+        set -- blocked run-step "$reason${SELECTED_RUN_ID:+${SEP}run: $SELECTED_RUN_ID}"
       fi ;;
   esac
   local line="state: $1${SEP}source: $2"
@@ -266,7 +273,7 @@ fi
 # not treated as finished-and-safe.
 emit_ship_status_done() {  # [extra-detail]
   local extra=${1:-} reason
-  if reason=$(fm_dod_accept_ship_done "$KIND" "$(meta_value mode)" "$WT" "$(meta_value project)" "$LOG_LINE" "$STATE" "$ID" "$META"); then
+  if reason=$(fm_dod_accept_ship_done "$KIND" "$(meta_value mode)" "$WT" "$(meta_value project)" "$LOG_LINE" "$STATE" "$ID" "$META" "" "$NM_BRANCH_STATUS"); then
     emit "done" status-log "$(status_line_note "$LOG_LINE")${extra:+${SEP}$extra}"
   fi
   emit blocked status-log "$reason"
@@ -697,8 +704,8 @@ nm_daemon_answered_down() {
 }
 
 # ONE bounded `daemon status` call per crew read, cached with the three answers
-# its two readers need to stay distinguishable: `up`, `unanswered` (the bounded
-# call's own 124), and `down`. Collapsing `up` and `unanswered` into a single
+# its two readers need to stay distinguishable: `up`, `unanswered`, and
+# `down`. Collapsing `up` and `unanswered` into a single
 # not-down bucket is what would force a second subprocess, and on a wedged
 # daemon each probe burns the full timeout inside the supervisor's per-crew
 # polling loop.
@@ -712,8 +719,9 @@ nm_daemon_probe() {
   case "$rc" in
     0)
       case "$out" in
-        *"daemon running"*) NM_DAEMON_ANSWER=up ;;
-        *)                  NM_DAEMON_ANSWER=down ;;
+        *"daemon not running"*) NM_DAEMON_ANSWER=down ;;
+        *"daemon running"*)     NM_DAEMON_ANSWER=up ;;
+        *)                      NM_DAEMON_ANSWER=unanswered ;;
       esac ;;
     124) NM_DAEMON_ANSWER=unanswered ;;
     *)   NM_DAEMON_ANSWER=down ;;
@@ -826,6 +834,7 @@ HAVE_RUN=0
 # word came back from the runs-list fallback, so the run-step block below skips
 # the TOON field parsing entirely for this crew.
 RUN_SOURCE=full
+NM_BRANCH_STATUS=""
 NM_DAEMON_ANSWER=""
 RUN_DEAD_DAEMON=""
 COARSE_STATUS=""
@@ -838,6 +847,7 @@ if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/n
     RUN_OUT=""
   fi
   if [ -n "$RUN_OUT" ]; then
+    NM_BRANCH_STATUS=$RUN_OUT
     # The overview includes run ids and creation order, which the plain runs
     # listing omits. Keep the primary empty-call bound above: a nonresponding
     # CLI is not retried. Older CLI surfaces without the table retain the
@@ -860,6 +870,7 @@ if [ "$KIND" = ship ] && [ -n "$CREW_BRANCH" ] && command -v no-mistakes >/dev/n
         IFS='|' read -r _ selected_id selected_status candidate_ids <<< "$run_choice"
         RUN_OUT=$(fm_nm_run_checked "$WT" "$NM_TIMEOUT" axi status --run "$selected_id") \
           || emit unknown run-step "selected run unreadable; run ids: $candidate_ids"
+        if fm_nm_remote_rewritten "$RUN_OUT"; then NM_BRANCH_STATUS=$RUN_OUT; fi
         if [ "$(strip_quotes "$(nm_field id)")" != "$selected_id" ] \
           || [ "$(strip_quotes "$(nm_field branch)")" != "$CREW_BRANCH" ]; then
           emit unknown run-step "selected run unavailable or mismatched; run ids: $candidate_ids"

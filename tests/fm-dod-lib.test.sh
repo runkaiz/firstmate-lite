@@ -11,6 +11,9 @@ set -u
 
 TMP_ROOT=$(fm_test_tmproot fm-dod-lib)
 fm_git_identity fmtest fmtest@example.invalid
+fakebin=$(fm_fakebin "$TMP_ROOT")
+fm_fake_exit0 "$fakebin" no-mistakes
+PATH="$fakebin:$PATH"
 
 accept_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta>]
   fm_dod_accept_ship_done "$@"
@@ -674,9 +677,38 @@ test_remote_rewrite_recovery_is_refused() {
   pass "a push target rewritten outside the run refuses even when this copy carries the run's tree"
 }
 
+test_rewritten_target_blocks_published_done() {
+  local state meta reason proof mode line='done: PR https://github.com/o/r/pull/1 checks green'
+  custody_case rewritten-done
+  state="$TMP_ROOT/rewritten-state"
+  mkdir -p "$state"
+  meta="$state/task.meta"
+  local PATH=$CUSTODY_PATH
+  local -x FM_TEST_NM_STATUS=handed_off FM_TEST_NM_OUTCOME=handed-off
+  for proof in recorded reachable; do
+    if [ "$proof" = recorded ]; then
+      printf 'pr=https://github.com/o/r/pull/1\npr_head=%s\n' "$(git -C "$CUSTODY_WT" rev-parse HEAD)" > "$meta"
+    else
+      rm "$meta"
+      git -C "$CUSTODY_WT" update-ref refs/remotes/origin/task HEAD
+    fi
+    for mode in no-mistakes ''; do
+      accept_done ship "$mode" "$CUSTODY_WT" "" "$line" "$state" task "$meta" \
+        || fail "a synchronized handed-off run with a $proof head was refused"
+      if reason=$(FM_TEST_NM_NEXT_ACTION=recover_remote_rewritten FM_TEST_NM_SYNC_STATE=remote_rewritten \
+        accept_done ship "$mode" "$CUSTODY_WT" "" "$line" "$state" task "$meta"); then
+        fail "a $proof head bypassed remote rewrite recovery"
+      fi
+      assert_contains "$reason" recover_remote_rewritten "the $proof refusal must name the recovery action"
+    done
+  done
+  pass "neither a recorded PR nor a reachable commit validates a rewritten push target"
+}
+
 test_pipeline_recovery_is_runtime_neutral
 test_wait_and_drive_text_match_the_runtime
 test_released_green_runs_count_as_a_pass
 test_remote_rewrite_recovery_is_refused
+test_rewritten_target_blocks_published_done
 
 echo "all fm-dod-lib tests passed"

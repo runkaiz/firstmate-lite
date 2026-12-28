@@ -665,7 +665,18 @@ fm_dod_recorded_pr_on_forge() {  # <state> <id> <meta> <mode> <url>
         "$FM_PR_PROVIDER" "$FM_PR_HOST" "$FM_PR_PATH" "$FM_PR_NUMBER" )
 }
 
-
+fm_dod_nm_target_intact() {
+  local wt=$1 out=$2 branch current
+  fm_nm_remote_rewritten "$out" || return 0
+  branch=$(fm_nm_branch_sync_nested "$out" local branch)
+  [ -n "$branch" ] || branch=$(fm_nm_strip_quotes "$(fm_nm_field "$out" branch)")
+  if [ -n "$branch" ] && current=$(git -C "$wt" symbolic-ref --quiet --short HEAD 2>/dev/null) \
+    && [ "$branch" != "$current" ]; then
+    return 0
+  fi
+  printf '%s\n' "the push target was rewritten outside the no-mistakes run (next action recover_remote_rewritten), so the published work is not proven to be the validated result"
+  return 1
+}
 
 fm_dod_nm_custody_returned() {  # <worktree>
   local wt=$1 out outcome code pipeline_head head_tree pipeline_tree
@@ -673,6 +684,7 @@ fm_dod_nm_custody_returned() {  # <worktree>
     printf '%s\n' "the no-mistakes run for this copy could not be read, so its fixes cannot be proven recovered"
     return 1
   fi
+  fm_dod_nm_target_intact "$wt" "$out" || return 1
   outcome=$(fm_nm_strip_quotes "$(fm_nm_field "$out" outcome)")
   case "$outcome" in
     passed|passed-with-skips|passed-with-override|checks-passed|handed-off) ;;
@@ -684,9 +696,6 @@ fm_dod_nm_custody_returned() {  # <worktree>
   case "$code" in
     recover_custody|continue_active_run)
       printf '%s\n' "the no-mistakes run still holds this copy's branch (next action $code), so its fixes are not recovered into the published work"
-      return 1 ;;
-    recover_remote_rewritten)
-      printf '%s\n' "the push target was rewritten outside the no-mistakes run (next action $code), so the published work is not proven to be the validated result"
       return 1 ;;
   esac
   pipeline_head=$(fm_nm_branch_sync_nested "$out" pipeline current_head)
@@ -712,9 +721,17 @@ fm_dod_named_head_reachable_outside_worktree() {  # <worktree> <project> <mode> 
   [ "$mode" = local-only ] && fm_dod_ref_contains "$project" refs/heads "$sha"
 }
 
-fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta>]
+fm_dod_accept_ship_done() {  # <kind> <mode> <worktree> <project> <line> [<state> <id> <meta> [<forge-head> [<axi-status>]]]
   local kind=$1 mode=$2 wt=$3 project=$4 line=$5 state=${6:-} id=${7:-} meta=${8:-} url sha
+  local forge_head=${9:-} out=${10:-}
   fm_dod_should_gate_ship_done "$kind" "$mode" "$line" || return 0
+  if fm_dod_forge_head_is_named_head "$mode"; then
+    if [ "$#" -lt 10 ] && [ -d "$wt" ] && command -v no-mistakes >/dev/null 2>&1; then
+      out=$(fm_nm_run "$wt" 15 axi status)
+    fi
+    fm_dod_nm_target_intact "$wt" "$out" || return 1
+    if fm_pr_head_valid "$forge_head"; then return 0; fi
+  fi
   if url=$(fm_dod_pr_url_from_done_note "$(status_line_note "$line")") \
     && fm_dod_recorded_pr_on_forge "$state" "$id" "$meta" "$mode" "$url"; then
     return 0

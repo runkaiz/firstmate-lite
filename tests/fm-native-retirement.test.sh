@@ -300,13 +300,14 @@ branch_sync:
 EOF
 }
 pipeline_teardown() { FM_TEST_PR_HEAD=$pr_head FM_TEST_SYNC_FILE="$CASE/sync" teardown "$@"; }
-for fault in no-binding other-submission other-push unmerged open-pr failed-run cancelled-run live-run; do
+for fault in no-binding other-submission other-push rewritten unmerged open-pr failed-run cancelled-run live-run; do
   write_sync "$submitted" "$pr_head" true merged
   rm_sync=0 state=MERGED
   case "$fault" in
     no-binding) rm_sync=1 ;;
     other-submission) write_sync "$BASE" "$pr_head" true merged ;;
     other-push) write_sync "$submitted" "$BASE" true merged ;;
+    rewritten) printf '  next_action:\n    code: recover_remote_rewritten\n' >> "$CASE/sync" ;;
     unmerged) write_sync "$submitted" "$pr_head" true open ;;
     open-pr) state=OPEN ;;
     failed-run) write_sync "$submitted" "$pr_head" true merged failed ;;

@@ -761,6 +761,7 @@ pipeline_submission_published() { # <merged-pr-head>
   current=$(git -C "$WT" rev-parse --verify HEAD 2>/dev/null) || return 1
   branch=$(git -C "$WT" symbolic-ref --quiet --short HEAD 2>/dev/null) || return 1
   out=$(fm_nm_run_checked "$WT" "$NM_TEARDOWN_TIMEOUT" axi sync --check) || return 1
+  fm_nm_remote_rewritten "$out" && return 1
   paths=$(printf '%s\n' "$out" | nm_toon_paths)
   case "$(printf '%s\n' "$paths" | sed -n 's/^branch_sync\.pipeline\.status=//p')" in
     completed|checks_passed|handed_off) ;;

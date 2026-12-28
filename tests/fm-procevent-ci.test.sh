@@ -64,6 +64,9 @@ if [ "$*" = 'axi status' ]; then
   case "$CI_SCENARIO" in
     released) printf 'outcome: checks-passed\n' ;;
     handed) printf 'outcome: handed-off\n' ;;
+    rewritten) printf 'branch_sync:\n  next_action:\n    code: recover_remote_rewritten\n' ;;
+    rewritten-after)
+      if [ "$count" -gt 0 ]; then printf 'branch_sync:\n  next_action:\n    code: recover_remote_rewritten\n'; fi ;;
   esac
   exit 0
 fi
@@ -96,6 +99,7 @@ if [ "$*" = 'axi run --wait 1s' ]; then
     skips) printf 'outcome: passed-with-skips\n' ;;
     # `axi handoff` ended the monitor under the attached drive (v1.108.0).
     handoff|stale-handoff) printf 'handed_off: true\noutcome: handed-off\n' ;;
+    rewritten-drive) printf 'outcome: handed-off\nbranch_sync:\n  next_action:\n    code: recover_remote_rewritten\n' ;;
     missing-required) printf 'gate: ci\nerror: required check has not reported\n' ;;
     *) printf 'outcome: checks-passed\n' ;;
   esac
@@ -183,7 +187,7 @@ out=$(poll)
 check 'wrong PR in structured stdout remains a monitoring error' contains "$out" 'ci_wait: monitor-error'
 check 'wrong structured PR is rejected before the forge head check' test ! -e "$LAB/forge-calls"
 
-for scenario in gate failed error near-elapsed stale-green skips revalidate other-run other-branch broken missing-required changed-head post-return-rebase; do
+for scenario in gate failed error near-elapsed stale-green skips revalidate other-run other-branch broken missing-required changed-head post-return-rebase rewritten rewritten-after rewritten-drive; do
   reset_counts; export CI_SCENARIO=$scenario CI_AFTER=1
   [ "$scenario" != revalidate ] || export CI_AFTER=3
   out=$(poll)
@@ -200,6 +204,9 @@ for scenario in gate failed error near-elapsed stale-green skips revalidate othe
     missing-required) check 'missing required checks remain visible through pipeline gate' contains "$out" "required check has not reported" ;;
     post-return-rebase) check 'matching new status and forge heads cannot launder an older drive green' contains "$out" 'ci_wait: head-changed' ;;
     changed-head) check 'pipeline head changes cannot inherit a prior forge head green' contains "$out" "ci_wait: head-changed" ;;
+    rewritten*)
+      check "$scenario prevents a green CI handoff" contains "$out" 'ci_wait: head-changed'
+      check "$scenario preserves the recovery action" contains "$out" 'recover_remote_rewritten' ;;
   esac
 done
 
