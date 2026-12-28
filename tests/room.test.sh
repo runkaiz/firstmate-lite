@@ -10,6 +10,8 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/fixtures.sh"
 # shellcheck source=tests/wake-helpers.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wake-helpers.sh"
+# shellcheck source=/dev/null
+. "$ROOT/bin/fm-pr-lib.sh"
 
 ROOM="$ROOT/bin/fm-room.sh"
 WATCH="$ROOT/bin/fm-watch.sh"
@@ -137,6 +139,46 @@ test_task_membership() {
   assert_contains "$OUT" "relaunched" "home readers retain access to the original board"
   assert_not_contains "$OUT" "replacement" "a reused task name cannot author a message"
   pass "membership follows the task record through relaunch and ends at retirement"
+}
+
+test_membership_preserves_pr_polls() {
+  local member state poll="$ROOT/bin/fm-pr-poll.sh" head=0123456789abcdef0123456789abcdef01234567
+  new_home pr-polls
+  state="$HOME_DIR/state"
+  printf 'room=r\n' >> "$state/bob.meta"
+  for member in alice bob; do
+    printf 'pr=https://github.com/example/%s/pull/17\n' "$member" >> "$state/$member.meta"
+    if [ "$member" = alice ]; then printf 'pr_head=%s\n' "$head" >> "$state/alice.meta"; fi
+    (fm_pr_poll_prepare "$state" "$member" github "https://github.com/example/$member/pull/17" \
+      github.com "example/$member" 17 "$poll" && fm_pr_poll_publish_prepared) \
+      || fail "could not register the initial PR poll for $member"
+  done
+
+  ok create r --members alice,bob
+  ok create r2 --members alice,bob
+  for member in alice bob; do
+    fm_pr_poll_artifacts_valid "$state" "$member" "$poll" || fail "enrollment invalidated $member's PR poll"
+    assert_equals "https://github.com/example/$member/pull/17" "$FM_PR_META_URL" "the PR reader must return the original PR"
+    assert_equals 1 "$(grep -Fxc room=r "$state/$member.meta")" "the task record must contain one membership per room"
+  done
+  assert_grep "pr_head=$head" "$state/alice.meta" "enrollment must preserve the registered head"
+  pass "room enrollment preserves active PR polls with and without a recorded head"
+}
+
+test_room_preserves_watcher_alarm() {
+  local alarm
+  new_home watcher-alarm
+  live_worker alice claude
+  ok create r --members alice,bob
+  ok post r --from bob --mention all --message question
+  assert_contains "$OUT" "rang: alice" "a watcher outage must not prevent peer delivery"
+  ok post r --from firstmate --mention alice --message followup
+  assert_contains "$OUT" "rang: alice" "firstmate's room mentions still ring during an outage"
+  alarm=$(in_room_env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-send.sh" alice continue 2>&1) \
+    || fail "ordinary guarded send failed: $alarm"
+  assert_contains "$alarm" "WATCHER DOWN - SUPERVISION IS OFF" "room sends must leave the full alarm for the supervisor"
+  assert_not_contains "$alarm" "full banner already printed" "discarded room warnings cannot count as an announcement"
+  pass "peer and firstmate room sends leave the first watcher alarm for ordinary supervision"
 }
 
 test_post_validation() {
@@ -492,6 +534,8 @@ test_gate_agent_cannot_write() {
 test_create_and_status
 test_rejects_bad_ids
 test_task_membership
+test_membership_preserves_pr_polls
+FM_SUPERVISION_MODEL=persistent FM_GUARD_READ_ONLY=0 test_room_preserves_watcher_alarm
 test_post_validation
 test_incremental_reads
 test_concurrent_posts

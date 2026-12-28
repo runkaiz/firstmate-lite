@@ -254,7 +254,7 @@ deliver() {
       not_live="$not_live${not_live:+,}$member"
       continue
     fi
-    if out=$(FM_HOME="$FM_HOME" FM_SEND_EXPECTED_ROOM="$ID" FM_SEND_PRINT_RING_RESULT=1 \
+    if out=$(FM_HOME="$FM_HOME" FM_GUARD_READ_ONLY=1 FM_SEND_EXPECTED_ROOM="$ID" FM_SEND_PRINT_RING_RESULT=1 \
       "$SCRIPT_DIR/fm-send.sh" "$member" "$(doorbell "$member")" 2>&1); then
       case "${out##*$'\n'}" in
         'ring-result: 0')
@@ -320,9 +320,10 @@ cmd_create() {
   for member in $ordered; do
     meta="$STATE/$member.meta"
     publish "$meta" awk -v entry="room=$ID" '
+      $0 == entry { next }
+      /^pr=/ && !added { print entry; added = 1 }
       { print }
-      $0 == entry { found = 1 }
-      END { if (!found) print entry }
+      END { if (!added) print entry }
     ' "$meta" || die "could not register room '$ID' for '$member'"
   done
   publish "$ROOM/meta" render_meta || die "could not write the record for room '$ID'"
