@@ -19,7 +19,8 @@
 # read    Prints messages after --since (default 0, everything), even after close.
 #         Like fm-queue.sh and data/, reads trust everyone sharing one FM_HOME.
 #         There are no per-caller access checks.
-# status  Prints open or closed, members, turns used, and the last message.
+# status  Prints open or closed, members, turns used, and the last message's
+#         number, author, and timestamp. Use read for message text.
 # close   Refuses later posts and keeps the board. Closing again is a no-op.
 #
 # FM_HOME must be explicit so a post cannot silently reach another home.

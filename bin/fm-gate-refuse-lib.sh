@@ -12,10 +12,10 @@
 # no-mistakes owns the authority-removal half (it neutralizes the project
 # instructions and stamps NO_MISTAKES_GATE into the gate agent's environment).
 # THIS is the firstmate capability boundary: an enforceable script check,
-# not a prose rule the neutralized agent would never read. It is sourced by the
-# four fleet-lifecycle entrypoints and by bin/fm-room.sh, whose posts steer
-# workers, and called before their fleet mutation, so
-# a gate agent that reaches for the real fleet is stopped cold.
+# not a prose rule the neutralized agent would never read.
+# The four fleet-lifecycle entrypoints check before mutating the fleet.
+# bin/fm-room.sh also checks before create, post, or close because room
+# mutations can change task metadata or wake workers and firstmate.
 #
 # Two independent gate-context signals, either of which triggers the check:
 #
@@ -69,8 +69,7 @@
 # neutral-execution-context and the HEAD-continuity guard. The dedicated
 # tests/fm-gate-refuse.test.sh strips the bypass so it still verifies real refusal.
 #
-# Sourced by the fleet lifecycle entrypoints, session-start hooks,
-# bin/fm-lab-home.sh, and the tests.
+# Session-start hooks, bin/fm-lab-home.sh, and tests also source this library.
 # No side effects on source. set -u / set -e safe. The refusal is a hard exit,
 # not a return, because an unpermitted gate call cannot safely mutate the fleet.
 

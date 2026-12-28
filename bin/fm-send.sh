@@ -18,8 +18,8 @@
 # FM_SEND_EXPECTED_ROOM requires the exact task to remain a live member at enqueue.
 # FM_SEND_PRINT_RING_RESULT=1 prints "ring-result: N" after an inbox send.
 # 0 confirmed, 1 pending draft, 2 submission failed, 3 worker exited, 4 already
-# read or handled, 5 typed but submission unconfirmed. The watcher retries 1
-# and 2. These results do not change exit status.
+# read or handled, 5 submission unconfirmed. These results do not change exit
+# status. The watcher bases retries on unread records, independent of this result.
 #
 # TYPED: leading slash invocations, a leading dollar sign for
 # Codex, and explicit backend endpoints reach the harness parser through its

@@ -361,12 +361,13 @@ fm_task_inbox_doorbell_line() {  # <record-path> [legacy]
 # Ring the doorbell, best-effort: one endpoint-liveness pre-check, one advisory
 # composer pre-check, then the backend's submit machinery with a minimal retry
 # budget.
-# Returns 0 rang, 1 skipped because the composer PROVENLY holds pending text
+# Returns 0 for a ring attempt, 1 skipped because the composer clearly holds text
 # other than our own doorbell (the watcher re-rings later), 2 the backend send
 # failed, 3 skipped because the endpoint is positively dead or missing (nothing
 # typed; recovery owns the record), 4 skipped because the record was read or
-# handled. No return value is delivery proof; the
-# worker's read receipt is independent of doorbell submission.
+# handled. On 0, callers that need submission confirmation must request the
+# optional verdict and check for `empty`. Submission alone cannot prove that
+# the worker opened the record. Its read receipt is independent.
 # The skip is deliberately narrow: only an exact `pending` verdict can defer,
 # because there our Enter could submit someone's real half-typed content.
 # `pending-unproven` and `unknown` still ring - the worst outcome is a garbled
