@@ -4,23 +4,23 @@
 # Usage:
 #   fm-room.sh create <room-id> --members <id1,id2,...> [--max-turns <N>] [--topic <text>]
 #   fm-room.sh post <room-id> --from <member-id|firstmate> [--mention <id1,id2|all>]
-#                   (--message <text> | --message-file <path>) [--no-deliver]
-#   fm-room.sh read <room-id> [--since <seq>] [--json]
+#                   (--message <text> | --message-file <path>)
+#   fm-room.sh read <room-id> [--since <seq>]
 #   fm-room.sh status <room-id>
 #   fm-room.sh close <room-id> [--reason <text>]
 #
-# create  Opens a room for the named task ids. --max-turns defaults to 20 and
-#         accepts 1 to 9999. A room id is never reused, even after close, so an
-#         old transcript is never overwritten.
-# post    Records one message, then rings each mentioned member through
-#         bin/fm-send.sh, which owns delivery on every harness. "all" means every
-#         member except --from. A member with no task record, or whose worker was
-#         deliberately stopped, is reported as not live and is not rung.
-#         --no-deliver records the message and its mentions without ringing.
-# read    Prints messages after --since (default 0, everything). --json prints
-#         one stored record per line instead of the readable form.
+# create  Opens a room for live tasks. Membership follows the task record across
+#         relaunches and ends on retirement, even if the task id is reused.
+#         --max-turns defaults to 20 and accepts 1 to 9999. Room ids are never reused.
+# post    Records one message, then rings mentioned members through bin/fm-send.sh
+#         on every harness. "all" means every member except --from. Missing,
+#         stopped or replaced tasks cannot post and are reported as not live
+#         when mentioned. Only a confirmed ring advances the next read position.
+# read    Prints messages after --since (default 0, everything), even after close.
+#         Like fm-queue.sh and data/, reads trust everyone sharing one FM_HOME.
+#         There are no per-caller access checks.
 # status  Prints open or closed, topic, members, turns used, and the last message.
-# close   Refuses later posts and keeps the transcript. Closing again is a no-op.
+# close   Refuses later posts and keeps the board. Closing again is a no-op.
 #
 # FM_HOME must be explicit so a post cannot silently reach another home.
 #
@@ -32,7 +32,8 @@
 # message never carries instructions or approval. The doorbell says so and holds
 # no message text; a member reads the board itself.
 #
-# Files, all but rung-<member> written under the room's own lock:
+# Files:
+#   state/<member>.meta               one room=<id> per membership, under the task lock
 #   state/rooms/<id>/meta             key=value room record, atomically replaced
 #   state/rooms/<id>/messages.jsonl   the messages, one JSON object per line:
 #                                     seq, at, from, mentions, text; each post
@@ -41,11 +42,10 @@
 #   state/rooms/<id>/rung-<member>    last message that member was rung for; its
 #                                     next doorbell reads from there
 #   state/rooms/<id>/cap-announced    present once the turn-cap wake is queued
-#   data/rooms/<id>/transcript.md     readable copy, regenerated from the records
 #
-# Exit status: 0 done; 1 refused, nothing recorded; 3 refused because the caller
-# is a no-mistakes gate agent; 4 the room, message, or close IS recorded but its
-# doorbell, turn-cap wake, or transcript failed, so do not repeat the command.
+# Exit status: 0 done (including a deferred ring or a member reported not live),
+# 1 refused, 3 refused for a no-mistakes gate agent, 4 message recorded but
+# a send failed, a worker exited, or the turn-cap wake failed. Do not repost.
 set -eu
 
 usage() {
@@ -84,14 +84,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # A doorbell repeats these paths to a worker in another directory.
 FM_HOME=$(cd "$FM_HOME" && pwd)
 [ -z "${FM_STATE_OVERRIDE:-}" ] || FM_STATE_OVERRIDE=$(absolute "$FM_STATE_OVERRIDE")
-[ -z "${FM_DATA_OVERRIDE:-}" ] || FM_DATA_OVERRIDE=$(absolute "$FM_DATA_OVERRIDE")
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
-DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 [ -d "$STATE" ] || die "state dir '$STATE' is missing"
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
 # shellcheck source=bin/fm-gate-refuse-lib.sh
 . "$SCRIPT_DIR/fm-gate-refuse-lib.sh"
+# shellcheck source=bin/fm-backend.sh
+. "$SCRIPT_DIR/fm-backend.sh"
 # shellcheck source=bin/fm-pr-lib.sh
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
@@ -110,7 +110,6 @@ ID=${1:-}
 valid_id "$ID" || die "invalid room id '$ID'"
 shift
 ROOM="$STATE/rooms/$ID"
-TRANSCRIPT="$DATA/rooms/$ID/transcript.md"
 STATUS=0
 
 # A turn count or sequence number. The width bound keeps arithmetic safe.
@@ -154,13 +153,16 @@ publish() {  # <path> <command...>
   return 1
 }
 
-lock_room() {
-  fm_lock_acquire_wait_max "$ROOM/.lock" 30 || die "room '$ID' is busy; nothing was recorded"
-  trap 'fm_lock_release "$ROOM/.lock"' EXIT
+LOCKS=()
+lock() {
+  fm_lock_acquire_wait_max "$1" 30 || die "$2 is busy; nothing was recorded"
+  LOCKS+=("$1")
+  trap unlock EXIT
 }
 
-unlock_room() {
-  fm_lock_release "$ROOM/.lock"
+unlock() {
+  local path
+  for path in "${LOCKS[@]}"; do fm_lock_release "$path"; done
   trap - EXIT
 }
 
@@ -196,18 +198,6 @@ render_messages() {  # <since>
 }
 
 # shellcheck disable=SC2329 # Invoked by name through publish.
-render_transcript() {
-  printf '# Room %s\n\n- Topic: %s\n- Members: %s\n- Created: %s\n- Turn cap: %s\n' \
-    "$ID" "${TOPIC:-none}" "$MEMBERS" "$CREATED_AT" "$MAX_TURNS" || return 1
-  [ -z "$CLOSED_AT" ] || printf -- '- Closed: %s - %s\n' "$CLOSED_AT" "${CLOSE_REASON:-no reason given}" || return 1
-  printf '\n' && render_messages 0
-}
-
-write_transcript() {
-  mkdir -p "${TRANSCRIPT%/*}" && publish "$TRANSCRIPT" render_transcript
-}
-
-# shellcheck disable=SC2329 # Invoked by name through publish.
 append_message() {
   cat "$ROOM/messages.jsonl" && printf '%s' "$TEXT" \
     | jq -cRs --argjson seq "$SEQ" --arg at "$(now)" --arg from "$FROM" --arg mentions "$MENTIONS" \
@@ -218,21 +208,14 @@ append_message() {
 announce_cap() {
   [ ! -e "$ROOM/cap-announced" ] || return 0
   fm_wake_append check "room-cap:$ID" \
-    "check: room-cap $ID - the discussion used all $MAX_TURNS turns; transcript $TRANSCRIPT" \
+    "check: room-cap $ID - the discussion used all $MAX_TURNS turns; fm-room.sh read $ID" \
     && : > "$ROOM/cap-announced"
-}
-
-# A task record without a deliberate-stop receipt. fm-send.sh owns the rest,
-# including a worker that crashed.
-is_live() {  # <member>
-  [ -f "$STATE/$1.meta" ] && ! grep -q '^worker_stopped=.' "$STATE/$1.meta"
 }
 
 doorbell() {  # <member>
   local run since reply_to=$FROM
   printf -v run 'FM_HOME=%q' "$FM_HOME"
   [ -z "${FM_STATE_OVERRIDE:-}" ] || printf -v run '%s FM_STATE_OVERRIDE=%q' "$run" "$FM_STATE_OVERRIDE"
-  [ -z "${FM_DATA_OVERRIDE:-}" ] || printf -v run '%s FM_DATA_OVERRIDE=%q' "$run" "$FM_DATA_OVERRIDE"
   printf -v run '%s %q' "$run" "$SCRIPT_DIR/fm-room.sh"
   since=$(cat "$ROOM/rung-$1" 2>/dev/null) || since=0
   is_count "$since" || since=0
@@ -253,16 +236,26 @@ doorbell() {  # <member>
 
 # Runs without the room lock: a doorbell can take seconds.
 deliver() {
-  local member out rung='' not_live='' failed=''
+  local member out rung='' not_live='' failed='' deferred='' exited='' skipped=''
   for member in ${MENTIONS//,/ }; do
-    if ! is_live "$member"; then
+    if ! fm_meta_room_eligible "$STATE/$member.meta" "$ID"; then
       not_live="$not_live${not_live:+,}$member"
       continue
     fi
-    if out=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-send.sh" "$member" "$(doorbell "$member")" 2>&1); then
-      rung="$rung${rung:+,}$member"
-      # Losing this only makes the member's next doorbell reread older messages.
-      publish "$ROOM/rung-$member" printf '%s\n' "$SEQ" || true
+    if out=$(FM_HOME="$FM_HOME" FM_SEND_EXPECTED_ROOM="$ID" FM_SEND_PRINT_RING_RESULT=1 \
+      "$SCRIPT_DIR/fm-send.sh" "$member" "$(doorbell "$member")" 2>&1); then
+      case "${out##*$'\n'}" in
+        'ring-result: 0')
+          rung="$rung${rung:+,}$member"
+          publish "$ROOM/rung-$member" printf '%s\n' "$SEQ" || true
+          ;;
+        'ring-result: 1' | 'ring-result: 2') deferred="$deferred${deferred:+,}$member" ;;
+        'ring-result: 3') exited="$exited${exited:+,}$member" ;;
+        'ring-result: 4') skipped="$skipped${skipped:+,}$member" ;;
+        *) failed="$failed${failed:+,}$member" ;;
+      esac
+    elif ! fm_meta_room_eligible "$STATE/$member.meta" "$ID"; then
+      not_live="$not_live${not_live:+,}$member"
     else
       failed="$failed${failed:+,}$member"
     fi
@@ -270,7 +263,10 @@ deliver() {
     printf '%s\n' "$out" | grep -E '^(error|fm-send): ' >&2 || true
   done
   [ -z "$rung" ] || echo "rang: $rung"
+  [ -z "$deferred" ] || echo "recorded but not rung yet, watcher will re-ring: $deferred"
+  [ -z "$skipped" ] || echo "recorded and already read or handled, not rung: $skipped"
   [ -z "$not_live" ] || echo "not live, not rung: $not_live"
+  [ -z "$exited" ] || recorded_but "message $SEQ is recorded in the inbox but the worker has exited: $exited"
   [ -z "$failed" ] || recorded_but "message $SEQ is recorded, but its doorbell failed for: $failed"
 }
 
@@ -279,6 +275,7 @@ need_value() {  # <remaining-arg-count> <flag>
 }
 
 cmd_create() {
+  local member meta ordered
   TOPIC='' MEMBERS='' MAX_TURNS=20 CLOSED_AT='' CLOSE_REASON=''
   while [ $# -gt 0 ]; do
     need_value $# "$1"
@@ -298,26 +295,35 @@ cmd_create() {
   MAX_TURNS=$((10#$MAX_TURNS))
   CREATED_AT=$(now)
 
-  mkdir -p "$ROOM"
-  lock_room
-  if [ -e "$ROOM/meta" ] || [ -e "$TRANSCRIPT" ]; then die "room '$ID' already exists; choose a new id"; fi
+  ordered=$(printf '%s\n' "$MEMBERS" | tr ',' '\n' | LC_ALL=C sort)
+  for member in $ordered; do
+    meta="$STATE/$member.meta"
+    lock "$(fm_meta_lock_path "$meta")" "task '$member'"
+    fm_meta_room_eligible "$meta" || die "member '$member' is not live"
+  done
+  mkdir -p "$STATE/rooms"
+  mkdir "$ROOM" 2>/dev/null || die "room '$ID' already exists or cannot be created; choose a new id"
   : > "$ROOM/messages.jsonl"
+  for member in $ordered; do
+    meta="$STATE/$member.meta"
+    publish "$meta" awk -v entry="room=$ID" '
+      { print }
+      $0 == entry { found = 1 }
+      END { if (!found) print entry }
+    ' "$meta" || die "could not register room '$ID' for '$member'"
+  done
   publish "$ROOM/meta" render_meta || die "could not write the record for room '$ID'"
-  write_transcript || recorded_but "room '$ID' is open, but its transcript is missing until the first post"
-  unlock_room
-  echo "created room $ID for $MEMBERS ($MAX_TURNS turns); transcript $TRANSCRIPT"
+  unlock
+  echo "created room $ID for $MEMBERS ($MAX_TURNS turns); fm-room.sh read $ID"
 }
 
 cmd_post() {
-  local requested='' text_set=0 deliver=1 member
+  local requested='' text_set=0 from_count=0 member
   FROM='' MENTIONS='' TEXT=''
   while [ $# -gt 0 ]; do
-    case "$1" in
-      --no-deliver) deliver=0; shift; continue ;;
-    esac
     need_value $# "$1"
     case "$1" in
-      --from) FROM=$2 ;;
+      --from) FROM=$2; from_count=$((from_count + 1)) ;;
       --mention) requested=$2 ;;
       --message) TEXT=$2; text_set=$((text_set + 1)) ;;
       --message-file)
@@ -329,13 +335,18 @@ cmd_post() {
     esac
     shift 2
   done
+  if [ "$from_count" -ne 1 ] || ! valid_id "$FROM"; then die "--from must name one valid id"; fi
   [ "$text_set" -eq 1 ] || die "post needs exactly one of --message or --message-file"
   [ -n "${TEXT//[[:space:]]/}" ] || die "refusing to post an empty message"
 
   require_room
-  lock_room
+  lock "$ROOM/.lock" "room '$ID'"
   load_room
-  [ "$FROM" = firstmate ] || in_list "$FROM" "$MEMBERS" || die "--from '$FROM' is not firstmate or a member of room '$ID' ($MEMBERS)"
+  if [ "$FROM" != firstmate ]; then
+    in_list "$FROM" "$MEMBERS" || die "--from '$FROM' is not firstmate or a member of room '$ID' ($MEMBERS)"
+    lock "$(fm_meta_lock_path "$STATE/$FROM.meta")" "task '$FROM'"
+    fm_meta_room_eligible "$STATE/$FROM.meta" "$ID" || die "--from '$FROM' is not a live member of room '$ID'"
+  fi
   if [ -n "$requested" ]; then
     if [ "$requested" = all ]; then requested=$MEMBERS; else check_ids --mention "$requested"; fi
     for member in ${requested//,/ }; do
@@ -351,20 +362,18 @@ cmd_post() {
 
   SEQ=$((TURNS + 1))
   publish "$ROOM/messages.jsonl" append_message || die "could not record the message in room '$ID'"
-  write_transcript || recorded_but "message $SEQ is recorded, but the transcript is stale until the next post"
   if [ "$SEQ" -ge "$MAX_TURNS" ]; then
     announce_cap || recorded_but "message $SEQ is recorded, but firstmate could not be woken about the turn cap"
   fi
-  unlock_room
+  unlock
   echo "posted message $SEQ of at most $MAX_TURNS to room $ID"
-  [ "$deliver" -eq 0 ] || deliver
+  deliver
 }
 
 cmd_read() {
-  local since=0 json=0
+  local since=0
   while [ $# -gt 0 ]; do
     case "$1" in
-      --json) json=1; shift ;;
       --since)
         need_value $# "$1"
         is_count "$2" || die "--since must be a message number"
@@ -375,28 +384,26 @@ cmd_read() {
     esac
   done
   require_room
-  if [ "$json" -eq 1 ]; then
-    jq -c --argjson since "$since" 'select(.seq > $since)' "$ROOM/messages.jsonl"
-  else
-    render_messages "$since"
-  fi
+  render_messages "$since"
 }
 
 cmd_status() {
+  local last=none
   [ $# -eq 0 ] || die "status takes only a room id"
   require_room
+  lock "$ROOM/.lock" "room '$ID'"
   load_room
+  if [ "$TURNS" -gt 0 ]; then
+    last=$(tail -n 1 "$ROOM/messages.jsonl" | jq -r '"#\(.seq) from \(.from) at \(.at)"')
+  fi
+  unlock
   echo "room: $ID"
   if [ -z "$CLOSED_AT" ]; then echo "state: open"; else echo "state: closed at $CLOSED_AT - ${CLOSE_REASON:-no reason given}"; fi
   echo "topic: ${TOPIC:-none}"
   echo "members: $MEMBERS"
   echo "turns: $TURNS/$MAX_TURNS"
-  if [ "$TURNS" -eq 0 ]; then
-    echo "last: none"
-  else
-    tail -n 1 "$ROOM/messages.jsonl" | jq -r '"last: #\(.seq) from \(.from) at \(.at)"'
-  fi
-  echo "transcript: $TRANSCRIPT"
+  echo "last: $last"
+  echo "read: fm-room.sh read $ID"
 }
 
 cmd_close() {
@@ -410,17 +417,16 @@ cmd_close() {
     shift 2
   done
   require_room
-  lock_room
+  lock "$ROOM/.lock" "room '$ID'"
   load_room
   if [ -n "$CLOSED_AT" ]; then
-    echo "room $ID was already closed at $CLOSED_AT"
+    echo "room $ID was already closed at $CLOSED_AT; fm-room.sh read $ID"
     return 0
   fi
   CLOSED_AT=$(now) CLOSE_REASON=$reason
   publish "$ROOM/meta" render_meta || die "could not close room '$ID'"
-  write_transcript || recorded_but "room '$ID' is closed, but its transcript does not say so"
-  unlock_room
-  echo "closed room $ID after $TURNS turns; transcript $TRANSCRIPT"
+  unlock
+  echo "closed room $ID after $TURNS turns; fm-room.sh read $ID"
 }
 
 case "$COMMAND" in

@@ -15,6 +15,10 @@
 # bin/fm-task-inbox-lib.sh for receipts, completion, and watcher recovery.
 # A repeat send is a NEW record.
 # A failed enqueue is loud and never claims delivery.
+# FM_SEND_EXPECTED_ROOM requires the exact task to remain a live member at enqueue.
+# FM_SEND_PRINT_RING_RESULT=1 prints "ring-result: N" after an inbox send.
+# 0 rang, 1 pending draft, 2 submission failed, 3 worker exited, 4 already read
+# or handled. The watcher retries 1 and 2. These results do not change exit status.
 #
 # TYPED: leading slash invocations, a leading dollar sign for
 # Codex, and explicit backend endpoints reach the harness parser through its
@@ -202,6 +206,10 @@ fm_send_resolve_target() { # <raw-target>
   RESOLUTION_TRIED=""
 
   meta=$(fm_backend_meta_for_selector "$raw" "$STATE" 2>/dev/null || true)
+  if [ -n "${FM_SEND_EXPECTED_ROOM:-}" ] && [ "$meta" != "$STATE/$raw.meta" ]; then
+    echo "error: $raw is not an exact room task" >&2
+    return 1
+  fi
   if [ -n "$meta" ]; then
     RESOLUTION_TRIED="meta=$meta; backend=from-meta"
     target=$(fm_backend_target_of_meta "$meta")
@@ -606,6 +614,11 @@ else
       echo "error: steer not sent to $INBOX_TASK_ID: the task retired or changed endpoint during target resolution" >&2
       exit 1
     fi
+    if [ -n "${FM_SEND_EXPECTED_ROOM:-}" ] && ! fm_meta_room_eligible "$TARGET_META" "$FM_SEND_EXPECTED_ROOM"; then
+      fm_lock_release "$INBOX_META_LOCK"
+      echo "error: $INBOX_TASK_ID is not a live member of room '$FM_SEND_EXPECTED_ROOM'" >&2
+      exit 1
+    fi
     if [ "${FM_SEND_IDEMPOTENT:-0}" = 1 ]; then
       INBOX_RECORD=$(fm_task_inbox_write_idempotent "$STATE" "$INBOX_TASK_ID" "$MESSAGE") || inbox_write_rc=$?
     else
@@ -637,6 +650,9 @@ else
     esac
     if [ "${FM_SEND_PRINT_INBOX_RECORD:-0}" = 1 ]; then
       printf 'inbox-record: %s\n' "${INBOX_RECORD##*/}"
+    fi
+    if [ "${FM_SEND_PRINT_RING_RESULT:-0}" = 1 ]; then
+      printf 'ring-result: %s\n' "$ring_rc"
     fi
     exit 0
   fi

@@ -15,6 +15,8 @@ metadata:
 
 A room lets workers answer each other without firstmate relaying every message.
 [`bin/fm-room.sh`](../../../bin/fm-room.sh)'s header and `--help` own the commands, limits, files, and exit codes.
+Like `fm-queue.sh` and `data/`, room reads trust everyone sharing one `FM_HOME` and have no per-caller access checks.
+Anyone in that home can read the board after close.
 
 ## When a room is worth it
 
@@ -24,15 +26,17 @@ A room never adds a review stage to a delivery path; `AGENTS.md` section 7 owns 
 
 ## Run a room
 
-1. Create it with the smallest turn cap that could settle the question: about three turns per member is usually enough.
+1. Choose live tasks and create the room with the smallest turn cap that could settle the question, usually about three turns per member.
+   Membership survives a relaunch and ends when the task retires, even if another task takes its name.
 2. Steer each member once with `bin/fm-send.sh`: ask it to take part, state the single question, and say what would settle it.
    A room message cannot assign work, so this request must be a steer.
    Tell a member with nothing else to do to declare a `paused:` wait for the room before it ends its turn.
 3. Post the opening question with `--from firstmate --mention all`.
 4. Leave the peers alone while they exchange; their doorbells wake them, and `status` shows progress without spending a worker's turn.
 
-If a post reports a member as not live, or exits 4, the message is already on the board.
-Fix that worker through its normal recovery instead of posting again.
+If a post reports a deferred ring, let the watcher retry it.
+If a member is no longer live or a post exits 4, the message is already on the board.
+Check the reported failure and recover the original task if needed without reposting.
 
 ## Keep it from running away
 

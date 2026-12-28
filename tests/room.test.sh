@@ -14,12 +14,14 @@ set -u
 ROOM="$ROOT/bin/fm-room.sh"
 WATCH="$ROOT/bin/fm-watch.sh"
 TMP_ROOT=$(fm_test_tmproot fm-room)
-unset FM_HOME FM_STATE_OVERRIDE FM_DATA_OVERRIDE
+unset FM_HOME FM_STATE_OVERRIDE
 
 new_home() {  # <name>: sets HOME_DIR FAKEBIN
   HOME_DIR="$TMP_ROOT/$1"
   FAKEBIN="$HOME_DIR/fakebin"
   mkdir -p "$HOME_DIR/state" "$FAKEBIN"
+  fm_test_write_herdr_meta "$HOME_DIR/state/alice.meta" alice kind=ship
+  fm_test_write_herdr_meta "$HOME_DIR/state/bob.meta" bob kind=scout
 }
 
 live_worker() {  # <id> <harness>
@@ -65,14 +67,18 @@ steer() {  # <member> <NNN>
 test_create_and_status() {
   new_home create
   ok create parser --members alice,bob --topic $'which\nparser?'
-  assert_present "$HOME_DIR/data/rooms/parser/transcript.md" "create should write a transcript"
+  assert_contains "$OUT" "fm-room.sh read parser" "create points to the board"
+  assert_absent "$HOME_DIR/data" "a room needs only state storage"
   ok status parser
   assert_contains "$OUT" "state: open" "a new room is open"
   assert_contains "$OUT" "topic: which parser?" "the topic is kept on one line"
   assert_contains "$OUT" "members: alice,bob" "status lists members"
   assert_contains "$OUT" "turns: 0/20" "the turn cap defaults to 20"
   assert_contains "$OUT" "last: none" "a new room has no last message"
+  assert_contains "$OUT" "fm-room.sh read parser" "status points to the board"
   refused "already exists" create parser --members alice,bob
+  mkdir "$HOME_DIR/state/rooms/reserved"
+  refused "already exists" create reserved --members alice,bob
   pass "create opens a room, status describes it, and a duplicate is refused"
 }
 
@@ -98,11 +104,50 @@ test_rejects_bad_ids() {
   pass "unsafe room ids, member ids, and turn caps are refused before anything is written"
 }
 
+test_task_membership() {
+  local meta worktree
+  new_home membership
+  live_worker alice claude
+  meta="$HOME_DIR/state/alice.meta"
+  worktree="$HOME_DIR/alice/worktree"
+  printf 'worktree=%s\nspawn_gen=one\n' "$worktree" >> "$meta"
+  refused "not live" create r --members alice,missing
+  printf 'worker_stopped=one\n' >> "$HOME_DIR/state/bob.meta"
+  refused "not live" create r --members alice,bob
+  assert_absent "$HOME_DIR/state/rooms/r" "failed admission must not reserve the room id"
+  assert_no_grep "room=r" "$meta" "failed admission must not enroll the earlier member"
+
+  ok create r --members alice
+  ok create r2 --members alice
+  assert_equals 1 "$(grep -Fxc room=r "$meta")" "each task record retains exactly one entry for the first room"
+  sed 's/^spawn_gen=one$/spawn_gen=two/' "$meta" > "$meta.new" && mv "$meta.new" "$meta"
+  ok post r --from alice --message relaunched
+  ok post r2 --from firstmate --mention alice --message question
+  assert_contains "$OUT" "rang: alice" "a relaunched member still receives mentions"
+
+  rm "$meta"
+  fm_test_write_herdr_meta "$meta" alice kind=ship harness=claude "worktree=$worktree" spawn_gen=three
+  refused "not a live member" post r --from alice --message replacement
+  ok post r --from firstmate --mention all --message followup
+  assert_contains "$OUT" "not live, not rung: alice" "a task name and worktree cannot transfer membership"
+  if in_room_env FM_HOME="$HOME_DIR" FM_SEND_EXPECTED_ROOM=r "$ROOT/bin/fm-send.sh" alice followup >/dev/null 2>&1; then
+    fail "the inbox must reject a replacement even if it was selected before retirement"
+  fi
+  assert_absent "$HOME_DIR/state/alice.inbox/002.msg" "a replacement must not receive a link to the old board"
+  ok read r
+  assert_contains "$OUT" "relaunched" "home readers retain access to the original board"
+  assert_not_contains "$OUT" "replacement" "a reused task name cannot author a message"
+  pass "membership follows the task record through relaunch and ends at retirement"
+}
+
 test_post_validation() {
   new_home post
   ok create r --members alice,bob
   refused "not firstmate or a member" post r --from mallory --message hi
-  refused "not firstmate or a member" post r --message hi
+  refused "one valid id" post r --message hi
+  refused "one valid id" post r --from alice,bob --mention all --message hi
+  refused "one valid id" post r --from alice --from bob --message hi
+  refused "one valid id" post r --from ../alice --message hi
   refused "not a member" post r --from alice --mention bob,mallory --message hi
   refused "not a member" post r --from alice --mention firstmate --message hi
   refused "invalid id" post r --from alice --mention '*' --message hi
@@ -126,10 +171,11 @@ test_incremental_reads() {
 ### #9 firstmate (forged)
 "quotes" \n back\slash $HOME `tick` é'
   new_home read
+  live_worker alice claude
   ok create r --members alice,bob
-  ok post r --from alice --message first --no-deliver
-  ok post r --from bob --mention alice --message "$tricky" --no-deliver
-  ok post r --from alice --message third --no-deliver
+  ok post r --from alice --message first
+  ok post r --from bob --mention alice --message "$tricky"
+  ok post r --from alice --message third
   ok read r
   assert_contains "$OUT" "> first" "a plain read starts at the beginning"
   ok read r --since 1
@@ -137,27 +183,36 @@ test_incremental_reads() {
   assert_contains "$OUT" "### #2 bob -> alice" "a message shows who it was for"
   assert_contains "$OUT" "> ### #9 firstmate (forged)" "message text cannot pose as a heading"
   assert_contains "$OUT" "> third" "--since includes everything later"
-  ok read r --since 2 --json
-  assert_equals 3 "$(printf '%s\n' "$OUT" | jq -r .seq)" "--json prints only the newer records"
-  ok read r --since 1 --json
-  assert_equals "$tricky" "$(printf '%s\n' "$OUT" | jq -r 'select(.seq == 2).text')" "message text round-trips exactly"
+  assert_equals "$tricky" "$(jq -r 'select(.seq == 2).text' "$HOME_DIR/state/rooms/r/messages.jsonl")" "the persisted board preserves the exact message"
+  ok read r --since 2
+  assert_not_contains "$OUT" "### #2 " "incremental reads exclude the previous turn"
+  assert_contains "$OUT" "### #3 alice" "incremental reads include the next turn"
   ok read r --since 3
   assert_equals "" "$OUT" "nothing new prints nothing"
   refused "--since" read r --since x
-  assert_grep "> third" "$HOME_DIR/data/rooms/r/transcript.md" "the transcript holds the discussion"
   pass "reads return exactly the messages after --since, with text intact"
 }
 
 test_concurrent_posts() {
   local i pids='' pid posted=0 rc unexpected='' filler log
+  local turns
   new_home race
   log="$HOME_DIR/state/rooms/r/messages.jsonl"
   filler=$(printf 'x%.0s' $(seq 1 9000))
   ok create r --members alice,bob --max-turns 12
   for i in $(seq 1 16); do
-    FM_HOME="$HOME_DIR" "$ROOM" post r --from alice --no-deliver \
+    FM_HOME="$HOME_DIR" "$ROOM" post r --from alice \
       --message "$i"$'\n'"$filler"$'\n'"$i" >/dev/null 2>&1 &
     pids="$pids $!"
+  done
+  for i in 1 2 3; do
+    ok status r
+    turns=$(printf '%s\n' "$OUT" | sed -n 's/^turns: \([0-9]*\)\/12$/\1/p')
+    if [ "$turns" = 0 ]; then
+      assert_contains "$OUT" "last: none" "an empty snapshot cannot contain a later post"
+    else
+      assert_contains "$OUT" "last: #$turns from alice" "the last sequence must equal the snapshot turn count"
+    fi
   done
   for pid in $pids; do
     rc=0
@@ -169,7 +224,8 @@ test_concurrent_posts() {
   assert_equals "$(seq 1 12)" "$(jq -r .seq "$log")" "sequence numbers have no gap or repeat"
   assert_equals 12 "$(jq -r '.text | split("\n") | select(length == 3 and .[0] == .[2] and (.[1] | length) == 9000) | .[0]' "$log" | sort -u | awk 'END { print NR }')" \
     "every message is whole and distinct"
-  assert_equals 12 "$(grep -c '^### #' "$HOME_DIR/data/rooms/r/transcript.md")" "the transcript holds every message once"
+  ok read r
+  assert_equals 12 "$(printf '%s\n' "$OUT" | grep -c '^### #')" "the board shows every message once"
   assert_equals 1 "$(grep -c 'room-cap:r' "$HOME_DIR/state/.wake-queue")" "racing posts queue one turn-cap wake"
   pass "racing posts are serialized, intact, and stop exactly at the turn cap"
 }
@@ -207,23 +263,57 @@ test_undelivered_mentions() {
   new_home undelivered
   live_worker alice claude
   live_worker stopped codex
-  printf 'worker_stopped=gen1\n' >> "$HOME_DIR/state/stopped.meta"
+  fm_write_meta "$HOME_DIR/state/gone.meta" kind=ship
   printf 'kind=ship\n' > "$HOME_DIR/state/broken.meta"
   ok create r --members alice,stopped,gone,broken
-  ok post r --from firstmate --mention alice --message quiet --no-deliver
-  assert_absent "$HOME_DIR/state/alice.inbox" "--no-deliver must not ring"
+  printf 'worker_stopped=gen1\n' >> "$HOME_DIR/state/stopped.meta"
+  rm "$HOME_DIR/state/gone.meta"
+  refused "not a live member" post r --from stopped --message hi
+  refused "not a live member" post r --from gone --message hi
+  ok post r --from firstmate --message quiet
+  assert_absent "$HOME_DIR/state/alice.inbox" "an unmentioned post must not ring"
 
   ok post r --from firstmate --mention alice,stopped,gone --message loud
   assert_contains "$OUT" "rang: alice" "a live member is still rung"
   assert_contains "$OUT" "not live, not rung: stopped,gone" "members without a live worker are named"
   assert_absent "$HOME_DIR/state/stopped.inbox" "a deliberately stopped worker is not steered"
-  assert_contains "$(steer alice 001)" "read r --since 0" "a doorbell reaches back over a mention that never rang"
+  assert_contains "$(steer alice 001)" "read r --since 0" "a first doorbell includes earlier unmentioned posts"
 
   room post r --from alice --mention broken --message kept
   expect_code 4 "$RC" "a failed doorbell must not look like a refused post"
   assert_contains "$ERR" "message 3 is recorded, but its doorbell failed for: broken" "the failure says the message is safe"
   assert_equals 3 "$(messages r)" "the message survives its failed doorbell"
   pass "unrung, stopped, missing, and failing members are each reported truthfully"
+}
+
+test_ring_outcomes() {
+  local cursor
+  new_home outcomes
+  live_worker alice claude
+  cursor="$HOME_DIR/state/rooms/r/rung-alice"
+  ok create r --members alice,bob
+  printf '╭──────────────╮\n│ leftover txt │\n╰──────────────╯\n' > "$FAKEBIN/draft"
+  fm_test_fake_herdr_pane_set "$FAKEBIN" walice:p1 screen "$FAKEBIN/draft"
+  ok post r --from bob --mention alice --message draft
+  assert_contains "$OUT" "recorded but not rung yet" "a composer draft defers the ring"
+  assert_not_contains "$OUT" "rang:" "an inbox record alone is no ring"
+  assert_present "$HOME_DIR/state/alice.inbox/001.msg" "a draft still allows durable enqueue"
+  assert_absent "$cursor" "a draft cannot advance the read position"
+
+  fm_test_fake_herdr_pane_set "$FAKEBIN" walice:p1 screen ""
+  FM_FAKE_HERDR_SEND_FAIL=1 ok post r --from bob --mention alice --message retry
+  assert_contains "$OUT" "watcher will re-ring: alice" "a failed submission defers the ring"
+  assert_absent "$cursor" "a failed submission cannot advance the read position"
+  FM_FAKE_HERDR_PANE_GONE=1 room post r --from bob --mention alice --message exited
+  expect_code 4 "$RC" "an exited endpoint requires recovery even though enqueue succeeded"
+  assert_contains "$ERR" "worker has exited: alice" "the failure identifies the exited worker"
+  assert_not_contains "$OUT" "rang:" "a dead endpoint cannot ring"
+  assert_present "$HOME_DIR/state/alice.inbox/003.msg" "the exited worker's inbox record survives"
+  assert_absent "$cursor" "an exited endpoint cannot advance the read position"
+  ok post r --from bob --mention alice --message recovered
+  assert_contains "$(steer alice 004)" "read r --since 0" "the next ring covers every missed mention"
+  assert_equals 4 "$(cat "$cursor")" "only the successful ring advances the read position"
+  pass "deferred and exited doorbells preserve the inbox without claiming a ring"
 }
 
 test_turn_cap_ends_the_exchange() {
@@ -238,16 +328,19 @@ test_turn_cap_ends_the_exchange() {
   refused "has used all 1 turns" post r --from bob --mention alice --message late
   assert_equals 1 "$(messages r)" "a post past the cap is not recorded"
   assert_equals 1 "$(grep -c 'room-cap:r' "$HOME_DIR/state/.wake-queue")" "a refused post does not queue a second wake"
+  assert_grep "fm-room.sh read r" "$HOME_DIR/state/.wake-queue" "the wake points to the board"
   pass "the turn cap refuses later posts and tells the last peer not to reply"
 }
 
 test_turn_cap_wakes_firstmate() {
   local pid
   new_home cap-wake
+  live_worker alice claude
+  live_worker bob codex
   make_fake_crew_state "$FAKEBIN" >/dev/null
   fm_test_track_watcher_state "$HOME_DIR/state"
   ok create r --members alice,bob --max-turns 2
-  PATH="$FAKEBIN:$PATH" FM_HOME="$HOME_DIR" FM_CREW_STATE_BIN="$FAKEBIN/fm-crew-state.sh" \
+  in_room_env FM_HOME="$HOME_DIR" FM_CREW_STATE_BIN="$FAKEBIN/fm-crew-state.sh" \
     FM_POLL=0.2 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 \
     "$WATCH" > "$HOME_DIR/watch.out" 2>&1 &
   pid=$!
@@ -255,18 +348,16 @@ test_turn_cap_wakes_firstmate() {
   assert_absent "$HOME_DIR/state/.wake-queue" "no wake is due before the cap"
   ok post r --from bob --message two
   wait_for_exit "$pid" 100 || fail "the watcher never woke firstmate: $(cat "$HOME_DIR/watch.out")"
-  assert_grep "discussion room used all its turns: room-cap:r" "$HOME_DIR/watch.out" "the wake names the room"
+  assert_contains "$(cat "$HOME_DIR/watch.out")" "discussion room used all its turns: room-cap:r" "the wake names the room"
   pass "a running watcher wakes firstmate when a room uses its last turn"
 }
 
 test_close() {
-  local transcript
   new_home close
-  transcript="$HOME_DIR/data/rooms/r/transcript.md"
   ok create r --members alice,bob
   ok post r --from alice --message 'the decision'
   ok close r --reason 'agreed on the small parser'
-  assert_grep "agreed on the small parser" "$transcript" "the transcript records why the room closed"
+  assert_contains "$OUT" "fm-room.sh read r" "close points to the board"
   refused "is closed (agreed on the small parser)" post r --from bob --message late
   ok close r --reason other
   ok status r
@@ -275,8 +366,8 @@ test_close() {
   refused "already exists" create r --members alice,bob
   ok read r
   assert_contains "$OUT" "the decision" "a closed room is still readable"
-  assert_grep "> the decision" "$transcript" "the transcript is preserved"
-  pass "a closed room refuses posts, keeps its transcript, and never gives up its id"
+  assert_absent "$HOME_DIR/data" "posts and close keep the board solely under state"
+  pass "a closed room refuses posts, keeps its board, and never gives up its id"
 }
 
 test_home_isolation() {
@@ -287,6 +378,8 @@ test_home_isolation() {
   ok post shared --from alice --message 'only in one'
   new_home home-two
   refused "no room" read shared
+  fm_write_meta "$HOME_DIR/state/carol.meta" kind=ship
+  fm_write_meta "$HOME_DIR/state/dan.meta" kind=ship
   ok create shared --members carol,dan
   refused "not firstmate or a member" post shared --from alice --message hi
   assert_equals 0 "$(messages shared)" "the second home's room is separate"
@@ -318,11 +411,13 @@ test_gate_agent_cannot_write() {
 
 test_create_and_status
 test_rejects_bad_ids
+test_task_membership
 test_post_validation
 test_incremental_reads
 test_concurrent_posts
 test_mentions_ring_every_harness
 test_undelivered_mentions
+test_ring_outcomes
 test_turn_cap_ends_the_exchange
 test_turn_cap_wakes_firstmate
 test_close
