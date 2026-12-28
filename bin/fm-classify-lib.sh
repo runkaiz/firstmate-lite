@@ -41,6 +41,9 @@
 # bin/ script (which sets its own SCRIPT_DIR) or directly by a test.
 _FM_CLASSIFY_LIB_DIR="$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd 2>/dev/null)" || _FM_CLASSIFY_LIB_DIR="."
 
+# shellcheck source=bin/fm-control-lib.sh
+. "$_FM_CLASSIFY_LIB_DIR/fm-control-lib.sh"
+
 # The kernel name, read once at source time rather than forked by every status
 # stat helper below. These helpers mostly run inside $() subshells, where a lazy
 # cache would never persist. fm-wake-lib.sh's _FM_UNAME is reused when it is
@@ -84,29 +87,38 @@ unset _fm_classify_nounset
 FM_CLASSIFY_CAPTAIN_RE_DEFAULT='done:|needs-decision:|blocked:|failed:|PR ready|checks green|ready in branch|merged'
 
 # Context rotation threshold: the whole percent of its context window at which a
-# worker is handed off to a fresh session. The optional local
-# config/context-rotation-percent file holds one whole number from 20 through 80;
-# an absent, unreadable, or out-of-range value means the default of 65.
-# Every consumer (watcher, worker role contract, fleet view) reads this one value.
-FM_CONTEXT_ROTATION_PERCENT_DEFAULT=65
-fm_context_rotation_percent() {  # [config-dir]
-  local dir=${1:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$_FM_CLASSIFY_LIB_DIR/..}}/config}} value=''
-  { IFS= read -r value < "$dir/context-rotation-percent"; } 2>/dev/null || value=''
+# worker on <harness> is handed off to a fresh session, or
+# FM_CONTEXT_ROTATION_OFF when rotation is off for it.
+# The default is off for claude, codex, and agy, which cap and compact their own
+# context, and 65 for every other harness. The optional local
+# config/context-rotation-percent file overrides it for every harness with one
+# whole number from 20 through 80, or with `off` or `0`; an absent, unreadable,
+# or any other value means the default.
+# Every consumer (watcher, worker role contract, fleet view) reads this function.
+# shellcheck disable=SC2034 # Used by fm-watch.sh and fm-context-rotate.sh.
+FM_CONTEXT_READ_TIMEOUT=5
+FM_CONTEXT_ROTATION_OFF=101
+fm_context_rotation_percent() {  # <harness>
+  local dir=${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-$_FM_CLASSIFY_LIB_DIR/..}}/config} value=''
+  { IFS= read -r value < "$dir/context-rotation-percent"; } 2>/dev/null || :
   value=${value//[[:space:]]/}
   case "$value" in
-    [2-7][0-9]|80) printf '%s' "$value" ;;
-    *) printf '%s' "$FM_CONTEXT_ROTATION_PERCENT_DEFAULT" ;;
+    [2-7][0-9]|80) printf '%s' "$value"; return ;;
+    off|0) printf '%s' "$FM_CONTEXT_ROTATION_OFF"; return ;;
+  esac
+  case "$(fm_control_harness_family "$1")" in
+    claude|codex|agy) printf '%s' "$FM_CONTEXT_ROTATION_OFF" ;;
+    *) printf '65' ;;
   esac
 }
-FM_CONTEXT_ROTATION_PERCENT=$(fm_context_rotation_percent)
 FM_CONTEXT_ROTATION_NOTE='context rotation at'
 FM_CONTEXT_ROTATION_READY='context rotation ready'
 
 # Print the structured context-rotation event a status line carries, or nothing:
-# `at <N>` for a worker's `working: context rotation at <N>%` crossing report at
-# or above the threshold, `ready` for its `working: context rotation ready`
-# handoff report. The watcher hands both to bin/fm-context-rotate.sh, which owns
-# the automatic handoff; neither is captain-relevant on its own.
+# `at <N>` for a worker's `working: context rotation at <N>%` report, `ready` for
+# its `working: context rotation ready` handoff report. The watcher hands both to
+# bin/fm-context-rotate.sh, which owns the automatic handoff and applies the
+# worker's threshold; neither is captain-relevant on its own.
 status_context_rotation_event() {  # <status-line>
   local line=$1 verb unstamped
   [ -n "$line" ] || return 0
@@ -119,8 +131,7 @@ status_context_rotation_event() {  # <status-line>
     return 0
   fi
   local rotation_re="^[[:space:]]*${FM_CONTEXT_ROTATION_NOTE} (100|[1-9]?[0-9])%[[:space:]]*$"
-  if [[ "${unstamped#*:}" =~ $rotation_re ]] &&
-    (( BASH_REMATCH[1] >= FM_CONTEXT_ROTATION_PERCENT )); then
+  if [[ "${unstamped#*:}" =~ $rotation_re ]]; then
     printf 'at %s\n' "${BASH_REMATCH[1]}"
   fi
   return 0
@@ -144,14 +155,12 @@ FM_CLASSIFY_PAUSED_VERB_DEFAULT='paused'
 
 # Bounded re-surface cadence for a declared external-wait pause.
 # Long on purpose, it avoids nagging a deliberate wait while ensuring a forgotten wait cannot rot
-# invisibly - it re-surfaces once for a recheck every window. Four hours by
-# default: a declared wait is by definition expected to clear on its own, so a
-# recheck is a backstop, not progress, and an hourly one only produced nagging
-# in the 2026-09-07 audit. A worker that knows when its wait clears
-# names it with `until` (status_paused_until below) and is rechecked at that
-# time or this cadence bound, whichever comes first. The watcher reads
-# FM_PAUSE_RESURFACE_SECS with this default so
-# the cadence has one owner.
+# invisibly - bin/fm-watch.sh owns which waits re-surface once and which repeat
+# every window. Four hours by default: a declared wait is by definition expected
+# to clear on its own, so a recheck is a backstop, not progress, and an hourly
+# one only produced nagging in the 2026-09-07 audit. A worker that knows when its
+# wait clears names it with `until` (status_paused_until below). The watcher reads
+# FM_PAUSE_RESURFACE_SECS with this default so the cadence has one owner.
 # shellcheck disable=SC2034 # Read by the watcher (fm-watch.sh), not this lib.
 FM_PAUSE_RESURFACE_SECS_DEFAULT=14400
 
@@ -1636,8 +1645,8 @@ status_observed_signature() {
     case "$size" in ''|*[!0-9]*) size='size-error' ;; esac
   fi
   if [ -z "$ident" ]; then
-    ident=$(_fm_open_decisions_file_ident "$f") || ident=identity-error
-    [ -n "$ident" ] || ident=identity-error
+    ident=$(_fm_open_decisions_file_ident "$f") || ident='identity-error'
+    [ -n "$ident" ] || ident='identity-error'
   fi
   if [ -r "$f" ]; then access=readable; else access=unreadable; fi
   encoded=$(printf '%s\0%s\0%s\0%s\0%s\0%s' \

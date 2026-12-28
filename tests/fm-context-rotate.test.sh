@@ -19,6 +19,8 @@
 #      current session.
 #   7. sweep escalates a handoff with no readiness report past its window once,
 #      and drops records for replaced sessions and retired tasks.
+#   8. Rotation is off by default for claude, codex, and agy, and `off` or `0`
+#      in the home's config turns it off for every harness.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -32,7 +34,7 @@ GEN="s$SPAWN_EPOCH.11.22"
 # Build one hermetic case and echo its directory. The send stub records each
 # call and, unless told to fail, writes the steer into the real inbox through
 # the production inbox library; the control stub records each call and exits
-# with FM_TEST_CONTROL_RC.
+# with FM_TEST_CONTROL_RC. The config opts every harness into rotation at 65%.
 make_rotate_case() {  # <name> [harness] [kind]
   local dir="$TMP_ROOT/$1" harness=${2:-claude} kind=${3:-ship}
   mkdir -p "$dir/home/state" "$dir/home/data/t1" "$dir/home/config" "$dir/fakebin"
@@ -44,6 +46,7 @@ make_rotate_case() {  # <name> [harness] [kind]
     printf 'spawn_gen=%s\n' "$GEN"
   } > "$dir/home/state/t1.meta"
   printf 'working [at=%s]: implementing\n' "$((SPAWN_EPOCH + 10))" > "$dir/home/state/t1.status"
+  printf '65\n' > "$dir/home/config/context-rotation-percent"
   cat > "$dir/fakebin/fm-send.sh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FM_TEST_SEND_LOG"
@@ -73,12 +76,18 @@ SH
 #!/usr/bin/env bash
 printf '%s\n' "${FM_TEST_CREW_STATE:-state: unknown · source: none · fake default}"
 SH
+  cat > "$dir/fakebin/fm-context-use.sh" <<'SH'
+#!/usr/bin/env bash
+[ "${FM_TEST_CONTEXT:-}" != hang ] || exec sleep 60
+printf '%s\n' "${FM_TEST_CONTEXT:-unknown}"
+SH
   cat > "$dir/fakebin/herdr" <<'SH'
 #!/usr/bin/env bash
 [ "$1 $2 $3 $4 $5" = "agent get p1 --session w9" ] || exit 1
 printf '%s\n' "${FM_TEST_AGENT_REGISTRATION:-}"
 SH
-  chmod +x "$dir/fakebin/herdr" "$dir/fakebin/fm-send.sh" "$dir/fakebin/fm-control.sh" "$dir/fakebin/fm-crew-state.sh"
+  chmod +x "$dir/fakebin/herdr" "$dir/fakebin/fm-send.sh" "$dir/fakebin/fm-control.sh" "$dir/fakebin/fm-crew-state.sh" \
+    "$dir/fakebin/fm-context-use.sh"
   : > "$dir/send.log"
   : > "$dir/control.log"
   printf '%s\n' "$dir"
@@ -92,6 +101,7 @@ rotate() {  # <case-dir> <args...>
     FM_CREW_STATE_BIN="$dir/fakebin/fm-crew-state.sh" \
     FM_CONTEXT_ROTATE_SEND_BIN="$dir/fakebin/fm-send.sh" \
     FM_CONTEXT_ROTATE_CONTROL_BIN="$dir/fakebin/fm-control.sh" \
+    FM_CONTEXT_ROTATE_USE_BIN="$dir/fakebin/fm-context-use.sh" \
     FM_TEST_SEND_LOG="$dir/send.log" FM_TEST_CONTROL_LOG="$dir/control.log" \
     bash "$ROTATE" "$@"
 }
@@ -132,9 +142,10 @@ test_start_sends_once_and_records() {
     || fail "the steer did not name the next unused notes path: $(cat "$dir/send.log")"
   grep -F "working [at=<epoch>]: context rotation ready" "$dir/send.log" >/dev/null \
     || fail "the steer did not give the readiness report line"
-  for want in 'self-contained resume checkpoint' 'about 2 KB' 'unsafe to lose' HEAD 'dirty files' \
-    'mid-task instructions still in force' 'open decisions or gates' 'test evidence' 'owned resources' \
-    'active validation run' 'exact next action' 'instead of telling your replacement to read them' \
+  for want in 'self-contained resume checkpoint' 'exactly these six fields' '(1) Branch/HEAD' '(2) Dirty' \
+    '(3) Active constraints/decisions' 'mid-task instructions still in force' 'open decisions or gates' \
+    '(4) Tests run' '(5) Owned resources/run' 'active validation run' '(6) Exact next step' \
+    'Hard cap <= 2 KB' 'unsafe to lose' 'instead of telling your replacement to read them' \
     'stop at its next gate or outcome'; do
     grep -F "$want" "$dir/send.log" >/dev/null || fail "the steer does not ask for: $want"
   done
@@ -181,9 +192,10 @@ test_start_tracks_new_message_already_handled() {
 }
 
 test_start_defers_then_sweep_retries() {
-  local why dir out crew at
+  local why dir out crew at log want began
   for why in run-step paused decision; do
     dir=$(make_rotate_case "defer-$why")
+    log="$dir/home/state/.watch-triage.log"
     crew=''
     [ "$why" != run-step ] || crew='state: working · source: run-step · validating (running)'
     case "$why" in
@@ -202,6 +214,8 @@ test_start_defers_then_sweep_retries() {
     out=$(FM_TEST_CREW_STATE=$crew rotate "$dir" sweep "$((at + 300))") || fail "$why: sweep exited nonzero"
     [ -z "$out" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
       || fail "$why: sweep sent or woke while the deferral still holds"
+    [ "$(cat "$log")" = "$(grep -F 'context rotation deferred for t1 at 66%' "$log")" ] && [ "$(line_count "$log")" = 1 ] \
+      || fail "$why: only the first deferral should be logged: $(cat "$log")"
     case "$why" in
       paused|decision)
         printf 'resolved [at=%s]: cleared\n' "$((SPAWN_EPOCH + 30))" >> "$dir/home/state/t1.status"
@@ -211,11 +225,21 @@ test_start_defers_then_sweep_retries() {
     at=$(record_field "$dir" at)
     out=$(rotate "$dir" sweep "$((at + 299))") || fail "$why: sweep exited nonzero"
     [ "$(line_count "$dir/send.log")" = 0 ] || fail "$why: sweep retried before its retry window"
-    out=$(rotate "$dir" sweep "$((at + 300))") || fail "$why: retry sweep exited nonzero"
+    case "$why" in run-step) want=81% ;; paused) want=unknown ;; decision) want=hang ;; esac
+    began=$SECONDS
+    out=$(FM_TEST_CONTEXT=$want rotate "$dir" sweep "$((at + 300))") || fail "$why: retry sweep exited nonzero"
+    [ "$((SECONDS - began))" -lt 30 ] || fail "$why: a hung context read held up the sweep"
+    case "$want" in 81%) want=81 ;; *) want='?' ;; esac
     [ -z "$out" ] || fail "$why: the retried handoff woke the supervisor: $out"
     [ "$(line_count "$dir/send.log")" = 1 ] || fail "$why: sweep did not send the deferred handoff once it cleared"
     [ "$(record_field "$dir" state)" = sent ] || fail "$why: the retried handoff was not recorded as sent"
-    [ "$(record_field "$dir" percent)" = 66 ] || fail "$why: the retry lost the reported percentage"
+    [ "$(record_field "$dir" first)" = 66 ] && [ "$(record_field "$dir" percent)" = "$want" ] \
+      || fail "$why: the retry did not keep the first reading beside the one it was sent at: $(record_of "$dir")"
+    [ "$(line_count "$log")" = 2 ] || fail "$why: the retry logged more than its deferral and send: $(cat "$log")"
+    assert_grep "context rotation handoff sent to t1 at $want% (first seen at 66%)" "$log" \
+      "$why: the sent handoff did not log both percentages"
+    [ "$want" = 81 ] || grep -F 'Context rotation handoff (66% context when first seen)' "$dir/send.log" >/dev/null \
+      || fail "$why: the steer passed an old reading off as current"
   done
   pass "start defers on a declared wait, open decision, or active validation step, and sweep sends once it clears"
 }
@@ -468,11 +492,49 @@ test_sweep_retires_terminal_and_below_threshold_handoffs() {
   pass "sweep drops terminal and below-threshold handoffs"
 }
 
+test_rotation_off() {
+  local dir out harness value at
+  for harness in claude claude-latest codex codex-cli agy; do
+    dir=$(make_rotate_case "default-$harness" "$harness")
+    rm "$dir/home/config/context-rotation-percent"
+    out=$(rotate "$dir" start t1 101) || fail "$harness start failed"
+    [ -z "$out$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
+      || fail "$harness was handed off without an opt-in"
+  done
+  dir=$(make_rotate_case default-omp omp)
+  rm "$dir/home/config/context-rotation-percent"
+  rotate "$dir" start t1 65 >/dev/null || fail "omp start failed"
+  [ "$(line_count "$dir/send.log")" = 1 ] || fail "omp lost its default handoff at 65%"
+  dir=$(make_rotate_case default-agy-variant agy-other)
+  printf 'off' > "$dir/home/config/context-rotation-percent"
+  rotate "$dir" start t1 100 >/dev/null || fail "unterminated off start failed"
+  [ "$(line_count "$dir/send.log")" = 0 ] || fail "'off' without a trailing newline was ignored"
+  rm "$dir/home/config/context-rotation-percent"
+  rotate "$dir" start t1 65 >/dev/null || fail "other harness start failed"
+  [ "$(line_count "$dir/send.log")" = 1 ] || fail "a harness that is not agy lost its default handoff"
+  for value in off 0; do
+    dir=$(make_rotate_case "turned-$value" omp)
+    FM_TEST_CREW_STATE='state: parked · source: run-step · awaiting review' \
+      rotate "$dir" start t1 102 >/dev/null || fail "deferred start failed"
+    [ "$(record_field "$dir" state)" = deferred ] || fail "enabled rotation did not defer at 102%"
+    at=$(record_field "$dir" at)
+    printf '%s 65\n' "$GEN" > "$dir/home/state/t1.context-rotation"
+    printf '%s\n' "$value" > "$dir/home/config/context-rotation-percent"
+    out=$(rotate "$dir" sweep "$((at + 1))") || fail "sweep with rotation '$value' failed"
+    [ -z "$out$(record_of "$dir")" ] || fail "rotation '$value' kept a deferred handoff"
+    [ ! -e "$dir/home/state/t1.context-rotation" ] || fail "rotation '$value' kept the deferred sample"
+    out=$(rotate "$dir" start t1 102) || fail "start with rotation '$value' failed"
+    [ -z "$out$(record_of "$dir")" ] && [ "$(line_count "$dir/send.log")" = 0 ] \
+      || fail "rotation '$value' still handed off a worker"
+  done
+  pass "rotation is off by default for harnesses that compact their own context, and off for all with 'off' or '0'"
+}
+
 test_sweep_times_out_and_drops_stale_records() {
   local dir out at
   dir=$(make_rotate_case sweep-timeout)
   mark_current "$dir/home/state"
-  rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
+  FM_TEST_CONTEXT=66% rotate "$dir" start t1 66 >/dev/null || fail "start exited nonzero"
   at=$(record_field "$dir" at)
   out=$(rotate "$dir" sweep "$((at + 2699))") || fail "sweep exited nonzero"
   [ -z "$out" ] || fail "sweep escalated a handoff inside its window: $out"
@@ -527,5 +589,6 @@ test_ready_without_handoff
 test_stale_generation_cannot_start_or_finish_handoff
 test_ready_respects_later_lifecycle
 test_sweep_retires_terminal_and_below_threshold_handoffs
+test_rotation_off
 test_sweep_times_out_and_drops_stale_records
 test_usage_errors

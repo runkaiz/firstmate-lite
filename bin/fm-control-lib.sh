@@ -255,7 +255,7 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
         printf '!\n' && fm_brief_heading_parse "$notes" "" tagged
       fi
   } |
-    LC_ALL=C FM_REPLAY_DRIVE_RECOVERY="$FM_NM_DRIVE_RECOVERY" awk -v task="$2" -v pipeline="$3" \
+    LC_ALL=C FM_REPLAY_DRIVE_RECOVERY="$(fm_nm_recovery_pointer "${brief%/*}")" awk -v task="$2" -v pipeline="$3" \
       -v start="$FM_CONTROL_ROTATION_POINTER_START" -v end="$FM_CONTROL_ROTATION_POINTER_END" \
       -v record_prefix="$FM_CONTROL_RELAUNCH_RECORD_PREFIX" -v promotion_prefix="$FM_CONTROL_PROMOTION_NOTES_PREFIX" "$FM_BRIEF_FENCE_AWK"'
     function line(i, expected) {
@@ -455,7 +455,8 @@ fm_control_render_brief() (  # <brief> <task-id> <pipeline:0|1>
             remove(i + 1, i + n - 1)
             drive_recovery_moved = 1
           }
-          if (line(i, "When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status` once each."))
+          if (line(i, "When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status` once each.") ||
+              index(text[i], "Before your first drive call in each session, read ") == 1)
             drive_recovery_moved = 1
           n = block(i, "A killed or timed-out call is never evidence the daemon died: the daemon accepts your response immediately and runs the round in the background, so the call was only ever waiting for a read while the run kept working." \
             "\nReattach and keep going rather than reporting the pipeline blocked; rule 7 owns the checks that decide when a pipeline block is real.")

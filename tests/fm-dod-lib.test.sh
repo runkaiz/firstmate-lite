@@ -462,7 +462,7 @@ test_worker_role_names_skill_and_fallback_file() {
   role_file="$TMP_ROOT/worker-role.txt"
   path="$ROOT/.agents/skills/firstmate-coding-guidelines/SKILL.md"
   [ -f "$path" ] || fail "Firstmate skill file is missing at $path"
-  fm_brief_worker_role "$TMP_ROOT/state" upstream-4751 "$ROOT" >"$role_file"
+  fm_brief_worker_role "$TMP_ROOT/state" upstream-4751 claude "$ROOT" >"$role_file"
   assert_grep "\`CONTRIBUTING.md\` and \`firstmate-coding-guidelines\` for Firstmate changes" "$role_file" \
     "worker role did not name the skill"
   assert_grep "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`$path\` instead." "$role_file" \
@@ -476,7 +476,7 @@ test_worker_role_names_skill_and_fallback_file
 
 test_worker_role_omits_firstmate_guidance_for_other_projects() {
   local role
-  role=$(fm_brief_worker_role "$TMP_ROOT/state" other-project)
+  role=$(fm_brief_worker_role "$TMP_ROOT/state" other-project claude)
   assert_not_contains "$role" 'firstmate-coding-guidelines' "another project's worker role names an unavailable skill"
   assert_not_contains "$role" 'CONTRIBUTING.md' "another project's worker role names Firstmate's contributor guide"
   assert_not_contains "$role" 'AGENTS.md' "another project's worker role describes Firstmate's AGENTS.md"
@@ -489,7 +489,7 @@ test_worker_role_omits_firstmate_guidance_for_other_projects
 
 test_worker_role_requires_full_sources_and_conflict_escalation() {
   local role
-  role=$(fm_brief_worker_role "$TMP_ROOT/state" source-rule "$ROOT")
+  role=$(fm_brief_worker_role "$TMP_ROOT/state" source-rule claude "$ROOT")
   assert_contains "$role" 'Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.' \
     'worker contract permits coding from a summary or excerpt alone'
   assert_contains "$role" "Its requirements are authoritative over the instructions' summary" \
@@ -503,8 +503,13 @@ test_worker_role_requires_full_sources_and_conflict_escalation() {
 test_worker_role_requires_full_sources_and_conflict_escalation
 
 test_worker_role_context_rotation_notice() {
-  local role notice ready
-  role=$(fm_brief_worker_role "$TMP_ROOT/state" context-rule "$ROOT")
+  local role notice ready harness config="$TMP_ROOT/rotation-config"
+  mkdir -p "$config"
+  for harness in claude codex agy; do
+    role=$(FM_CONFIG_OVERRIDE="$config" fm_brief_worker_role "$TMP_ROOT/state" context-rule "$harness" "$ROOT")
+    assert_not_contains "$role" 'context rotation' "$harness was asked for context reports while its rotation is off"
+  done
+  role=$(FM_CONFIG_OVERRIDE="$config" fm_brief_worker_role "$TMP_ROOT/state" context-rule omp "$ROOT")
   # shellcheck disable=SC2016 # Match the literal Markdown backticks in the notice.
   notice=$(printf '%s\n' "$role" | sed -n 's/.*append one `\(working .*\)` status line when it first reaches 65% or more.*/\1/p')
   [ -n "$notice" ] || fail 'worker contract does not ask for one context notice at 65%'
@@ -517,31 +522,43 @@ test_worker_role_context_rotation_notice() {
   [ "$(status_context_rotation_event "${ready//<epoch>/1740000001}")" = ready ] \
     || fail 'the emitted handoff format must reach the automatic handoff'
   ! status_is_captain_relevant "${ready//<epoch>/1740000001}" || fail 'the emitted handoff must not wake firstmate by itself'
-  pass 'worker role emits the context notice at the default 65% in the format the automatic handoff reads'
+  pass 'worker role emits the context notice, in the format the automatic handoff reads, only when rotation is on'
 }
 
 test_worker_role_context_rotation_notice
 
 test_pipeline_recovery_is_runtime_neutral() {
-  local output text
-  output=$(CONFIG="$TMP_ROOT/none" fm_dod_block no-mistakes drive-task fm/drive-task) \
+  local output recovery text dir="$TMP_ROOT/recovery"
+  output=$(CONFIG="$TMP_ROOT/none" DATA="$TMP_ROOT/data" fm_dod_block no-mistakes drive-task fm/drive-task) \
     || fail "no-mistakes DOD failed to render"
   for text in \
     "Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry." \
     "Make every drive call as your \`# Pipeline drive calls\` instructions say." \
-    "and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each." \
-    "append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing." \
-    "A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure." \
-    "Otherwise apply the CI-only handoff below when it qualifies" \
-    "re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
-    "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff." \
+    "read \`$TMP_ROOT/data/drive-task/pipeline-recovery.md\`" \
     "When the decision comes back, feed it to the gate with \`no-mistakes axi respond\`"; do
     assert_contains "$output" "$text" "pipeline contract lost: $text"
   done
+  mkdir -p "$dir"
+  fm_nm_write_recovery "$dir" drive-task || fail "the recovery instructions were not written"
+  recovery=$(cat "$dir/pipeline-recovery.md")
+  # A status poll never shows a green PR while CI monitors for merge, so the
+  # drive call's own return is the green signal (2026-09-22, PR #5317).
+  for text in \
+    "Only a drive call's return reports the green PR: \`no-mistakes axi status\` never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome." \
+    "and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each." \
+    "append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing." \
+    "A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure." \
+    "Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`" \
+    "once checks are green it returns \`checks-passed\` immediately" \
+    "If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff."; do
+    assert_contains "$recovery" "$text" "pipeline recovery lost: $text"
+    assert_not_contains "$output" "$text" "the Definition of done repeats recovery text: $text"
+  done
+  output="$output$recovery"
   for text in 'Claude Code' run_in_background 'foreground drive' 'background the drive'; do
     assert_not_contains "$output" "$text" "pipeline contract names a runtime: $text"
   done
-  pass "the pipeline Definition of done keeps recovery and defers the drive to the launch"
+  pass "the pipeline Definition of done points at its recovery file and defers the drive to the launch"
 }
 
 # shellcheck disable=SC2016 # Literal Markdown backticks.

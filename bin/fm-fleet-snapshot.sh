@@ -63,8 +63,9 @@
 #     endpoint.agent_alive is not probed: it reads "not_checked", or "unknown"
 #     when the task generation changed during the snapshot.
 #     context is {used_percent,threshold_percent,rotate}: the worker's context
-#     use from bin/fm-context-use.sh, null when unknown, and whether it has
-#     reached the shared threshold in bin/fm-classify-lib.sh.
+#     use from bin/fm-context-use.sh, null when unknown, its rotation threshold
+#     from bin/fm-classify-lib.sh, null when rotation is off, and whether the
+#     use has reached it.
 #   scout_reports[]: present data/<id>/report.md pointers.
 #   main_inventory: {valid,reason,orphan_in_flight[],unstructured_current_count} -
 #     main-home current-inventory checks
@@ -766,7 +767,8 @@ task_json_lines() {
       --argjson worktree_path "$worktree_json" \
       --argjson endpoint_exists "$endpoint_exists" \
       --argjson context_used "$context_used" \
-      --argjson context_threshold "$FM_CONTEXT_ROTATION_PERCENT" \
+      --argjson context_threshold "$(fm_context_rotation_percent "$harness")" \
+      --argjson context_rotation_off "$FM_CONTEXT_ROTATION_OFF" \
       --argjson open_decisions "$open_decisions_json" \
       --argjson pending_decision "$(bool_json "$pending_decision")" \
       --argjson blocked_event "$(bool_json "$blocked_event")" \
@@ -793,8 +795,9 @@ task_json_lines() {
                   elif $agent_alive == "alive" or $agent_alive == "dead" then $agent_alive
                   else "unknown" end),
           observed_at:$observed_at,freshness:"fresh"},
-        context:{used_percent:$context_used,threshold_percent:$context_threshold,
-          rotate:($context_used != null and $context_used >= $context_threshold)},
+        context:{used_percent:$context_used,
+          threshold_percent:(if $context_threshold < $context_rotation_off then $context_threshold else null end),
+          rotate:($context_threshold < $context_rotation_off and $context_used != null and $context_used >= $context_threshold)},
         pr:{url:($pr | if . == "" then null else . end),source:$pr_source,head:($pr_head | if . == "" then null else . end)},
         hints:{
           pending_decision:$pending_decision,

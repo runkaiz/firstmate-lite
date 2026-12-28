@@ -30,7 +30,7 @@
 #                       mutating step runs.
 #   1b. home role    - the resolved firstmate-repository role line
 #                      (bin/fm-role.sh report), purely local, no network.
-#   2. bootstrap      - home-local stale Herdr projection cleanup runs only
+#   2. bootstrap      - fm-herdr-session-cleanup.sh runs only
 #                       when this session actually holds the lock. Detect-only
 #                       diagnostics always run. Bootstrap's MUTATING sweeps
 #                       (same-home backlog reconciliation and fleet sync) also
@@ -125,7 +125,7 @@
 # and all of which are safe to compute without verified lock ownership.
 # It deliberately skips the network-only GitHub-auth probe because a read-only
 # session has no dispatch, spawn, steer, or merge action for that verdict to gate.
-# Only projection cleanup, the bootstrap mutating sweeps, and wake-queue
+# Only Herdr session cleanup, the bootstrap mutating sweeps, and wake-queue
 # presentation are skipped.
 # The context and fleet-state digests
 # below are always read-only, so they run unconditionally in both modes.
@@ -199,8 +199,8 @@
 #
 #   --reemit  This process ALREADY took the helm at its own startup and has
 #             only lost its context (a /clear or a compaction). Skip the
-#             mutating sweeps that startup already reconciled - the stale Herdr
-#             projection cleanup and bootstrap's mutating sweeps (fleet
+#             mutating sweeps that startup already reconciled - Herdr session
+#             cleanup and bootstrap's mutating sweeps (fleet
 #             sync, same-home backlog reconciliation, artifact writes) - and
 #             re-emit the rest. Wake-queue presentation is NOT skipped: queued
 #             records are this turn's work queue, they arrived after startup,

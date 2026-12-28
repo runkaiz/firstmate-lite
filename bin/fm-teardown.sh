@@ -70,6 +70,9 @@
 # data/backlog.md; those cases print the manual follow-up. An unsupported
 # adapter or unavailable native queue refuses before cleanup under the
 # automatic transition gate owned by fm-backlog-transition-lib.sh.
+# An automatic transition needs exactly one valid spawn_gen to bind a pending
+# close to the right incarnation. If it is missing, relaunch before retrying
+# teardown so the launcher publishes that identity.
 # None of this loosens the landed-work gates below: the transition runs only on
 # the paths that already proceed to remove the record.
 # The close - and only the close - is replaced by native queue `reopen` with the
@@ -162,7 +165,7 @@
 # if Herdr's last-pane cleanup focuses an unrelated neighboring workspace.
 # A task record whose kind is neither ship nor scout is refused; its records
 # and endpoint are preserved.
-# Usage: fm-teardown.sh <task-id> [--force] [--legacy-record]
+# Usage: fm-teardown.sh <task-id> [--force]
 #                         [--landed-pr <URL> --landed-head <SHA>]
 #   --landed-pr and --landed-head explicitly supply sibling publication proof
 #   for a local-only producer. The canonical GitHub URL must match origin,
@@ -183,16 +186,6 @@
 #   It never combines with --force, --retain-branch or sibling proof.
 #   --force is refused for every native task copy, which is every task copy:
 #   teardown never force-discards a copy.
-#   --legacy-record accepts a task record that predates the spawn_gen field:
-#   teardown then proceeds only when the recorded endpoint is confirmed dead or
-#   agent-less (bin/fm-backend.sh's recovery-grade classifier), and the
-#   worktree still passes the ordinary landed-work checks. The
-#   accepted legacy incarnation is stamped into the record before its close is
-#   recorded and named in the teardown line; the flag never relaxes the
-#   unlanded-work refusal. A legacy- stamp
-#   an abandoned attempt left behind never counts as a published incarnation:
-#   the record still reads as a legacy record, so a recorded endpoint runs the
-#   endpoint gate again and the retry still needs --legacy-record.
 #
 # Stale worktree git lock recovery (teardown-lock-race): when the safety
 # inspection cannot run because a git index lock is present, teardown waits
@@ -279,7 +272,6 @@ if [ "$#" -lt 1 ] || ! fm_task_id_path_safe "$1"; then
 fi
 ID=$1
 FORCE=
-LEGACY_RECORD_GIVEN=0
 PRESERVE_PATHS=()
 SIBLING_PR=
 SIBLING_HEAD=
@@ -290,7 +282,6 @@ shift
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --force) FORCE=--force ;;
-    --legacy-record) LEGACY_RECORD_GIVEN=1 ;;
     --preserve-untracked)
       [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "error: invalid teardown request" >&2; exit 2; }
       PRESERVE_PATHS+=("$2")
@@ -433,11 +424,6 @@ TEARDOWN_META_KIND=$(fm_meta_get "$META" kind)
 [ -n "$TEARDOWN_META_KIND" ] || TEARDOWN_META_KIND=ship
 
 TEARDOWN_META_SPAWN_GEN=
-TEARDOWN_LEGACY_PENDING=0
-TEARDOWN_LEGACY_ACCEPTED=0
-TEARDOWN_LEGACY_ENDPOINT=
-TEARDOWN_LEGACY_RETAINED_STAMP=
-TEARDOWN_LEGACY_PRESTAMP_SIZE=0
 TEARDOWN_BACKLOG_APPLIES=0
 TEARDOWN_BACKLOG_SKIP_REASON=
 if fm_backlog_transition_applies "$CONFIG" "$DATA" "$TEARDOWN_META_KIND"; then
@@ -452,39 +438,10 @@ else
 fi
 if [ "$TEARDOWN_BACKLOG_APPLIES" = 1 ]; then
   if ! fm_backlog_meta_spawn_gen "$META" "$STATE"; then
-    TEARDOWN_LEGACY_GEN_COUNT=$(LC_ALL=C awk -F= '$1 == "spawn_gen" { count++ } END { print count + 0 }' "$META" 2>/dev/null || printf '0\n')
-    if [ "$TEARDOWN_LEGACY_GEN_COUNT" = 0 ] && [ "$LEGACY_RECORD_GIVEN" = 1 ]; then
-      # A record that predates the incarnation field: acceptance is gated later,
-      # once the recorded endpoint is known, so its state can be confirmed dead
-      # or agent-less before any cleanup decision is made.
-      TEARDOWN_LEGACY_PENDING=1
-    elif [ "$TEARDOWN_LEGACY_GEN_COUNT" = 0 ]; then
-      echo "error: task $ID's record has no spawn_gen that identifies one exact incarnation ($FM_BACKLOG_TRANSITION_ERROR); refusing automatic teardown - relaunch the task to publish an unambiguous incarnation, then retry teardown, or pass --legacy-record once its recorded endpoint is confirmed dead or agent-less" >&2
-      exit 1
-    else
-      echo "error: task $ID's record has an unreadable spawn_gen that identifies one exact incarnation ($FM_BACKLOG_TRANSITION_ERROR); refusing automatic teardown - fix the record, then retry teardown" >&2
-      exit 1
-    fi
-  else
-    case "$FM_BACKLOG_META_SPAWN_GEN" in
-      legacy-*)
-        # Only this teardown path mints a legacy- token; a launch publishes
-        # s<epoch>.<pid>.<random>. So one still on a retained record is the
-        # stamp an abandoned --legacy-record attempt could not roll back, not
-        # an incarnation any spawn ever published. The record is still the
-        # legacy record it was, and is treated as one: the dead-or-agent-less
-        # endpoint gate runs again on the retry instead of being skipped by
-        # the abandoned attempt's own stamp.
-        if [ "$LEGACY_RECORD_GIVEN" != 1 ]; then
-          echo "error: task $ID's record carries the legacy incarnation stamp $FM_BACKLOG_META_SPAWN_GEN left by an abandoned --legacy-record teardown, not an incarnation published by a spawn; refusing automatic teardown - relaunch the task to publish an unambiguous incarnation, then retry teardown, or pass --legacy-record once its recorded endpoint is confirmed dead or agent-less" >&2
-          exit 1
-        fi
-        TEARDOWN_LEGACY_PENDING=1
-        TEARDOWN_LEGACY_RETAINED_STAMP=$FM_BACKLOG_META_SPAWN_GEN
-        ;;
-    esac
+    echo "error: task $ID's record has no spawn_gen that identifies one exact incarnation ($FM_BACKLOG_TRANSITION_ERROR); refusing automatic teardown - relaunch the task to publish an unambiguous incarnation, then retry teardown" >&2
+    exit 1
   fi
-  [ "$TEARDOWN_LEGACY_PENDING" = 1 ] || TEARDOWN_META_SPAWN_GEN=$FM_BACKLOG_META_SPAWN_GEN
+  TEARDOWN_META_SPAWN_GEN=$FM_BACKLOG_META_SPAWN_GEN
 fi
 # Cleanup never closes a captain call (see the header). Asked here, before any
 # destructive step, so "cannot tell" can refuse while everything is intact.
@@ -585,7 +542,6 @@ native_leftover_next_action() {  # <copy> [scout-scratch]
   if [ -n "$SIBLING_PR" ]; then
     cmd="$cmd --landed-pr $(printf '%q' "$SIBLING_PR") --landed-head $(printf '%q' "$SIBLING_HEAD")"
   fi
-  [ "$LEGACY_RECORD_GIVEN" != 1 ] || cmd="$cmd --legacy-record"
   total=0
   while IFS=$'\t' read -r count root; do
     cmd="$cmd --preserve-untracked $(printf '%q' "$root")"
@@ -615,33 +571,6 @@ fi
 MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
 [ -n "$MODE" ] || MODE=no-mistakes
 BASE_BRANCH=$(grep '^base_branch=' "$META" | cut -d= -f2- || true)
-
-# A record accepted as a legacy incarnation (no spawn_gen, and either
-# --legacy-record given) may be torn down only when its recorded endpoint is
-# confidently gone or agent-less: only the recovery-grade classifier's dead and
-# missing license
-# that, and every ambiguous, unreadable, or unverified endpoint state refuses
-# while the record is still intact. Acceptance resolves the incarnation token
-# here; the record itself is stamped only once every landed-work refusal has
-# passed, immediately before the close marker binds to it, so any refusal
-# leaves the record byte-identical.
-if [ "$TEARDOWN_LEGACY_PENDING" = 1 ]; then
-  TEARDOWN_LEGACY_ENDPOINT=$(fm_backend_agent_state "$BACKEND" "$T")
-  case "$TEARDOWN_LEGACY_ENDPOINT" in
-    dead|missing) ;;
-    *)
-      echo "REFUSED: task $ID's record predates spawn_gen and its recorded endpoint reads '$TEARDOWN_LEGACY_ENDPOINT', not confidently dead or agent-less; --legacy-record teardown is refused while an agent may still be bound to it. Nothing was changed." >&2
-      echo "Reconcile the endpoint first (bin/fm-crew-state.sh $ID), or relaunch the task to publish an unambiguous incarnation, then retry teardown." >&2
-      exit 1
-      ;;
-  esac
-  if [ -n "$TEARDOWN_LEGACY_RETAINED_STAMP" ]; then
-    TEARDOWN_META_SPAWN_GEN=$TEARDOWN_LEGACY_RETAINED_STAMP
-  else
-    TEARDOWN_META_SPAWN_GEN="legacy-$(date -u +%Y%m%dT%H%M%SZ)-$$"
-  fi
-  TEARDOWN_LEGACY_ACCEPTED=1
-fi
 
 default_branch() {
   local ref branch
@@ -1823,64 +1752,12 @@ if [ "$TEARDOWN_BACKLOG_APPLIES" = 1 ]; then
     echo "error: the pending backlog $BACKLOG_TRANSITION for $ID is not replayable; refusing destructive teardown" >&2
     exit 1
   }
-# Roll the accepted legacy incarnation's stamp back to the record's exact
-# pre-stamp bytes. Uses perl - already in the teardown lifecycle's curated PATH
-# (truncate is not, and is absent on stock macOS) - and verifies the restored
-# size before reporting success, so a rollback that cannot be proven complete
-# is reported as not rolled back.
-teardown_legacy_stamp_rollback() {
-  [ "$TEARDOWN_LEGACY_PRESTAMP_SIZE" -gt 0 ] 2>/dev/null || return 1
-  perl -e 'truncate($ARGV[0], $ARGV[1]) or exit 1' -- \
-    "$META" "$TEARDOWN_LEGACY_PRESTAMP_SIZE" || return 1
-  [ "$(wc -c < "$META" | tr -d ' ')" = "$TEARDOWN_LEGACY_PRESTAMP_SIZE" ]
-}
-
-  # The accepted legacy incarnation is stamped under the meta lock already
-  # held, right before the close marker binds to it: every refusal above leaves
-  # the record byte-identical, and every later replay reads the same stamped
-  # token the marker carries. A failed close-marker write rolls the stamp back
-  # to the record's pre-stamp bytes, so a retried teardown re-runs the
-  # dead-or-agent-less endpoint gate instead of sailing past it on a stamp the
-  # abandoned attempt left behind.
-  if [ "$TEARDOWN_LEGACY_ACCEPTED" = 1 ] && [ -z "$TEARDOWN_LEGACY_RETAINED_STAMP" ]; then
-    TEARDOWN_LEGACY_PRESTAMP_SIZE=$(wc -c < "$META" | tr -d ' ')
-    TEARDOWN_LEGACY_STAMP_FAILED=
-    if [ -s "$META" ] && [ -n "$(tail -c 1 -- "$META" 2>/dev/null)" ]; then
-      printf '\n' >> "$META" || TEARDOWN_LEGACY_STAMP_FAILED=newline
-    fi
-    if [ -z "$TEARDOWN_LEGACY_STAMP_FAILED" ]; then
-      printf 'spawn_gen=%s\n' "$TEARDOWN_META_SPAWN_GEN" >> "$META" \
-        || TEARDOWN_LEGACY_STAMP_FAILED=append
-    fi
-    if [ -z "$TEARDOWN_LEGACY_STAMP_FAILED" ] \
-       && ! fm_backlog_meta_spawn_gen "$META" "$STATE"; then
-      TEARDOWN_LEGACY_STAMP_FAILED=validate
-    fi
-    if [ -n "$TEARDOWN_LEGACY_STAMP_FAILED" ]; then
-      teardown_legacy_stamp_rollback \
-        || echo "error: the legacy incarnation stamp on $ID's record could not be rolled back; re-run teardown with --legacy-record after reconciling its endpoint" >&2
-      if [ "$TEARDOWN_LEGACY_STAMP_FAILED" = validate ]; then
-        echo "error: the stamped legacy incarnation does not validate for $ID ($FM_BACKLOG_TRANSITION_ERROR); refusing destructive teardown" >&2
-      else
-        echo "error: could not stamp the accepted legacy incarnation into task $ID's record; refusing destructive teardown" >&2
-      fi
-      exit 1
-    fi
-  fi
   BACKLOG_CLOSED=1
   META_SPAWN_GEN=$TEARDOWN_META_SPAWN_GEN
   if ! fm_backlog_close_marker_write "$STATE" "$ID" "$DATA" "$META_SPAWN_GEN" \
       "${BACKLOG_TRANSITION_FLAGS[@]+"${BACKLOG_TRANSITION_FLAGS[@]}"}" \
       "${BACKLOG_DONE_ARGS[@]+"${BACKLOG_DONE_ARGS[@]}"}"; then
-    if [ "$TEARDOWN_LEGACY_ACCEPTED" = 1 ] && [ -z "$TEARDOWN_LEGACY_RETAINED_STAMP" ] \
-       && teardown_legacy_stamp_rollback; then
-      echo "error: the pending backlog $BACKLOG_TRANSITION for $ID could not be recorded ($FM_BACKLOG_TRANSITION_ERROR); the accepted legacy incarnation was rolled back, retaining every durable task record" >&2
-    else
-      echo "error: the pending backlog $BACKLOG_TRANSITION for $ID could not be recorded ($FM_BACKLOG_TRANSITION_ERROR); retaining every durable task record" >&2
-      if [ "$TEARDOWN_LEGACY_ACCEPTED" = 1 ] && [ -z "$TEARDOWN_LEGACY_RETAINED_STAMP" ]; then
-        echo "error: the legacy incarnation stamp on $ID's record could not be rolled back; re-run teardown with --legacy-record after reconciling its endpoint" >&2
-      fi
-    fi
+    echo "error: the pending backlog $BACKLOG_TRANSITION for $ID could not be recorded ($FM_BACKLOG_TRANSITION_ERROR); retaining every durable task record" >&2
     exit 1
   fi
 else
@@ -2036,9 +1913,5 @@ META_LOCK_HELD=0
 if [ "$KIND" != scout ] && [ "$MODE" != local-only ]; then
   "$FM_ROOT/bin/fm-fleet-sync.sh" "$PROJ" || true
 fi
-if [ "$TEARDOWN_LEGACY_ACCEPTED" = 1 ]; then
-  echo "teardown $ID complete (window ${T:-none}, worktree $WT, legacy record accepted without spawn_gen: endpoint $TEARDOWN_LEGACY_ENDPOINT, incarnation $TEARDOWN_META_SPAWN_GEN)"
-else
-  echo "teardown $ID complete (window ${T:-none}, worktree $WT)"
-fi
+echo "teardown $ID complete (window ${T:-none}, worktree $WT)"
 backlog_refresh_reminder

@@ -414,13 +414,14 @@ for posture in ordinary wait-no-turns; do
   genhome="$LAB/generated-$posture"
   mkdir -p "$genhome/state" "$genhome/config"
   [ "$posture" != wait-no-turns ] || touch "$genhome/config/wait-no-turns"
-  FM_HOME="$genhome" FM_STATE_OVERRIDE="$genhome/state" \
-    "$ROOT/bin/fm-brief.sh" task example --mode no-mistakes >/dev/null
+  mkdir -p "$genhome/data/task"
+  FM_HOME="$genhome" STATE="$genhome/state" \
+    bash -c '. "$1/bin/fm-dod-lib.sh" && fm_nm_write_recovery "$2" task' _ "$ROOT" "$genhome/data/task"
   cp "$LAB/home/state/task.meta" "$genhome/state/task.meta"
   # shellcheck disable=SC2016 # Extract the literal backtick-delimited command from the generated interface.
-  command=$(sed -n 's/^Then do not reattach; delegate the next drive return using `\(.*\)`\.$/\1/p' "$genhome/data/task/brief.md")
+  command=$(sed -n 's/^Then do not reattach; delegate the next drive return using `\(.*\)`\.$/\1/p' "$genhome/data/task/pipeline-recovery.md")
   check 'generated handoff command is present in either wait configuration' test -n "$command"
-  check 'generated wait status carries the PR URL' grep -Fq 'CI wait delegated for <the PR URL arming printed>' "$genhome/data/task/brief.md"
+  check 'generated wait status carries the PR URL' grep -Fq 'CI wait delegated for <the PR URL arming printed>' "$genhome/data/task/pipeline-recovery.md"
   bash -c "$command" > "$genhome/arm.out"
   check 'generated worker command confirms actual listener in either posture' fm_procevent_ci_waiting "$genhome/state" task "$ROOT"
   FM_STATE_OVERRIDE="$genhome/state" "$ROOT/bin/fm-procevent.sh" retire ci-run1 >/dev/null

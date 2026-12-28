@@ -41,12 +41,15 @@ When a ship or scout has no declared wait, a new status span containing only `wo
 The same rule covers an attributed current Claude Code, Codex, Pi, or Oh My Pi turn end in that batch.
 One batched file without qualifying evidence, or with a captain-relevant event in its new span, still surfaces the whole batch.
 The pane sweep rechecks declared `paused:` waits and verified `captain-held` transfers on their [bounded cadence](configuration.md#environment-variables) and routes confirmed endpoint death through recovery first.
+After the initial alert, an unchanged `paused:` declaration gets one reminder at its `until` time and at most one earlier reminder if the interval elapses first.
+Without an `until` time, only the interval reminder fires.
+A `captain-held` transfer repeats on the cadence.
 These reminders name the dependency or decision owner.
 The recheck is aged from the status file and its throttle is keyed to the declaration, so a display that keeps redrawing cannot reset the cadence.
 The watcher rechecks active background waits each poll and clears the wait when the worker resumes.
 When background evidence disappears, the watcher gives Claude the existing signal-grace window to receive the completion notification before waking if the worker stays idle.
 Confirmed endpoint death still wakes immediately.
-A continuing wait uses the declared-wait cadence for reminders.
+A continuing wait repeats its reminder on the same cadence.
 [`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers rotation and routine-progress coalescing, bare turn ends, declared waits, background waits, trailing-`done:` signals, and recovery suppression for deliberately stopped workers.
 No-change heartbeats are also benign.
 Separately from heartbeat backoff, the watcher poll runs `bin/fm-inactive-reconcile.sh` on its own bounded cadence, while locked session start sends the same bounded local scan through `bin/fm-startup-network.sh`'s deferred worker so current-state reads never block the digest.
@@ -122,7 +125,7 @@ The watcher uses `bin/fm-classify-lib.sh` for captain-relevant status verbs, dec
 Terminal verbs remain captain-relevant, while a nonterminal progress verb cannot become terminal merely because its prose contains a legacy free-text token such as `merged`; bare legacy free-text lines remain compatible.
 
 The watcher starts the [context-read interval](configuration.md#environment-variables) when it first observes a Herdr worker's spawn generation so it does not immediately read a stale frame after relaunch.
-Each due probe passively reads the worker's screen and requires positive busy evidence, skipping tasks that are done, failed, paused, captain-held, or handed off to CI-only waiting.
+Each due probe passively reads the worker's screen and requires positive busy evidence, skipping tasks that are done, failed, paused, captain-held, handed off to CI-only waiting, or running with [rotation off](configuration.md#worker-context-readings).
 The watcher completes all due probes in that poll before acting on crossings or scanning for new status signals.
 Before publishing a reading, it rechecks the worker's generation, pane, and declared lifecycle status.
 [`bin/fm-context-rotate.sh`](../bin/fm-context-rotate.sh) owns the generation-bound [automatic handoff](configuration.md#worker-context-readings), with regressions in [`tests/fm-context-rotate.test.sh`](../tests/fm-context-rotate.test.sh).

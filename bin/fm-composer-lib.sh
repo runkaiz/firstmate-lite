@@ -1566,8 +1566,9 @@ EOF
 # The strings alone are not enough, because a diff, a note, or a test fixture
 # on the pane can quote all of them above a normal composer. A miss returns 1
 # and prints nothing.
-# Recorded 2026-10-05 on Claude Code 2.1.289: /exit while a background shell
-# is still running opens this picker, and its selected row is Exit and stop tasks.
+# /exit while a background shell is still running opens this picker, and its
+# selected row is Exit and stop tasks. The footer is capitalised on Claude Code
+# 2.1.289 and lowercase on 2.1.358 (docs/verification/runtime-backends.md).
 fm_composer_blocking_dialog() {  # <screen> -> dialog name
   local screen=${1-}
   [ -n "$screen" ] || return 1
@@ -1575,7 +1576,7 @@ fm_composer_blocking_dialog() {  # <screen> -> dialog name
     /^[ \t]*Background work is running[ \t\r]*$/ { heading = 1 }
     heading && /^[ \t]*❯ 1\. Exit and stop tasks[ \t\r]*$/ { selected = 1 }
     /[^ \t\r]/ { last = $0 }
-    END { exit !(selected && last ~ /^[ \t]*Enter to confirm · Esc to cancel[ \t\r]*$/) }
+    END { exit !(selected && last ~ /^[ \t]*(Enter to confirm · Esc|enter to confirm · esc) to cancel[ \t\r]*$/) }
   '; then
     printf '%s' 'Claude background-task exit picker'
     return 0

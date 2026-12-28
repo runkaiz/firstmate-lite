@@ -42,7 +42,10 @@
 # adding speaker labels or direct address: the heading supplies provenance and
 # is not part of --intent. A legacy mixed Task instead marks each captain line
 # with `[captain] `; the selector returns its words, not that metadata prefix,
-# and fm_brief_intent_overlay delivers them, so the rendered block omits that case.
+# and fm_brief_intent_overlay delivers them.
+# fm_brief_intent_overlay states that contract once per worker: bin/fm-spawn.sh
+# closes every pipeline launch with it and bin/fm-promote.sh the ship
+# instructions, so the Definition of done never repeats it.
 # That selector skips fenced blocks and indented examples like the heading
 # reader, so a quoted `Captain:` sample is never authorized intent.
 # Previously stored speaker labels remain readable for compatibility only.
@@ -67,6 +70,7 @@
 # With that path, the role includes Firstmate's project guidance and names
 # the skill file as a fallback for sessions that do not register the skill.
 # The Claude launch grants access to the skills directory holding that file.
+# The role asks for context reports only when rotation is on for the harness.
 # fm_ship_rule_one owns the mode-specific first ship safety rule shared by an
 # ordinary ship brief and the durable contract written during scout promotion.
 # It takes the same optional trailing forge argument, because the rule that keeps
@@ -81,8 +85,9 @@
 # shellcheck source=bin/fm-brief-heading-lib.sh
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-brief-heading-lib.sh"
 
-fm_brief_worker_role() {  # <state-dir> <task-id> [<self-repo-code-root>]
-  local root=${3:-} inbox="$1/$2.inbox"
+fm_brief_worker_role() {  # <state-dir> <task-id> <harness> [<self-repo-code-root>]
+  local root=${4:-} inbox="$1/$2.inbox" threshold
+  threshold=$(fm_context_rotation_percent "$3")
   cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
@@ -109,11 +114,13 @@ EOF
 Before implementing, read every report or design document cited by the task instructions in full, even when a section is quoted here.
 Its requirements are authoritative over the instructions' summary; if they conflict, stop and raise `needs-decision` through the task's status protocol rather than silently choosing either version.
 EOF
-  # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
-  printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$FM_CONTEXT_ROTATION_PERCENT"
-  printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
-  # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
-  printf 'When firstmate asks you to stop for context rotation, finish the requested work and resume notes, then move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
+  if [ "$threshold" -lt "$FM_CONTEXT_ROTATION_OFF" ]; then
+    # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
+    printf 'If you can see your own context-window use, append one `working [at=<epoch>]: %s <N>%%` status line when it first reaches %s%% or more, with <N> rounded down to a whole percent.\n' "$FM_CONTEXT_ROTATION_NOTE" "$threshold"
+    printf 'Continue after reporting so firstmate can arrange a fresh session at a clean boundary.\n'
+    # shellcheck disable=SC2016 # The Markdown backticks must stay literal.
+    printf 'When firstmate asks you to stop for context rotation, finish the requested work and resume notes, then move the original rotation instruction into handled/ before you append `working [at=<epoch>]: %s` and end your turn.\n' "$FM_CONTEXT_ROTATION_READY"
+  fi
   cat <<'EOF'
 
 Start every report you write with the fixed heading `## Summary` on its first line.
@@ -319,12 +326,14 @@ Use as `--intent` everything under the heading below through the end of this bri
 EOF
   else
     cat <<'EOF'
-This section supersedes every earlier brief instruction about constructing `--intent`.
-Use as `--intent` the whole body of `## Captain's intent` under `# Task`, plus any later words the captain actually supplied, and no other brief content.
+This section supersedes every earlier brief instruction about constructing `--intent`, and the no-mistakes skill's advice to enrich it.
+Use as `--intent` the whole body of `## Captain's intent` under `# Task`, plus any later words the captain actually supplied, without speaker labels or direct address.
+Include no other brief content: not `## Firstmate spec`, later Firstmate constraints, or your own decisions and tradeoffs.
 EOF
   fi
   cat <<'EOF'
-The Definition of done's rule that `--intent` must be self-sufficient still governs.
+The string must be self-sufficient: with the codebase, it must let a reader reconstruct roughly the same specification.
+Where it refers to a report, decision, or PR, write the substance of the referenced items into it in the captain's terms, not only the pointer.
 EOF
   [ -z "${1:-}" ] || printf '\n## Captain intent authorized for --intent\n%s\n' "$1"
 }
@@ -402,32 +411,31 @@ fm_ask_user_live_surface_only() {  # <status-file> <key>
   ' "$file"
 }
 
-IFS= read -r -d '' FM_NM_DRIVE_RECOVERY <<'EOF' || true
-Make every drive call as your `# Pipeline drive calls` instructions say.
-Only a drive call's return reports the green PR: `no-mistakes axi status` never reports `checks-passed` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
+# Recovery and the CI-only handoff matter only once validation starts, so the
+# launch carries fm_nm_recovery_pointer to a per-task file instead of the text.
+# bin/fm-spawn.sh writes that file on every pipeline launch and relaunch, and
+# bin/fm-promote.sh when a running scout becomes a pipeline ship.
+FM_NM_RECOVERY_BASENAME=pipeline-recovery.md
 
-When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append `blocked:` about the pipeline, run `no-mistakes daemon status` and `no-mistakes axi status` once each.
-If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append `blocked [at=<epoch>]: {the daemon error}` and stop, even when the run record still says running or fixing.
-A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
-Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running `no-mistakes axi run` without flags, and never resend the same `respond`, which could answer the next gate unread.
-Reattached, once checks are green it returns `checks-passed` immediately; if it refuses because no run is active, read the finished outcome from `no-mistakes axi status`.
-EOF
-FM_NM_DRIVE_RECOVERY=${FM_NM_DRIVE_RECOVERY%$'\n'}
-
-fm_nm_driving_block() {  # <forge> <task-id>
-  local ci_command
-  printf -v ci_command 'FM_HOME=%q FM_STATE_OVERRIDE=%q %q arm %q' "${FM_HOME:-${FM_ROOT:-}}" "${STATE:-${FM_HOME:-${FM_ROOT:-}}/state}" "${BASH_SOURCE[0]%/*}/fm-procevent-ci.sh" "${2:-}"
+fm_nm_recovery_pointer() {  # <task-data-dir>
   cat <<EOF
-You drive no-mistakes by responding to its gates, not by implementing fixes: do not hand-edit, commit, or fix findings yourself while a run is active.
-Follow the guidance no-mistakes itself provides for the mechanics: /no-mistakes, \`no-mistakes axi run --help\`, and the \`help\` lines in each \`axi\` response.
-When starting no-mistakes, pass \`--intent\` as only this brief's \`## Captain's intent\` subsection body, plus any later words the captain actually said, without adding speaker labels or direct address.
-Do not include \`## Firstmate spec\`, later Firstmate constraints, or your own decisions and tradeoffs.
-This replaces the no-mistakes skill's advice to enrich \`--intent\`.
-The \`--intent\` string you pass must be self-sufficient: with the codebase, it must let a reader reconstruct roughly the same specification.
-Where it refers to a report, decision, or PR, write the substance of the referenced items into \`--intent\` in the captain's terms, not only the pointer.
+Make every drive call as your \`# Pipeline drive calls\` instructions say.
+Before your first drive call in each session, read \`$1/$FM_NM_RECOVERY_BASENAME\`: it owns what to do when a drive call returns without a gate or outcome, and when to hand off a CI-only wait.
+EOF
+}
 
-Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.
-$FM_NM_DRIVE_RECOVERY
+fm_nm_recovery_text() {  # <task-id>
+  local ci_command
+  printf -v ci_command 'FM_HOME=%q FM_STATE_OVERRIDE=%q %q arm %q' "${FM_HOME:-${FM_ROOT:-}}" "${STATE:-${FM_HOME:-${FM_ROOT:-}}/state}" "${BASH_SOURCE[0]%/*}/fm-procevent-ci.sh" "$1"
+  cat <<EOF
+# No-mistakes drive recovery
+Only a drive call's return reports the green PR: \`no-mistakes axi status\` never reports \`checks-passed\` while the ci step is still monitoring the PR for merge, so never wait on a status poll for the next gate or outcome.
+
+When a drive call returns without a gate or outcome - its wait elapsed, or it was killed or timed out - and before you append \`blocked:\` about the pipeline, run \`no-mistakes daemon status\` and \`no-mistakes axi status\` once each.
+If the daemon socket refuses connections or is missing, or the run failed with a daemon error, append \`blocked [at=<epoch>]: {the daemon error}\` and stop, even when the run record still says running or fixing.
+A drive-call error, timeout, slow read, or generic unreachability alone does not establish a daemon failure.
+Otherwise apply the CI-only handoff below when it qualifies; if it does not, reattach at once by re-running \`no-mistakes axi run\` without flags, and never resend the same \`respond\`, which could answer the next gate unread.
+Reattached, once checks are green it returns \`checks-passed\` immediately; if it refuses because no run is active, read the finished outcome from \`no-mistakes axi status\`.
 
 CI-only handoff (always enabled): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
 Then do not reattach; delegate the next drive return using \`$ci_command\`.
@@ -435,12 +443,34 @@ On confirmed listener success, append one \`paused [at=<epoch>]: CI wait delegat
 Run no other drive, forge watch, inbox poll, timer or background monitor while that registration owns the wait.
 If arming refuses before registration or confirms retirement, keep driving and report the refusal. On any other failure, including a timeout or an existing or uncertain registration, stop driving and report the ownership issue to firstmate. Never claim an unconfirmed handoff.
 When firstmate returns the captured result, read it and resume the original run through its AXI commands; the capture never proves pipeline success.
+EOF
+}
+
+fm_nm_write_recovery() {  # <task-data-dir> <task-id>
+  local tmp="$1/.$FM_NM_RECOVERY_BASENAME.${BASHPID:-$$}"
+  if fm_nm_recovery_text "$2" > "$tmp" && mv -f "$tmp" "$1/$FM_NM_RECOVERY_BASENAME"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  echo "error: could not write $1/$FM_NM_RECOVERY_BASENAME" >&2
+  return 1
+}
+
+fm_nm_driving_block() {  # <task-id>
+  cat <<EOF
+You drive no-mistakes by responding to its gates, not by implementing fixes: do not hand-edit, commit, or fix findings yourself while a run is active.
+Follow the guidance no-mistakes itself provides for the mechanics: /no-mistakes, \`no-mistakes axi run --help\`, and the \`help\` lines in each \`axi\` response.
+
+Declare pipeline pauses by rule 4. Reattaching to the same hold is a retry.
+EOF
+  fm_nm_recovery_pointer "${DATA:-${FM_HOME:-${FM_ROOT:-}}/data}/$1"
+  cat <<'EOF'
 
 Two firstmate rules are absolute:
 - ask-user findings are never yours to answer: escalate to firstmate using rule 6's ask-user format and stop.
-  Firstmate applies \`ask-user-authority\` and obtains any required captain decision.
-  When the decision comes back, feed it to the gate with \`no-mistakes axi respond\` and let the pipeline apply it.
-- NEVER pass \`--yes\` (or \`-y\`) to \`no-mistakes axi run\` or \`no-mistakes axi respond\`. It is banned fleet-wide.
+  Firstmate applies `ask-user-authority` and obtains any required captain decision.
+  When the decision comes back, feed it to the gate with `no-mistakes axi respond` and let the pipeline apply it.
+- NEVER pass `--yes` (or `-y`) to `no-mistakes axi run` or `no-mistakes axi respond`. It is banned fleet-wide.
   It auto-resolves every gate including ask-user findings with no escalation, and answering your own ask-user finding is a hard rule violation.
 EOF
 }
@@ -535,10 +565,12 @@ The selected full pipeline owns the push in either case."
 Delivery contract: mode=no-mistakes$contract_forge$contract_consent
 Ship branch: $branch
 The task is complete only when committed on your branch.
+Do not add fallbacks, aliases, or compatibility branches the request does not need.
+Fix every sibling site of a defect in one pass.
 $handoff
 ${nm_base}
 EOF
-      fm_nm_driving_block "$forge" "$id"
+      fm_nm_driving_block "$id"
       cat <<EOF
 
 After /no-mistakes reports CI green (do not wait for it to monitor until merge), read the PR back from the forge and confirm it is not a draft $draft_check

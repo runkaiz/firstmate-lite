@@ -61,11 +61,11 @@ Example:
 
 ## Limits
 
-- A worker using the current status command in its instructions records its line immediately after appending it, while the ledger is enabled.
+- A brief generated with the ledger enabled tells the worker to record each status line immediately after appending it if the ledger is still enabled.
   The supervision monitor's regular poll is the backstop: it records any line the immediate write missed, and does not record again a line that write already recorded.
   These lines still trail the status log by up to one poll interval, or until the monitor next runs when none is running:
   - lines firstmate itself writes to a task's status log, such as a recorded answer or a failed launch;
-  - lines from workers whose instructions predate this, or that append without running the instruction's full command;
+  - lines from workers whose instructions were written before the ledger was enabled, or that append without running the instruction's full command;
   - lines written while the immediate record fails, for example when the ledger file cannot be written.
   Recording `task.pr_ready`, `task.merged`, or `task.cleaned_up` first records that task's pending status lines.
 - Captured status lines are delivered at least once unless a write fails or a crash loses unflushed records: an interrupted capture can repeat records, so a reader that must not double-count should tolerate duplicates.

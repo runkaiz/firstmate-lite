@@ -145,6 +145,18 @@ fm_backend_required_tool_available() {  # <backend> <tool>
   command -v "$tool" >/dev/null 2>&1
 }
 
+# The ONE derivation of a window's per-window marker key: `:`, `/` and `.` become
+# `_` so a window name is usable as a filename suffix. Every per-window file the
+# watcher keeps is named by it, and live homes hold those markers on disk under
+# the current format, so the format lives here alone: a second copy is how a
+# future change to it silently orphans a window's markers instead of clearing
+# them. bin/fm-herdr-session-cleanup.sh sweeps the markers of dead endpoints.
+window_key() {  # <window>
+  local key=${1//:/_}
+  key=${key//\//_}
+  printf '%s' "${key//./_}"
+}
+
 # fm_meta_get: the LAST value of `key=` in <meta-file>, or empty (never
 # errors) if the file or key is absent. Mirrors the ad hoc `grep '^key=' |
 # tail -1 | cut -d= -f2-` snippet every fm-*.sh script used to repeat inline.

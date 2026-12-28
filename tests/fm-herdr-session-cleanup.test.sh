@@ -326,4 +326,97 @@ FM_HOME="$INTEGRATION_ROOT/home" FM_ROOT_OVERRIDE="$INTEGRATION_ROOT" \
 [ ! -s "$TRACE" ] || fail "read-only session start ran stale projection cleanup"
 pass "session start runs cleanup only after acquiring its home lock"
 
+# Dead-endpoint marker sweep. The fixture session is `test` and its only live
+# pane is w2:p1; a recorded window counts as live even without a pane.
+seed_markers() {
+  local family
+  reset_fixture
+  rm -f "${FM_STATE_OVERRIDE:?}"/.[!.]*
+  for family in stale stale-since dead-reported paused paused-resurfaced hash count terminal-resurfaced; do
+    : > "$FM_STATE_OVERRIDE/.$family-test_w2_p1"
+    : > "$FM_STATE_OVERRIDE/.$family-test_w2_p7"
+    : > "$FM_STATE_OVERRIDE/.$family-test_w2_p9"
+  done
+  : > "$FM_STATE_OVERRIDE/.stale-other_w2_p9"
+  : > "$FM_STATE_OVERRIDE/.stale-test_w9_w2_p9"
+  : > "$FM_STATE_OVERRIDE/.seen-test_w2_p9"
+  printf 'window=test:w2:p7\n' > "$FM_STATE_OVERRIDE/recorded.meta"
+}
+
+markers_named() { find "$FM_STATE_OVERRIDE" -maxdepth 1 -name ".*-$1" ! -name '.seen-*' | wc -l | tr -d ' '; }
+
+seed_markers
+fm_herdr_sweep_dead_markers || fail "the marker sweep failed"
+[ "$(markers_named test_w2_p1)" = 8 ] || fail "the sweep removed a live pane's markers"
+[ "$(markers_named test_w2_p7)" = 8 ] || fail "the sweep removed a recorded endpoint's markers"
+[ "$(markers_named test_w2_p9)" = 0 ] || fail "the sweep left a dead endpoint's markers"
+assert_present "$FM_STATE_OVERRIDE/.seen-test_w2_p9" "the sweep removed a file outside the marker families"
+assert_present "$FM_STATE_OVERRIDE/.stale-other_w2_p9" "the sweep removed another session's marker"
+assert_present "$FM_STATE_OVERRIDE/.stale-test_w9_w2_p9" "the sweep removed a marker whose session it could not tell"
+pass "the sweep removes only markers of endpoints absent from live panes and task records"
+
+for unreadable in error partial malformed empty-id; do
+  seed_markers
+  (
+    # shellcheck disable=SC2329 # invoked indirectly by the marker sweep.
+    fm_backend_herdr_cli() {
+      case "$unreadable" in
+        partial) printf '%s\n' '{"result":{"panes":[{"pane_id":"w2:p1"}]}}'; return 1 ;;
+        malformed) printf '%s\n' '{"result":{"panes":[{"pane_id":null}]}}' ;;
+        empty-id) printf '%s\n' '{"result":{"panes":[{"pane_id":"w2:p1"},{"pane_id":""}]}}' ;;
+        *) return 1 ;;
+      esac
+    }
+    fm_herdr_sweep_dead_markers
+  ) 2>/dev/null
+  [ "$(markers_named test_w2_p9)" = 8 ] || fail "$unreadable pane list: the sweep removed markers it could not prove dead"
+done
+pass "an unreadable pane list preserves every marker"
+
+seed_markers
+mkdir "$FM_STATE_OVERRIDE/unreadable.meta"
+fm_herdr_sweep_dead_markers 2>/dev/null
+rmdir "$FM_STATE_OVERRIDE/unreadable.meta"
+[ "$(markers_named test_w2_p9)" = 8 ] || fail "the sweep removed markers without reading every task record"
+pass "an unreadable task record preserves every marker"
+
+reset_fixture
+rm -f "${FM_STATE_OVERRIDE:?}"/.[!.]*
+for output in held old written; do
+  : > "$FM_STATE_OVERRIDE/.watch-arm-output.$output"
+done
+printf 'stale: x\n' > "$FM_STATE_OVERRIDE/.watch-arm-output.written"
+touch -t 202001010000 "$FM_STATE_OVERRIDE"/.watch-arm-output.*
+: > "$FM_STATE_OVERRIDE/.watch-arm-output.fresh"
+exec 7<"$FM_STATE_OVERRIDE/.watch-arm-output.held"
+fm_sweep_watch_outputs || fail "the output sweep failed"
+exec 7<&-
+assert_absent "$FM_STATE_OVERRIDE/.watch-arm-output.old" "the sweep left an abandoned empty output file"
+assert_present "$FM_STATE_OVERRIDE/.watch-arm-output.held" "the sweep removed an output file a live process holds"
+assert_present "$FM_STATE_OVERRIDE/.watch-arm-output.written" "the sweep removed an output file with content"
+assert_present "$FM_STATE_OVERRIDE/.watch-arm-output.fresh" "the sweep removed a fresh output file"
+pass "the sweep removes only empty, old, unheld watcher output files"
+
+for scan in silent partial wrote; do
+  : > "$FM_STATE_OVERRIDE/.watch-arm-output.old"
+  touch -t 202001010000 "$FM_STATE_OVERRIDE/.watch-arm-output.old"
+  (
+    if [ "$scan" = partial ]; then
+      exec 7>>"$FM_STATE_OVERRIDE/.watch-arm-output.old"
+    fi
+    # shellcheck disable=SC2329 # invoked indirectly by the output sweep.
+    lsof() {
+      case "$scan" in
+        silent) return 1 ;;
+        partial) printf 'p%s\nf3\nn%s\n' "$$" "$ROOT/bin/fm-herdr-session-cleanup.sh"; return 143 ;;
+      esac
+      printf 'signal: finished\n' > "$FM_STATE_OVERRIDE/.watch-arm-output.old"
+      command lsof "$@"
+    }
+    fm_sweep_watch_outputs
+  ) 2>/dev/null
+  assert_present "$FM_STATE_OVERRIDE/.watch-arm-output.old" "$scan scan: the sweep removed an output it could not prove abandoned"
+done
+pass "a failed scan and a wake written during the scan both keep the output file"
+
 printf 'all fm-herdr-session-cleanup tests passed\n'

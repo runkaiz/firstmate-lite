@@ -65,14 +65,18 @@ Only positive socket refusal or absence is a daemon-down finding; escalate that 
 
 ## Context rotation
 
-A worker whose context window is filling is healthy, and is replaced with a fresh session at a clean boundary well before the window is nearly full.
+A worker whose context window is filling is healthy.
+When automatic rotation is off, do not start an automatic handoff from a context reading.
+Let native harnesses compact their own context in that case.
+For local workers such as OMP and Pi, use the manual handoff below when needed even if automatic rotation is off.
 See [worker context readings](../../../docs/configuration.md#worker-context-readings) for when automatic rotation starts and the [`bin/fm-context-rotate.sh` header](../../../bin/fm-context-rotate.sh) for the handoff record and its states.
 `bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`; leave a sent, deferred, or ready `state/<id>.rotation-handoff` record to the watcher unless it escalates.
 Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.
 When a worker reads `unknown`, judge from how long it has run and how many rounds it has taken.
 
-Act on a `context rotation for` wake, which names why the automatic handoff stopped, or on a worker at or above the threshold with no handoff record.
+Act on every `context rotation for` wake even if automatic rotation has since been disabled.
 Fix the named cause first, then complete the handoff by hand.
+Also use this procedure when a worker reaches its enabled threshold with no handoff record.
 
 1. Check the task's steering inbox, its `handled/` directory, and its handoff record before sending, and reuse any rotation handoff still in progress.
    For an escalated handoff with a recorded message, inspect that exact `NNN.msg` and its receipts before sending another steer.
@@ -85,7 +89,8 @@ Fix the named cause first, then complete the handoff by hand.
    If recovery would resume the bound conversation, as it can for Pi on Herdr, keep the worker at the handoff and report that it needs a fresh session.
    If the task records a raw command name such as `claude-latest`, explicitly choose its verified adapter with `--harness claude` or the corresponding adapter for that command.
 
-Never push a worker past roughly 70 percent: from there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
+When rotating a worker, never push it past roughly 70 percent.
+From there the current step is whatever it can commit now, and anything still unfinished goes into the notes.
 A worker driving an active validation run reaches its boundary at that run's next gate or outcome, and its replacement reattaches to the same run.
 
 ## Live-endpoint escalation

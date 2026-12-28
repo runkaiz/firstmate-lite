@@ -31,7 +31,9 @@
 #              `cancel=not-running` having sent one press.
 #   exit       Stop the agent, preserving its terminal endpoint, worktree, and
 #              every uncommitted change. Interrupts first when the task reads
-#              busy, then submits the harness's exit command. Postcondition:
+#              busy, then submits the harness's exit command. When that command
+#              opens Claude's background-task exit picker, confirms its selected
+#              Exit and stop tasks row with one Enter. Postcondition:
 #              the backend's recovery-grade classifier reports the agent gone.
 #              Already-stopped is success (idempotent). A successful exit writes
 #              worker_stopped=<spawn_gen> (or legacy without a generation) into
@@ -356,25 +358,41 @@ busy_verdict() {
   fm_busy_classify_meta "$META" "$ID" "$STATE"
 }
 
-# wait_agent_state <wanted...> <timeout>: poll until agent_state prints one of
-# the wanted values. Prints the final observed state; returns 0 on a match.
-wait_agent_state() {  # <timeout> <wanted>...
-  local timeout=$1 state want elapsed=0
-  shift
+wait_remaining() {
+  # shellcheck disable=SC2016
+  perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e '
+    my $left = shift() - clock_gettime(CLOCK_MONOTONIC);
+    exit 1 if $left < 0.001;
+    printf "%.6f", @ARGV && $ARGV[0] < $left ? $ARGV[0] : $left;
+  ' "$@"
+}
+
+# exit_picker_open: whether the exit command left Claude's background-task exit
+# picker on screen, whose selected row is Exit and stop tasks.
+exit_picker_open() {
+  local screen remaining
+  [ "$HARNESS" = claude ] && fm_backend_source "$BACKEND" || return 1
+  remaining=$(wait_remaining "$1") || return 1
+  screen=$(fm_run_bash_timeout "$remaining" fm_backend_visible_capture "$BACKEND" "$T" "$LABEL" 2>/dev/null) || return 1
+  fm_composer_blocking_dialog "$screen" >/dev/null
+}
+
+wait_agent_state() {
+  local want=$2 state deadline remaining delay confirmation_attempted=0
+  deadline=$(perl -MTime::HiRes=clock_gettime,CLOCK_MONOTONIC -e 'print clock_gettime(CLOCK_MONOTONIC) + shift' "$1") || return 1
   while :; do
     state=$(agent_state)
-    for want in "$@"; do
-      if [ "$state" = "$want" ]; then
-        printf '%s' "$state"
-        return 0
-      fi
-    done
-    awk -v e="$elapsed" -v t="$timeout" 'BEGIN{exit !(e < t)}' || break
-    sleep "$POLL"
-    elapsed=$(awk -v e="$elapsed" -v p="$POLL" 'BEGIN{printf "%.3f", e + p}')
+    [ "$state" != "$want" ] || break
+    if [ "$want" = dead ] && [ "$state" = alive ] && [ "$confirmation_attempted" = 0 ] && exit_picker_open "$deadline"; then
+      remaining=$(wait_remaining "$deadline") || break
+      confirmation_attempted=1
+      fm_run_bash_timeout "$remaining" fm_backend_send_key "$BACKEND" "$T" Enter "$LABEL" || :
+    fi
+    delay=$(wait_remaining "$deadline" "$POLL") || break
+    sleep "$delay"
   done
   printf '%s' "$state"
-  return 1
+  [ "$state" = "$want" ]
 }
 
 require_state_verified_backend() {  # <verb>
@@ -675,26 +693,8 @@ do_exit() {
     || die "the exit command could not be sent to task $ID on $BACKEND"
   [ "$verdict" != send-failed ] \
     || die "the exit command could not be sent to task $ID on $BACKEND"
-  # The submitting Enter can open the picker. The agent is still alive, and
-  # another Enter would confirm the selected row. A dead agent may leave the
-  # same text behind; that is not a prompt still waiting.
-  if [ -s "${FM_COMPOSER_DIALOG_SINK:-}" ]; then
-    dialog=$(cat "$FM_COMPOSER_DIALOG_SINK")
-    if [ "$(agent_state)" != dead ]; then
-      refuse_blocking_prompt "$dialog"
-    fi
-  fi
-  state=$(wait_agent_state "$EXIT_WAIT" dead) || {
-    # A submit can return before any read sees the picker: a native busy
-    # verdict needs no composer read, and a cleared composer can be read
-    # before the picker renders. Read the screen once more here.
-    : > "$FM_COMPOSER_DIALOG_SINK" || true
-    fm_backend_composer_state "$BACKEND" "$T" "$LABEL" >/dev/null 2>&1 || true
-    if [ -s "$FM_COMPOSER_DIALOG_SINK" ]; then
-      refuse_blocking_prompt "$(cat "$FM_COMPOSER_DIALOG_SINK")"
-    fi
-    die "exit-delivered $ID interrupt=$interrupt_result exit-command=delivered agent-state=$state exit=unconfirmed; the agent did not stop within ${EXIT_WAIT}s"
-  }
+  state=$(wait_agent_state "$EXIT_WAIT" dead) \
+    || die "exit-delivered $ID interrupt=$interrupt_result exit-command=delivered agent-state=$state exit=unconfirmed; the agent did not stop within ${EXIT_WAIT}s"
   # The incarnation is over: retire its busy wiring so no stale record or
   # orphaned generation survives the agent that produced it.
   retire_busy_incarnation

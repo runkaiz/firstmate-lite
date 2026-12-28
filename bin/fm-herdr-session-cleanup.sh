@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Retire stale restored-shell Herdr presentation children at locked session start.
+# Retire stale restored-shell Herdr presentation children at locked session start,
+# and sweep state files whose endpoint or owner is proven gone.
 #
 # Usage: fm-herdr-session-cleanup.sh
 #
-# The caller must already own this Firstmate home's session lock. This script is
-# home-local and considers only the current named Herdr session and ordinary
-# state/*.herdr-presentation journals in the effective FM_HOME. Each candidate
+# The caller must already own this Firstmate home's session lock. Projection
+# cleanup considers only the current named Herdr session and ordinary
+# state/*.herdr-presentation journals in the effective FM_HOME. Each projection
 # is additionally serialized by the existing state/.spawn-<task>.lock and the
 # shared named-session Herdr presentation lock, in that order.
 #
@@ -18,7 +19,13 @@
 # Topology is first checked from one locked API snapshot, then every mutation
 # prerequisite is immediately rechecked before the existing exact-pane
 # focus-preserving close helper is called.
-# The script never closes a workspace. It removes only the matching journal,
+#
+# The sweep removes the watcher's per-endpoint markers for panes of the current
+# named session that are in neither its live pane list nor any state/*.meta, and
+# empty watcher output files over an hour old that no process holds open.
+# Markers of another session, or any unreadable input, are left alone.
+#
+# Projection cleanup never closes a workspace. It removes only the matching journal,
 # and only after the exact pane is confirmed gone. Every error warns and returns
 # success so session startup continues conservatively.
 set -u
@@ -331,7 +338,81 @@ fm_herdr_session_cleanup() {
   return 0
 }
 
+# Marker families named .<family>-<window_key>: the ones the watcher and the
+# Herdr backend write, then retired ones that older homes still hold.
+FM_HERDR_ENDPOINT_MARKERS='stale stale-since dead-reported paused paused-resurfaced
+  waiting-resurfaced wedge-escalations writing-since writing-resurfaced herdr-escalated
+  hash count terminal-resurfaced paused-rechecked'
+
+fm_herdr_sweep_dead_markers() {
+  local session prefix family marker key meta window listing panes live=$'\n'
+  local -a markers=() dead=()
+  session=$(fm_backend_herdr_session)
+  prefix=$(window_key "$session")_
+  # Collected before the live reads, so a marker for a pane that starts
+  # meanwhile is never a candidate.
+  for family in $FM_HERDR_ENDPOINT_MARKERS; do
+    for marker in "$STATE/.$family-$prefix"w*_p*; do
+      [ ! -f "$marker" ] || markers+=("$marker")
+    done
+  done
+  [ "${#markers[@]}" -gt 0 ] || return 0
+  if ! listing=$(fm_backend_herdr_cli "$session" pane list 2>/dev/null) || ! panes=$(printf '%s' "$listing" | jq -er '
+    .result.panes | select(type == "array" and
+      all(.[]; .pane_id | type == "string" and test("^w[^:[:space:]]+:p[^:[:space:]]+$"))) | .[].pane_id
+  ' 2>/dev/null); then
+    fm_herdr_cleanup_warn "session '$session' panes are unreadable; preserving every endpoint marker"
+    return 0
+  fi
+  while IFS= read -r window; do
+    live+="$(window_key "$session:$window")"$'\n'
+  done <<< "$panes"
+  for meta in "$STATE"/*.meta; do
+    [ -e "$meta" ] || [ -L "$meta" ] || continue
+    # fm_meta_get reads an unreadable record as an empty window.
+    window=$(sed -n 's/^window=//p' "$meta" 2>/dev/null) || {
+      fm_herdr_cleanup_warn "$meta is unreadable; preserving every endpoint marker"
+      return 0
+    }
+    live+="$(window_key "${window##*$'\n'}")"$'\n'
+  done
+  for marker in "${markers[@]}"; do
+    key=$prefix${marker#*"-$prefix"}
+    case "${key#"$prefix"}" in *_*_*) continue ;; esac
+    case "$live" in *$'\n'"$key"$'\n'*) ;; *) dead+=("$marker") ;; esac
+  done
+  [ "${#dead[@]}" -eq 0 ] || rm -f -- "${dead[@]}"
+}
+
+fm_sweep_watch_outputs() {
+  local output held='' scan_status=0
+  local -a outputs=()
+  command -v lsof >/dev/null 2>&1 || return 0
+  while IFS= read -r output; do
+    [ -z "$output" ] || outputs+=("$output")
+  done <<< "$(find "$STATE" -maxdepth 1 -type f -name '.watch-arm-output.*' -size 0 -mmin +60 2>/dev/null)"
+  [ "${#outputs[@]}" -gt 0 ] || return 0
+  # lsof exits 1 when any named file is unheld, so only its output tells which
+  # are held. Anything but -F fields in it is an error, and so is missing this
+  # script, which this shell holds open for the scan.
+  # shellcheck disable=SC2094 # The scan only names the script; nothing writes it.
+  { held=$(lsof -w -F n -- "${BASH_SOURCE[0]}" "${outputs[@]}" 2>&1); } 3<"${BASH_SOURCE[0]}" || scan_status=$?
+  if [ "$scan_status" -gt 1 ] || [[ "$held" != *"/${BASH_SOURCE[0]##*/}"* ]] || printf '%s\n' "$held" | grep -qv '^[pfn]\|^$'; then
+    fm_herdr_cleanup_warn 'open watcher output files are unreadable; preserving all of them'
+    return 0
+  fi
+  for output in "${outputs[@]}"; do
+    case "$held"$'\n' in *"/${output##*/}"$'\n'*) continue ;; esac
+    # A watcher may have written its wake and exited since find ran.
+    [ -L "$output" ] || [ ! -f "$output" ] || [ -s "$output" ] || rm -f -- "$output"
+  done
+}
+
 if [ "${FM_HERDR_SESSION_CLEANUP_SOURCE_ONLY:-0}" != 1 ]; then
   fm_herdr_session_cleanup
+  if command -v herdr >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+    fm_herdr_sweep_dead_markers
+  fi
+  fm_sweep_watch_outputs
   exit 0
 fi

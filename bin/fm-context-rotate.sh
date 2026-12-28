@@ -10,12 +10,17 @@
 # and each escalation emits one `stale:` wake reason for the watcher to
 # queue, naming the concrete failure and pointing at the manual Context
 # rotation procedure in stuck-crewmate-recovery. Exit 2 is a usage error and
-# exit 1 an internal failure the watcher reports itself.
+# exit 1 an internal failure the watcher reports itself. Every action taken (a
+# new deferral, a sent handoff, a relaunch, an escalation) adds one line to the
+# watcher's triage log; a step that changes nothing logs nothing.
 # Use the caller's home layout for lifecycle helpers. Pass only inherited
 # overrides so a stock marked lab stays eligible for the lifecycle guard.
 #
 # State: state/<task-id>.rotation-handoff holds one line per task:
-#   v1 gen=<spawn-gen> state=<sent|deferred|ready|escalated> percent=<N> seq=<N> msg=<NNN.msg|-> at=<epoch>
+#   v1 gen=<spawn-gen> state=<sent|deferred|ready|escalated> percent=<N|?> first=<N> seq=<N> msg=<NNN.msg|-> at=<epoch>
+# first is the reading that opened the handoff. percent is the latest crossing
+# until the handoff is sent, then the screen reading taken at send time, or `?`
+# when that read gave none.
 # A record belongs to one spawn generation; a record for any other generation
 # is dropped, because a newer session replaced the one it described.
 #
@@ -29,8 +34,8 @@
 #         when the adapter's relaunch would resume the bound conversation
 #         (fm_control_relaunch_resume_binding), since only a fresh session rotates.
 #         Otherwise sends the standard handoff steer through bin/fm-send.sh and
-#         records the exact inbox message it created. The steer asks for one
-#         compact, self-contained checkpoint of about 2 KB at
+#         records the exact inbox message it created. The steer gives a
+#         six-field checkpoint template with a 2 KB cap for
 #         data/<task-id>/rotation-notes-<seq>.md (the next unused seq); earlier
 #         notes stay on disk for lookup, never as required reading.
 # ready   The worker reported `context rotation ready`. A report stamped before
@@ -45,8 +50,9 @@
 # sweep   Drops records for retired tasks and replaced generations, retries
 #         deferred starts and ready relaunches every 300 seconds, and escalates
 #         once a sent handoff has waited 2700 seconds for readiness and pending
-#         status has been classified. A raised threshold can retire a deferred
-#         crossing and let the current worker be sampled again.
+#         status has been classified. A raised threshold, or rotation turned
+#         off, can retire a deferred crossing and let the current worker be
+#         sampled again.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,6 +62,7 @@ STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
 DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 SEND_BIN="${FM_CONTEXT_ROTATE_SEND_BIN:-$SCRIPT_DIR/fm-send.sh}"
 CONTROL_BIN="${FM_CONTEXT_ROTATE_CONTROL_BIN:-$SCRIPT_DIR/fm-control.sh}"
+USE_BIN="${FM_CONTEXT_ROTATE_USE_BIN:-$SCRIPT_DIR/fm-context-use.sh}"
 
 # shellcheck source=bin/fm-backend.sh
 . "$SCRIPT_DIR/fm-backend.sh"
@@ -65,9 +72,8 @@ CONTROL_BIN="${FM_CONTEXT_ROTATE_CONTROL_BIN:-$SCRIPT_DIR/fm-control.sh}"
 . "$SCRIPT_DIR/fm-busy-lib.sh"
 # shellcheck source=bin/fm-control-lib.sh
 . "$SCRIPT_DIR/fm-control-lib.sh"
-
-# shellcheck source=bin/fm-wake-lib.sh
-. "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-push-transition-lib.sh
+. "$SCRIPT_DIR/fm-push-transition-lib.sh"
 
 RETRY_SECS=300
 HANDOFF_SECS=2700
@@ -81,7 +87,7 @@ record_path() { printf '%s/%s.rotation-handoff' "$STATE" "$1"; }
 # Read <task>'s record into the r_* globals; 1 when absent or malformed.
 record_read() {  # <task>
   local line field
-  r_gen='' r_state='' r_percent='' r_seq='' r_msg='' r_at=''
+  r_gen='' r_state='' r_percent='' r_first='' r_seq='' r_msg='' r_at=''
   { IFS= read -r line < "$(record_path "$1")"; } 2>/dev/null || return 1
   case "$line" in 'v1 '*) ;; *) return 1 ;; esac
   for field in $line; do
@@ -89,21 +95,24 @@ record_read() {  # <task>
       gen=*) r_gen=${field#gen=} ;;
       state=*) r_state=${field#state=} ;;
       percent=*) r_percent=${field#percent=} ;;
+      first=*) r_first=${field#first=} ;;
       seq=*) r_seq=${field#seq=} ;;
       msg=*) r_msg=${field#msg=} ;;
       at=*) r_at=${field#at=} ;;
     esac
   done
   case "$r_state" in sent|deferred|ready|escalated) ;; *) return 1 ;; esac
-  case "$r_percent$r_seq$r_at" in ''|*[!0-9]*) return 1 ;; esac
-  [ -n "$r_gen" ] && [ -n "$r_msg" ]
+  r_first=${r_first:-$r_percent}
+  case "${r_percent#\?}$r_first$r_seq$r_at" in ''|*[!0-9]*) return 1 ;; esac
+  [ -n "$r_gen" ] && [ -n "$r_msg" ] && [ -n "$r_percent" ]
 }
 
-record_write() {  # <task> <gen> <state> <percent> <seq> <msg> <at>
+record_write() {  # <task> <gen> <state> <percent> <first> <seq> <msg> <at>
   local path tmp
   path=$(record_path "$1")
   tmp="$path.tmp.$$"
-  if printf 'v1 gen=%s state=%s percent=%s seq=%s msg=%s at=%s\n' "$2" "$3" "$4" "$5" "$6" "$7" > "$tmp" \
+  if printf 'v1 gen=%s state=%s percent=%s first=%s seq=%s msg=%s at=%s\n' \
+    "$2" "$3" "$4" "$5" "$6" "$7" "$8" > "$tmp" \
     && mv -f "$tmp" "$path"; then
     return 0
   fi
@@ -139,6 +148,7 @@ escalate() {  # <task> <percent> <detail>
   win=$(fm_backend_target_of_meta "$meta" 2>/dev/null) || win=
   printf 'stale: %s (context rotation for %s at %s%%: %s; follow the Context rotation section of stuck-crewmate-recovery)\n' \
     "${win:-$1}" "$1" "$2" "$3"
+  triage_log "context rotation escalated for $1 at $2%: $3"
 }
 
 report_is_current() {  # <generation> <report-epoch>
@@ -151,7 +161,7 @@ report_is_current() {  # <generation> <report-epoch>
 
 cmd_start() {  # <task> <percent> [generation] [report-epoch]
   local task=$1 percent=$2 meta="$STATE/$1.meta" statusf="$STATE/$1.status" gen harness backend target
-  local seq floor=0 notes msg out rc now expected_gen sampled
+  local seq floor=0 notes msg out rc now expected_gen sampled first=$percent deferred=0 threshold sent_at reading
   [ -f "$meta" ] && fm_meta_is_worker "$meta" || return 0
   fm_control_rotation_terminal "$statusf" && return 0
   gen=$(task_generation "$meta")
@@ -160,10 +170,14 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   if record_read "$task" && [ "$r_gen" = "$gen" ]; then
     case "$r_state" in sent|ready|escalated) return 0 ;; esac
     floor=$r_seq
+    first=$r_first
+    deferred=1
   fi
-  if [ "$percent" -lt "$FM_CONTEXT_ROTATION_PERCENT" ]; then
-    if [ "$r_gen" = "$gen" ] && [ "$r_state" = deferred ] &&
-      [ "$r_percent" -lt "$FM_CONTEXT_ROTATION_PERCENT" ]; then
+  harness=$(fm_meta_get "$meta" harness)
+  threshold=$(fm_context_rotation_percent "$harness")
+  if [ "$threshold" = "$FM_CONTEXT_ROTATION_OFF" ] || [ "$percent" -lt "$threshold" ]; then
+    if [ "$deferred" = 1 ] &&
+      { [ "$threshold" = "$FM_CONTEXT_ROTATION_OFF" ] || [ "$r_percent" -lt "$threshold" ]; }; then
       rm -f "$(record_path "$task")" || return 1
       if { read -r sampled _ < "$STATE/$task.context-rotation"; } 2>/dev/null && [ "$sampled" = "$gen" ]; then
         rm -f "$STATE/$task.context-rotation" || return 1
@@ -173,17 +187,21 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   fi
   now=$(now_epoch)
   if FM_HOME="$FM_HOME" fm_control_rotation_deferred "$task" "$statusf"; then
-    record_write "$task" "$gen" deferred "$percent" "$floor" - "$now" || return 1
+    record_write "$task" "$gen" deferred "$percent" "$first" "$floor" - "$now" || return 1
+    [ "$deferred" -eq 1 ] || triage_log "context rotation deferred for $task at $percent%"
     return 0
   fi
-  harness=$(fm_meta_get "$meta" harness)
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
   if fm_control_relaunch_resume_binding "$harness" "$backend" "$target" >/dev/null; then
-    record_write "$task" "$gen" escalated "$percent" "$floor" - "$now" || return 1
+    record_write "$task" "$gen" escalated "$percent" "$first" "$floor" - "$now" || return 1
     escalate "$task" "$percent" "the worker's relaunch resumes its bound $harness conversation, so it needs a fresh session arranged by hand"
     return 0
   fi
+  sent_at=$(FM_HOME="$FM_HOME" fm_run_timed "$FM_CONTEXT_READ_TIMEOUT" "$USE_BIN" "$task" 2>/dev/null)
+  sent_at=${sent_at%\%}
+  reading="$sent_at% context"
+  case "$sent_at" in ''|*[!0-9]*) sent_at='?' reading="$first% context when first seen" ;; esac
   seq=$(next_seq "$task" "$floor")
   notes=$(notes_path "$task" "$seq")
   mkdir -p "${notes%/*}" 2>/dev/null || true
@@ -192,11 +210,11 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   [ "$gen" != legacy ] || expected_gen=''
   out=$(FM_HOME="$FM_HOME" FM_SEND_EXPECTED_SPAWN_GEN="$expected_gen" FM_SEND_IDEMPOTENT=0 FM_SEND_PRINT_INBOX_RECORD=1 \
     "$SEND_BIN" "$task" \
-    "Context rotation handoff ($percent% context): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write one compact, self-contained resume checkpoint at $notes. Aim for about 2 KB, going over only for detail that would be unsafe to lose. Cover the branch and HEAD, dirty files, critical decisions and mid-task instructions still in force, open decisions or gates, test evidence (commands and results), owned resources and any active validation run, and the exact next action. Restate what still matters from earlier rotation notes instead of telling your replacement to read them; they stay on disk, so cite one by path only for optional detail. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
+    "Context rotation handoff ($reading): create the .read receipt for this message on opening it, finish only your current step, commit any clean progress on your branch, and write a self-contained resume checkpoint at $notes with exactly these six fields: (1) Branch/HEAD; (2) Dirty - uncommitted files; (3) Active constraints/decisions - critical decisions, mid-task instructions still in force, open decisions or gates; (4) Tests run - commands and results; (5) Owned resources/run - including any active validation run; (6) Exact next step. Hard cap <= 2 KB (under ~35 lines, bullet points only, no prose paragraphs or command logs); exceed it only for detail that would be unsafe to lose. Restate what still matters from earlier rotation notes instead of telling your replacement to read them; they stay on disk, so cite one by path only for optional detail. If you are driving a no-mistakes run, stop at its next gate or outcome; your replacement reattaches to the same run. Then move this message into handled/, append 'working [at=<epoch>]: $FM_CONTEXT_ROTATION_READY' to $statusf, and end your turn." 2>&1)
   rc=$?
   [ -f "$meta" ] && [ "$(task_generation "$meta")" = "$gen" ] || return 0
   if [ "$rc" -ne 0 ]; then
-    record_write "$task" "$gen" escalated "$percent" "$seq" - "$now" || return 1
+    record_write "$task" "$gen" escalated "$percent" "$first" "$seq" - "$now" || return 1
     escalate "$task" "$percent" "the handoff steer could not be sent ($(printf '%s' "$out" | tail -1))"
     return 0
   fi
@@ -204,11 +222,12 @@ cmd_start() {  # <task> <percent> [generation] [report-epoch]
   if [[ "${out##*$'\n'}" =~ $receipt_re ]]; then
     msg=${BASH_REMATCH[1]}
   else
-    record_write "$task" "$gen" escalated "$percent" "$seq" - "$now" || return 1
+    record_write "$task" "$gen" escalated "$percent" "$first" "$seq" - "$now" || return 1
     escalate "$task" "$percent" "the handoff steer reported success without its inbox record"
     return 0
   fi
-  record_write "$task" "$gen" sent "$percent" "$seq" "$msg" "$now" || return 1
+  record_write "$task" "$gen" sent "$sent_at" "$first" "$seq" "$msg" "$now" || return 1
+  triage_log "context rotation handoff sent to $task at $sent_at% (first seen at $first%)"
 }
 
 cmd_ready() {  # <task> <report-epoch> [generation]
@@ -248,11 +267,11 @@ relaunch_ready() {  # <task> <generation>
     out="its handoff instruction or read receipt is missing from $inbox/handled"
   fi
   if [ -n "$out" ]; then
-    record_write "$task" "$gen" escalated "$r_percent" "$r_seq" "$r_msg" "$r_at" || return 1
+    record_write "$task" "$gen" escalated "$r_percent" "$r_first" "$r_seq" "$r_msg" "$r_at" || return 1
     escalate "$task" "$r_percent" "the worker reported ready but $out"
     return 0
   fi
-  record_write "$task" "$gen" ready "$r_percent" "$r_seq" "$r_msg" "$(now_epoch)" || return 1
+  record_write "$task" "$gen" ready "$r_percent" "$r_first" "$r_seq" "$r_msg" "$(now_epoch)" || return 1
   [ "$guard" -eq 0 ] || return 0
   harness=$(fm_meta_get "$meta" harness)
   busy_gen=$(fm_busy_current_gen "$STATE" "$task") || busy_gen=-
@@ -262,7 +281,7 @@ relaunch_ready() {  # <task> <generation>
   rc=$?
   [ "$rc" -ne "$FM_CONTROL_ROTATION_DEFERRED_EXIT" ] || return 0
   if [ "$rc" -ne 0 ]; then
-    record_write "$task" "$gen" escalated "$r_percent" "$r_seq" "$r_msg" "$r_at" || return 1
+    record_write "$task" "$gen" escalated "$r_percent" "$r_first" "$r_seq" "$r_msg" "$r_at" || return 1
     escalate "$task" "$r_percent" "the automatic relaunch failed with exit $rc ($(printf '%s' "$out" | tail -1)); the notes at $notes and every local change are preserved"
     return 0
   fi
@@ -277,11 +296,12 @@ relaunch_ready() {  # <task> <generation>
       fi
       ;;
   esac
+  triage_log "context rotation relaunched $task (handoff sent at $r_percent%, first seen at $r_first%)"
   rm -f "$(record_path "$task")"
 }
 
 cmd_sweep() {
-  local rec task meta gen now statusf size classified span
+  local rec task meta gen now statusf size classified span threshold
   now=${1:-$(now_epoch)}
   for rec in "$STATE"/*.rotation-handoff; do
     [ -f "$rec" ] || continue
@@ -313,7 +333,8 @@ cmd_sweep() {
     fi
     case "$r_state" in
       deferred)
-        if [ "$r_percent" -lt "$FM_CONTEXT_ROTATION_PERCENT" ] ||
+        threshold=$(fm_context_rotation_percent "$(fm_meta_get "$meta" harness)")
+        if [ "$threshold" = "$FM_CONTEXT_ROTATION_OFF" ] || [ "$r_percent" -lt "$threshold" ] ||
           [ "$((now - r_at))" -ge "$RETRY_SECS" ]; then
           cmd_start "$task" "$r_percent" "$gen" || return 1
         fi
@@ -330,7 +351,7 @@ cmd_sweep() {
             size=$(_fm_status_file_size "$statusf") || continue
             [ "$size" -le "$classified" ] || continue
           fi
-          record_write "$task" "$gen" escalated "$r_percent" "$r_seq" "$r_msg" "$r_at" || return 1
+          record_write "$task" "$gen" escalated "$r_percent" "$r_first" "$r_seq" "$r_msg" "$r_at" || return 1
           escalate "$task" "$r_percent" "no readiness report $((now - r_at))s after the handoff steer $STATE/$task.inbox/$r_msg"
         fi
         ;;

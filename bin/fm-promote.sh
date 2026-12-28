@@ -11,7 +11,8 @@
 # bin/fm-dod-lib.sh, the single owner an ordinary ship brief also uses - the
 # mode-specific Definition of done, so a promoted worker receives exactly the same
 # delivery contract as a briefed one, including the no-mistakes mode's ask-user
-# escalation rule and --yes ban. The instructions also carry `# Task` with
+# escalation rule and --yes ban, and in that mode the `pipeline-recovery.md`
+# file its instructions point to. The instructions also carry `# Task` with
 # `## Captain's intent` preserved from the scout brief and promotion's ship-time
 # instructions under `## Firstmate spec`; the scout-time spec remains context but
 # is not relabeled as the ship spec. Promotion refuses leftover `{TASK}` /
@@ -330,12 +331,14 @@ EOF
   if [ "$MODE" = no-mistakes ]; then
     printf '%s\n\n' 'For pipeline waits and timeouts, the pipeline drive and recovery instructions below supersede all earlier wait instructions.'
     fm_worker_drive_block "$(fm_dod_meta_value "$META" harness)"
+    fm_brief_intent_overlay ""
     printf '\n'
   fi
   promote_delivery_contract
 } > "$TMP" || { echo "error: could not render ship instructions for mode=$MODE" >&2; exit 1; }
 mv "$TMP" "$INSTRUCTIONS"
 TMP=
+[ "$MODE" != no-mistakes ] || fm_nm_write_recovery "$DATA/$ID" "$ID" || exit 1
 [ -f "$INSTRUCTIONS" ] && [ -r "$INSTRUCTIONS" ] || { echo "error: ship instructions were not published as a readable file: $INSTRUCTIONS" >&2; exit 1; }
 
 # The current worker receives the instructions through fm-send, but a replacement
