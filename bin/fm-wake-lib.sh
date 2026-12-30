@@ -2310,8 +2310,8 @@ fm_wake_latest_event() {  # <validated-status-path> <tail-byte-cap>
   fm_wake_unread_events "$1" "$2" 0
 }
 
-# Print supplemental drain-time context only after the caller has committed the
-# raw queue consumption and released the append lock.
+# Use the original rows after releasing the queue lock so compact display
+# formatting cannot affect which status files supply annotations.
 fm_wake_print_annotations() {  # <deduped-raw-rows> [<presentation-snapshot>]
   local rows=$1 snapshot=${2:-} manifest status_key mode path suffix task endpoint
   local snapshot_task snapshot_endpoint snapshot_ident ident offset event_line heading_shown=0

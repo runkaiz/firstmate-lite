@@ -221,7 +221,7 @@ An ordinary presentation drain bounds both its initial queue-lock acquire and it
 | Lock with a live holder | Drain result |
 | --- | --- |
 | Initial queue lock | One PID-naming advisory, and the whole drain is skipped before any claim or mutation. |
-| Status-presentation lock | One such advisory after raw wake presentation, and status annotations, sections, and cursors are left retriable on the next drain. |
+| Status-presentation lock | The drain prints one such advisory after presenting wake rows and leaves status annotations, sections, and cursors retriable on the next drain. |
 
 Acknowledgement invocations and every other mutation-critical queue-lock acquire still block on contention, but fail without entering the protected operation when the lock's parent directory is gone, preserving acknowledgement atomicity.
 

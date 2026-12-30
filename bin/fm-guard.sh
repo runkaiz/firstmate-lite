@@ -21,8 +21,8 @@
 # while that live omp session provably owns continuity; any held but unhealthy
 # lock is down; under every
 # persistent-watcher harness a live identity-matched watcher with a fresh beacon
-# is required. The banner names the true failing condition (a missing live
-# watcher process vs a genuinely stale beacon). The full banner is emitted once
+# is required. The alarm names the true failing condition (a missing live
+# watcher process vs a genuinely stale beacon). The initial alarm is emitted once
 # per distinct down-episode in this FM_HOME (keyed to the failing condition, not
 # the beacon mtime, which a healthy between-turns watcher advances every poll);
 # later guarded commands in the same episode print a one-line reminder instead.
@@ -60,14 +60,14 @@ STALE_BANNER_MARKER="$STATE/.guard-watcher-stale-banner"
 # Deterministic episode key from the qualitative down-state (the failing
 # condition), NOT the beacon mtime: under the auto-arm model a healthy
 # between-turns watcher advances that mtime every poll, which made the "same
-# episode" key change every turn and re-print the full banner. Keying on the
+# episode" key change every turn and re-print the initial alarm. Keying on the
 # failing condition keeps one continuous down-episode stable, while positive
 # recovery clears the marker (below) and re-arms the next episode.
 fm_guard_stale_episode_key() {
   printf '%s\n' "$1"
 }
 
-# Claim the full banner for this episode. Exit 0 = print full banner (this call
+# Claim the initial alarm for this episode. Exit 0 = print it (this call
 # owns the first announcement). Exit 1 = same episode already announced (print
 # reminder). The shared wake lock helper owns the race-safety mechanics; the
 # re-check under the lock makes concurrent claims idempotent.
@@ -129,7 +129,7 @@ fm_guard_clear_stale_banner() {
 # firstmate PRIMARY checkout (FM_ROOT) must stay on its default branch. If a
 # crewmate's branch/commits landed here instead of in its own isolated worktree,
 # the primary is stranded on a feature branch - surface it loudly on the very next
-# fleet action, the same way the watcher-down banner does. Scoped to the primary
+# fleet action, the same way the watcher-down alarm does. Scoped to the primary
 # only: detached HEAD (linked worktrees) never trips this.
 tangle_branch=$(fm_primary_tangle_branch "$FM_ROOT" || true)
 if [ -n "$tangle_branch" ]; then
@@ -232,12 +232,12 @@ if [ "$watcher_healthy" = false ]; then
   fi
 else
   # Healthy again while work is still in flight: end the episode so a later
-  # restale re-prints the full banner.
+  # restale re-prints the initial alarm.
   [ "$READ_ONLY" -eq 1 ] || fm_guard_clear_stale_banner
 fi
 
-# Keep the independent queue warning after the banner so the no-watcher alarm
-# reads first. The caller's queue-warning setting applies even when a watcher is alive.
+# Give the watcher alarm priority over the independent queue warning.
+# The queue warning setting also applies when a watcher is alive.
 if "$queue_pending" && [ "${FM_GUARD_SUPPRESS_QUEUE_WARNING:-0}" != 1 ]; then
   if [ "$READ_ONLY" -eq 1 ]; then
     echo "WARNING: queued wakes pending - left untouched because this session lacks verified fleet-lock ownership." >&2
