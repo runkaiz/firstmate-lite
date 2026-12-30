@@ -885,7 +885,7 @@ While the file exists, fresh ship and scout spawns with an explicit adapter chec
 An exhausted profile can switch only within its unique matching rule or default array; otherwise the spawn defers and the work stays queued.
 [`bin/fm-quota-failover.sh`](../bin/fm-quota-failover.sh)'s header owns exact profile matching, evidence and account scope, candidate order, failure patterns, and exit codes.
 
-For a worker stopped by a quota or usage limit, firstmate invokes failover through the [stuck-crewmate recovery procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#live-endpoint-escalation).
+When a pane shows a quota or usage-limit failure, firstmate follows [guarded quota failover](../.agents/skills/stuck-crewmate-recovery/references/live-endpoint-escalation.md) after any required [dead-endpoint reconciliation](../.agents/skills/stuck-crewmate-recovery/references/dead-endpoint.md).
 Recovery permits one relaunch attempt, preserving task identity, source, and pipeline custody through `bin/fm-control.sh`; account pins and validation-agent settings remain unchanged.
 The failover header owns the guard lifecycle and pre-stop account checks.
 

@@ -91,11 +91,23 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/captain-hold-lifecycle/references/reconcile-requests.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/captain-hold-lifecycle/references/record-divergence.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/diagnostic-reasoning/SKILL.md",
       "audience": "agent-runtime"
     },
     {
       "path": ".agents/skills/firstmate-coding-guidelines/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/firstmate-coding-guidelines/references/harness-dependent-checks.md",
       "audience": "agent-runtime"
     },
     {
@@ -147,6 +159,14 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/process-event-sources/references/adapter-outcomes.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/process-event-sources/references/guarantees.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/project-management/SKILL.md",
       "audience": "agent-runtime"
     },
@@ -155,11 +175,31 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/quota-array-dispatch/references/worker-helper.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/stow/SKILL.md",
       "audience": "agent-runtime"
     },
     {
       "path": ".agents/skills/stuck-crewmate-recovery/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/stuck-crewmate-recovery/references/context-rotation.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/stuck-crewmate-recovery/references/dead-endpoint.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/stuck-crewmate-recovery/references/live-endpoint-escalation.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/stuck-crewmate-recovery/references/pipeline-dead-claim.md",
       "audience": "agent-runtime"
     },
     {
@@ -355,7 +395,19 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/ship-landing/references/cleanup-refusals.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/validation-supervision/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/validation-supervision/references/supersession.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/validation-supervision/references/zero-checks.md",
       "audience": "agent-runtime"
     },
     {
