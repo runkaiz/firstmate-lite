@@ -25,12 +25,33 @@ FM_WAKE_POST_OUTPUT_ACTION=
 FM_WATCH_DELIVERED_REASON=
 FM_WATCH_DELIVERY_PID=
 FM_WATCH_DELIVERY_IDENTITY=
+WATCH_CORE_LOCK=
 WATCH_DELIVERY_LOG="$STATE/.watch-deliveries.log"
 WATCH_DELIVERY_LOCK="$STATE/.watch-deliveries.lock"
 WATCH_DELIVERY_MAX_BYTES=${FM_WATCH_DELIVERY_MAX_BYTES:-65536}
 WATCH_DELIVERY_KEEP_LINES=${FM_WATCH_DELIVERY_KEEP_LINES:-64}
 case "$WATCH_DELIVERY_MAX_BYTES" in ''|*[!0-9]*|0) WATCH_DELIVERY_MAX_BYTES=65536 ;; esac
 case "$WATCH_DELIVERY_KEEP_LINES" in ''|*[!0-9]*|0) WATCH_DELIVERY_KEEP_LINES=64 ;; esac
+
+watch_core_release() {
+  [ -z "$WATCH_CORE_LOCK" ] || fm_lock_release "$WATCH_CORE_LOCK" || return 1
+  WATCH_CORE_LOCK=
+}
+
+watch_core_claim() {
+  local window=$2 generation=$3 meta="$STATE/$1.meta" lock="$STATE/.control-$1.lock"
+  [ -n "$generation" ] && fm_lock_try_acquire "$lock" || return 1
+  WATCH_CORE_LOCK=$lock
+  if [ -f "$meta" ] && [ ! -L "$meta" ] &&
+     [ "$(fm_backend_of_meta "$meta")" = herdr-core ] &&
+     [ "$(fm_meta_get "$meta" endpoint_task_id)" = "$1" ] &&
+     [ "$(fm_backend_target_of_meta "$meta")" = "$window" ] &&
+     [ "$(fm_meta_get "$meta" spawn_gen)" = "$generation" ]; then
+    return 0
+  fi
+  watch_core_release
+  return 1
+}
 
 watch_delivery_clean_identity() {
   printf '%s' "$1" | tr '\t\r\n' '   '
@@ -91,6 +112,7 @@ triage_log() {
 # Exit after reporting one actionable wake. Tests override this callback.
 wake() {
   local output_status=0
+  watch_core_release || exit 1
   case "$1" in
     heartbeat*) echo $(( $(cat "$STATE/.heartbeat-streak" 2>/dev/null || echo 0) + 1 )) > "$STATE/.heartbeat-streak" ;;
     *) echo 0 > "$STATE/.heartbeat-streak" ;;
@@ -160,7 +182,7 @@ handle_push_transition() {  # <backend> <session> <record>
   task=$(window_to_task "$window" "$STATE")
   [ -n "$task" ] || return 0
   if [ "$backend" = herdr-core ]; then
-    [ "$(fm_transition_workspace_id "$record")" = "$(fm_meta_get "$STATE/$task.meta" spawn_gen)" ] || return 0
+    watch_core_claim "$task" "$window" "$(fm_transition_workspace_id "$record")" || return 0
   fi
   # A declared wait already names the human this transition would report: an
   # external dependency, or the captain a verified hold transferred the work to.
@@ -169,6 +191,7 @@ handle_push_transition() {  # <backend> <session> <record>
   if status_is_paused_or_captain_held "$(status_declared_wait_line "$STATE/$task.status")"; then
     triage_log "absorbed push $to (declared wait, awaiting external or captain): $window"
     fm_backend_commit_transition "$backend" "$STATE" "$session" "$record" || exit 1
+    watch_core_release
     return
   fi
   span_record=$(status_span_first_actionable_record "$STATE/$task.status" \

@@ -27,8 +27,11 @@ if fm_hc_key x Delete; then fail 'unsupported key'; fi
 export HC_TEST_LOG="$dir/events"
 fm_hc() {
   case "$1" in
-    state) printf alive ;;
-    activity) [ "${HC_TEST_LEVEL:-}" != failed ] || return 1; printf '%s' "${HC_TEST_LEVEL:-idle}" ;;
+    state) printf '%s' "${HC_TEST_STATE:-alive}" ;;
+    activity)
+      [ "${HC_TEST_LEVEL:-}" != failed ] || return 1
+      if [ -f "$FM_HOME/replacement" ]; then mv "$FM_HOME/replacement" "$FM_HOME/state/watch.meta"; fi
+      printf '%s' "${HC_TEST_LEVEL:-idle}" ;;
     events) printf '%s' "${HC_TEST_WINDOW:-}" ;;
     kill) echo kill >> "$HC_TEST_LOG" ;;
     plain) printf '› %s\n' "$HC_TEST_HELD" ;;
@@ -119,7 +122,7 @@ done
 if fm_backend_send_text_submit herdr-core hc:default:t1 /exit 1 .01 1.2 fm-test false; then fail 'ignored veto'; fi
 [ ! -s "$HC_TEST_LOG" ] || fail 'veto still typed'
 if fm_backend_kill herdr-core hc:lab:t1 2>/dev/null || [ -s "$HC_TEST_LOG" ]; then fail 'Core accepted force-kill'; fi
-fm_write_meta "$FM_HOME/state/watch.meta" backend=herdr-core window=hc:lab:t1 spawn_gen=s333.1
+fm_write_meta "$FM_HOME/state/watch.meta" backend=herdr-core endpoint_task_id=watch window=hc:lab:t1 spawn_gen=s333.1
 wait_core() { fm_backend_wait_transition herdr-core hc 1 "$FM_HOME/state" hc:lab:t1; }
 rc=0
 wait_core || rc=$?
@@ -132,6 +135,31 @@ for HC_TEST_LEVEL in failed ambiguous; do
 done
 transition=$(HC_TEST_LEVEL=blocked wait_core)
 [ "$(fm_transition_to_status "$transition")" = blocked ] && [ "$(fm_transition_workspace_id "$transition")" = s333.1 ] || fail 'lost verified blocked event'
+(
+  unset FM_WAKE_QUEUE FM_WAKE_QUEUE_LOCK
+  . "$ROOT/bin/fm-watch.sh"
+  lock="$STATE/.control-watch.lock"
+  dead="$STATE/.dead-reported-hc_lab_t1"
+  since="$STATE/.stale-since-hc_lab_t1"
+  fm_lock_try_acquire "$lock" || fail 'could not hold lifecycle lock'
+  echo g222.2 > "$STATE/watch.busy-gen"
+  fm_task_inbox_write "$STATE" watch 'pending' >/dev/null
+  ( FM_TASK_INBOX_GRACE_SECS=0 HC_TEST_STATE=missing inbox_steer_check hc:lab:t1 watch )
+  ( HC_TEST_LEVEL=missing watch_window_transition hc:lab:t1 watch )
+  ( handle_push_transition herdr-core hc "$transition" )
+  fm_lock_release "$lock"
+  [ ! -e "$STATE/watch.inbox/.escalated" ] && [ ! -e "$STATE/.hc-blocked-hc_lab_t1" ] &&
+    [ ! -e "$dead" ] && [ ! -e "$since" ] &&
+    [ ! -s "$STATE/.wake-queue" ] || fail 'watcher reported a retiring Core window'
+  fm_write_meta "$FM_HOME/replacement" backend=herdr-core endpoint_task_id=watch window=hc:lab:t1 spawn_gen=s333.2
+  ( HC_TEST_LEVEL=dead watch_window_transition hc:lab:t1 watch )
+  [ ! -e "$dead" ] && [ ! -e "$since" ] && [ ! -s "$STATE/.wake-queue" ] &&
+    [ ! -e "$lock" ] || fail 'watcher attributed an old observation to a new generation'
+  ( HC_TEST_LEVEL=missing watch_window_transition hc:lab:t1 watch ) > "$dir/death"
+  [ "$(cat "$dead")" = 'missing g222.2' ] && [ -s "$since" ] && [ ! -e "$lock" ] &&
+    grep -q 'stale: hc:lab:t1' "$STATE/.wake-queue" || fail 'lost genuine Core recovery wake'
+)
+pass 'Core watcher skips retirement and rechecks generation before reporting death'
 rm "$FM_HOME/state/watch.meta"
 rc=0
 wait_core || rc=$?
@@ -152,6 +180,8 @@ printf '## In flight\n\n## Queued\n- [ ] example - test (kind: scout)\n\n## Done
 printf "# Task\n## Captain's intent\nRead the fixture.\n\n## Firstmate spec\nReturn a report.\n" > "$FM_HOME/data/example/brief.md"
 cp -R "$FM_HOME" "$dir/validation"
 printf '%s\n' "$dir/validation-copies" > "$dir/validation/config/git-worktree-root"
+cp -R "$FM_HOME" "$dir/intent"
+printf '%s\n' "$dir/intent-copies" > "$dir/intent/config/git-worktree-root"
 cat > "$fake/queue" <<'EOF'
 #!/bin/sh
 if [ "$1" = start ]; then
@@ -167,7 +197,11 @@ case "${2:-}" in
     case "$3" in
       probe) exit 0 ;;
       run)
-        touch "$FM_HOME/state/example.hc-intent"
+        if [ "${TEST_KEEP_INTENT:-}" = 1 ]; then
+          mkdir "$FM_HOME/state/example.hc-intent"
+        else
+          touch "$FM_HOME/state/example.hc-intent"
+        fi
         printf 'hc_home=%s\nhc_socket=%s/herdr-core/lab.sock\n' "$(cd "$FM_HOME" && pwd -P)" "$XDG_RUNTIME_DIR"
         if [ -f "$FM_HOME/state/example.meta" ]; then
           printf 'hc_address=t2\nhc_token=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'
@@ -202,10 +236,19 @@ EOF
 chmod +x "$fake/queue" "$fake/python3"
 TEST_PYTHON=$(command -v python3)
 export TEST_PYTHON TEST_QUEUE="$ROOT/bin/fm-queue.py"
+if TEST_KEEP_INTENT=1 FM_HOME="$dir/intent" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$dir/intent/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
+  fail 'released worker despite failed intent removal'
+fi
+failed_gen=$(fm_meta_get "$dir/intent/state/example.meta" spawn_gen)
+[ -n "$failed_gen" ] && [ -d "$dir/intent/state/example.hc-intent" ] &&
+  [ ! -e "$dir/intent/state/.hc-temp-example/launch/launch.$failed_gen.sh" ] &&
+  [ ! -e "$dir/intent/submitted" ] || fail "failed intent removal lost evidence or retained a script: $(cat "$dir/output")"
 if TEST_INVALIDATE=1 FM_HOME="$dir/validation" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$dir/validation/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
   fail 'released worker after failed binding validation'
 fi
 [ -L "$dir/validation/state/race.meta" ] && [ ! -e "$dir/validation/submitted" ] || fail "missed validation failure: $(cat "$dir/output")"
+failed_gen=$(fm_meta_get "$dir/validation/state/example.meta" spawn_gen)
+[ ! -e "$dir/validation/state/.hc-temp-example/launch/launch.$failed_gen.sh" ] || fail 'failed validation retained its private script'
 rm "$dir/validation/state/race.meta"
 python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$dir/validation" hc:lab:t1 fm-example || fail 'lost allocated binding on validation failure'
 pass 'Core preserves the published binding before launcher release'
