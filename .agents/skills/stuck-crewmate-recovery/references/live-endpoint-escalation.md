@@ -1,7 +1,7 @@
 # Live-endpoint escalation
 
 Read this after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
-If you confirm at any step that the worker has exited or its endpoint is missing, switch to [dead-endpoint reconciliation](dead-endpoint.md).
+For an exited worker or missing endpoint, [reconcile first](dead-endpoint.md) and route any permitted relaunch through step 1's guarded `bin/fm-quota-failover.sh relaunch` when the terminal shows a quota or usage-limit failure.
 
 Escalate in order:
 
