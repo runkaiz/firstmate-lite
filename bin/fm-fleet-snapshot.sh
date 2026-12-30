@@ -502,10 +502,13 @@ snapshot_wait_current_reads() {  # <pid>...
 
 snapshot_capture_optional() {  # <source> <destination>
   local source=$1 destination=$2
-  [ -f "$source" ] || return 0
-  cp -p -- "$source" "$destination" && return 0
+  [ ! -L "$source" ] || return 1
+  if [ -f "$source" ] && cp -pP -- "$source" "$destination"; then
+    [ ! -L "$destination" ] && [ -f "$destination" ]
+    return
+  fi
   # Teardown may remove an optional observation after the existence check.
-  if [ ! -e "$source" ]; then
+  if [ ! -L "$source" ] && [ ! -e "$source" ]; then
     rm -f -- "$destination"
     return 0
   fi
@@ -521,7 +524,7 @@ snapshot_mark_optional_present() {  # <source> <destination>
 snapshot_task_generation_is_current() {  # <captured-meta> <id>
   local captured_meta=$1 id=$2 current_meta captured_gen current_gen captured_contents current_contents
   current_meta="$STATE/$id.meta"
-  [ -f "$current_meta" ] || return 1
+  [ ! -L "$current_meta" ] && [ -f "$current_meta" ] || return 1
   captured_gen=$(meta_value "$captured_meta" spawn_gen)
   if [ -n "$captured_gen" ]; then
     current_gen=$(meta_value "$current_meta" spawn_gen)
@@ -549,7 +552,7 @@ prefetch_task_observations() {  # <meta> <id>
 
   snapshot_task_generation_is_current "$meta" "$id" || generation_current=0
   if [ "$generation_current" = 1 ]; then
-    snapshot_capture_optional "$status_log" "$status_capture" || current_rc=1
+    snapshot_capture_optional "$status_log" "$status_capture" || return 1
     snapshot_mark_optional_present "$report_path" "$report_capture" || current_rc=1
   fi
 
@@ -601,22 +604,15 @@ prefetch_task_current_states() {
   # Publishers replace metadata atomically, so copying before workers start gives
   # composition one coherent task manifest even if publication or teardown races it.
   for meta in "$STATE"/*.meta; do
-    [ -e "$meta" ] || continue
     id=$(basename "$meta" .meta)
     captured_meta="$SNAPSHOT_TASK_DIR/$id.meta"
-    if ! cp -- "$meta" "$captured_meta" 2>"$captured_meta.copy-error"; then
-      # Teardown may unlink a task after the glob selected it but before cp opens
-      # it. That task is no longer in the inventory; other copy failures remain
-      # fatal rather than silently producing a partial snapshot.
-      if [ ! -e "$meta" ]; then
-        rm -f -- "$captured_meta" "$captured_meta.copy-error"
-        continue
-      fi
+    if ! snapshot_capture_optional "$meta" "$captured_meta" 2>"$captured_meta.copy-error"; then
       cat "$captured_meta.copy-error" >&2
       snapshot_task_cleanup
       return 1
     fi
     rm -f -- "$captured_meta.copy-error"
+    [ -f "$captured_meta" ] || continue
     # Only ship and scout records are fleet tasks; a record of any other kind
     # stays inert.
     case "$(meta_value "$captured_meta" kind)" in
@@ -884,7 +880,7 @@ BACKLOG_JSON=$(backlog_json) || { echo "fm-fleet-snapshot: backlog read failed" 
 contribution_tasks_json() {
   local meta id merge_authority
   for meta in "$STATE"/*.meta; do
-    [ -f "$meta" ] && [ ! -L "$meta" ] || continue
+    [ ! -L "$meta" ] && [ -f "$meta" ] || continue
     id=$(basename "$meta" .meta)
     merge_authority=unknown
     if fm_merge_authority_resolve "$FM_HOME" "$STATE" "$meta" "$id"; then

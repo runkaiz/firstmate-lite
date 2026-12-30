@@ -9,6 +9,7 @@ unset FM_BACKEND FM_CONFIG_OVERRIDE FM_STATE_OVERRIDE HC_SESSION HC_SOCKET
 unset FM_DATA_OVERRIDE FM_PROJECTS_OVERRIDE FM_ROOT_OVERRIDE
 mkdir -p "$FM_HOME"/{config,state}
 . "$ROOT/bin/fm-backend.sh"
+. "$ROOT/bin/fm-control-lib.sh"
 . "$ROOT/bin/fm-task-inbox-lib.sh"
 [ "$(fm_backend_name)" = herdr ] || fail 'legacy default'
 echo herdr-core > "$FM_HOME/config/backend"
@@ -39,14 +40,23 @@ fm_hc() {
         printf '› \n'
       fi ;;
     send) printf 'send %s\n' "$(cat)" >> "$HC_TEST_LOG" ;;
-    keys) printf 'keys %s\n' "$4" >> "$HC_TEST_LOG" ;;
+    keys) printf 'keys %s\n' "${*:4}" >> "$HC_TEST_LOG" ;;
     *) return 1 ;;
   esac
 }
 : > "$HC_TEST_LOG"
+fm_control_backend_supports_key herdr C-u || fail 'legacy clear unavailable'
+for key in C-u ctrl+u; do
+  if fm_control_backend_supports_key herdr-core "$key" || fm_backend_send_key herdr-core hc:default:t1 "$key" fm-test; then
+    fail "Core allowed $key"
+  fi
+done
+fm_backend_send_key herdr-core hc:default:t1 Enter fm-test
+[ "$(cat "$HC_TEST_LOG")" = 'keys enter' ] || fail 'unexpected explicit keys'
+: > "$HC_TEST_LOG"
 HC_TEST_HELD="\$skill"
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 "\$skill" 2 .01 1.2 fm-test)
-[ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = $'send $skill\nkeys enter' ] || fail "retry $verdict $(cat "$HC_TEST_LOG")"
+[ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = $'send $skill\nkeys enter 1' ] || fail "retry $verdict $(cat "$HC_TEST_LOG")"
 : > "$HC_TEST_LOG"
 HC_TEST_HELD='/exit DRAFT'
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 /exit 1 .01 1.2 fm-test)
@@ -59,7 +69,7 @@ done
 : > "$HC_TEST_LOG"
 HC_TEST_HELD=$'\033[1m/command\033[0m a  b'
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 '/command a  b' 1 .01 1.2 fm-test)
-[ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = $'send /command a  b\nkeys enter' ] || fail 'missed exact styled command'
+[ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = $'send /command a  b\nkeys enter 1' ] || fail 'missed exact styled command'
 : > "$HC_TEST_LOG"
 rec=$(fm_task_inbox_write "$FM_HOME/state" test 'private instruction')
 for format in current legacy; do

@@ -8,9 +8,10 @@ from pathlib import Path
 import socket
 import sys
 import unittest
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin/backends"))
-from herdr_core import Connection, Grid, Home, close_endpoint, events, observe
+from herdr_core import Connection, Grid, Home, close_endpoint, events, main, observe
 
 
 def frame(kind, body, channel=1):
@@ -70,7 +71,7 @@ class Core(unittest.TestCase):
         with self.assertRaises(ValueError):
             Grid(80, 24).paint(b"\033[2mhalf")
 
-    def test_bindings(self):
+    def bound_task(self):
         h = Home(os.environ["FM_HOME"])
         t = "hc:default:t1b"
         path = h.state / "item.meta"
@@ -91,6 +92,41 @@ endpoint_task_id=item
 spawn_gen=s333.1
 harness=codex
 """)
+        binding = {"fm.home": hashlib.sha256(os.fsencode(h.home)).digest()[:12].hex(),
+                   "fm.task": "93ff67a15a1261b5923d8a64", "fm.token": "a" * 32}
+        terminal = dict(address="t1b", created_ms=234, pid=4, cwd="/repo", screen="exact",
+                        labels=binding, keep=False, state="live", turn=7, status={"state": "idle"})
+        return h, t, path, terminal
+
+    def test_key_delivery(self):
+        h, window, _, idle = self.bound_task()
+        blocked = dict(idle, status={"state": "blocked"})
+        get = call("terminal.get", terminal="t1b")
+        enter = call("terminal.keys", terminal="t1b", keys=["enter"])
+        peer = Mock(info={"core": {"id": "one"}})
+        with patch.object(Home, "connect", return_value=peer), patch("herdr_core.process", return_value=4):
+            for changed in (blocked, dict(idle, turn=8), dict(idle, status={"state": "working"}),
+                            dict(idle, records={"agent": {"state": "blocked"}})):
+                for reads in ((idle, changed), (changed, idle)):
+                    with self.subTest(reads=reads):
+                        peer.call.reset_mock()
+                        peer.call.side_effect = [*reads, {}]
+                        with self.assertRaises(ValueError):
+                            main("keys", h.home, window, "fm-item", "enter", "7")
+                        self.assertEqual(peer.call.call_args_list, [get, get])
+            for terminal, args in ((idle, ("enter", "7")), (blocked, ("enter",))):
+                peer.call.reset_mock()
+                peer.call.side_effect = [terminal, terminal, {}]
+                main("keys", h.home, window, "fm-item", *args)
+                self.assertEqual(peer.call.call_args_list, [get, get, enter])
+            peer.call.reset_mock()
+            peer.call.side_effect = [idle, idle, {}]
+            with self.assertRaises(ValueError):
+                main("keys", h.home, window, "fm-item", "ctrl+u")
+            self.assertNotIn("terminal.keys", [c.args[0] for c in peer.call.call_args_list])
+
+    def test_bindings(self):
+        h, t, path, terminal = self.bound_task()
         original = path.read_text()
         for harness in ("agy", "pi", "omp"):
             path.write_text(original.replace("harness=codex", "harness=" + harness))
@@ -124,27 +160,17 @@ harness=codex
                 events(h, stream, 1, [t])
             self.assertEqual(out.getvalue().strip(), expected)
 
-        binding = {"fm.home": hashlib.sha256(os.fsencode(h.home)).digest()[:12].hex(),
-                   "fm.task": "93ff67a15a1261b5923d8a64", "fm.token": "a" * 32}
-
-        class Fake:
-            info = {"core": {"id": "one"}}
-            tags = binding
-
-            def call(self, method, terminal):
-                if (method, terminal) != ("terminal.get", "t1b"):
-                    raise AssertionError((method, terminal))
-                return dict(address="t1b", created_ms=234, pid=4, cwd="/repo",
-                            screen="exact", labels=self.tags, keep=False, state="live")
-
-        peer = Fake()
+        peer = Mock(info={"core": {"id": "one"}})
+        peer.call.return_value = terminal
         self.assertEqual(h.get(peer, m)["state"], "live")
+        peer.call.assert_called_once_with("terminal.get", terminal="t1b")
         with self.assertRaises(ValueError):
             close_endpoint(h, peer, m)
+        self.assertEqual(peer.call.call_args_list, [call("terminal.get", terminal="t1b")] * 2)
         for label, foreign_value in (("fm.token", "b" * 32), ("fm.home", "b" * 24),
                                      ("fm.task", "21174f42195ce373d25030e2")):
             with self.subTest(label=label), self.assertRaises(ValueError):
-                peer.tags = {**binding, label: foreign_value}
+                peer.call.return_value = dict(terminal, labels={**terminal["labels"], label: foreign_value})
                 h.get(peer, m)
         for foreign in ("hc:default:remote/t1b", "hc:other:t1b"):
             with self.assertRaises(ValueError):

@@ -524,13 +524,15 @@ fm_control_rotation_relaunch_allowed() {  # <state> <task> <generation>
   ! fm_control_rotation_deferred "$task" "$statusf"
 }
 
-# Which named keys a backend adapter can deliver. Every session provider
-# normalizes Escape, Enter, Ctrl+C, and the Ctrl+U composer clear.
+# Which named keys a backend adapter can deliver.
 fm_control_backend_supports_key() {  # <backend> <key>
   local backend=${1-} key=${2-}
   case "$backend" in
     herdr|herdr-core)
-      case "$key" in Escape|Enter|C-c|C-u) return 0 ;; esac
+      case "$key" in
+        Escape|Enter|C-c) return 0 ;;
+        C-u) [ "$backend" = herdr ] && return 0 ;;
+      esac
       ;;
   esac
   return 1

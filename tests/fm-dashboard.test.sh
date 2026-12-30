@@ -82,6 +82,22 @@ out=$(dashboard --json)
 printf '%s' "$out" | jq -e '[.decisions[].id]==["open"] and .quota==[] and any(.errors[];.source=="quota") and (.workers|length)==2' >/dev/null || fail 'missing quota hid fleet'
 pass 'dashboard bounds home selection, redacts rows, separates holds and preserves unknown quota'
 
+mkdir -p "$dir/unlisted/state"
+fm_write_meta "$dir/unlisted/state/new.meta" backend=herdr window=foreign:w2:p2 kind=ship project=/a/foreign spawn_gen=s999.9
+echo 'needs-decision: [key=foreign] private' > "$dir/unlisted/state/new.status"
+for record in new.meta new.status; do
+  mv "$FM_HOME/state/$record" "$dir/$record"
+  ln -s "$dir/unlisted/state/$record" "$FM_HOME/state/$record"
+  out=$(dashboard --json)
+  printf '%s' "$out" | jq -e '
+    any(.errors[]; .source=="fleet") and .workers==[] and .reviews==[] and .decisions==[] and
+    .queue.ready==1 and (tostring|test("foreign|s999.9")|not)
+  ' >/dev/null || fail "dashboard accepted linked $record"
+  rm "$FM_HOME/state/$record"
+  mv "$dir/$record" "$FM_HOME/state/$record"
+done
+pass 'dashboard refuses linked metadata and status independently'
+
 # Use the crew-state owner's real terminal result shape and a recorded URL.
 rm "$dir/bin/fm-crew-state.sh"
 cat > "$dir/bin/fm-crew-state.sh" <<'EOF'

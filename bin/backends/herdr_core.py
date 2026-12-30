@@ -386,13 +386,15 @@ class Home:
         return t
 
 
+def has_blocked_record(t):
+    return any(s.get("state") == "blocked" for s in t.get("records", {}).values())
+
+
 def active_status(t):
     root = t.get("status") or {}
     if root:
         return root["state"] if root["state"] in ("working", "blocked") else "unknown"
-    if any(s.get("state") == "blocked" for s in t.get("records", {}).values()):
-        return "blocked"
-    return "unknown"
+    return "blocked" if has_blocked_record(t) else "unknown"
 
 
 def allocate(home, conn, task, generation, worktree):
@@ -594,9 +596,16 @@ def main(op, root, *args):
         elif op == "activity":
             print(active_status(t))
         elif op == "keys":
-            require(len(extra) == 1 and extra[0] in ("esc", "ctrl+c", "ctrl+u", "enter"))
-            verify(home, conn, m)
-            conn.call("terminal.keys", terminal=address, keys=extra)
+            key, *retry = extra
+            require(key in ("esc", "ctrl+c", "enter"))
+            after = verify(home, conn, m)
+            if retry:
+                require(key == "enter" and len(retry) == 1)
+                for observed in (t, after):
+                    state = (observed.get("status") or {}).get("state", "unknown")
+                    require(type(observed["turn"]) is int and str(observed["turn"]) == retry[0]
+                            and state in ("unknown", "idle", "done") and not has_blocked_record(observed))
+            conn.call("terminal.keys", terminal=address, keys=[key])
         elif op == "send":
             text = sys.stdin.read(MAX + 1)
             require(0 < len(text) <= MAX and not re.search(r"[\0-\x08\x0b-\x1f\x7f-\x9f]", text))

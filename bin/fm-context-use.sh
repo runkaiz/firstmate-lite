@@ -127,7 +127,7 @@ case "$1" in
   -h|--help) usage ;;
   ''|-*|*/*) usage >&2; exit 2 ;;
   *)
-    if [ ! -f "$STATE/$1.meta" ] || ! fm_meta_is_worker "$STATE/$1.meta"; then
+    if [ -L "$STATE/$1.meta" ] || [ ! -f "$STATE/$1.meta" ] || ! fm_meta_is_worker "$STATE/$1.meta"; then
       echo "fm-context-use: no ship or scout task record for $1" >&2
       exit 1
     fi

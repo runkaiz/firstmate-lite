@@ -58,7 +58,6 @@ fm_hc_key() {
     Enter|enter) key=enter ;;
     Escape|escape|Esc|esc) key=esc ;;
     C-c|ctrl+c) key=ctrl+c ;;
-    C-u|ctrl+u) key=ctrl+u ;;
     *) return 1 ;;
   esac
   if [ "$#" -gt 3 ]; then "${@:4}" || return 4; fi
@@ -105,7 +104,7 @@ fm_hc_submit() { # target text retries poll settle label [before-type ...]
       [ "$HC_ACTIVITY" != working ] && [ "$HC_TURN" = "$turn" ] || continue
     fm_composer_matches_command "$HC_VIEW" "$text" || continue
     retry=1
-    fm_hc_key "$target" Enter "$label" || break
+    fm_hc keys "$target" "$label" enter "$turn" || break
     i=0
   done
   printf unknown
