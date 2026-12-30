@@ -437,18 +437,9 @@ fm_backend_source() {  # <name>
   esac
 }
 
-# fm_backend_resolve_selector: resolve a raw fm-send.sh/fm-peek.sh style
-# selector to a live session-provider target. Four forms, in order:
-#   target with ":"   used as-is (the escape hatch for a window/pane outside
-#                      this firstmate home) - backend-independent, a literal string.
-#   exact task id      routed through <state-dir>/<id>.meta's `window=` -
-#                      backend-independent, a stored value, NOT re-verified
-#                      against a live backend inventory.
-#   "fm-<id>"          legacy task window label fallback routed through
-#                      <state-dir>/<id>.meta when no exact
-#                      <state-dir>/fm-<id>.meta exists.
-#   anything else      first matched against recorded `window=` metadata,
-#                      then treated as an ad hoc bare tab label and resolved by searching the running Herdr sessions.
+# docs/configuration.md "Task selectors" owns resolution order.
+# An explicit Core address must pass the same local binding check as a
+# task selector. Only legacy Herdr allows endpoints outside this home.
 fm_backend_resolve_selector() {  # <raw-target> <state-dir>
   local raw=$1 state=$2 meta window
   case "$raw" in
@@ -688,13 +679,15 @@ fm_backend_composer_state() {  # <backend> <target> [expected-label] -> empty|pe
   esac
 }
 
-# fm_backend_target_exists: cheap, READ-ONLY existence check - does the
+# fm_backend_target_exists: READ-ONLY existence check - does the
 # recorded TARGET endpoint still exist on BACKEND? Never starts a server or
 # session: for herdr this deliberately queries the pane directly instead of
 # going through fm_backend_herdr_target_ready (which auto-starts the herdr
 # server as a side effect via fm_backend_herdr_server_ensure - fine for an
 # operation that is about to use the pane, wrong for a passive liveness
 # probe). An unqueryable herdr pane (server down, pane closed) simply fails, which IS "does not exist" for this purpose.
+# Core requires a live terminal and verified foreground harness. Failure
+# here never authorizes recovery or cleanup.
 # Mirrors fm-crew-state.sh's pane_readable check; exists here as one shared
 # primitive so callers that only need a fast alive/dead read (recovery
 # digests, the session-start fleet digest) do not re-derive it inline.
@@ -732,7 +725,8 @@ fm_backend_target_exists() {  # <backend> <target>
 #   ambiguous  - the endpoint exists but its process cannot be attributed.
 #   unreadable - a target or inventory read failed or contradicted itself.
 #   unverified - this backend has no recovery classifier.
-# Only `dead` and `missing` license recovery. Every `alive` is proven at
+# Only `dead` and `missing` license recovery. Core requires the recorded
+# launcher PID to be absent for either verdict. Every `alive` is proven at
 # process level through the shared classifier in bin/fm-agent-process-lib.sh,
 # never from a registration or a rendered title alone. The Herdr adapter reuses
 # its strict husk classifier -

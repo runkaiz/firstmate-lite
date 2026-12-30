@@ -16,7 +16,8 @@ Herdr's native agent status and transition events are the staleness source; the 
 An endpoint whose recorded agent is gone is not a wedge suspect: an agent that is gone never moves again, so repeating the alarm would only drown the alarms that matter.
 Herdr uses `bin/fm-backend.sh`'s recovery-grade `fm_backend_agent_state` classifier at each native level check, and only its `dead` and `missing` verdicts can trigger that recovery report.
 The watcher skips that recovery report when it can already read a [stop receipt](agent-control.md#stop-receipts) for the current worker incarnation and the task's folded status is still `done:` with no open decision.
-The watcher reads the receipt without taking the task-control lock, so a poll that observes the stop before the receipt is published can still report recovery.
+On legacy Herdr the watcher reads the receipt without taking the task-control lock, so a poll that observes the stop before the receipt is published can still report recovery.
+For Core, the watcher defers recovery reports and inbox processing when the task-control lock is busy and rechecks the window and generation under that lock before acting.
 Unknown or unreadable native state reports no disappearance and preserves the recovery marker; a confirmed live native state clears it so a later death can surface again.
 The report decides nothing about the record's fate, because such a lane routinely still holds unlanded work that teardown is right to refuse; retiring, relaunching, or cleaning it up stays with the supervisor.
 The once-marker groups `dead` and `missing` as one disappearance and records the agent incarnation it was reported for - the task's per-incarnation busy gen (`state/<id>.busy-gen`, minted by `bin/fm-busy-event.sh arm`, which changes exactly when the agent is replaced) - so it re-arms when the agent is replaced.
@@ -144,7 +145,7 @@ The retries-exhausted queued-Enter decision is owned by `fm_composer_queued_ente
 Composer classification has one shared owner, `bin/fm-composer-lib.sh`: herdr contributes only a screen capture plus a capability descriptor, while the shared classifier owns every shape and the `empty`/`pending`/`pending-unproven`/`unknown` verdict.
 The current operator boundary is in [Composer and injection safety](herdr-backend.md#composer-and-injection-safety).
 Ordinary text steers from `fm-send.sh` follow the [steering inbox contract](../bin/fm-task-inbox-lib.sh), which owns durable delivery, doorbell safety, and unavailable-endpoint recovery.
-Its local typed plane uses a pre-Enter pause for slash commands and uses the recorded harness to recognize Codex `$...` skill invocations that need the same pause.
+On legacy Herdr its typed plane uses a pre-Enter pause for slash commands and uses the recorded harness to recognize Codex `$...` skill invocations that need the same pause.
 After a successful typed send, `FM_SEND_SETTLE` gives the receiving turn time to start before an immediate peek.
 Workers discuss a question directly on one board in `state/rooms/<id>/messages.jsonl`.
 [`bin/fm-room.sh`](../bin/fm-room.sh) serializes posts and status snapshots under a room lock, then sends mentions through `fm-send.sh` outside that lock.
@@ -183,7 +184,9 @@ All are harness-scoped rather than a global pattern union, and none is a recorde
 
 The runtime backend is the session-provider layer below firstmate's scripts.
 It owns task endpoint creation, bounded capture, text/key sends, current-path reads for spawn-time worktree discovery, live-window fallback lookup, agent-process liveness probes where verified, and endpoint teardown.
-`bin/fm-backend.sh` centralizes backend selection, `state/<id>.meta` helpers, metadata-only cleanup identity validation, selector resolution, and operation dispatch; `bin/backends/herdr.sh` is the single runtime adapter, with its own required CI lane ([`docs/herdr-backend.md`](herdr-backend.md)).
+`bin/fm-backend.sh` centralizes backend selection, `state/<id>.meta` helpers, metadata-only cleanup identity validation, selector resolution, and operation dispatch.
+The [Core adapter](../bin/backends/herdr-core.sh) delegates socket, process and viewport checks to [the local client](../bin/backends/herdr_core.py).
+See [Core ownership and supervision](herdr-core-backend.md#ownership-and-supervision) for its lifecycle and input safeguards.
 [`configuration.md`](configuration.md#runtime-backend-configbackend--fm_backend) owns new-spawn backend selection precedence, authorization, accepted backends, and task metadata compatibility.
 Herdr supervision reads native agent state and uses the worker's report for task outcomes.
 An attributed validation run still takes precedence in `fm-crew-state.sh`, and a trusted harness lifecycle event can corroborate a turn that Herdr shows as idle during a foreground tool call.
@@ -306,7 +309,7 @@ The procedure is owned by the [`/updatefirstmate` skill](../.agents/skills/updat
 
 ## Restart-proof
 
-Fleet state lives in each task's Herdr session, no-mistakes run records, status event logs, local markdown under `data/` including `data/captain.md`, `data/captain-shared.md`, and `data/learnings.md`.
+Fleet state lives in each task's recorded runtime session, no-mistakes run records, status event logs, local markdown under `data/` including `data/captain.md`, `data/captain-shared.md`, and `data/learnings.md`.
 For herdr, respawning after a server-restored layout closes and replaces confirmed no-agent or dead task-tab husks instead of requiring manual tab cleanup.
 Use `/stow` before an intentional reset when the conversation may hold durable knowledge that has not yet been written to disk; after that, the next firstmate session can reconcile and carry on.
 

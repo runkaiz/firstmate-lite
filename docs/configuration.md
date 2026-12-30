@@ -358,7 +358,7 @@ The [CI-only worker handoff](#ci-only-worker-waits) is independent of this flag.
 Configure your Claude Code status line to print `.context_window.used_percentage` rounded down as a whole-number `ctx <N>%` cell, either alone or separated from other cells by `|`.
 The [`bin/fm-context-use.sh` header](../bin/fm-context-use.sh) owns how each runtime is read.
 
-When an eligible Herdr screen reading or a worker's own report reaches the threshold, the watcher coordinates a handoff to a fresh session without a supervisor turn.
+When an eligible worker screen reading or a worker's own report reaches the threshold, the watcher coordinates a handoff to a fresh session without a supervisor turn.
 Handoffs can defer around active validation steps or open decisions, and workers whose relaunch would resume a bound conversation, such as a session-bound Pi worker on Herdr, require manual recovery.
 The [rotation handoff](../bin/fm-context-rotate.sh) gives the worker a six-field checkpoint template capped at 2 KB, which only safety-critical detail may exceed.
 See the [relaunch transaction](agent-control.md#transactional-relaunch) for how the next session reads the checkpoint.

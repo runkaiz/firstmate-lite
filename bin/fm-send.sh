@@ -28,8 +28,9 @@
 # exit 3 means typed but unconfirmed (inspect before retrying, never blindly
 # retype), and any other nonzero means no delivery may be assumed.
 # FM_SEND_RETRIES defaults to 3 (20 for agy), FM_SEND_SLEEP to 0.4 seconds.
-# Parser-native invocations receive the existing pre-Enter settle.
-# Key support: herdr accepts Escape, Enter, and C-c.
+# Legacy Herdr pauses before Enter for parser-native invocations.
+# For Core submission and retry limits see docs/herdr-core-backend.md.
+# Both backends accept Escape, Enter, and C-c.
 #
 # Decision closure (answerer-closes): pass --resolve-key <key> (repeatable,
 # before the message) when this send answers an open keyed needs-decision: or

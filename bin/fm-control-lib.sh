@@ -567,7 +567,7 @@ fm_control_backend_state_verified() {  # <backend>
 #   alive    - the endpoint is there and an agent is running in it.
 #   unproven - neither could be established; the caller must refuse.
 #
-# fm_backend_agent_state's `missing` conflates "the endpoint was DESTROYED"
+# Legacy Herdr's `missing` conflates "the endpoint was DESTROYED"
 # with "the endpoint is UNREACHABLE from here right now". An unreachable
 # endpoint can still hold a live agent on the task's worktree, so every caller
 # that would act on absence - `exit` claiming the agent stopped, `relaunch`
@@ -580,6 +580,8 @@ fm_control_backend_state_verified() {  # <backend>
 #     passes `--session <session>`, so the recheck starts and reads the session
 #     the RECORD names, through that session's own socket. The answer is about
 #     the task's endpoint and nothing else.
+#   herdr-core requires a second missing verdict from the same live Core
+#     and absence of the recorded launcher PID. A changed answer refuses.
 #   Any other backend returns `unproven`, and both verbs refuse.
 #
 # Both control-plane callers share this one implementation so the proof cannot

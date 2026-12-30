@@ -16,7 +16,7 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
    Clear conflicting `HC_SESSION` or `HC_SOCKET` variables.
 4. Select `--backend herdr-core` for one launch or set `config/backend` for new workers in that home.
    Only the canonical launch templates for the verified tools are enabled.
-   Codex requires `--no-daemon`.
+   Firstmate adds `--no-daemon` to the Codex launch.
    Keep AGY, Pi, OMP and custom commands on [legacy Herdr](herdr-backend.md).
 
 Changing the selection leaves existing workers on their recorded backend.
@@ -29,6 +29,7 @@ The adapter uses a private one-shot launcher, with no parent, notification, keep
 Avoid adopting or parking a worker in a desktop tab.
 A changed label, adoption, unexpected process, pending launch or lost holder prevents automated control.
 The physical home, task generation, Core identity, socket, address, creation time, launch token and local process evidence must agree.
+Before delivery, Firstmate checks that the launcher and foreground harness are in the recorded worktree.
 The token is a correlator visible to other clients of the same account.
 Keep the socket local and private.
 
@@ -59,7 +60,9 @@ Use [task control](agent-control.md) for interrupts and exit.
 ## Read-only dashboard
 
 On the worker host create a regular, owner-controlled `config/dashboard-homes` under the code installation.
-List one to four absolute physical home paths, one per line.
+List one to four distinct absolute physical home paths owned by the invoking user, one per line.
+Each home needs real `state` and `data` directories.
+The installation and home `config` directories and the allowlist file must not be symlinks.
 Run `bin/fm-dashboard.sh --json` there, optionally with `FM_HOME` set to exactly one listed path.
 Other Firstmate path overrides are ignored.
 The helper runs no remote commands.
@@ -69,11 +72,11 @@ The `fm-dashboard.v1` result identifies the homes and UTC generation time.
 Worker rows carry the reconciled state, context percent and elapsed seconds, with null for unavailable readings.
 Only verified local Core addresses support a viewer join.
 Decisions identify actionable holds and unresolved worker requests by home and task.
-Reviews require a completed ship with a recorded GitHub PR that agrees with the current completion evidence.
+Reviews use the local `pr.review_ready` flag from the [fleet snapshot](../bin/fm-fleet-snapshot.sh).
 The dashboard does not query the forge.
 Queued totals include held and dependency-blocked rows, with holds counted first.
 The quota reader uses quota-axi's two-minute cache and disables credential renewal.
 Lane numbers separate accounts within one response and are not stable identifiers.
 Treat nulls, per-source errors and omissions as unavailable evidence.
 The helper caps each row list at 128 and output below 1 MiB.
-It never records a dashboard visit or replays pending queue recovery.
+It never records a dashboard visit and uses [read-only queue observation](queue.md).

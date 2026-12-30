@@ -59,8 +59,10 @@
 #     fm-classify-lib.sh's authoritative status_open_decisions fold and reconciled
 #     against current_state; hints.pending_decision and hints.blocked_event are
 #     booleans derived from that set.
-#     endpoint.exists is the cheap local backend endpoint-presence read.
-#     endpoint.agent_alive is not probed: it reads "not_checked", or "unknown"
+#     pr.review_ready requires a completed ship with a recorded GitHub PR
+#     matching the done note or a review-ready run step for that PR.
+#     endpoint.exists uses fm_backend_target_exists (bin/fm-backend.sh).
+#     endpoint.agent_alive has no separate probe: it reads "not_checked", or "unknown"
 #     when the task generation changed during the snapshot.
 #     context is {used_percent,threshold_percent,rotate}: the worker's context
 #     use from bin/fm-context-use.sh, null when unknown, its rotation threshold

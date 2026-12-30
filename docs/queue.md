@@ -41,7 +41,8 @@ Neither an outcome link, a priority nor time passing authorizes an idea or creat
 Small work needs no umbrella.
 
 Readiness uses existing priority, actual dependencies and hold fields, including completed prerequisites in the archive.
-Fleet projections use a locked native observation of the active text and completed identities so archived prerequisites do not appear blocked in one view and ready in another.
+The [dashboard](herdr-core-backend.md#read-only-dashboard) skips locking and refuses a pending journal or a detected revision change during a queue read.
+Other fleet projections use a locked native observation of the active text and completed identities so archived prerequisites do not appear blocked in one view and ready in another.
 The existing intake and supervision paths reconsider candidates at startup, heartbeat and completion/teardown; there is no queue scheduler or new daemon.
 Existing dispatch/completion owners still pair queue state with real worker metadata and evidence.
 Worker exit alone never closes a task, and a refused or deferred spawn leaves it queued.

@@ -42,17 +42,16 @@
 #              An endpoint that reads
 #              `missing` is put through the control plane's per-backend absence
 #              proof (fm_control_endpoint_absence_verdict) before anything is
-#              claimed about it, because `missing` also covers an endpoint that
-#              is merely unreachable from this seat. That proof exists only on
-#              HERDR, whose reads are scoped to the session the record names:
+#              claimed about it, because a stopped legacy
+#              Herdr server can hide a surviving pane. With legacy Herdr,
 #              proven gone reports `endpoint-gone` rather than
 #              `already-stopped`, because the endpoint this verb normally
 #              preserves did not survive; a pane that turns out to be there and
 #              idle is the ordinary `already-stopped`; one whose agent is back
-#              takes the ordinary interrupt-then-exit path. Any other backend's
-#              `missing` REFUSES: this verb will not claim a stop it cannot see.
+#              takes the ordinary interrupt-then-exit path. Core refuses
+#              a changed or inconclusive recheck.
 #   relaunch   For local workers, transactionally replace the agent, in the
-#              SAME worktree - and the same endpoint whenever that endpoint
+#              SAME worktree - and the same legacy Herdr pane when it
 #              still exists - on the same or a newly chosen
 #              harness/model/effort - so switching harness is one ordinary use
 #              of this verb. When the recorded endpoint is instead proven gone -

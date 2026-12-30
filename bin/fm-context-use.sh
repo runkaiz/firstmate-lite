@@ -7,8 +7,8 @@
 # worker, starts a session server, or writes anything.
 # `unknown` with exit 0 means no reliable reading: the endpoint is gone, the
 # runtime is unrecognized, or its reading is absent. It is never a guess.
-# With --busy, return a reading only for a Herdr worker with positive busy evidence.
-# Use the semantic busy record when present; when absent, use passive Herdr
+# With --busy, return a reading only for a worker with positive busy evidence.
+# Use the semantic busy record when present; when absent, use passive backend
 # activity or, for agy, the already captured screen's busy or background-step
 # signatures (bin/fm-busy-lib.sh). The probe never starts a stopped server.
 #
