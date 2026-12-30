@@ -130,6 +130,28 @@ test_signal_annotation_surfaces_every_unread_note_not_only_the_newest() {
   pass "a queued status signal annotates every unread note, not only the newest"
 }
 
+test_only_final_occurrence_is_latest_per_task() {
+  local dir state out task
+  dir=$(make_case repeated-events)
+  state="$dir/state"
+  out="$dir/drain.out"
+  for task in direct history; do
+    printf 'working: building\nblocked: missing dependency\nworking: building\n\n' > "$state/$task.status"
+    append_wake "$state" signal "$task.turn-ended" "signal: $task.turn-ended" || fail "turn-end append failed"
+  done
+  append_wake "$state" signal direct.status "signal: direct.status" || fail "status append failed"
+
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$dir/drain.err" || fail "repeated event drain failed"
+  assert_equals "$(grep '^wake-EVENT ' "$out")" 'wake-EVENT unread: direct.status: working: building
+wake-EVENT unread: direct.status: blocked: missing dependency
+wake-EVENT latest: direct.status: working: building
+wake-EVENT unread (historical, maybe not the trigger): history.status: working: building
+wake-EVENT unread (historical, maybe not the trigger): history.status: blocked: missing dependency
+wake-EVENT latest (historical, maybe not the trigger): history.status: working: building' \
+    "only the final event in each status log may be latest, even when its text repeats"
+  pass "direct and historical annotations preserve repeats and label only the last occurrence latest"
+}
+
 test_pending_reply_resolution_surfaces_once() {
   local dir state out status
   dir=$(make_case pending-reply-resolution)
@@ -415,6 +437,7 @@ test_incident_note_answer_buried_under_routine_note_surfaces_both
 test_already_presented_notes_are_not_replayed
 test_brand_new_note_after_presentation_is_surfaced
 test_signal_annotation_surfaces_every_unread_note_not_only_the_newest
+test_only_final_occurrence_is_latest_per_task
 test_pending_reply_resolution_surfaces_once
 test_unread_output_over_cap_remains_recoverable
 test_snapshot_does_not_ack_a_later_append
