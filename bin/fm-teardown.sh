@@ -1525,6 +1525,7 @@ teardown_close_endpoint() {
       echo "REFUSED: Core removal unconfirmed for $ID, preserving task and copy" >&2
       exit 1
     }
+    fm_backend_clear_transition "$BACKEND" "$STATE" "$T" "$META" || true
   elif [ "$HERDR_PRESENTATION_RETIRE_CANDIDATE" = 1 ]; then
     # The presentation lock was acquired before entering cleanup; a
     # contended lock already refused this teardown while everything was intact.
@@ -1829,7 +1830,7 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
     "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}" || exit 1
 fi
 
-fm_backend_clear_transition "$BACKEND" "$STATE" "$T" || true
+if [ "$BACKEND" = herdr ]; then fm_backend_clear_transition "$BACKEND" "$STATE" "$T" || true; fi
 # Remove the per-task temp root (/tmp/fm-<id>/, incl. its gotmp/) recorded by spawn.
 # Read before the state-file rm below; empty (pre-fix tasks without tasktmp=) is a no-op.
 [ -n "$TASK_TMP" ] && rm -rf "$TASK_TMP"

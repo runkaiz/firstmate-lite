@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin/backends"))
-from herdr_core import Connection, Grid, Home, close_endpoint, events, main, observe
+from herdr_core import Connection, Grid, Home, Missing, close_endpoint, events, main, observe
 
 
 def frame(kind, body, channel=1):
@@ -160,6 +160,31 @@ harness=codex
             with self.assertRaises(ValueError):
                 main("keys", h.home, window, "fm-item", "ctrl+u")
             self.assertNotIn("terminal.keys", [c.args[0] for c in peer.call.call_args_list])
+
+    def test_unconsumed_release(self):
+        h, window, path, terminal = self.bound_task()
+        path.write_text(path.read_text().replace("hc_pid=4", "hc_pid=999999999"))
+        finished = dict(terminal, pid=999999999, state="finished", reason="exited", finished_ms=456)
+        removed = {"removed": "t1b"}
+        release = h.state / (".hc-launch-" + "a" * 32)
+        other = h.state / (".hc-launch-" + "b" * 32)
+        other.touch(mode=0o600)
+        peer = Mock(info={"core": {"id": "one"}})
+        with patch.object(Home, "connect", return_value=peer):
+            release.touch(mode=0o600)
+            peer.call.side_effect = [finished, removed, finished]
+            with self.assertRaises(ValueError):
+                main("remove", h.home, window, "fm-item")
+            self.assertTrue(release.exists())
+            for replies in ([finished, removed, Missing()], [Missing()]):
+                release.touch(mode=0o600)
+                peer.call.side_effect = replies
+                main("remove", h.home, window, "fm-item")
+                self.assertFalse(release.exists())
+                self.assertTrue(other.exists())
+            peer.call.side_effect = [Missing()]
+            main("remove", h.home, window, "fm-item")
+            self.assertTrue(other.exists())
 
     def test_bindings(self):
         h, t, path, terminal = self.bound_task()

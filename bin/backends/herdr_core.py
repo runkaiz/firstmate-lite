@@ -485,7 +485,8 @@ def close_endpoint(home, conn, m):
         home.get(conn, m)
         raise ValueError("still present")
     except Missing:
-        require(not Path("/proc", m["hc_pid"]).exists())
+        require(not Path("/proc", m["hc_pid"]).exists() and home.meta(m["window"]) == m)
+        (home.state / (".hc-launch-" + m["hc_token"])).unlink(missing_ok=True)
 
 
 def events(home, conn, timeout, windows):

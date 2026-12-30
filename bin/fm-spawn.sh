@@ -2467,7 +2467,7 @@ if [ "$BACKEND" = herdr-core ]; then
     WT=$RELAUNCH_WT
     validate_spawn_worktree relaunch "$RELAUNCH_TARGET"
     fm_hc remove "$RELAUNCH_TARGET" "fm-$ID" || exit 1
-    fm_backend_clear_transition "$BACKEND" "$STATE" "$RELAUNCH_TARGET" || true
+    fm_backend_clear_transition "$BACKEND" "$STATE" "$RELAUNCH_TARGET" "$RELAUNCH_META" || true
   fi
   T=
 elif [ "$RELAUNCH" -eq 1 ]; then
@@ -3771,9 +3771,12 @@ if [ "$BACKEND" = herdr-core ]; then
   rm -- "$STATE/$ID.hc-intent"
   fm_hc validate "$T" "$W" || exit 1
   SPAWN_LAUNCH_SENT=1
-  hc_stage=$(mktemp "$STATE/.hc-release.XXXXXX") || exit 1
-  cp "$LAUNCH_FILE" "$hc_stage" && ln "$hc_stage" "$STATE/.hc-launch-$HC_TOKEN" || exit 1
-  rm "$hc_stage"
+  hc_release="$STATE/.hc-launch-$HC_TOKEN"
+  if [ -d "$hc_release" ] || ! ln -- "$LAUNCH_FILE" "$hc_release"; then
+    rm -f -- "$LAUNCH_FILE"
+    exit 1
+  fi
+  rm -- "$LAUNCH_FILE"
   hc_brief=${brief_doorbell:-}
   if [ "$HARNESS" != claude ]; then
     hc_brief=$("$FM_ROOT/bin/fm-operational-input.sh" encode launch-brief < "$BRIEF") || exit 1

@@ -209,6 +209,19 @@ fi
 rm "$dir/validation/state/race.meta"
 python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$dir/validation" hc:lab:t1 fm-example || fail 'lost allocated binding on validation failure'
 pass 'Core preserves the published binding before launcher release'
+collision="$dir/validation/state/.hc-launch-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+echo occupied > "$collision"
+if TEST_CORE_STATE=dead FM_HOME="$dir/validation" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example --relaunch > "$dir/output" 2>&1; then
+  fail 'published over an existing release'
+fi
+[ "$(fm_meta_get "$dir/validation/state/example.meta" window)" = hc:lab:t2 ] &&
+  [ "$(cat "$collision")" = occupied ] && [ ! -e "$dir/validation/submitted" ] || fail "missed release collision: $(cat "$dir/output")"
+failed_gen=$(fm_meta_get "$dir/validation/state/example.meta" spawn_gen)
+[ ! -e "$dir/validation/state/.hc-temp-example/launch/launch.$failed_gen.sh" ] || fail 'failed publication retained its private script'
+for stage in "$dir/validation/state"/.hc-release.*; do
+  [ ! -e "$stage" ] || fail 'failed publication leaked a release copy'
+done
+pass 'Core release collision preserves the destination without leaking a copy'
 if FM_HOME="$FM_HOME/" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$FM_HOME/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
   fail 'reported success on failed backlog transition'
 fi
@@ -242,15 +255,30 @@ old_gen=$(fm_meta_get "$FM_HOME/state/example.meta" spawn_gen)
 fm_backend_commit_transition herdr-core "$FM_HOME/state" hc "$(fm_transition_record lab:t1 "$old_gen" '' blocked '')"
 fm_backend_commit_transition herdr-core "$FM_HOME/state" hc "$(fm_transition_record lab:t3 s999.1 '' blocked '')"
 old_marker="$FM_HOME/state/.hc-blocked-hc_lab_t1"
+watch_markers=(stale-since dead-reported paused paused-resurfaced)
+for family in "${watch_markers[@]}"; do
+  echo neighbor > "$FM_HOME/state/.$family-hc_lab_t3"
+  echo wait > "$FM_HOME/state/.$family-hc_lab_t1"
+done
+printf 'dead %s' "$gen" > "$FM_HOME/state/.dead-reported-hc_lab_t1"
 relaunch_core() {
   TEST_CORE_STATE=dead PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example --relaunch > "$dir/output" 2>&1
 }
 if TEST_REFUSE_REMOVE=1 relaunch_core; then fail 'relaunched after refused removal'; fi
 [ "$(cat "$FM_HOME/removals")" = hc:lab:t1 ] && [ "$(cat "$old_marker")" = "$old_gen" ] || fail "lost transition before removal: $(cat "$dir/output")"
+for family in "${watch_markers[@]}"; do
+  [ -f "$FM_HOME/state/.$family-hc_lab_t1" ] || fail "lost $family before removal"
+done
 relaunch_core || fail "Core relaunch: $(cat "$dir/output")"
 [ "$(fm_meta_get "$FM_HOME/state/example.meta" window)" = hc:lab:t2 ] && [ ! -e "$old_marker" ] &&
   [ "$(cat "$FM_HOME/state/.hc-blocked-hc_lab_t3")" = s999.1 ] || fail 'relaunch did not clear exactly the retired transition'
-pass 'Core relaunch clears the old blocked marker only after confirmed removal'
+for family in "${watch_markers[@]}"; do
+  [ ! -e "$FM_HOME/state/.$family-hc_lab_t1" ] || fail "relaunch left $family"
+  echo wait > "$FM_HOME/state/.$family-hc_lab_t2"
+done
+printf 'missing hc:lab:t2' > "$FM_HOME/state/.dead-reported-hc_lab_t2"
+fm_backend_commit_transition herdr-core "$FM_HOME/state" hc "$(fm_transition_record lab:t2 s999.2 '' blocked '')"
+pass 'Core relaunch clears old watcher markers only after confirmed removal'
 
 echo 'Complete.' > "$FM_HOME/data/example/report.md"
 echo 'done: fixture' > "$FM_HOME/state/example.status"
@@ -265,5 +293,10 @@ if teardown_core; then fail 'removed a substituted task temp symlink'; fi
 rm "$task_tmp"
 mv "$dir/saved" "$task_tmp"
 teardown_core || fail "alias teardown: $(cat "$dir/output")"
+[ "$(cat "$FM_HOME/state/.hc-blocked-hc_lab_t2")" = s999.2 ] || fail 'removed a different generation marker'
+for family in "${watch_markers[@]}"; do
+  [ ! -e "$FM_HOME/state/.$family-hc_lab_t2" ] || fail "teardown left $family"
+  [ "$(cat "$FM_HOME/state/.$family-hc_lab_t3")" = neighbor ] || fail "removed neighboring $family"
+done
 [ ! -e "$task_tmp" ] && [ ! -e "$FM_HOME/state/example.meta" ] && [ -d "$FM_HOME/state/.hc-temp-neighbor" ] || fail 'inexact task cleanup'
 pass 'Core uses one physical task temp root across equivalent home paths'

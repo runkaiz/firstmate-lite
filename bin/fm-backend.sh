@@ -837,13 +837,33 @@ fm_backend_commit_transition() {  # <backend> <state_dir> <session> <record>
   esac
 }
 
-fm_backend_clear_transition() {  # <backend> <state_dir> <window>
+fm_backend_clear_transition() {  # <backend> <state_dir> <window> [Core meta]
   local backend=$1
   shift
   fm_backend_has_push "$backend" || return 0
   fm_backend_source "$backend" || return 1
   case "$backend" in
-    herdr-core) rm -f "$1/.hc-blocked-$(window_key "$2")" ;;
+    herdr-core)
+      local key blocked dead gen busy meta=${3:-}
+      [ ! -L "$meta" ] && [ "$(fm_meta_get "$meta" window)" = "$2" ] || return 1
+      gen=$(fm_meta_get "$meta" spawn_gen)
+      [ -n "$gen" ] || return 1
+      key=$(window_key "$2")
+      blocked="$1/.hc-blocked-$key"
+      dead="$1/.dead-reported-$key"
+      if [ ! -L "$blocked" ] && [ -f "$blocked" ] && [ "$(cat "$blocked")" = "$gen" ]; then
+        rm -f -- "$blocked" || return 1
+      fi
+      rm -f -- "$1/.paused-$key" "$1/.paused-resurfaced-$key" || return 1
+      if [ -e "$dead" ] || [ -L "$dead" ]; then
+        [ ! -L "$dead" ] && [ -f "$dead" ] || return 1
+        busy=$(fm_meta_get "$meta" busy_gen)
+        case "$(cat "$dead")" in
+          "dead $2"|"missing $2"|"dead ${busy:-$2}"|"missing ${busy:-$2}") ;;
+          *) return 1 ;;
+        esac
+      fi
+      rm -f -- "$dead" "$1/.stale-since-$key" ;;
     herdr) fm_backend_herdr_clear_transition "$@" ;;
     *) return 0 ;;
   esac
