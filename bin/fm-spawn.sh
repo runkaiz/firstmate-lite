@@ -2941,8 +2941,10 @@ esac
 # this user and writable by nobody else, then tightened, so no other local user
 # can plant or swap a file in it. The staged launch command lives in a sibling
 # directory namespaced by home identity, not in this shared per-id root.
+mkdir -p "$STATE"
+STATE_REAL=$(CDPATH='' cd -P -- "$STATE" && pwd -P) || exit 1
 TASK_TMP="/tmp/fm-$ID"
-if [ "$BACKEND" = herdr-core ]; then TASK_TMP="$STATE/.hc-temp-$ID"; fi
+if [ "$BACKEND" = herdr-core ]; then TASK_TMP="$STATE_REAL/.hc-temp-$ID"; fi
 if ! (umask 077 && mkdir "$TASK_TMP") 2>/dev/null; then
   if [ -L "$TASK_TMP" ] || [ ! -d "$TASK_TMP" ] || [ ! -O "$TASK_TMP" ] ||
     [ -n "$(find "$TASK_TMP" -prune \( -perm -g=w -o -perm -o=w \) -print 2>/dev/null)" ] ||
@@ -2957,8 +2959,6 @@ mkdir -p "$TASK_TMP/gotmp"
 # state/<id>.turn-ended when the agent finishes a turn. Worktree-resident hooks
 # and token pointers stay out of git's view so they never block teardown's dirty
 # check or leak into a commit.
-mkdir -p "$STATE"
-STATE_REAL=$(cd "$STATE" && pwd -P)
 TURNEND="$STATE_REAL/$ID.turn-ended"
 exclude_path() {
   local rel=$1 EXCL

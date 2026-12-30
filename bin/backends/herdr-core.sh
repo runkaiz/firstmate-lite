@@ -65,7 +65,7 @@ fm_hc_key() {
 }
 
 fm_hc_submit() { # target text retries poll settle label [before-type ...]
-  local target=$1 text=$2 label=${6:-} initial turn receipt retry=0 i=0
+  local target=$1 text=$2 limit=$3 label=${6:-} initial turn receipt retry=0 i=0
   fm_hc_screen "$target" "$label" && [ "$HC_VERDICT" = empty ] || {
     printf send-failed
     return 0
@@ -78,7 +78,8 @@ fm_hc_submit() { # target text retries poll settle label [before-type ...]
     printf unknown
     return 0
   fi
-  while [ "$i" -lt "$3" ] && [ "$i" -lt 20 ]; do
+  if [ "$limit" -gt 20 ]; then limit=20; fi
+  while [ "$i" -lt "$limit" ]; do
     i=$((i+1))
     sleep "$4"
     if ! fm_hc_screen "$target" "$label" 2>/dev/null; then
@@ -97,12 +98,20 @@ fm_hc_submit() { # target text retries poll settle label [before-type ...]
       printf empty
       return 0
     fi
-    [ "$HC_VERDICT" = pending ] && [ "$retry" = 0 ] || continue
-    case "$text" in /*) ;; \$*) [ "$HC_AGENT" = codex ] || continue ;; *) continue ;; esac
-    sleep 1.2
-    fm_hc_screen "$target" "$label" && [ "$HC_VERDICT" = pending ] &&
-      [ "$HC_ACTIVITY" != working ] && [ "$HC_TURN" = "$turn" ] || continue
-    fm_composer_matches_command "$HC_VIEW" "$text" || continue
+    [ "$HC_VERDICT" = pending ] || continue
+    if [ "$retry" = 0 ]; then
+      case "$text" in /*) ;; \$*) [ "$HC_AGENT" = codex ] || continue ;; *) continue ;; esac
+      sleep 1.2
+      fm_hc_screen "$target" "$label" && [ "$HC_VERDICT" = pending ] || continue
+    elif [ "$i" -lt "$limit" ]; then
+      continue
+    fi
+    [ "$HC_ACTIVITY" != working ] && [ "$HC_TURN" = "$turn" ] &&
+      fm_composer_matches_command "$HC_VIEW" "$text" || continue
+    if [ "$retry" = 1 ]; then
+      printf pending
+      return 0
+    fi
     retry=1
     fm_hc keys "$target" "$label" enter "$turn" || break
     i=0

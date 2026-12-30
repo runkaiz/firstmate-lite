@@ -34,13 +34,25 @@ fm_hc() {
     plain) printf '› %s\n' "$HC_TEST_HELD" ;;
     composer)
       printf 'codex\tidle\t1\n'
-      if [ "${HC_TEST_PENDING:-0}" = 1 ] || { grep -q '^send' "$HC_TEST_LOG" && ! grep -q '^keys' "$HC_TEST_LOG"; }; then
+      if grep -q '^keys' "$HC_TEST_LOG"; then
+        if [ -n "${HC_TEST_AFTER:-}" ] && [ ! -e "$HC_TEST_LOG.$HC_TEST_AFTER" ]; then
+          : > "$HC_TEST_LOG.$HC_TEST_AFTER"
+          printf '› %s\n' "$HC_TEST_HELD"
+          return
+        fi
+        case "${HC_TEST_AFTER:-}" in
+          unreadable) return 1 ;;
+          changed) printf '› %s draft\n' "$HC_TEST_HELD" ;;
+          exact) printf '› %s\n' "$HC_TEST_HELD" ;;
+          *) printf '› \n' ;;
+        esac
+      elif [ "${HC_TEST_PENDING:-0}" = 1 ] || grep -q '^send' "$HC_TEST_LOG"; then
         printf '› %s\n' "$HC_TEST_HELD"
       else
         printf '› \n'
       fi ;;
     send) printf 'send %s\n' "$(cat)" >> "$HC_TEST_LOG" ;;
-    keys) printf 'keys %s\n' "${*:4}" >> "$HC_TEST_LOG" ;;
+    keys) printf 'keys %s\n' "${*:4}" >> "$HC_TEST_LOG"; [ "${HC_TEST_AFTER:-}" != lost ] ;;
     *) return 1 ;;
   esac
 }
@@ -57,6 +69,13 @@ fm_backend_send_key herdr-core hc:default:t1 Enter fm-test
 HC_TEST_HELD="\$skill"
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 "\$skill" 2 .01 1.2 fm-test)
 [ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = $'send $skill\nkeys enter 1' ] || fail "retry $verdict $(cat "$HC_TEST_LOG")"
+for outcome in exact changed unreadable lost; do
+  : > "$HC_TEST_LOG"
+  expected=unknown
+  if [ "$outcome" = exact ]; then expected=pending; fi
+  verdict=$(HC_TEST_AFTER="$outcome" fm_backend_send_text_submit herdr-core hc:default:t1 "$HC_TEST_HELD" 2 .01 1.2 fm-test)
+  [ "$verdict" = "$expected" ] && [ "$(cat "$HC_TEST_LOG")" = $'send $skill\nkeys enter 1' ] || fail "after Enter $outcome: $verdict $(cat "$HC_TEST_LOG")"
+done
 : > "$HC_TEST_LOG"
 HC_TEST_HELD='/exit DRAFT'
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 /exit 1 .01 1.2 fm-test)
@@ -102,7 +121,7 @@ python3 -B "$ROOT/tests/herdr-core.py"
 pass 'Core transport, selection and one-paste input guards'
 
 fake=$(fm_fakebin "$dir")
-fm_fake_exit0 "$fake" herdr-core herdr claude no-mistakes gh gh-axi
+fm_fake_exit0 "$fake" herdr-core herdr claude no-mistakes gh gh-axi lsof
 export HOME="$dir/user" CLAUDE_CONFIG_DIR="$dir/user/.claude" FM_GUARD_READ_ONLY=1
 export FM_HOME="$dir/spawn" FM_QUEUE_TEST_CLI="$fake/queue"
 mkdir -p "$CLAUDE_CONFIG_DIR" "$FM_HOME"/{state,config,data/example,projects}
@@ -130,17 +149,21 @@ case "${2:-}" in
       probe) exit 0 ;;
       run)
         touch "$FM_HOME/state/example.hc-intent"
-        printf 'hc_home=%s\nhc_socket=%s/herdr-core/lab.sock\n' "$FM_HOME" "$XDG_RUNTIME_DIR"
+        printf 'hc_home=%s\nhc_socket=%s/herdr-core/lab.sock\n' "$(cd "$FM_HOME" && pwd -P)" "$XDG_RUNTIME_DIR"
         printf 'hc_session=lab\nhc_address=t1\nhc_core=one\nhc_pid=4\nhc_start=123\nhc_created_ms=1\nhc_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
         exit 0 ;;
       validate)
         if [ "${TEST_INVALIDATE:-}" = 1 ]; then ln -s gone "$FM_HOME/state/race.meta"; fi ;;
-      state) echo alive; exit 0 ;;
+      state) echo "${TEST_CORE_STATE:-alive}"; exit 0 ;;
+      remove) [ "${TEST_CORE_STATE:-}" = dead ]; exit $? ;;
       keys) echo "$7" >> "$FM_HOME/keys"; exit 0 ;;
       plain|composer)
         if [ "$3" = composer ]; then printf 'claude\tidle\t1\n'; fi
-        if [ "$(cat "$FM_HOME/submitted" 2>/dev/null)" = /exit ]; then
+        submitted=$(cat "$FM_HOME/submitted" 2>/dev/null)
+        if [ "$submitted" = /exit ]; then
           printf 'Background work is running\n❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n'
+        elif [ "$submitted" = /pending ]; then
+          printf '❯ /pending\n'
         else
           printf '❯ \n'
         fi
@@ -160,7 +183,7 @@ fi
 rm "$dir/validation/state/race.meta"
 python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$dir/validation" hc:lab:t1 fm-example || fail 'lost allocated binding on validation failure'
 pass 'Core preserves the published binding before launcher release'
-if PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$FM_HOME/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
+if FM_HOME="$FM_HOME/" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$FM_HOME/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
   fail 'reported success on failed backlog transition'
 fi
 [ -s "$FM_HOME/submitted" ] && [ "$(cat "$FM_HOME/attempts")" = $'start\nstart' ] || fail "did not reach post-release failure: $(cat "$dir/output")"
@@ -175,3 +198,31 @@ fi
 [ "$(cat "$FM_HOME/submitted")" = /exit ] && grep -q 'exit=unconfirmed' "$dir/output" || fail "did not reach exit wait: $(cat "$dir/output")"
 if grep -qx enter "$FM_HOME/keys" 2>/dev/null; then fail 'confirmed a Core picker'; fi
 pass 'Core leaves the Claude exit picker untouched'
+
+: > "$FM_HOME/submitted"
+: > "$FM_HOME/keys"
+rc=0
+FM_SEND_RETRIES=2 FM_SEND_SLEEP=.01 PATH="$fake:$PATH" bash "$ROOT/bin/fm-send.sh" example /pending > "$dir/output" 2>&1 || rc=$?
+[ "$rc" = 3 ] && [ "$(cat "$FM_HOME/keys")" = enter ] && grep -q 'do not retype' "$dir/output" || fail "pending exit $rc: $(cat "$dir/output")"
+pass 'fm-send warns against retyping a command still pending after Enter'
+
+task_tmp="$FM_HOME/state/.hc-temp-example"
+[ "$(fm_meta_get "$FM_HOME/state/example.meta" tasktmp)" = "$task_tmp" ] && [ -d "$task_tmp/launch" ] || fail 'nonphysical task temp root'
+ln -s "$FM_HOME" "$dir/alias"
+mkdir "$FM_HOME/state/.hc-temp-neighbor"
+"$TEST_QUEUE" start example --file "$FM_HOME/data/backlog.md" >/dev/null
+echo 'Complete.' > "$FM_HOME/data/example/report.md"
+echo 'done: fixture' > "$FM_HOME/state/example.status"
+PATH="$fake:$PATH" bash "$ROOT/bin/fm-captain-hold.sh" complete example --none >/dev/null
+teardown_core() {
+  TEST_CORE_STATE=dead FM_HOME="$dir/alias" PATH="$fake:$PATH" bash "$ROOT/bin/fm-teardown.sh" example > "$dir/output" 2>&1
+}
+mv "$task_tmp" "$dir/saved"
+ln -s "$FM_HOME/state/.hc-temp-neighbor" "$task_tmp"
+if teardown_core; then fail 'removed a substituted task temp symlink'; fi
+[ -L "$task_tmp" ] && [ -f "$FM_HOME/state/example.meta" ] || fail 'lost task on symlink refusal'
+rm "$task_tmp"
+mv "$dir/saved" "$task_tmp"
+teardown_core || fail "alias teardown: $(cat "$dir/output")"
+[ ! -e "$task_tmp" ] && [ ! -e "$FM_HOME/state/example.meta" ] && [ -d "$FM_HOME/state/.hc-temp-neighbor" ] || fail 'inexact task cleanup'
+pass 'Core uses one physical task temp root across equivalent home paths'

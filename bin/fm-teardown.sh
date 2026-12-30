@@ -480,9 +480,13 @@ PR_URL=$(grep '^pr=' "$META" | tail -1 | cut -d= -f2- || true)
 # tasktmp is recorded by fm-spawn for tasks that set up a per-task temp root
 # (/tmp/fm-<id>/); absent for tasks spawned before that change, so tolerate empty.
 TASK_TMP=$(grep '^tasktmp=' "$META" | cut -d= -f2- || true)
-if [ "$BACKEND" = herdr-core ] && [ "$TASK_TMP" != "$STATE/.hc-temp-$ID" ]; then
-  echo 'REFUSED: inconsistent Core temporary directory' >&2
-  exit 1
+if [ "$BACKEND" = herdr-core ]; then
+  STATE_REAL=$(CDPATH='' cd -P -- "$STATE" && pwd -P) || exit 1
+  if [ "$TASK_TMP" != "$STATE_REAL/.hc-temp-$ID" ] || [ -L "$TASK_TMP" ] ||
+     { [ -e "$TASK_TMP" ] && ! fm_git_worktree_private_dir "$TASK_TMP"; }; then
+    echo 'REFUSED: inconsistent Core temporary directory' >&2
+    exit 1
+  fi
 fi
 BUSY_GEN=$(fm_meta_get "$META" busy_gen)
 if [ -z "$BUSY_GEN" ]; then
