@@ -251,6 +251,15 @@ def labels(home, task, gen, token):
             "fm.token": token}
 
 
+def owned(found, expected):
+    # Herdr App records the turn a person last viewed as herdr.seen. Every
+    # other addition, removal or change still revokes ownership.
+    rest = dict(found)
+    seen = rest.pop("herdr.seen", "0")
+    return (rest == expected and type(seen) is str
+            and re.fullmatch("[0-9]{1,20}", seen) is not None)
+
+
 def proc(pid):
     base = Path("/proc") / str(pid)
     fields = (base / "stat").read_text().rsplit(")", 1)[1].split()
@@ -376,7 +385,8 @@ class Home:
         require(t["address"] == m["hc_address"] and t["created_ms"] == int(m["hc_created_ms"])
                 and t["pid"] == int(m["hc_pid"]) and t["screen"] == "exact"
                 and t["cwd"] == str(Path(m["worktree"]).resolve())
-                and t["labels"] == labels(self.home, m["endpoint_task_id"], m["spawn_gen"], m["hc_token"])
+                and owned(t["labels"], labels(self.home, m["endpoint_task_id"], m["spawn_gen"],
+                                              m["hc_token"]))
                 and t.get("keep") is False and t.get("parent") is None
                 and not t.get("template") and not t.get("rm"))
         if t["state"] == "finished":

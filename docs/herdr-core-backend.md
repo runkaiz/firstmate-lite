@@ -27,7 +27,9 @@ Never stop a shared server to clean up a worker.
 
 The adapter uses a private one-shot launcher, with no parent, notification, keep, automatic removal or desktop placement.
 Avoid adopting or parking a worker in a desktop tab.
-A changed label, adoption, unexpected process, pending launch or lost holder prevents automated control.
+A changed or added label, adoption, unexpected process, pending launch or lost holder prevents automated control.
+The sole tolerated addition is Herdr App's `herdr.seen` label holding 1 to 20 ASCII digits, which a native peek writes while it temporarily resizes the terminal.
+Pinning or keeping a worker from the app still revokes control.
 The physical home, task generation, Core identity, socket, address, creation time, launch token and local process evidence must agree.
 Before delivery, Firstmate checks that the launcher and foreground harness are in the recorded worktree.
 The token is a correlator visible to other clients of the same account.
@@ -71,6 +73,8 @@ A remote viewer must invoke this same fixed command on the worker host and treat
 The `fm-dashboard.v1` result identifies the homes and UTC generation time.
 Worker rows carry the reconciled state, context percent and elapsed seconds, with null for unavailable readings.
 Only verified local Core addresses support a viewer join.
+A top-level `peek_safe` of `true` attests that this installation's ownership check tolerates that peek.
+A viewer may open a native peek only on a verified row of a result that carries it.
 Decisions identify actionable holds and unresolved worker requests by home and task.
 Reviews use the local `pr.review_ready` flag from the [fleet snapshot](../bin/fm-fleet-snapshot.sh).
 The dashboard does not query the forge.

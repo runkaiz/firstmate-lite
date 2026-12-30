@@ -163,6 +163,8 @@ def main():
     result = dict(schema="fm-dashboard.v1", generated_at=datetime.datetime.now(
         datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         home=str(selected[0]) if len(selected) == 1 else None, homes=list(map(str, selected)),
+        # Core ownership survives the seen label and resize of a native viewer peek.
+        peek_safe=True,
         workers=[], decisions=[], reviews=[], quota=[], errors=[], queue=None,
         omitted=dict(workers=0, decisions=0, reviews=0, quota=0))
     jobs = {}

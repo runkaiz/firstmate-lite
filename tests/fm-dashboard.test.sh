@@ -68,7 +68,7 @@ if cmp -s "$repo/.git/index" "$dir/index"; then fail 'fixture did not exercise a
 [ "$(cat "$dir/fm-queue.sh.calls")" = list ] || fail 'mixed queue observations'
 [ "$(find "$FM_HOME" -type f | sort)" = "$before" ] || fail 'wrote fleet records'
 printf '%s' "$out" | jq -e '
-  .schema=="fm-dashboard.v1" and .errors==[] and
+  .schema=="fm-dashboard.v1" and .errors==[] and .peek_safe==true and
   (.workers|length)==2 and .workers[0].address==null and
   [.decisions[].id]==["new","open"] and
   any(.workers[];.id=="old" and .current_state=="done" and .elapsed>0) and
