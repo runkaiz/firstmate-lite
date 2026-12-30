@@ -1,6 +1,7 @@
 # Live-endpoint escalation
 
 Read this after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
+If you confirm at any step that the worker has exited or its endpoint is missing, switch to [dead-endpoint reconciliation](dead-endpoint.md).
 
 Escalate in order:
 
@@ -13,7 +14,7 @@ Escalate in order:
 3. If the crewmate is confused or looping, interrupt with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> interrupt`, then redirect with one corrective line through `fm-send`.
 4. If the crewmate is genuinely wedged after redirection, relaunch it with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> relaunch --note '<progress so far>'`, which stops the agent, carries the brief plus that note into a replacement in the same local copy, and restores the prior record if the replacement cannot start.
    Pass `--harness`, `--model`, or `--effort` on that same command when the worker should come back on a different runtime.
-   Genuine wedging means looping, unresponsive, repeating the same obstacle, or truly dead.
+   A live worker is genuinely wedged if it keeps looping, remains unresponsive, or repeats the same obstacle.
    A high context reading is not wedging; rotate that worker through [context rotation](context-rotation.md) instead.
    The worktree and commits persist, so relaunch is cheap.
 5. If a second relaunch fails too, write `failed` to the backlog and tell the captain the plain failure, preserved work, and consequence using `AGENTS.md` section 9; do not mention metadata, harness, window, or worktree unless the path itself is needed for action.

@@ -1,6 +1,6 @@
 # Reconcile a dead or missing endpoint
 
-Read this when the session-start digest or underway reconciliation finds a dead or missing endpoint, including when metadata has no window.
+Read this whenever an endpoint is dead or missing, including when metadata has no window.
 The boundaries in the skill's `SKILL.md` apply throughout.
 
 This procedure covers ordinary `kind=ship` and `kind=scout` direct reports.
