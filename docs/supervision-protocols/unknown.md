@@ -2,12 +2,16 @@ Mode: Unknown harness fallback.
 
 This primary harness does not have a verified watcher wake adapter.
 Follow the generic supervision contract in `AGENTS.md`.
-First cycle: drain queued wakes, then choose a supervision wait that the harness can actually wake from.
-Ordinary wake: drain, handle all emitted wakes, reconcile open decisions and unread status lines, and run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`, then repeat that verified wait while supervision is still required.
-Before that acknowledgement, interruption leaves the work durable for idempotent re-handling.
+On the first cycle and each wake, drain, handle all emitted wakes and reconcile open decisions and unread status lines.
+Repeat the verified wait only while supervision is required.
 Use `bin/fm-watch-arm.sh` only when the harness has a tracked background mechanism that survives the tool call and notifies the model on process exit.
-On such a harness, `bin/fm-watch-arm.sh --ack-through <sequence> --recovery-generation <generation>` takes the `WAKE_ACK_REQUIRED` arguments and acknowledges and arms in one call.
 Use a bounded foreground wait over `bin/fm-watch.sh` when that wake mechanism is not verified.
+If the drain prints `WAKE_ACK_REQUIRED`, acknowledge once after handling.
+- When starting a tracked background wait now, use `bin/fm-watch-arm.sh --ack-through <sequence> --recovery-generation <generation>` with the printed arguments.
+  This runs the printed acknowledgement for you.
+- Otherwise, run the printed `bin/fm-wake-drain.sh` command directly before a foreground wait or stopping.
+
+Before acknowledgement, interruption leaves the work durable for idempotent re-handling.
 Never use shell `&` for watcher supervision.
 Failure or missing cycle only: inspect the failure and restore the same verified wait shape.
 

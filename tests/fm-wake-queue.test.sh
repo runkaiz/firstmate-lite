@@ -236,10 +236,10 @@ test_drain_asserts_watcher_liveness() {
 
 test_compact_presentation_keeps_signals_and_verbose_keeps_stored_rows() {
   local dir state compact verbose env_verbose err batch stored sequence
-  dir=$(make_case compact-presentation)
+  dir=$(make_case "compact presentation [1]")
   state="$dir/state"
   err="$dir/drain.err"
-  batch="$state/alpha.status $state/alpha.turn-ended $state/beta.status $state/orphan.status"
+  batch="$state/alpha.status $state/first.status $state/alpha.turn-ended $state/beta.status $state/orphan.status"
   append_wake "$state" signal alpha.status "signal: $batch" || fail "append failed"
   append_wake "$state" signal alpha.turn-ended "signal: $batch" || fail "append failed"
   append_wake "$state" signal beta.status "needs-decision: $batch" || fail "append failed"
@@ -249,11 +249,11 @@ test_compact_presentation_keeps_signals_and_verbose_keeps_stored_rows() {
   compact=$(FM_STATE_OVERRIDE="$state" "$DRAIN" 2> "$err") || fail "compact drain failed"
   assert_not_contains "$compact" "$state/" "compact rows repeated the state directory"
   assert_not_contains "$compact" "observed at drain, not current state" "empty annotation section printed a heading"
-  assert_contains "$compact" "$(printf '\tsignal\talpha.status\tsignal: orphan.status')" \
-    "compact signal row lost its verb or the batch file that has no row of its own"
-  assert_contains "$compact" "$(printf '\tsignal\tbeta.status\tneeds-decision: orphan.status')" \
-    "compact signal row lost its needs-decision verb"
-  assert_not_contains "$compact" "alpha.status alpha.turn-ended" "compact signal row repeated files that have their own rows"
+  assert_contains "$compact" "$(printf '\tsignal\talpha.status\tsignal: first.status orphan.status')" \
+    "compact signal row must preserve unrepresented files in batch order"
+  assert_contains "$compact" "$(printf '\tsignal\tbeta.status\tneeds-decision: first.status orphan.status')" \
+    "the decision row must retain its verb and the same unrepresented files"
+  assert_not_contains "$compact" "alpha.turn-ended beta.status" "compact signal row repeated files that have their own rows"
   assert_contains "$compact" "$(printf '\tcheck\talpha.check.sh\tcheck: alpha.check.sh: merged')" \
     "compact check row lost its key or result"
   sequence=$(sed -n 's/^WAKE_ACK_REQUIRED: after handling completes run bin\/fm-wake-drain.sh --ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")

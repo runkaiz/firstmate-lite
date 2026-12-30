@@ -226,10 +226,13 @@ print_rows() {  # <deduped-raw-rows>
     printf '%s\n' "$1"
     return
   fi
-  printf '%s\n' "$1" | FM_STATE_PREFIX="$STATE/" awk -F '\t' '
+  printf '%s\n' "$1" | LC_ALL=C FM_STATE_PREFIX="$STATE/" awk -F '\t' '
     BEGIN { state = ENVIRON["FM_STATE_PREFIX"] }
+    function path_start(text, pos) {
+      return substr(text, pos, length(state)) == state ? pos + length(state) : pos
+    }
     function relative(path) {
-      return index(path, state) == 1 ? substr(path, length(state) + 1) : path
+      return substr(path, path_start(path, 1))
     }
     {
       rows[++count] = $0
@@ -238,24 +241,25 @@ print_rows() {  # <deduped-raw-rows>
     END {
       for (i = 1; i <= count; i++) {
         fields = split(rows[i], cell, "\t")
-        key = relative(cell[4])
+        printf "%s\t%s\t%s\t%s\t", cell[1], cell[2], cell[3], relative(cell[4])
         payload = cell[5]
-        for (j = 6; j <= fields; j++) payload = payload "\t" cell[j]
         if (cell[3] == "check" && index(payload, "check: " cell[4] ": ") == 1) {
           payload = "check: " relative(substr(payload, length("check: ") + 1))
         } else if (cell[3] == "signal" && match(payload, /^(signal|needs-decision):/)) {
-          files = substr(payload, RLENGTH + 1)
-          payload = substr(payload, 1, RLENGTH)
-          while (substr(files, 1, 1) == " ") {
-            files = relative(substr(files, 2))
-            end = index(files " ", " ")
-            file = substr(files, 1, end - 1)
-            if (!(file in own)) payload = payload " " file
-            files = substr(files, end)
+          printf "%s", substr(payload, 1, RLENGTH)
+          pos = RLENGTH + 1
+          while (substr(payload, pos, 1) == " ") {
+            start = path_start(payload, pos + 1)
+            pos = start
+            while (pos <= length(payload) && substr(payload, pos, 1) != " ") pos++
+            file = substr(payload, start, pos - start)
+            if (!(file in own)) printf " %s", file
           }
-          payload = payload files
+          payload = substr(payload, pos)
         }
-        printf "%s\t%s\t%s\t%s\t%s\n", cell[1], cell[2], cell[3], key, payload
+        printf "%s", payload
+        for (j = 6; j <= fields; j++) printf "\t%s", cell[j]
+        print ""
       }
     }
   '

@@ -130,7 +130,7 @@ ordinary_wake_line() {
       printf '%s\n' '- Ordinary wake: the Stop-owned auto-arm (bin/fm-claude-stop-autoarm.sh) already owns watcher continuity; drain and handle the wake, and do not arm another cycle yourself.'
       ;;
     agy)
-      printf '%s\n' '- Ordinary wake: drain and handle it, then re-arm with bin/fm-watch-arm.sh as a tracked agy background command if supervision is still required; give it the WAKE_ACK_REQUIRED --ack-through arguments to acknowledge and re-arm in one call.'
+      printf '%s\n' '- Ordinary wake: drain and handle it, then re-arm with bin/fm-watch-arm.sh only if needed. Follow the acknowledgement choice below.'
       ;;
     codex)
       printf '%s\n' '- Ordinary wake: take the next foreground bin/fm-watch-checkpoint.sh checkpoint as directed below.'
