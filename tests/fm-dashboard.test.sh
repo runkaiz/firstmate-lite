@@ -98,6 +98,23 @@ for record in new.meta new.status; do
 done
 pass 'dashboard refuses linked metadata and status independently'
 
+mkdir -p "$dir/unlisted/data"
+printf '## Queued\n- [ ] foreign-call - secret (kind: ship) (hold: private) (hold-kind: captain)\n' > "$dir/unlisted/data/backlog.md"
+mv "$FM_HOME/data/backlog.md" "$dir/backlog.md"
+ln -s "$dir/unlisted/data/backlog.md" "$FM_HOME/data/backlog.md"
+for backend in native manual; do
+  echo "$backend" > "$FM_HOME/config/backlog-backend"
+  out=$(dashboard --json)
+  printf '%s' "$out" | jq -e '
+    any(.errors[]; .source=="fleet") and .decisions==[] and (tostring|contains("foreign-call")|not)
+  ' >/dev/null || fail "dashboard accepted a linked $backend backlog"
+done
+rm "$FM_HOME/data/backlog.md"
+mv "$dir/backlog.md" "$FM_HOME/data/backlog.md"
+dashboard --json | jq -e '[.decisions[].id]==["open"]' >/dev/null || fail 'local manual hold unavailable'
+rm "$FM_HOME/config/backlog-backend"
+pass 'fleet capture refuses linked backlogs in both parser modes'
+
 # Use the crew-state owner's real terminal result shape and a recorded URL.
 rm "$dir/bin/fm-crew-state.sh"
 cat > "$dir/bin/fm-crew-state.sh" <<'EOF'

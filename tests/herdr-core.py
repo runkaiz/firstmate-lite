@@ -98,6 +98,41 @@ harness=codex
                         labels=binding, keep=False, state="live", turn=7, status={"state": "idle"})
         return h, t, path, terminal
 
+    def test_blocked_record_overrides_root(self):
+        h, window, _, terminal = self.bound_task()
+        idle = dict(terminal, cols=16, rows=3)
+        blocked = dict(idle, records={"agent": {"state": "blocked"}})
+        peer = Mock(info={"core": {"id": "one"}})
+        peer.call.return_value = {"seq": 1, "terminals": [blocked]}
+        peer.read.side_effect = TimeoutError
+        with redirect_stdout(io.StringIO()) as out:
+            events(h, peer, 1, [window])
+        self.assertEqual(out.getvalue().strip(), window)
+
+        grid = Grid(16, 3).paint("\x18\033[!p› \033[?9001l".encode())
+        with patch.object(Home, "connect", return_value=peer), patch("herdr_core.process", return_value=4), \
+                patch("herdr_core.observe", return_value=grid):
+            for observation, expected in ((idle, "unknown"), (blocked, "blocked"),
+                                          (dict(blocked, status={"state": "working"}), "blocked")):
+                peer.call.return_value = observation
+                with redirect_stdout(io.StringIO()) as out:
+                    main("activity", h.home, window, "fm-item")
+                self.assertEqual(out.getvalue().strip(), expected)
+            for op in ("composer", "send"):
+                for reads in ((idle, blocked), (blocked, idle)):
+                    with self.subTest(op=op, reads=reads), patch("sys.stdin", io.StringIO("hello")):
+                        peer.call.reset_mock()
+                        peer.call.side_effect = [*reads, {"turn": 8}]
+                        with self.assertRaises(ValueError):
+                            main(op, h.home, window, "fm-item")
+                        self.assertNotIn("terminal.send", [c.args[0] for c in peer.call.call_args_list])
+            peer.call.side_effect = [idle, idle, idle, idle, {"turn": 8}]
+            with redirect_stdout(io.StringIO()) as out, patch("sys.stdin", io.StringIO("hello")):
+                main("composer", h.home, window, "fm-item")
+                main("send", h.home, window, "fm-item")
+            self.assertIn("codex\tidle\t7\n", out.getvalue())
+            peer.call.assert_called_with("terminal.send", terminal="t1b", text="hello", wait=False)
+
     def test_key_delivery(self):
         h, window, _, idle = self.bound_task()
         blocked = dict(idle, status={"state": "blocked"})
@@ -114,7 +149,8 @@ harness=codex
                         with self.assertRaises(ValueError):
                             main("keys", h.home, window, "fm-item", "enter", "7")
                         self.assertEqual(peer.call.call_args_list, [get, get])
-            for terminal, args in ((idle, ("enter", "7")), (blocked, ("enter",))):
+            for terminal, args in ((idle, ("enter", "7")), (blocked, ("enter",)),
+                                   (dict(idle, records={"agent": {"state": "blocked"}}), ("enter",))):
                 peer.call.reset_mock()
                 peer.call.side_effect = [terminal, terminal, {}]
                 main("keys", h.home, window, "fm-item", *args)

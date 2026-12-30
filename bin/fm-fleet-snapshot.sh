@@ -271,6 +271,7 @@ first_pr_url_in_file() {  # <file>
 
 backlog_json() (  # [<backlog-path>] - defaults to this home's $BACKLOG
   local backlog=${1:-$BACKLOG}
+  [ ! -L "$backlog" ] || return 1
   if [ ! -f "$backlog" ]; then
     jq -n --arg path "$backlog" '{path:$path,present:false,records:[]}'
     return 0
