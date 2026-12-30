@@ -76,6 +76,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-ff-lib.sh`           | Shared guarded fast-forward helper for local code updates |
 | `fm-lock-lib.sh`         | Shared "is this git lock provably abandoned?" proof used by teardown and fleet-sync   |
 | `fm-queue.sh`            | Manage this home's queue from any directory with compact TOON output, `--full` mutation details and `list --all` for completed tasks |
+| `fm-report.sh`           | Print a worker report's opening `## Summary`, or one section, its first lines, or all of it with `--full` |
 | `fm-queue.py`            | Native Markdown storage, archive identities, transactions and compatibility backups  |
 | `fm-tasks-axi.sh`        | Deprecated native queue entry-point alias                                           |
 | `fm-tasks-axi-lib.sh`    | Native queue availability and legacy backend-selection aliases                  |

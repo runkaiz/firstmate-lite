@@ -35,7 +35,7 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$PROJECT/.agents/skills/quota-array-dispatch" "$FAKEBIN"
-cp "$OWNER" "$PROJECT/.agents/skills/quota-array-dispatch/SKILL.md"
+cp -R "$(dirname "$OWNER")/." "$PROJECT/.agents/skills/quota-array-dispatch/"
 
 cat > "$FAKEBIN/quota-axi" <<'SH'
 #!/usr/bin/env bash

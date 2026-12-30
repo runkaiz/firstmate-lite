@@ -18,7 +18,7 @@ Verified on 2026-06-11 with codex-cli 0.139.0 unless a fact gives a newer versio
 | Marker | None; identity comes from ancestry, and `../../../bin/fm-harness.sh` is what keeps a retained foreign `CLAUDECODE` from renaming it. Verified on 2026-09-01 with codex-cli 0.152.0: the pane process is the `node` npm shim and the native `codex` binary runs as its foreground child, so a tool subprocess reaches the native name directly while the shim itself is identified from its script path. |
 
 The `tui.status_line` items `context-used` and `context-remaining` show the percentage when Codex has a reading.
-When the reading is `unknown`, the supervisor relies on the [pre-follow-up check](../../../stuck-crewmate-recovery/SKILL.md#context-rotation) to judge context pressure.
+When the reading is `unknown`, the supervisor relies on the [pre-follow-up check](../../../stuck-crewmate-recovery/references/context-rotation.md) to judge context pressure.
 
 A directory trust dialog appears on the first run for a repository root: "Do you trust the contents of this directory?"
 Accept it with Enter and verify the instructions begin processing.

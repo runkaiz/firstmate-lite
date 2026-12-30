@@ -130,7 +130,7 @@ The watcher completes all due probes in that poll before acting on crossings or 
 Before publishing a reading, it rechecks the worker's generation, pane, and declared lifecycle status.
 [`bin/fm-context-rotate.sh`](../bin/fm-context-rotate.sh) owns the generation-bound [automatic handoff](configuration.md#worker-context-readings), with regressions in [`tests/fm-context-rotate.test.sh`](../tests/fm-context-rotate.test.sh).
 During batch classification the watcher sends crossing and readiness events from newly read status spans to the helper, then consumes the retired worker's turn-end marker using the rotation's stop attribution before applying the ordinary signal rules.
-Rotation failures queue a `stale:` wake for the [manual recovery procedure](../.agents/skills/stuck-crewmate-recovery/SKILL.md#context-rotation).
+Rotation failures queue a `stale:` wake for the [manual recovery procedure](../.agents/skills/stuck-crewmate-recovery/references/context-rotation.md).
 
 The shared latest-event read takes the most recent line that leads with a recognized verb, a legacy token, or an unrecognized status prefix, so a bad declaration stays visible as itself while continuation prose and trailing blank lines after a multi-line record cannot hide a declared wait.
 The watcher decides a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.
