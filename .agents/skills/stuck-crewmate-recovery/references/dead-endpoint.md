@@ -1,13 +1,14 @@
-# Session-start reconciliation for a dead ordinary direct report
+# Reconcile a dead or missing endpoint
 
-Read this when the session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window.
+Read this when the session-start digest or underway reconciliation finds a dead or missing endpoint, including when metadata has no window.
 The boundaries in the skill's `SKILL.md` apply throughout.
 
 This procedure covers ordinary `kind=ship` and `kind=scout` direct reports.
 
-Treat the digest's endpoint result as a presence signal, not proof that the task's work or validation run is gone.
+An endpoint result or proposed relaunch alone cannot establish that the task's work or validation run is gone.
 Read the targeted current state with `bin/fm-crew-state.sh <id>` before deciding to relaunch.
-A no-mistakes run matched to the crew's branch and current code remains authoritative when the endpoint is dead: handle a terminal or parked run through the normal lifecycle, and keep supervising an active run instead of creating a duplicate worker.
+A no-mistakes run matched to the crew's branch and current code remains authoritative even if the endpoint is dead or missing.
+Handle a terminal or parked run through the normal lifecycle and keep supervising an active run instead of creating a duplicate worker.
 
 When no authoritative run accounts for the task, inspect only its recorded backend and worktree inventory.
 Use `git -C <project> worktree list` to confirm the recorded native task copy still exists.

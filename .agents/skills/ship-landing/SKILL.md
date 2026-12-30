@@ -34,4 +34,4 @@ Ignored status alone never proves an artifact disposable: unlanded ship commits,
 Never force teardown without explicit discard authority.
 After successful teardown, record completion, retain only the configured recent Done history, and re-evaluate queued work whose blockers and time gates have cleared.
 Treat the recorded worker, tab and disposable copy as one wrap-up through `bin/fm-teardown.sh`; an endpoint-only control exit is not task cleanup.
-When cleanup refuses or is interrupted, follow [cleanup refusals](references/cleanup-refusals.md) before any further cleanup command.
+Follow [cleanup refusals](references/cleanup-refusals.md) whenever cleanup refuses or is interrupted and before running any proposed `--preserve-untracked` command.

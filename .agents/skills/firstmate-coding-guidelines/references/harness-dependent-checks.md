@@ -1,7 +1,7 @@
 # Harness-dependent checks
 
 This reference is the single owner of the rule and of how to satisfy it.
-Read it before adding or changing a check whose verdict comes from something the vendor emits.
+Read it on every harness upgrade and before adding or changing a harness-dependent check or refreshing its verification evidence, even if the check is unchanged.
 
 A check is harness-dependent when its verdict comes from something the vendor emits: a process name, rendered output, a spinner or keybind glyph, a banner, or a key the harness binds.
 Anything in that class must be proven end to end against the real harness, because a stub or fake agent can only confirm the assumption already written into the stub.

@@ -3,6 +3,7 @@ name: firstmate-coding-guidelines
 description: >-
   Agent-only reference for changing firstmate's shared, tracked material per AGENTS.md section 1.
   Use before editing any of that material, whether working as firstmate directly or as a crewmate briefed on a firstmate-repo task.
+  Also use on every harness upgrade and before refreshing verification evidence for a harness-dependent check.
   Covers the knowledge-placement decision tree, the one-owner rule for contracts, the inline-stub pattern for content moved into a skill, AGENTS.md size discipline, trigger hygiene for new skills, and repo style rules (one sentence per line, plain dash, no agent co-author, shellcheck-clean bin scripts, colocated tests, and maintainer-verification evidence).
 user-invocable: false
 metadata:
@@ -83,7 +84,8 @@ Keep instructions as the authority and discovery layer, but make repeated execut
 
 ### Harness-dependent checks
 
-Before adding or changing a check whose verdict comes from something a harness vendor emits - a process name, rendered output, a glyph, a banner, or a bound key - read [harness-dependent checks](references/harness-dependent-checks.md), the single owner of that rule and its required tests.
+Before adding or changing a check whose verdict comes from something a harness vendor emits - a process name, rendered output, a glyph, a banner, or a bound key - read [harness-dependent checks](references/harness-dependent-checks.md).
+Read it on every harness upgrade and before refreshing verification evidence even for an unchanged check.
 
 ## Documentation change review
 
