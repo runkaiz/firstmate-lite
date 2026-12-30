@@ -2467,6 +2467,7 @@ if [ "$BACKEND" = herdr-core ]; then
     WT=$RELAUNCH_WT
     validate_spawn_worktree relaunch "$RELAUNCH_TARGET"
     fm_hc remove "$RELAUNCH_TARGET" "fm-$ID" || exit 1
+    fm_backend_clear_transition "$BACKEND" "$STATE" "$RELAUNCH_TARGET" || true
   fi
   T=
 elif [ "$RELAUNCH" -eq 1 ]; then

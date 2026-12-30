@@ -33,6 +33,18 @@ fm_hc() {
     kill) echo kill >> "$HC_TEST_LOG" ;;
     plain) printf '› %s\n' "$HC_TEST_HELD" ;;
     composer)
+      if [ -n "${HC_TEST_SETTLED:-}" ] && grep -q '^send' "$HC_TEST_LOG"; then
+        if grep -qx poll "$HC_TEST_LOG"; then
+          echo settled >> "$HC_TEST_LOG"
+          case "$HC_TEST_SETTLED" in
+            empty) printf 'codex\tidle\t1\n› \n' ;;
+            turn) printf 'codex\tidle\t2\n› %s\n' "$HC_TEST_HELD" ;;
+            working) printf 'codex\tworking\t1\n› %s\n' "$HC_TEST_HELD" ;;
+          esac
+          return
+        fi
+        echo poll >> "$HC_TEST_LOG"
+      fi
       printf 'codex\tidle\t1\n'
       if grep -q '^keys' "$HC_TEST_LOG"; then
         if [ -n "${HC_TEST_AFTER:-}" ] && [ ! -e "$HC_TEST_LOG.$HC_TEST_AFTER" ]; then
@@ -65,6 +77,13 @@ for key in C-u ctrl+u; do
 done
 fm_backend_send_key herdr-core hc:default:t1 Enter fm-test
 [ "$(cat "$HC_TEST_LOG")" = 'keys enter' ] || fail 'unexpected explicit keys'
+for outcome in empty turn working; do
+  : > "$HC_TEST_LOG"
+  HC_TEST_HELD=/command
+  if [ "$outcome" = turn ]; then HC_TEST_HELD="\$skill"; fi
+  verdict=$(HC_TEST_SETTLED="$outcome" fm_backend_send_text_submit herdr-core hc:default:t1 "$HC_TEST_HELD" 1 .01 1.2 fm-test)
+  [ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = "send $HC_TEST_HELD"$'\npoll\nsettled' ] || fail "missed settled $outcome: $verdict $(cat "$HC_TEST_LOG")"
+done
 : > "$HC_TEST_LOG"
 HC_TEST_HELD="\$skill"
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 "\$skill" 2 .01 1.2 fm-test)
@@ -150,12 +169,19 @@ case "${2:-}" in
       run)
         touch "$FM_HOME/state/example.hc-intent"
         printf 'hc_home=%s\nhc_socket=%s/herdr-core/lab.sock\n' "$(cd "$FM_HOME" && pwd -P)" "$XDG_RUNTIME_DIR"
-        printf 'hc_session=lab\nhc_address=t1\nhc_core=one\nhc_pid=4\nhc_start=123\nhc_created_ms=1\nhc_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
+        if [ -f "$FM_HOME/state/example.meta" ]; then
+          printf 'hc_address=t2\nhc_token=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n'
+        else
+          printf 'hc_address=t1\nhc_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
+        fi
+        printf 'hc_session=lab\nhc_core=one\nhc_pid=4\nhc_start=123\nhc_created_ms=1\n'
         exit 0 ;;
       validate)
         if [ "${TEST_INVALIDATE:-}" = 1 ]; then ln -s gone "$FM_HOME/state/race.meta"; fi ;;
       state) echo "${TEST_CORE_STATE:-alive}"; exit 0 ;;
-      remove) [ "${TEST_CORE_STATE:-}" = dead ]; exit $? ;;
+      remove)
+        echo "$5" >> "$FM_HOME/removals"
+        [ "${TEST_CORE_STATE:-}" = dead ] && [ "${TEST_REFUSE_REMOVE:-0}" = 0 ]; exit $? ;;
       keys) echo "$7" >> "$FM_HOME/keys"; exit 0 ;;
       plain|composer)
         if [ "$3" = composer ]; then printf 'claude\tidle\t1\n'; fi
@@ -211,6 +237,21 @@ task_tmp="$FM_HOME/state/.hc-temp-example"
 ln -s "$FM_HOME" "$dir/alias"
 mkdir "$FM_HOME/state/.hc-temp-neighbor"
 "$TEST_QUEUE" start example --file "$FM_HOME/data/backlog.md" >/dev/null
+: > "$FM_HOME/submitted"
+old_gen=$(fm_meta_get "$FM_HOME/state/example.meta" spawn_gen)
+fm_backend_commit_transition herdr-core "$FM_HOME/state" hc "$(fm_transition_record lab:t1 "$old_gen" '' blocked '')"
+fm_backend_commit_transition herdr-core "$FM_HOME/state" hc "$(fm_transition_record lab:t3 s999.1 '' blocked '')"
+old_marker="$FM_HOME/state/.hc-blocked-hc_lab_t1"
+relaunch_core() {
+  TEST_CORE_STATE=dead PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example --relaunch > "$dir/output" 2>&1
+}
+if TEST_REFUSE_REMOVE=1 relaunch_core; then fail 'relaunched after refused removal'; fi
+[ "$(cat "$FM_HOME/removals")" = hc:lab:t1 ] && [ "$(cat "$old_marker")" = "$old_gen" ] || fail "lost transition before removal: $(cat "$dir/output")"
+relaunch_core || fail "Core relaunch: $(cat "$dir/output")"
+[ "$(fm_meta_get "$FM_HOME/state/example.meta" window)" = hc:lab:t2 ] && [ ! -e "$old_marker" ] &&
+  [ "$(cat "$FM_HOME/state/.hc-blocked-hc_lab_t3")" = s999.1 ] || fail 'relaunch did not clear exactly the retired transition'
+pass 'Core relaunch clears the old blocked marker only after confirmed removal'
+
 echo 'Complete.' > "$FM_HOME/data/example/report.md"
 echo 'done: fixture' > "$FM_HOME/state/example.status"
 PATH="$fake:$PATH" bash "$ROOT/bin/fm-captain-hold.sh" complete example --none >/dev/null

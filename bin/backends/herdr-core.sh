@@ -65,7 +65,7 @@ fm_hc_key() {
 }
 
 fm_hc_submit() { # target text retries poll settle label [before-type ...]
-  local target=$1 text=$2 limit=$3 label=${6:-} initial turn receipt retry=0 i=0
+  local target=$1 text=$2 limit=$3 label=${6:-} initial turn receipt phase retry=0 i=0
   fm_hc_screen "$target" "$label" && [ "$HC_VERDICT" = empty ] || {
     printf send-failed
     return 0
@@ -82,30 +82,31 @@ fm_hc_submit() { # target text retries poll settle label [before-type ...]
   while [ "$i" -lt "$limit" ]; do
     i=$((i+1))
     sleep "$4"
-    if ! fm_hc_screen "$target" "$label" 2>/dev/null; then
-      case "$text" in
-        /exit|/quit)
-          if [ "$(fm_hc state "$target" "$label" 2>/dev/null)" = dead ]; then
-            printf empty
-            return 0
-          fi ;;
-      esac
-      continue
-    fi
-    if { [ "$HC_VERDICT" = empty ] && { [ "${FM_HC_INITIAL:-0}" = 0 ] || [ "$receipt" = started ]; }; } ||
-       [ "$HC_TURN" -gt "$turn" ] ||
-       { [ "$initial" != working ] && [ "$HC_ACTIVITY" = working ]; }; then
-      printf empty
-      return 0
-    fi
-    [ "$HC_VERDICT" = pending ] || continue
-    if [ "$retry" = 0 ]; then
-      case "$text" in /*) ;; \$*) [ "$HC_AGENT" = codex ] || continue ;; *) continue ;; esac
-      sleep 1.2
-      fm_hc_screen "$target" "$label" && [ "$HC_VERDICT" = pending ] || continue
-    elif [ "$i" -lt "$limit" ]; then
-      continue
-    fi
+    for phase in poll settled; do
+      if [ "$phase" = settled ]; then
+        [ "$retry" = 0 ] || break
+        case "$text" in /*) ;; \$*) [ "$HC_AGENT" = codex ] || continue 2 ;; *) continue 2 ;; esac
+        sleep 1.2
+      fi
+      if ! fm_hc_screen "$target" "$label" 2>/dev/null; then
+        case "$text" in
+          /exit|/quit)
+            if [ "$(fm_hc state "$target" "$label" 2>/dev/null)" = dead ]; then
+              printf empty
+              return 0
+            fi ;;
+        esac
+        continue 2
+      fi
+      if { [ "$HC_VERDICT" = empty ] && { [ "${FM_HC_INITIAL:-0}" = 0 ] || [ "$receipt" = started ]; }; } ||
+         [ "$HC_TURN" -gt "$turn" ] ||
+         { [ "$initial" != working ] && [ "$HC_ACTIVITY" = working ]; }; then
+        printf empty
+        return 0
+      fi
+      [ "$HC_VERDICT" = pending ] || continue 2
+    done
+    if [ "$retry" = 1 ] && [ "$i" -lt "$limit" ]; then continue; fi
     [ "$HC_ACTIVITY" != working ] && [ "$HC_TURN" = "$turn" ] &&
       fm_composer_matches_command "$HC_VIEW" "$text" || continue
     if [ "$retry" = 1 ]; then
