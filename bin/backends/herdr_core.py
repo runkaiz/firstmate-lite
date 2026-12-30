@@ -254,7 +254,9 @@ def labels(home, task, gen, token):
 def owned(found, expected):
     # Herdr App records the turn a person last viewed as herdr.seen. Every
     # other addition, removal or change still revokes ownership.
-    rest = dict(found)
+    if not isinstance(found, dict):
+        return False
+    rest = found.copy()
     seen = rest.pop("herdr.seen", "0")
     return (rest == expected and type(seen) is str
             and re.fullmatch("[0-9]{1,20}", seen) is not None)

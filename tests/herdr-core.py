@@ -246,8 +246,10 @@ harness=codex
             True, None, ["1"], {"1": 1})]
         refused += [{**terminal["labels"], key: "1"} for key in (
             "herdr.space", "herdr.tab", "herdr.pinned", "herdr.seen ", "Herdr.seen", "foo", "")]
+        pairs = [[key, value] for key, value in terminal["labels"].items()]
         refused += [{**terminal["labels"], "herdr.seen": "1", "herdr.pinned": "1"},
-                    {"herdr.seen": "1"}, {}, None, [], "labels"]
+                    {"herdr.seen": "1"}, {}, None, [], "labels", pairs,
+                    [["fm.token", "b" * 32], *pairs, ["herdr.seen", "1"]]]
         for missing in terminal["labels"]:
             for seen in ({}, {"herdr.seen": "1"}):
                 refused.append({k: v for k, v in terminal["labels"].items() if k != missing} | seen)
@@ -256,7 +258,7 @@ harness=codex
                                      ("fm.task", "21174f42195ce373d25030e2")):
             refused.append({**terminal["labels"], label: foreign_value, "herdr.seen": "1"})
         for tags in refused:
-            with self.subTest(labels=tags), self.assertRaises((ValueError, TypeError)):
+            with self.subTest(labels=tags), self.assertRaises(ValueError):
                 peer.call.return_value = dict(terminal, labels=tags)
                 h.get(peer, m)
         seen = {**terminal["labels"], "herdr.seen": "1"}
