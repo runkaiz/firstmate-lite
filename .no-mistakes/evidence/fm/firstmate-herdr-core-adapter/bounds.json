@@ -1,0 +1,15 @@
+{
+  "shown": 128,
+  "omitted": {
+    "workers": 0,
+    "decisions": 13,
+    "reviews": 0,
+    "quota": 0
+  },
+  "queue": {
+    "ready": 0,
+    "queued": 141,
+    "blocked": 0,
+    "held": 141
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "schema": "fm-dashboard.v1",
+  "generated_at": "2026-12-30T22:29:58Z",
+  "home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG",
+  "homes": [
+    "{run-worktree}/.gatecheck/fm-lab.SBRHxG"
+  ],
+  "workers": [
+    {
+      "home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG",
+      "id": "hclab",
+      "generation": "s1798669786.3189359.32585",
+      "backend": "herdr-core",
+      "project": "demo",
+      "window": "hc:fm-lab-c-3189285-15647:t1",
+      "address": "t1",
+      "binding": "verified",
+      "current_state": "working",
+      "context_used": null,
+      "elapsed": 12
+    }
+  ],
+  "decisions": [
+    {
+      "home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG",
+      "id": "holdme"
+    }
+  ],
+  "reviews": [],
+  "quota": [],
+  "errors": [
+    {
+      "home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG",
+      "source": "quota"
+    }
+  ],
+  "queue": {
+    "ready": 1,
+    "queued": 3,
+    "blocked": 1,
+    "held": 1
+  },
+  "omitted": {
+    "workers": 0,
+    "decisions": 0,
+    "reviews": 0,
+    "quota": 0
+  }
+}

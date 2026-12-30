@@ -1,0 +1,52 @@
+{
+  "workers": [
+    "done",
+    "parked"
+  ],
+  "decisions": [
+    {
+      "home": "{run-worktree}/.gatecheck/view/east",
+      "id": "important"
+    },
+    {
+      "home": "{run-worktree}/.gatecheck/view/west",
+      "id": "demo"
+    }
+  ],
+  "reviews": [
+    {
+      "home": "{run-worktree}/.gatecheck/view/east",
+      "id": "demo",
+      "url": "https://github.com/example/demo/pull/17"
+    }
+  ],
+  "quota": [
+    {
+      "provider": "codex",
+      "lane": 1,
+      "scope": "all_models",
+      "remaining": 67,
+      "resets_at": "2031-02-01T00:00:00Z"
+    },
+    {
+      "provider": "codex",
+      "lane": 2,
+      "scope": "all_models",
+      "remaining": 12,
+      "resets_at": "2031-02-01T00:00:00Z"
+    }
+  ],
+  "errors": [],
+  "queue": {
+    "ready": 0,
+    "queued": 1,
+    "blocked": 0,
+    "held": 1
+  }
+}
+Fleet hashes unchanged f6dc93d5e2181af99fba1042a63f5d40f163532d5020859f7df893d4abbb1db5  -
+true
+fm-dashboard: invalid allowlist, home or source
+usage: fm-dashboard.sh --json
+true
+true

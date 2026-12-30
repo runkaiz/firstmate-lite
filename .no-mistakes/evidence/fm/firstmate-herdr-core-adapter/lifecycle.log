@@ -1,0 +1,55 @@
+Isolated codex fm-lab-c-3189285-15647 hc 0.1.23
+{"core":{"id":"1de525a7e497f6fcdd1bcd5c340d8fcf","name":"griffin"},"finished":0,"holder":null,"holders":[],"installed_by":"system package manager","keeps_running_after_logout":null,"live":0,"logout_linger_user":null,"pid":3189297,"uptime_ms":6,"version":"0.1.23"}
+herdr-core: pi has no live-verified Core launch
+herdr-core: agy has no live-verified Core launch
+herdr-core: omp has no live-verified Core launch
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.gatecheck/fm-lab.SBRHxG
+warn: no registry at {run-worktree}/.gatecheck/fm-lab.SBRHxG/data/projects.md; defaulting demo to no-mistakes off
+Preparing worktree (detached HEAD 1c9c9f6)
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+{'backend': 'herdr-core', 'spawn_gen': 's1798669786.3189359.32585', 'window': 'hc:fm-lab-c-3189285-15647:t1', 'hc_pid': '3189890'}
+altered spawn_gen herdr-core: keys refused (ValueError)
+altered hc_pid herdr-core: keys refused (ValueError)
+altered hc_home herdr-core: keys refused (ValueError)
+altered worktree herdr-core: keys refused (ValueError)
+altered endpoint_task_id herdr-core: keys refused (ValueError)
+altered hc_session herdr-core: keys refused (ValueError)
+altered hc_address herdr-core: keys refused (ValueError)
+verified cwd and live process after refusals
+poll state: working · source: pane · harness busy (herdr-core-native)
+context unknown
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  This read-only session should report the lapse, not repair it.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  Watcher repair belongs to the session holding the fleet lock; do not drain, arm, or repair from this read-only session.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+{"schema": "fm-dashboard.v1", "generated_at": "2026-12-30T22:29:58Z", "home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG", "homes": ["{run-worktree}/.gatecheck/fm-lab.SBRHxG"], "workers": [{"home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG", "id": "hclab", "generation": "s1798669786.3189359.32585", "backend": "herdr-core", "project": "demo", "window": "hc:fm-lab-c-3189285-15647:t1", "address": "t1", "binding": "verified", "current_state": "working", "context_used": null, "elapsed": 12}], "decisions": [{"home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG", "id": "holdme"}], "reviews": [], "quota": [], "errors": [{"home": "{run-worktree}/.gatecheck/fm-lab.SBRHxG", "source": "quota"}], "queue": {"ready": 1, "queued": 3, "blocked": 1, "held": 1}, "omitted": {"workers": 0, "decisions": 0, "reviews": 0, "quota": 0}}
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.gatecheck/fm-lab.SBRHxG
+interrupt returned and worker alive
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.gatecheck/fm-lab.SBRHxG
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.gatecheck/fm-lab.SBRHxG
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  This read-only session should report the lapse, not repair it.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  Watcher repair belongs to the session holding the fleet lock; do not drain, arm, or repair from this read-only session.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+{'backend': 'herdr-core', 'spawn_gen': 's1798669800.3193731.21203', 'window': 'hc:fm-lab-c-3189285-15647:t2', 'hc_pid': '3194379'}
+prior process and terminal gone
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.gatecheck/fm-lab.SBRHxG
+teardown: finished worker stopped through task control: already-stopped hclab harness=codex backend=herdr-core endpoint=hc:fm-lab-c-3189285-15647:t2 worktree={run-worktree}/.gatecheck/copies/hclab/worktree
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.gatecheck/fm-lab.SBRHxG
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  This read-only session should report the lapse, not repair it.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  Watcher repair belongs to the session holding the fleet lock; do not drain, arm, or repair from this read-only session.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+teardown removed task metadata, both processes and terminals
+{"stopped":true}
+Core socket removed

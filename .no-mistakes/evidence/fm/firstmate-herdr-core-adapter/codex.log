@@ -1,0 +1,19 @@
+Isolated codex fm-lab-c-3142801-9894 hc 0.1.23
+{"core":{"id":"c16695da84117ffde1f7d3be1eb6d3f2","name":"griffin"},"finished":0,"holder":null,"holders":[],"installed_by":"system package manager","keeps_running_after_logout":null,"live":0,"logout_linger_user":null,"pid":3142816,"uptime_ms":6,"version":"0.1.23"}
+herdr-core: pi has no live-verified Core launch
+herdr-core: agy has no live-verified Core launch
+herdr-core: omp has no live-verified Core launch
+verified foreground, styled empty composer
+{'address': 't2', 'argv': ['/bin/true'], 'cols': 120, 'created_ms': 1798669629100, 'cwd': '{run-worktree}/.gatecheck/fm-lab.5nVE5V', 'die_with_parent': False, 'exit_code': None, 'finished_ms': None, 'identity': 'ghostty 1.3.2-dev', 'keep': False, 'labels': {}, 'name': None, 'notify': False, 'output': '', 'parent': None, 'pid': 3148404, 'reason': None, 'reported': False, 'rm': False, 'rows': 40, 'screen': 'exact', 'signal': None, 'state': 'live', 'status': None, 'status_ms': None, 'template': None, 'title': '', 'turn': 0, 'wait': {'children': [], 'ended': True, 'exit_code': 0, 'reason': 'exit', 'signal': None, 'status': None, 'terminal': 't2', 'turn': 0}}
+terminal t1 live 200 120
+screen signals: ['trust', 'model']
+terminal t2 finished 120 40
+{"stopped":true}
+Core socket removed
+Traceback (most recent call last):
+  File "{run-worktree}/.gatecheck/probe.py", line 27, in <module>
+    g['test'](home)
+    ~~~~~~~~~^^^^^^
+  File "tests/herdr-core-live.py", line 119, in test
+  File "tests/herdr-core-live.py", line 49, in wait_for
+TimeoutError: <lambda>

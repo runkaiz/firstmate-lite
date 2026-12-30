@@ -1,0 +1,3 @@
+default=herdr
+home opt-in=herdr-core
+explicit rollback=herdr

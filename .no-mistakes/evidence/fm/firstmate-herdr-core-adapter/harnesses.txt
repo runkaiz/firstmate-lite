@@ -1,0 +1,24 @@
+Successful run excerpts from tests/herdr-core-live.py test(home) in marked labs, with disposable CLI trust configuration and read-only login mounts.
+
+Isolated codex fm-lab-c-3157831-10843 hc 0.1.23
+verified foreground, styled empty composer
+draft preserved
+brief processed
+dollar submission confirmed
+context unknown
+doorbell read
+Escape delivered
+exit and removal confirmed
+{"stopped":true}
+Core socket removed
+
+Isolated claude fm-lab-c-3160341-23099 hc 0.1.23
+verified foreground, styled empty composer
+draft preserved
+brief processed
+context unknown
+doorbell read
+Escape delivered
+exit and removal confirmed
+{"stopped":true}
+Core socket removed
