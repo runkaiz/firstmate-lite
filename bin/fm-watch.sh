@@ -289,9 +289,6 @@ inbox_steer_escalate_unavailable() {
     fm_task_inbox_due_action "$STATE" "$task" >/dev/null || true
     return 0
   fi
-  if [ "$4" = herdr-core ]; then
-    watch_core_claim "$task" "$w" "$5" || return 0
-  fi
   fm_wake_append stale "$w" "$reason" || exit 1
   if ! fm_task_inbox_record_escalated "$STATE" "$task" "$rec"; then
     echo "error: stale wake was queued for $task but its inbox escalation marker could not be written" >&2
@@ -306,8 +303,21 @@ inbox_steer_escalate_unavailable() {
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
 inbox_steer_check() {  # <window> <task>
-  local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
-  local unread_alert=0 busy_budget generation=
+  local w=$1 task=$2 backend generation rc=0
+  [ -d "$(fm_task_inbox_dir "$STATE" "$task")" ] || return 0
+  backend=$(window_backend "$w")
+  if [ "$backend" = herdr-core ]; then
+    generation=$(fm_meta_get "$STATE/$task.meta" spawn_gen)
+    watch_core_claim "$task" "$w" "$generation" || return 0
+  fi
+  inbox_steer_process "$w" "$task" "$backend" || rc=$?
+  watch_core_release || exit 1
+  return "$rc"
+}
+
+inbox_steer_process() {
+  local w=$1 task=$2 backend=$3 action verb rec count tail40 reason='' ring_rc agent_state
+  local unread_alert=0 busy_budget
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
   if [ "$verb" = retry ] && [ -n "$(status_own_open_decisions "$STATE/$task.status")" ]; then
@@ -323,15 +333,13 @@ inbox_steer_check() {  # <window> <task>
       unread_alert=1
       ;;
   esac
-  backend=$(window_backend "$w")
-  if [ "$backend" = herdr-core ]; then generation=$(fm_meta_get "$STATE/$task.meta" spawn_gen); fi
   agent_state=$(fm_backend_agent_state "$backend" "$w" 2>/dev/null || true)
   case "$agent_state" in
     dead|missing)
       if [ "$verb" = retry ]; then
         fm_task_inbox_clear_retry "$STATE" "$task" "$rec" || true
       else
-        inbox_steer_escalate_unavailable "$w" "$task" "$rec" "$backend" "$generation"
+        inbox_steer_escalate_unavailable "$w" "$task" "$rec"
       fi
       return 0
       ;;
@@ -371,7 +379,7 @@ inbox_steer_check() {  # <window> <task>
       ring_rc=0
       fm_task_inbox_ring "$backend" "$w" "$rec" "$(window_label "$w")" || ring_rc=$?
       if [ "$ring_rc" -eq 3 ]; then
-        inbox_steer_escalate_unavailable "$w" "$task" "$rec" "$backend" "$generation"
+        inbox_steer_escalate_unavailable "$w" "$task" "$rec"
         return 0
       fi
       if [ "$ring_rc" -eq 4 ] || ! fm_task_inbox_delivery_pending "$rec"; then

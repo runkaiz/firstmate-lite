@@ -122,7 +122,7 @@ done
 if fm_backend_send_text_submit herdr-core hc:default:t1 /exit 1 .01 1.2 fm-test false; then fail 'ignored veto'; fi
 [ ! -s "$HC_TEST_LOG" ] || fail 'veto still typed'
 if fm_backend_kill herdr-core hc:lab:t1 2>/dev/null || [ -s "$HC_TEST_LOG" ]; then fail 'Core accepted force-kill'; fi
-fm_write_meta "$FM_HOME/state/watch.meta" backend=herdr-core endpoint_task_id=watch window=hc:lab:t1 spawn_gen=s333.1
+fm_write_meta "$FM_HOME/state/watch.meta" backend=herdr-core harness=codex endpoint_task_id=watch window=hc:lab:t1 spawn_gen=s333.1
 wait_core() { fm_backend_wait_transition herdr-core hc 1 "$FM_HOME/state" hc:lab:t1; }
 rc=0
 wait_core || rc=$?
@@ -143,14 +143,36 @@ transition=$(HC_TEST_LEVEL=blocked wait_core)
   since="$STATE/.stale-since-hc_lab_t1"
   fm_lock_try_acquire "$lock" || fail 'could not hold lifecycle lock'
   echo g222.2 > "$STATE/watch.busy-gen"
-  fm_task_inbox_write "$STATE" watch 'pending' >/dev/null
-  ( FM_TASK_INBOX_GRACE_SECS=0 HC_TEST_STATE=missing inbox_steer_check hc:lab:t1 watch )
+  FM_TASK_INBOX_GRACE_SECS=0
+  HC_TEST_HELD=
+  inbox="$STATE/watch.inbox"
+  pending=$(fm_task_inbox_write "$STATE" watch 'pending')
+  ( HC_TEST_STATE=missing inbox_steer_check hc:lab:t1 watch )
+  ( inbox_steer_check hc:lab:t1 watch )
   ( HC_TEST_LEVEL=missing watch_window_transition hc:lab:t1 watch )
   ( handle_push_transition herdr-core hc "$transition" )
   fm_lock_release "$lock"
   [ ! -e "$STATE/watch.inbox/.escalated" ] && [ ! -e "$STATE/.hc-blocked-hc_lab_t1" ] &&
     [ ! -e "$dead" ] && [ ! -e "$since" ] &&
     [ ! -s "$STATE/.wake-queue" ] || fail 'watcher reported a retiring Core window'
+  [ ! -s "$HC_TEST_LOG" ] && [ ! -e "$inbox/.ring-state" ] && [ ! -e "$inbox/.busy-state" ] || fail 'launch consumed an ordinary ring'
+  inbox_steer_check hc:lab:t1 watch
+  [ "$(grep -c '^send ' "$HC_TEST_LOG")" = 1 ] && [ -s "$inbox/.ring-state" ] && [ ! -e "$lock" ] || fail 'ordinary ring did not resume'
+  mv "$pending" "$inbox/handled/"
+  : > "$HC_TEST_LOG"
+  : > "$FM_HOME/config/wait-no-turns"
+  fire=$(fm_task_inbox_write "$STATE" watch 'retry' fire-and-forget)
+  fm_task_inbox_mark_retry "$STATE" watch "$fire"
+  fm_lock_try_acquire "$lock" || fail 'could not hold replacement lock'
+  ( inbox_steer_check hc:lab:t1 watch )
+  fm_lock_release "$lock"
+  inbox_steer_check hc:lab:t9 watch
+  [ ! -s "$HC_TEST_LOG" ] && [ -s "$inbox/.ring-state" ] &&
+    [ "$(cat "$inbox/.retry-ring")" = "${fire##*/}" ] || fail 'locked or stale window consumed retry state'
+  inbox_steer_check hc:lab:t1 watch
+  [ "$(grep -c '^send ' "$HC_TEST_LOG")" = 1 ] && [ ! -e "$inbox/.retry-ring" ] &&
+    [ ! -e "$inbox/.ring-state" ] && [ ! -e "$lock" ] || fail 'retry did not resume after launch'
+  pass 'Core defers both inbox rings and their accounting until the binding is available'
   fm_write_meta "$FM_HOME/replacement" backend=herdr-core endpoint_task_id=watch window=hc:lab:t1 spawn_gen=s333.2
   ( HC_TEST_LEVEL=dead watch_window_transition hc:lab:t1 watch )
   [ ! -e "$dead" ] && [ ! -e "$since" ] && [ ! -s "$STATE/.wake-queue" ] &&
@@ -197,6 +219,7 @@ case "${2:-}" in
     case "$3" in
       probe) exit 0 ;;
       run)
+        touch "$FM_HOME/poll-before-brief"
         if [ "${TEST_KEEP_INTENT:-}" = 1 ]; then
           mkdir "$FM_HOME/state/example.hc-intent"
         else
@@ -218,6 +241,14 @@ case "${2:-}" in
         [ "${TEST_CORE_STATE:-}" = dead ] && [ "${TEST_REFUSE_REMOVE:-0}" = 0 ]; exit $? ;;
       keys) echo "$7" >> "$FM_HOME/keys"; exit 0 ;;
       plain|composer)
+        if [ -f "$FM_HOME/poll-before-brief" ]; then
+          rm "$FM_HOME/poll-before-brief"
+          FM_TASK_INBOX_GRACE_SECS=0 TEST_CORE_STATE=alive bash -c '
+            . "$ROOT/bin/fm-watch.sh"
+            inbox_steer_check "$1" example
+          ' _ "$5" </dev/null >/dev/null || exit 1
+          echo "$5" >> "$FM_HOME/polls"
+        fi
         if [ "$3" = composer ]; then printf 'claude\tidle\t1\n'; fi
         submitted=$(cat "$FM_HOME/submitted" 2>/dev/null)
         if [ "$submitted" = /exit ]; then
@@ -265,10 +296,13 @@ for stage in "$dir/validation/state"/.hc-release.*; do
   [ ! -e "$stage" ] || fail 'failed publication leaked a release copy'
 done
 pass 'Core release collision preserves the destination without leaking a copy'
+pending=$(fm_task_inbox_write "$FM_HOME/state" example 'wait for the brief')
 if FM_HOME="$FM_HOME/" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$FM_HOME/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
   fail 'reported success on failed backlog transition'
 fi
 [ -s "$FM_HOME/submitted" ] && [ "$(cat "$FM_HOME/attempts")" = $'start\nstart' ] || fail "did not reach post-release failure: $(cat "$dir/output")"
+[ "$(cat "$FM_HOME/polls")" = hc:lab:t1 ] && [ ! -e "$FM_HOME/state/example.inbox/.ring-state" ] &&
+  [ ! -e "$FM_HOME/state/example.inbox/.busy-state" ] || fail 'watcher processed a steer before the first brief'
 python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$FM_HOME" hc:lab:t1 fm-example || fail 'lost released binding'
 gen=$(fm_meta_get "$FM_HOME/state/example.meta" busy_gen)
 [ -n "$gen" ] && [ "$gen" = "$(cat "$FM_HOME/state/example.busy-gen")" ] || fail 'lost busy generation'
@@ -293,6 +327,7 @@ task_tmp="$FM_HOME/state/.hc-temp-example"
 ln -s "$FM_HOME" "$dir/alias"
 mkdir "$FM_HOME/state/.hc-temp-neighbor"
 "$TEST_QUEUE" start example --file "$FM_HOME/data/backlog.md" >/dev/null
+: > "$FM_HOME/state/example.inbox/handled/${pending##*/}.read"
 : > "$FM_HOME/submitted"
 old_gen=$(fm_meta_get "$FM_HOME/state/example.meta" spawn_gen)
 fm_backend_commit_transition herdr-core "$FM_HOME/state" hc "$(fm_transition_record lab:t1 "$old_gen" '' blocked '')"
@@ -313,6 +348,9 @@ for family in "${watch_markers[@]}"; do
   [ -f "$FM_HOME/state/.$family-hc_lab_t1" ] || fail "lost $family before removal"
 done
 relaunch_core || fail "Core relaunch: $(cat "$dir/output")"
+[ "$(cat "$FM_HOME/polls")" = $'hc:lab:t1\nhc:lab:t2' ] && fm_task_inbox_delivery_pending "$pending" &&
+  [ ! -e "$FM_HOME/state/example.inbox/.ring-state" ] && [ ! -e "$FM_HOME/state/example.inbox/.busy-state" ] ||
+  fail 'watcher processed the expired receipt before the replacement brief'
 [ "$(fm_meta_get "$FM_HOME/state/example.meta" window)" = hc:lab:t2 ] && [ ! -e "$old_marker" ] &&
   [ "$(cat "$FM_HOME/state/.hc-blocked-hc_lab_t3")" = s999.1 ] || fail 'relaunch did not clear exactly the retired transition'
 for family in "${watch_markers[@]}"; do
