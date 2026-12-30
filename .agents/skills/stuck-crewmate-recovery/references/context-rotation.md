@@ -8,7 +8,7 @@ Let native harnesses compact their own context in that case.
 For local workers such as OMP and Pi, use the manual handoff below when needed even if automatic rotation is off.
 See [worker context readings](../../../../docs/configuration.md#worker-context-readings) for when automatic rotation starts and the [`bin/fm-context-rotate.sh` header](../../../../bin/fm-context-rotate.sh) for the handoff record and its states.
 `bin/fm-fleet-view.sh` marks workers at the threshold with `ROTATE`; leave a sent, deferred, or ready `state/<id>.rotation-handoff` record to the watcher unless it escalates.
-Check worker context at each delivered fleet review and use `bin/fm-context-use.sh <id>` before each follow-up instruction.
+Check worker context at each delivered fleet review.
 When a worker reads `unknown`, judge from how long it has run and how many rounds it has taken.
 
 Act on every `context rotation for` wake even if automatic rotation has since been disabled.

@@ -23,15 +23,16 @@ The target window's harness is recorded as `harness=` in `state/<id>.meta`.
 
 ## Boundaries that hold in every case
 
+Check worker context with `bin/fm-context-use.sh <id>` before each follow-up instruction.
 Do not sweep another home's endpoints or infer ownership from a matching window label.
 Do not use a fresh generic spawn while the recorded worktree is unaccounted for, because allocating another worktree can split one task across two copies.
 If the worktree or ownership cannot be reconciled safely, leave all state intact and report the task failed or blocked with the conflicting evidence.
 Never restart, stop, or update the shared no-mistakes daemon on a crewmate's claim.
 It is one instance serving every lane and home, so a restart kills other lanes' in-flight runs.
 
-## Choose the procedure
+## Choose the procedures
 
-Read exactly the reference that matches the situation before acting; each owns its full procedure.
+Read every reference that matches the situation before acting.
 Files under `references/` are resources of this skill, not additional catalogued skills.
 
 - The session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window: [dead-endpoint reconciliation](references/dead-endpoint.md).

@@ -9,7 +9,8 @@ metadata:
 # Scout outcome and promotion
 
 A completed scout must leave a self-contained report before its scratch worktree can be discarded.
-Read the report's opening `## Summary` first with `bin/fm-report.sh <id>` and read the body only as needed through its `--section` or `--full`, including when an older report has no summary or the evidence is needed to resolve an open question.
+Read the report's opening `## Summary` first with `bin/fm-report.sh <id>`.
+Use `--full` only when needed, such as when an older report lacks a summary or a question requires supporting evidence.
 Relay the findings, then use the task cleanup owner in [ship-landing](../ship-landing/SKILL.md) before recording completion and re-evaluating the queue.
 A report may recommend implementation but does not authorize it.
 Before treating the investigation or any visual review as complete, load `captain-hold-lifecycle`; teardown enforces that shared completion gate.

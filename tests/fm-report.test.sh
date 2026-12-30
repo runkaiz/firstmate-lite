@@ -61,7 +61,7 @@ test_default_prints_only_the_summary() {
 
 Verdict: the fix is ready.
 Decisions needed: none.
-[report: 4/$total lines, $bytes bytes; use --section <heading> or --full for more]" "$OUT" \
+[report: 4/$total lines, $bytes bytes; use --full for more]" "$OUT" \
     "the default read is the summary plus one footer line"
   pass "the default read prints only the opening summary and a footer"
 }
@@ -73,6 +73,25 @@ test_summary_only_report_has_no_footer() {
 
 Everything is in the summary." "$OUT" "a report that is all summary prints whole"
   pass "nothing is appended when nothing was left out"
+}
+
+test_summary_line_limit() {
+  local preview bytes
+  preview="## Summary
+Ready
+### Evidence
+$(seq 1 12)"
+  printf '%s\n' "$preview" | write_report bounded
+  ok bounded
+  assert_equals "$preview" "$OUT" "all 15 lines fit without a footer"
+
+  seq 13 300 >> "$HOME_DIR/data/bounded/report.md"
+  ok bounded
+  bytes=$(wc -c < "$HOME_DIR/data/bounded/report.md" | tr -d ' ')
+  assert_equals "$preview
+[report: 15/303 lines, $bytes bytes; use --full for more]" "$OUT" \
+    "nested evidence cannot exceed the worker's 15-line summary limit including the heading"
+  pass "the worker report contract bounds the summary even without a closing heading"
 }
 
 test_summary_ends_at_level_one_heading() {
@@ -101,10 +120,6 @@ test_fenced_headings_are_not_headings() {
   assert_contains "$OUT" "still fenced" "a fenced heading does not end the summary"
   assert_contains "$OUT" "after the fence" "the summary continues after the fence closes"
   assert_not_contains "$OUT" "real evidence" "the unfenced heading ends the summary"
-  ok fenced --section Evidence
-  assert_equals "## Evidence
-
-real evidence" "$OUT" "only the unfenced heading is a section"
   pass "headings inside fenced code blocks are ignored"
 }
 
@@ -114,7 +129,7 @@ test_fallback_without_summary() {
   ok plain
   bytes=$(wc -c < "$HOME_DIR/data/plain/report.md" | tr -d ' ')
   assert_equals "$(seq 1 25 | sed 's/^/line /')
-[report: 25/40 lines, $bytes bytes; use --section <heading> or --full for more]" "$OUT" \
+[report: 25/40 lines, $bytes bytes; use --full for more]" "$OUT" \
     "a report without a Summary heading prints its first 25 lines"
   printf '### Summary\n\nwrong level\n' | write_report wrong-level
   ok wrong-level
@@ -124,71 +139,11 @@ wrong level" "$OUT" "a short report without a level 2 Summary prints whole, with
   pass "a report without a Summary heading falls back to its first lines"
 }
 
-test_section() {
-  write_typical
-  ok typical --section "Follow-ups"
-  assert_equals "## Follow-ups
-
-follow-up detail" "$OUT" "a section prints without a footer"
-  ok typical --section "follow-ups"
-  assert_contains "$OUT" "follow-up detail" "heading text matches case-insensitively"
-  ok typical --section "### Timings"
-  assert_equals "### Timings
-
-timing detail" "$OUT" "a nested section ends at the next same-or-higher heading"
-  ok typical --section Evidence
-  assert_contains "$OUT" "evidence line 200" "a section keeps all of its own lines"
-  assert_contains "$OUT" "timing detail" "a section keeps its deeper subsections"
-  assert_not_contains "$OUT" "follow-up detail" "a section stops at the next same-level heading"
-  pass "--section prints exactly one section"
-}
-
-test_section_refusals() {
-  write_typical
-  refused 1 'no section "Missing"' typical --section Missing
-  assert_contains "$ERR" "## Follow-ups" "a missing section lists the report's headings"
-  refused 1 'no section "# Evidence"' typical --section "# Evidence"
-  printf '## Notes\n\nfirst\n\n## Notes\n\nsecond\n\n### Notes\n\nthird\n' | write_report repeated
-  refused 1 'matches 3 headings' repeated --section Notes
-  refused 1 'matches 2 headings' repeated --section "## Notes"
-  ok repeated --section "### Notes"
-  assert_equals "### Notes
-
-third" "$OUT" "# marks pin the level of a repeated heading"
-  refused 2 "--section needs a heading" typical --section
-  refused 2 "--section needs a heading" typical --section "## "
-  pass "a missing or ambiguous section is refused"
-}
-
-test_lines() {
-  local bytes
-  seq 1 40 | sed 's/^/line /' | write_report plain
-  bytes=$(wc -c < "$HOME_DIR/data/plain/report.md" | tr -d ' ')
-  ok plain --lines 3
-  assert_equals "line 1
-line 2
-line 3
-[report: 3/40 lines, $bytes bytes; use --section <heading> or --full for more]" "$OUT" \
-    "--lines prints the first lines and a footer"
-  ok plain --lines 008
-  assert_contains "$OUT" "[report: 8/40 lines" "leading zeros are decimal"
-  ok plain --lines 400
-  assert_equals "$(seq 1 40 | sed 's/^/line /')" "$OUT" "a count past the end prints the whole report without a footer"
-  refused 2 "positive integer" plain --lines 0
-  refused 2 "positive integer" plain --lines -3
-  refused 2 "positive integer" plain --lines 1.5
-  refused 2 "positive integer" plain --lines abc
-  refused 2 "positive integer" plain --lines ""
-  refused 2 "--lines needs a count" plain --lines
-  pass "--lines prints a validated number of leading lines"
-}
-
 test_full() {
   write_typical
   FM_HOME="$HOME_DIR" "$REPORT" typical --full > "$TMP_ROOT/full" || fail "fm-report --full failed"
   cmp -s "$TMP_ROOT/full" "$HOME_DIR/data/typical/report.md" || fail "--full must print the report byte for byte"
-  refused 2 "mutually exclusive" typical --full --lines 3
-  refused 2 "mutually exclusive" typical --section Evidence --full
+  refused 2 "duplicate --full" typical --full --full
   pass "--full prints the complete report verbatim"
 }
 
@@ -224,8 +179,6 @@ test_symlinks_refused() {
   ln -s "$TMP_ROOT/outside/report.md" "$HOME_DIR/data/linked-file/report.md"
   refused 1 "is a symlink" linked-file
   refused 1 "is a symlink" linked-file --full
-  refused 1 "is a symlink" linked-file --lines 2
-  refused 1 "is a symlink" linked-file --section Summary
   ln -s "$TMP_ROOT/outside" "$HOME_DIR/data/linked-dir"
   refused 1 "is a symlink" linked-dir --full
   mkdir -p "$HOME_DIR/data/dangling"
@@ -255,12 +208,10 @@ test_home_addressing() {
 
 test_default_prints_only_the_summary
 test_summary_only_report_has_no_footer
+test_summary_line_limit
 test_summary_ends_at_level_one_heading
 test_fenced_headings_are_not_headings
 test_fallback_without_summary
-test_section
-test_section_refusals
-test_lines
 test_full
 test_missing_report
 test_invalid_task_ids

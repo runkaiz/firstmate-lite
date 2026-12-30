@@ -3,6 +3,7 @@ name: captain-hold-lifecycle
 description: >-
   Agent-only policy for completing investigations and visual reviews without losing unresolved captain calls, and for closing what the captain owns with his actual words.
   Load before treating an investigation, scout report, structured review, or visual review as complete, before ending a visual review that exposed a captain decision, when recording or routing the captain's answer, and on any RECORD DIVERGENCE line the wake drain prints.
+  Also load when a bound source reports a reconcile selection or a reconcile request is outstanding.
 user-invocable: false
 metadata:
   internal: true
@@ -39,8 +40,9 @@ When the captain says "later", that is an answer too: re-hold with `bin/fm-capta
 "A keyed answer resolves its matching captain-held task" is one capability with one owner, `bin/fm-captain-hold.sh answers`, and every channel that carries a captain answer feeds it the same task id and answer; a channel never maps keys to tasks, records a decision, or resolves anything itself.
 Chat already feeds it through `bin/fm-send.sh --resolve-key`, and a captured-answer source feeds it once bound with `bin/fm-captain-hold.sh bind <source-id>`; bind before arming the source, and key each structured question by the held task's id.
 An unbound source and a key that names no captain-held task both simply feed nothing: the answer is still captured and firstmate is still woken, and closing falls back to the direct command above.
-One answer value is reserved and closes nothing: `reconcile` means "go re-check reality", never "the captain answered", so the shared intake refuses it from every channel and creates nothing.
-Before working off a source-created reconcile request with `reconcile close` or `reconcile note`, read [reconcile requests](references/reconcile-requests.md).
+The keyed-answer intake refuses `reconcile` from every channel because it asks for a recheck and closes nothing.
+A bound source's `reconcile` selection for a local captain-held task creates a separate pending request.
+On that selection or any outstanding request shown by `bin/fm-captain-hold.sh reconcile list`, follow [reconcile requests](references/reconcile-requests.md) and handle the request in the turn that receives it.
 Never use `answer` for an evidence-only moot call: `answer` records what the captain said, while `reconcile close` records verified evidence.
 A captain-held task closed outside this owner leaves no durable answer, so the completion gate keeps failing until `answer` records the decision the captain actually gave.
 Resolved findings, recommendations that need no captain choice, and prose that merely sounds decision-like do not create held tasks.

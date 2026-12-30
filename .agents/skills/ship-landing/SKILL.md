@@ -10,7 +10,8 @@ metadata:
 
 After completion/teardown, use `work-queue` to reconsider eligible work through the native queue and existing intake path.
 
-Read the worker's report summary-first with `bin/fm-report.sh <id>`, and reach for its `--section` or `--full` only when the summary leaves a question open.
+The current delivery mode's ready signal is authoritative, including after scout promotion.
+Only if the worker explicitly produced a report for this delivery, read its summary with `bin/fm-report.sh <id>` and use `--full` if a question remains.
 For PR-based ship tasks, the ready signal depends on mode: `no-mistakes` reports `done [at=<epoch>]: PR <url> checks green` after CI is green, while `direct-PR` reports `done [at=<epoch>]: PR <url>` after opening the PR, each only for a non-draft PR; a lane that deliberately holds a draft declares a wait instead, and `bin/fm-pr-check.sh` refuses to arm merge monitoring on a draft.
 If a delegated CI wait remains registered, follow [`validation-supervision`](../validation-supervision/SKILL.md) before arming merge monitoring.
 Run `bin/fm-pr-check.sh <id> <PR url>` with the URL copied from that ready signal or the resolved checks-green `fm-crew-state.sh` line - it records `pr=` and the forge's `pr_head=` when available in the task's meta and arms the watcher's merge poll.
