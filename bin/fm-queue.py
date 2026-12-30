@@ -1125,7 +1125,7 @@ def main():
     if os.environ.get("FM_QUEUE_OBSERVE") == "1":
         # A dashboard must never open a writable lock or replay a journal.
         # Refuse a concurrent publication instead of joining a transaction.
-        require(options.command in ("list", "ready", "snapshot"), "read-only queue observation")
+        require(options.command in ("list", "snapshot"), "read-only queue observation")
         def revision():
             require(not journal_read(source.journal), "pending queue recovery")
             return [(p.stat().st_ino, p.stat().st_mtime_ns) if p.exists() else None

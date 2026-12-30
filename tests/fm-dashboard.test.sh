@@ -115,3 +115,32 @@ invalid=https://github.com/bad--owner/demo/pull/17
 check_review "$invalid" status-log "PR $invalid" ''
 if dashboard --json --record-look 2>/dev/null; then fail 'allowed record-look'; fi
 pass 'dashboard exposes a completed review only with its recorded URL'
+
+queue="$FM_HOME/data/backlog.md"
+if FM_QUEUE_OBSERVE=1 "$ROOT/bin/fm-queue.py" ready --file "$queue" --json >/dev/null 2>&1; then
+  fail 'read-only queue admitted ready'
+fi
+FM_QUEUE_OBSERVE=0 "$ROOT/bin/fm-queue.py" ready --file "$queue" --json |
+  jq -e '[.tasks[].id]==["free"]' >/dev/null || fail 'ordinary ready lost its eligible task'
+
+mkdir "$dir/scratch"
+for source in fm-fleet-snapshot.sh fm-queue.sh; do
+  cat > "$dir/bin/$source" <<'EOF'
+#!/bin/sh
+echo "$TMPDIR" > "$FM_HOME/../${0##*/}.tmp"
+echo private > "$TMPDIR/${0##*/}.stage"
+case "${0##*/}" in
+  fm-fleet-snapshot.sh) exec sleep 15 ;;
+  fm-queue.sh) exec python3 -c 'import sys; sys.stdout.write("x" * (5 * 1024 * 1024))' ;;
+esac
+EOF
+done
+out=$(TMPDIR="$dir/scratch" dashboard --json)
+printf '%s' "$out" | jq -e 'any(.errors[];.source=="fleet") and any(.errors[];.source=="queued") and .queue==null' >/dev/null || fail 'lost source errors'
+fleet_tmp=$(cat "$dir/fm-fleet-snapshot.sh.tmp")
+queue_tmp=$(cat "$dir/fm-queue.sh.tmp")
+[ "$fleet_tmp" != "$queue_tmp" ] || fail 'observations shared a temporary directory'
+for tmp in "$fleet_tmp" "$queue_tmp"; do
+  [[ "$tmp" = "$dir/scratch/"* ]] && [ ! -e "$tmp" ] || fail 'dashboard left private data after terminating an observation'
+done
+pass 'dashboard cleans private staging on timeout and oversized output'

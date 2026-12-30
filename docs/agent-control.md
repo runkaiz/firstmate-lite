@@ -44,8 +44,9 @@ The clear is refused before anything is sent when the recorded backend cannot de
 
 `exit` reads the composer's state before typing the exit command and requires the exact `empty` verdict; a `pending` verdict refuses by naming the pending text, and any other verdict (`unknown`, `pending-unproven`, or an unreadable read) refuses as not proven empty, matching the fail-safe contract every other consumer that can overwrite composer input follows.
 `exit` also refuses, naming the dialog as `blocked on a prompt`, when a recognised dialog is already open before the exit command is typed; it sends no key, so closing that dialog is left to the operator.
-After submission, the exit wait attempts one Enter on Claude's selected "Exit and stop tasks" row only while the agent is confirmed alive.
-It still requires proof that the agent stopped, even if the picker remains visible or Herdr never acknowledges the confirmation.
+On legacy Herdr, the exit wait attempts one Enter on Claude's selected "Exit and stop tasks" row only while the agent is confirmed alive.
+Herdr Core leaves the picker for the operator.
+Both backends require proof that the agent stopped, even if the picker remains visible or Herdr never acknowledges the confirmation.
 [`fm_composer_blocking_dialog`](../bin/fm-composer-lib.sh) owns the recognised set, which today is only Claude's background-task exit picker; [its verification record](verification/runtime-backends.md#claude-background-task-exit-picker) lists the dialogs that are not covered.
 
 **Teardown and discard are not verbs and will not become verbs.**

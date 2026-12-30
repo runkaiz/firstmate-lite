@@ -9,12 +9,13 @@ import selectors
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 BIN = Path(__file__).resolve().parent
 END = time.monotonic() + 4.5
 LIMIT = 128
-ENV = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "XDG_RUNTIME_DIR", "TMPDIR")
+ENV = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "XDG_RUNTIME_DIR")
        if k in os.environ}
 ENV.update(GIT_OPTIONAL_LOCKS="0", FM_CREW_STATE_NO_FORGE="1", FM_QUEUE_OBSERVE="1",
            FM_SNAPSHOT_CREW_STATE_TIMEOUT="2", FM_GUARD_READ_ONLY="1")
@@ -49,10 +50,11 @@ def homes():
 
 def run(home, argv, deadline=END):
     # Bound the process group and bytes, including a stalled child that holds stdout.
-    env = dict(ENV, FM_HOME=str(home))
-    with subprocess.Popen(argv, cwd=home, env=env, stdin=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          start_new_session=True) as child, selectors.DefaultSelector() as sel:
+    with tempfile.TemporaryDirectory(prefix="fm-dashboard-") as tmp, \
+            subprocess.Popen(argv, cwd=home, env=dict(ENV, FM_HOME=str(home), TMPDIR=tmp),
+                             stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, start_new_session=True) as child, \
+            selectors.DefaultSelector() as sel:
         sel.register(child.stdout, selectors.EVENT_READ)
         buf = bytearray()
         try:
@@ -67,7 +69,7 @@ def run(home, argv, deadline=END):
                     break
             raise ValueError
         finally:
-            if child.poll() is None:
+            if child.returncode is None:
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:

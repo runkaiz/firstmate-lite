@@ -31,8 +31,8 @@
 #              `cancel=not-running` having sent one press.
 #   exit       Stop the agent, preserving its terminal endpoint, worktree, and
 #              every uncommitted change. Interrupts first when the task reads
-#              busy, then submits the harness's exit command. When that command
-#              opens Claude's background-task exit picker, confirms its selected
+#              busy, then submits the harness's exit command. On legacy Herdr,
+#              if Claude opens its background-task exit picker, confirms the selected
 #              Exit and stop tasks row with one Enter. Postcondition:
 #              the backend's recovery-grade classifier reports the agent gone.
 #              Already-stopped is success (idempotent). A successful exit writes
@@ -371,7 +371,7 @@ wait_remaining() {
 # picker on screen, whose selected row is Exit and stop tasks.
 exit_picker_open() {
   local screen remaining
-  [ "$HARNESS" = claude ] && fm_backend_source "$BACKEND" || return 1
+  [ "$BACKEND" = herdr ] && [ "$HARNESS" = claude ] && fm_backend_source "$BACKEND" || return 1
   remaining=$(wait_remaining "$1") || return 1
   screen=$(fm_run_bash_timeout "$remaining" fm_backend_visible_capture "$BACKEND" "$T" "$LABEL" 2>/dev/null) || return 1
   fm_composer_blocking_dialog "$screen" >/dev/null

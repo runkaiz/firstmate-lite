@@ -472,20 +472,11 @@ def verify(home, conn, m):
     return t
 
 
-def close_endpoint(home, conn, m, kill):
+def close_endpoint(home, conn, m):
     try:
+        require(home.meta(m["window"]) == m)
         t = home.get(conn, m)
-        if t["state"] == "live":
-            require(kill)
-            verify(home, conn, m)
-            conn.call("terminal.kill", terminal=m["hc_address"])
-        while True:
-            require(home.meta(m["window"]) == m)
-            t = home.get(conn, m)
-            if t["state"] == "finished":
-                break
-            time.sleep(.05)
-        require(not Path("/proc", m["hc_pid"]).exists())
+        require(t["state"] == "finished" and not Path("/proc", m["hc_pid"]).exists())
         result = conn.call("terminal.rm", terminal=m["hc_address"])
         require(result["removed"] == m["hc_address"])
         home.get(conn, m)
@@ -552,12 +543,12 @@ def main(op, root, *args):
         window, expected, *extra = args
         m = home.meta(window, expected)
     with socket.socket(socket.AF_UNIX) as sock:
-        capture = op in ("plain", "styled", "composer")
+        capture = op in ("plain", "composer")
         conn = home.connect(sock, capture, 6 if op in ("send", "run", "keys") else 2)
         if op == "probe":
             methods = {method["name"] for method in conn.call("rpc.discover")["methods"]}
             require({"terminal.get", "terminal.list", "terminal.attach", "terminal.send",
-                     "terminal.keys", "terminal.run", "terminal.kill", "terminal.rm",
+                     "terminal.keys", "terminal.run", "terminal.rm",
                      "events.subscribe"} <= methods)
             return
         if op == "run":
@@ -565,8 +556,8 @@ def main(op, root, *args):
         if op == "events":
             return events(home, conn, min(300, float(args[0])), args[1:])
         address = m["hc_address"]
-        if op in ("kill", "remove"):
-            return close_endpoint(home, conn, m, op == "kill")
+        if op == "remove":
+            return close_endpoint(home, conn, m)
         try:
             t = home.get(conn, m)
         except Missing:
@@ -595,7 +586,7 @@ def main(op, root, *args):
                 identity = (after.get("status") or {}).get("state", "unknown")
                 require(identity in ("unknown", "idle", "done", "working"))
                 print(m["harness"], identity, after["turn"], sep="\t")
-            print(grid.render(op != "plain"))
+            print(grid.render(op == "composer"))
         elif op == "state":
             print("alive")
         elif op == "pid":

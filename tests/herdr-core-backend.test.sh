@@ -27,7 +27,9 @@ export HC_TEST_LOG="$dir/events"
 fm_hc() {
   case "$1" in
     state) printf alive ;;
-    activity) printf idle ;;
+    activity) [ "${HC_TEST_LEVEL:-}" != failed ] || return 1; printf '%s' "${HC_TEST_LEVEL:-idle}" ;;
+    events) printf '%s' "${HC_TEST_WINDOW:-}" ;;
+    kill) echo kill >> "$HC_TEST_LOG" ;;
     plain) printf '› %s\n' "$HC_TEST_HELD" ;;
     composer)
       printf 'codex\tidle\t1\n'
@@ -68,6 +70,24 @@ for format in current legacy; do
 done
 if fm_backend_send_text_submit herdr-core hc:default:t1 /exit 1 .01 1.2 fm-test false; then fail 'ignored veto'; fi
 [ ! -s "$HC_TEST_LOG" ] || fail 'veto still typed'
+if fm_backend_kill herdr-core hc:lab:t1 2>/dev/null || [ -s "$HC_TEST_LOG" ]; then fail 'Core accepted force-kill'; fi
+fm_write_meta "$FM_HOME/state/watch.meta" backend=herdr-core window=hc:lab:t1 spawn_gen=s333.1
+wait_core() { fm_backend_wait_transition herdr-core hc 1 "$FM_HOME/state" hc:lab:t1; }
+rc=0
+wait_core || rc=$?
+[ "$rc" = 1 ] || fail 'clean Core timeout did not count as a completed wait'
+HC_TEST_WINDOW=hc:lab:t1
+for HC_TEST_LEVEL in failed ambiguous; do
+  rc=0
+  wait_core || rc=$?
+  [ "$rc" = 2 ] || fail "no polling fallback on $HC_TEST_LEVEL revalidation"
+done
+transition=$(HC_TEST_LEVEL=blocked wait_core)
+[ "$(fm_transition_to_status "$transition")" = blocked ] && [ "$(fm_transition_workspace_id "$transition")" = s333.1 ] || fail 'lost verified blocked event'
+rm "$FM_HOME/state/watch.meta"
+rc=0
+wait_core || rc=$?
+[ "$rc" = 2 ] || fail 'no polling fallback for vanished binding'
 python3 -B "$ROOT/tests/herdr-core.py"
 pass 'Core transport, selection and one-paste input guards'
 
@@ -82,6 +102,8 @@ printf '%s\n' "$dir/copies" > "$FM_HOME/config/git-worktree-root"
 echo lab > "$FM_HOME/config/herdr-core-session"
 printf '## In flight\n\n## Queued\n- [ ] example - test (kind: scout)\n\n## Done\n' > "$FM_HOME/data/backlog.md"
 printf "# Task\n## Captain's intent\nRead the fixture.\n\n## Firstmate spec\nReturn a report.\n" > "$FM_HOME/data/example/brief.md"
+cp -R "$FM_HOME" "$dir/validation"
+printf '%s\n' "$dir/validation-copies" > "$dir/validation/config/git-worktree-root"
 cat > "$fake/queue" <<'EOF'
 #!/bin/sh
 if [ "$1" = start ]; then
@@ -101,7 +123,18 @@ case "${2:-}" in
         printf 'hc_home=%s\nhc_socket=%s/herdr-core/lab.sock\n' "$FM_HOME" "$XDG_RUNTIME_DIR"
         printf 'hc_session=lab\nhc_address=t1\nhc_core=one\nhc_pid=4\nhc_start=123\nhc_created_ms=1\nhc_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
         exit 0 ;;
-      composer) printf 'claude\tidle\t1\n❯ \n'; exit 0 ;;
+      validate)
+        if [ "${TEST_INVALIDATE:-}" = 1 ]; then ln -s gone "$FM_HOME/state/race.meta"; fi ;;
+      state) echo alive; exit 0 ;;
+      keys) echo "$7" >> "$FM_HOME/keys"; exit 0 ;;
+      plain|composer)
+        if [ "$3" = composer ]; then printf 'claude\tidle\t1\n'; fi
+        if [ "$(cat "$FM_HOME/submitted" 2>/dev/null)" = /exit ]; then
+          printf 'Background work is running\n❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n'
+        else
+          printf '❯ \n'
+        fi
+        exit 0 ;;
       send) cat > "$FM_HOME/submitted"; echo started; exit 0 ;;
     esac ;;
 esac
@@ -110,6 +143,13 @@ EOF
 chmod +x "$fake/queue" "$fake/python3"
 TEST_PYTHON=$(command -v python3)
 export TEST_PYTHON TEST_QUEUE="$ROOT/bin/fm-queue.py"
+if TEST_INVALIDATE=1 FM_HOME="$dir/validation" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$dir/validation/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
+  fail 'released worker after failed binding validation'
+fi
+[ -L "$dir/validation/state/race.meta" ] && [ ! -e "$dir/validation/submitted" ] || fail "missed validation failure: $(cat "$dir/output")"
+rm "$dir/validation/state/race.meta"
+python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$dir/validation" hc:lab:t1 fm-example || fail 'lost allocated binding on validation failure'
+pass 'Core preserves the published binding before launcher release'
 if PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$FM_HOME/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
   fail 'reported success on failed backlog transition'
 fi
@@ -118,3 +158,10 @@ python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$FM_HOME" hc:lab:t1 fm-e
 gen=$(fm_meta_get "$FM_HOME/state/example.meta" busy_gen)
 [ -n "$gen" ] && [ "$gen" = "$(cat "$FM_HOME/state/example.busy-gen")" ] || fail 'lost busy generation'
 pass 'Core preserves a released worker through failed backlog publication'
+
+if FM_CONTROL_EXIT_WAIT=1 FM_CONTROL_POLL=.05 FM_CONTROL_EXIT_RETRIES=1 PATH="$fake:$PATH" bash "$ROOT/bin/fm-control.sh" example exit > "$dir/output" 2>&1; then
+  fail 'claimed exit with a live picker'
+fi
+[ "$(cat "$FM_HOME/submitted")" = /exit ] && grep -q 'exit=unconfirmed' "$dir/output" || fail "did not reach exit wait: $(cat "$dir/output")"
+if grep -qx enter "$FM_HOME/keys" 2>/dev/null; then fail 'confirmed a Core picker'; fi
+pass 'Core leaves the Claude exit picker untouched'

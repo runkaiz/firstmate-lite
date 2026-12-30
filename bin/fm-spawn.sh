@@ -3766,9 +3766,9 @@ fi
 if [ "$BACKEND" = herdr-core ]; then
   # Only this staged generation can release the waiting launcher. Keep the
   # binding on uncertain delivery, even if the backlog transition fails.
+  SPAWN_FRESH_COMMIT_PENDING=0
   rm -- "$STATE/$ID.hc-intent"
   fm_hc validate "$T" "$W" || exit 1
-  SPAWN_FRESH_COMMIT_PENDING=0
   SPAWN_LAUNCH_SENT=1
   hc_stage=$(mktemp "$STATE/.hc-release.XXXXXX") || exit 1
   cp "$LAUNCH_FILE" "$hc_stage" && ln "$hc_stage" "$STATE/.hc-launch-$HC_TOKEN" || exit 1

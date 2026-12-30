@@ -605,7 +605,6 @@ fm_backend_kill() {  # <backend> <target>
   [ -n "${1:-}" ] || { echo "error: refusing empty backend kill target" >&2; return 1; }
   fm_backend_source "$backend" || return 1
   case "$backend" in
-    herdr-core) fm_hc kill "$1" "" ;;
     herdr) fm_backend_herdr_kill "$@" ;;
     *) echo "error: no kill implementation for backend '$backend'" >&2; return 1 ;;
   esac
@@ -811,11 +810,13 @@ fm_backend_wait_transition() {  # <backend> <session> <timeout_secs> <state_dir>
   fm_backend_source "$backend" || return 2
   case "$backend" in
     herdr-core)
-      local changed
+      local changed rc=0
       changed=$(fm_hc events "$2" "${@:4}") || return 2
       # Events shorten the poll. A fresh, bound level authorizes a wake.
-      [ -n "$changed" ] && fm_hc_transition "$3" "$changed" && return 0
-      return 1 ;;
+      [ -n "$changed" ] || return 1
+      fm_hc_transition "$3" "$changed" || rc=$?
+      [ "$rc" -ne 3 ] || return 1
+      return "$rc" ;;
     herdr) fm_backend_herdr_wait_transition "$@" ;;
     *) return 2 ;;
   esac

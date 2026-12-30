@@ -113,9 +113,11 @@ fm_hc_submit() { # target text retries poll settle label [before-type ...]
 
 fm_hc_transition() { # state window
   local state=$1 window=$2 level meta gen marker
-  meta=$(fm_backend_meta_for_window "$window" "$state") || return 1
+  meta=$(fm_backend_meta_for_window "$window" "$state") || return 2
   gen=$(fm_meta_get "$meta" spawn_gen)
-  level=$(fm_hc activity "$window" '') || return 1
+  [ -n "$gen" ] || return 2
+  level=$(fm_hc activity "$window" '') || return 2
+  [ "$level" != ambiguous ] || return 2
   marker="$state/.hc-blocked-$(window_key "$window")"
   case "$level" in dead|missing) printf '%s' "$level"; return 3 ;; esac
   rm -f "$state/.dead-reported-$(window_key "$window")"

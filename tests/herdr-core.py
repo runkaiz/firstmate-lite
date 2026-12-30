@@ -1,5 +1,6 @@
 """Synthetic Unix socket peers for observable generation-1 contracts."""
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
 import os
@@ -9,7 +10,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin/backends"))
-from herdr_core import Connection, Grid, Home, events, observe
+from herdr_core import Connection, Grid, Home, close_endpoint, events, observe
 
 
 def frame(kind, body, channel=1):
@@ -123,13 +124,28 @@ harness=codex
                 events(h, stream, 1, [t])
             self.assertEqual(out.getvalue().strip(), expected)
 
+        binding = {"fm.home": hashlib.sha256(os.fsencode(h.home)).digest()[:12].hex(),
+                   "fm.task": "93ff67a15a1261b5923d8a64", "fm.token": "a" * 32}
+
         class Fake:
             info = {"core": {"id": "one"}}
-            def call(self, *args, **kwargs):
+            tags = binding
+
+            def call(self, method, terminal):
+                if (method, terminal) != ("terminal.get", "t1b"):
+                    raise AssertionError((method, terminal))
                 return dict(address="t1b", created_ms=234, pid=4, cwd="/repo",
-                            screen="exact", labels={"fm.token": "other"})
+                            screen="exact", labels=self.tags, keep=False, state="live")
+
+        peer = Fake()
+        self.assertEqual(h.get(peer, m)["state"], "live")
         with self.assertRaises(ValueError):
-            h.get(Fake(), m)
+            close_endpoint(h, peer, m)
+        for label, foreign_value in (("fm.token", "b" * 32), ("fm.home", "b" * 24),
+                                     ("fm.task", "21174f42195ce373d25030e2")):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                peer.tags = {**binding, label: foreign_value}
+                h.get(peer, m)
         for foreign in ("hc:default:remote/t1b", "hc:other:t1b"):
             with self.assertRaises(ValueError):
                 h.meta(foreign)
