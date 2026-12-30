@@ -2380,12 +2380,13 @@ EOF
     while IFS= read -r event_line || [ -n "$event_line" ]; do
       [ -n "$event_line" ] || continue
       event_line=$(printf '%s' "$event_line" | LC_ALL=C tr '\t\r' '  ')
-      prefix="wake annotation: latest wake-EVENT observed at drain, not current state"
+      # bin/fm-wake-drain.sh's header owns the meaning of these tags.
+      prefix="wake-EVENT latest"
       if [ "$event_line" != "$last_event" ]; then
-        prefix="wake annotation: unread wake-EVENT since last drain, not current state"
+        prefix="wake-EVENT unread"
       fi
       if [ "$mode" = historical ]; then
-        prefix="$prefix; historical / not necessarily the triggering event"
+        prefix="$prefix (historical, maybe not the trigger)"
       fi
       line="$prefix: $status_key: $event_line"
       printf '%s\n' "$line" || return 1

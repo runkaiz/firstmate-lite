@@ -6,6 +6,7 @@ When this session owns supervision:
 2. Start or re-arm only while the shared [supervision-need predicate](../turnend-guard.md#supervision-need) requires a watcher.
    Run `bin/fm-watch-arm.sh` as its own agy `run_command` call with `WaitMsBeforeAsync: 1000` and `IsDaemon: false`.
    Omit `NotificationTimeoutSeconds`.
+   When that arm directly follows a handled wake, pass it the `WAKE_ACK_REQUIRED` arguments as `bin/fm-watch-arm.sh --ack-through <sequence> --recovery-generation <generation>` to acknowledge and arm in one call instead of two.
    Once agy reports the task is running in the background, let it wait for an actionable wake while the composer remains available for chat.
 3. On a completion notification, drain first and read the task result if needed.
    The explicit `watcher: idle - no work needs supervision` completion means the arm declined to start or the running watcher stood down after the home stopped needing supervision.

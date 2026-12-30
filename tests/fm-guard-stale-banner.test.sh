@@ -154,7 +154,25 @@ test_first_stale_call_prints_full_banner() {
     "full banner must keep the actionable watcher-repair instruction"
   assert_contains "$out" "WILL still run" \
     "full banner must keep the guarded-operation continuation line"
+  [ "$(printf '%s\n' "$out" | grep -c .)" -eq 2 ] \
+    || fail "the default alarm must be exactly two lines: $out"
+  assert_contains "$out" "task(s) in flight, but no" "compact alarm must name the failing condition"
   pass "fm-guard stale banner: first stale call prints the full actionable banner"
+}
+
+test_verbose_alarm_keeps_every_compact_fact() {
+  local compact verbose word
+  compact=$(run_guard_case "$(make_guard_case compact-alarm)")
+  verbose=$(FM_VERBOSE=1 run_guard_case "$(make_guard_case verbose-alarm)")
+  [ "$(count_text "$verbose" "WATCHER DOWN - SUPERVISION IS OFF")" -eq 1 ] \
+    || fail "FM_VERBOSE=1 did not print the banner title once: $verbose"
+  [ "$(count_text "$verbose" "━━━━")" -eq 2 ] || fail "FM_VERBOSE=1 did not print the bordered banner: $verbose"
+  for word in "task(s) in flight, but no" "Trust the emitted supervision protocol" "WILL still run"; do
+    assert_contains "$compact" "$word" "compact alarm dropped: $word"
+    assert_contains "$verbose" "$word" "verbose banner dropped: $word"
+  done
+  [ "${#compact}" -lt "${#verbose}" ] || fail "compact alarm is not smaller than the verbose banner"
+  pass "fm-guard stale banner: the two-line alarm keeps the cause, repair and continuation the FM_VERBOSE banner prints"
 }
 
 test_repeated_same_episode_prints_reminder_only() {
@@ -166,7 +184,7 @@ test_repeated_same_episode_prints_reminder_only() {
     || fail "first stale call did not print the full banner: $out1"
   [ "$(count_text "$out2" "WATCHER DOWN - SUPERVISION IS OFF")" -eq 0 ] \
     || fail "second stale call repeated the full banner: $out2"
-  assert_contains "$out2" "full banner already printed this episode" \
+  assert_contains "$out2" "alarm already printed this episode" \
     "second stale call did not print the concise reminder"
   marker="$(case_home "$dir")/state/.guard-watcher-stale-banner"
   assert_present "$marker" "stale banner marker was not written under the owning home"
@@ -233,7 +251,7 @@ test_concurrent_same_episode_prints_one_full_banner() {
   done
   all=$(cat "$out_dir"/*.out)
   full=$(count_text "$all" "WATCHER DOWN - SUPERVISION IS OFF")
-  reminders=$(count_text "$all" "full banner already printed this episode")
+  reminders=$(count_text "$all" "alarm already printed this episode")
   [ "$full" -eq 1 ] || fail "concurrent same-episode calls printed $full full banners"$'\n'"$all"
   [ "$reminders" -eq 29 ] || fail "concurrent same-episode calls printed $reminders reminders, expected 29"$'\n'"$all"
   pass "fm-guard stale banner: concurrent same-episode calls claim exactly one full banner"
@@ -250,7 +268,7 @@ test_home_isolation() {
     || fail "home A first stale call did not print a full banner: $out_a1"
   [ "$(count_text "$out_b1" "WATCHER DOWN - SUPERVISION IS OFF")" -eq 1 ] \
     || fail "home B first stale call was suppressed by home A: $out_b1"
-  assert_contains "$out_a2" "full banner already printed this episode" \
+  assert_contains "$out_a2" "alarm already printed this episode" \
     "home A repeated stale call did not remember its own episode"
   pass "fm-guard stale banner: deduplication is isolated per FM_HOME"
 }
@@ -264,7 +282,7 @@ test_queued_wake_warning_stays_independent() {
     || fail "first stale call did not print the full banner before queued wake case: $out1"
   printf 'signal: %s/state/task.status\n' "$home" > "$home/state/.wake-queue"
   out2=$(run_guard_case "$dir")
-  assert_contains "$out2" "full banner already printed this episode" \
+  assert_contains "$out2" "alarm already printed this episode" \
     "same-episode stale call should still print its concise reminder"
   assert_contains "$out2" "queued wakes pending" \
     "queued wake warning must not be suppressed by stale-banner deduplication"
@@ -301,7 +319,7 @@ test_read_only_during_episode_observes_without_mutating_marker() {
   before=$(cat "$marker")
   out_ro=$(run_guard_case_read_only "$dir")
   after=$(cat "$marker")
-  assert_contains "$out_ro" "full banner already printed this episode" \
+  assert_contains "$out_ro" "alarm already printed this episode" \
     "read-only stale call during a claimed episode should print the concise reminder"
   [ "$after" = "$before" ] || fail "read-only stale call must not update an existing marker"
   pass "fm-guard stale banner: read-only during episode observes without mutating marker"
@@ -386,7 +404,7 @@ test_autoarm_stale_episode_is_stable() {
     || fail "first auto-arm stale call did not print the full banner: $out1"
   [ "$(count_text "$out2" "WATCHER DOWN - SUPERVISION IS OFF")" -eq 0 ] \
     || fail "auto-arm stale episode re-printed the full banner instead of deduping: $out2"
-  assert_contains "$out2" "full banner already printed this episode" \
+  assert_contains "$out2" "alarm already printed this episode" \
     "second auto-arm stale call did not print the concise reminder"
   pass "fm-guard stale banner: auto-arm stale episode stays one episode across calls"
 }
@@ -549,7 +567,7 @@ test_persistent_no_watcher_episode_survives_beacon_touch() {
   out2=$(run_guard_case "$dir")
   [ "$(count_text "$out2" "WATCHER DOWN - SUPERVISION IS OFF")" -eq 0 ] \
     || fail "advancing the beacon mtime with no live watcher re-printed the banner: $out2"
-  assert_contains "$out2" "full banner already printed this episode" \
+  assert_contains "$out2" "alarm already printed this episode" \
     "same no-watcher episode did not print the concise reminder after a beacon touch"
   pass "fm-guard stale banner: a no-watcher episode survives a beacon mtime change"
 }
@@ -810,6 +828,7 @@ test_omp_harness_routes_itself_to_the_extension_model() {
 }
 
 test_first_stale_call_prints_full_banner
+test_verbose_alarm_keeps_every_compact_fact
 test_repeated_same_episode_prints_reminder_only
 test_omp_harness_routes_itself_to_the_extension_model
 test_extension_handoff_with_live_session_is_healthy

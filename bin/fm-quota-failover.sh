@@ -241,7 +241,7 @@ relaunch_task() {  # <task-id>
   [ "$model" != default ] || model=
   [ "$effort" != default ] || effort=
   [ -n "$harness" ] || die "task '$id' records no harness"
-  pane=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-peek.sh" "$id" 60 2>/dev/null) \
+  pane=$(FM_HOME="$FM_HOME" "$SCRIPT_DIR/fm-peek.sh" "$id" 60 --raw 2>/dev/null) \
     || die "cannot read task '$id''s terminal to confirm a quota failure"
   line=$(printf '%s\n' "$pane" | grep -v '^[[:space:]]*$' | tail -n 12 | grep -Ei -- "$QUOTA_FAILURE_RE" | tail -n 1 | sed 's/^[[:space:]]*//' | cut -c1-200)
   if [ -z "$line" ]; then

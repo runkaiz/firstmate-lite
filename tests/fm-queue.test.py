@@ -70,6 +70,36 @@ class QueueTests(unittest.TestCase):
         self.archive.write_text(archive)
         return self.file.read_bytes(), self.archive.read_bytes()
 
+    def test_default_output_is_compact_and_verbose_json_keep_the_record(self):
+        body = self.home / "body.md"
+        body.write_text("\n".join(f"note line {index}" for index in range(40)))
+        added = self.call("add", "one", "First", "--body-file", str(body))
+        self.assertEqual(added.stdout, "ok: add one state=queued\n")
+        self.assertEqual(self.call("update", "one", "--title", "Renamed").stdout, "ok: update one state=queued\n")
+        self.assertEqual(self.call("hold", "one", "--reason", "waiting").stdout, "ok: hold one state=queued held=yes\n")
+        self.assertEqual(self.call("unhold", "one").stdout, "ok: unhold one state=queued\n")
+        self.call("add", "two", "Second", "--blocked-by", "one")
+        self.assertEqual(self.call("update", "two", "--priority", "1").stdout, "ok: update two state=queued blocked=yes\n")
+        self.assertEqual(self.call("start", "one").stdout, "ok: start one state=in_flight\n")
+        for flag in ("--verbose", "--full"):
+            full = self.call("update", "one", "--priority", "3" if flag == "--full" else "2", flag).stdout
+            self.assertTrue(full.startswith("ok: update one\ntask:\n  id: one\n"), full)
+            self.assertIn("  state: in_flight\n", full)
+            self.assertIn("  notes_file: one/notes.md\n", full)
+        record = json.loads(self.call("update", "one", "--priority", "0", "--json").stdout)
+        self.assertTrue(record["ok"])
+        self.assertEqual(record["task"]["body"], body.read_text())
+        self.assertEqual(self.call("done", "one", "--no-prune").stdout, "ok: done one state=done\n")
+
+        listed = self.call("list").stdout
+        self.assertEqual(listed, 'tasks[1]{id,title,state,kind,repo}:\n  two,Second,queued,task,"-"\n(1 done row(s) omitted; list --all or --state done shows them)\n')
+        self.assertIn("  one,Renamed,done,", self.call("list", "--all").stdout)
+        self.assertNotIn("omitted", self.call("list", "--all").stdout)
+        self.assertEqual(self.call("list", "--state", "done").stdout.splitlines()[0], "tasks[1]{id,title,state,kind,repo}:")
+        self.assertIn("  one,Renamed,done,", self.call("list", "--state", "done").stdout)
+        self.assertEqual(self.call("list", "--limit", "1").stdout.splitlines()[1], '  two,Second,queued,task,"-"')
+        self.assertEqual([task["id"] for task in json.loads(self.call("list", "--json").stdout)["tasks"]], ["two", "one"])
+
     def test_notes_files_keep_queue_short_and_archive_replacements(self):
         notes = self.home / "input.md"
         original = "## Intent\n" + "Long accepted scope\n" * 40 + "\n"
@@ -80,7 +110,8 @@ class QueueTests(unittest.TestCase):
         self.assertIn("  notes: notes/notes.md\n", self.file.read_text())
         self.assertNotIn("Long accepted scope", self.file.read_text())
         self.assertEqual(self.task("notes")["body"], original)
-        self.assertIn("notes/notes.md", self.call("list").stdout)
+        self.assertNotIn("notes/notes.md", self.call("list").stdout)
+        self.assertIn("notes/notes.md", self.call("list", "--fields", "notes_file").stdout)
         self.assertIn("Long accepted scope", json.loads(self.call("snapshot").stdout)["text"])
         notes.write_text("Replacement\n")
         self.call("update", "notes", "--body-file", str(notes))

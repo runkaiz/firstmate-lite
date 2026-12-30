@@ -117,7 +117,7 @@ Teardown also prunes a torn-down task's own pending rows under the queue lock - 
 `bin/fm-wake-lib.sh` owns task-specific pruning, preserving other tasks and unrelated new evidence.
 Teardown also retires the `.seen-*` signatures for the task's status and turn-ended files and its `.hb-surfaced-*` heartbeat marker, then removes its `.context-rotation` marker, `.rotation-handoff` record, and `.rotation-stop` attribution after removing the task metadata.
 Each locked drain rotates away the scratch files a drain that died mid-write left under the queue lock, so a long-lived home does not accumulate dead markers that slow every session start and drain.
-It leads with a prominent bordered tangle banner, while `bin/fm-guard.sh` owns the watcher-down banner and reminder policy so repeated guarded commands stay noisy without reprinting the full banner in the same episode.
+It leads with a prominent bordered tangle banner, while `bin/fm-guard.sh` owns the two-line watcher-down alarm and reminder policy so repeated guarded commands stay noisy without reprinting the alarm in the same episode.
 On every verified primary harness, tracked hook integration gives the primary session a push-based backstop: when the shared [supervision-need predicate](turnend-guard.md#supervision-need) requires supervision and no supervision owner provably holds this home with a fresh beacon, blocking-capable Stop hooks block and nonblocking turn-end integrations force one bounded follow-up.
 The guard covers the primary home, exempts child crewmate/scout worktrees, is loop-safe per harness, and is documented in [turnend-guard.md](turnend-guard.md).
 

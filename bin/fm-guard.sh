@@ -6,10 +6,11 @@
 # non-default branch, because that means firstmate-on-itself work landed in the
 # primary instead of an isolated worktree.
 # Then, if the home needs supervision (bin/fm-supervision-lib.sh owns that
-# condition set) and that supervision is not healthy, prints a loud, clearly
-# delimited banner so the agent cannot skim past
-# it in the tool output of whatever it was doing - the one channel every harness
-# has. Supervision health is MODEL-AWARE (fm_watcher_supervision_verdict in
+# condition set) and that supervision is not healthy, prints a two-line
+# `WATCHER DOWN - SUPERVISION IS OFF` alarm (the failing condition, then the
+# repair instruction) in the tool output of whatever the agent was doing - the
+# one channel every harness has. FM_VERBOSE=1 prints the same content as the
+# full bordered banner. Supervision health is MODEL-AWARE (fm_watcher_supervision_verdict in
 # bin/fm-wake-lib.sh): under the Claude Stop auto-arm model the watcher runs only
 # between turns, so mid-turn a fresh beacon with no live watcher is healthy, and
 # a stale beacon is still healthy while fm_autoarm_midturn_healthy proves a
@@ -172,8 +173,8 @@ if [ -s "$FM_WAKE_QUEUE" ]; then
   queue_pending=true
 fi
 
-# No fresh watcher with tasks in flight is the dangerous state: emit a prominent,
-# bordered banner FIRST so it reads as an alarm, not a buried stderr line. Later
+# No fresh watcher with tasks in flight is the dangerous state: emit the alarm
+# FIRST so it reads as an alarm, not a buried stderr line. Later
 # calls in the same episode get a one-line reminder only.
 if [ "$watcher_healthy" = false ]; then
   episode_key=$(fm_guard_stale_episode_key "$watcher_down_reason")
@@ -193,33 +194,40 @@ if [ "$watcher_healthy" = false ]; then
       --repair-line 2>/dev/null || printf '%s\n' 'Repair missing watcher supervision according to the session-start operating block.')
     rule='━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
     {
-      printf '●%s\n' "$rule"
-      printf '●  WATCHER DOWN - SUPERVISION IS OFF\n'
       if [ "$watcher_down_reason" = no-watcher ]; then
         watcher_cause=$(printf 'no live watcher process holds this home lock (last beat: %s)' "$beacon_desc")
       else
         watcher_cause=$(printf 'no watcher has a fresh beacon (last beat: %s, grace %ss)' "$beacon_desc" "$GRACE")
       fi
       if [ "$in_flight" -gt 0 ]; then
-        printf '●  %s task(s) in flight, but %s.\n' "$in_flight" "$watcher_cause"
+        need="$in_flight task(s) in flight"
       elif [ "$sources" -gt 0 ]; then
-        printf '●  %s process-event source(s) registered, but %s.\n' "$sources" "$watcher_cause"
+        need="$sources process-event source(s) registered"
       elif [ "$checks" -gt 0 ]; then
-        printf '●  %s registered custom check(s), but %s.\n' "$checks" "$watcher_cause"
+        need="$checks registered custom check(s)"
       else
-        printf '●  Pending work needs supervision, but %s.\n' "$watcher_cause"
+        need='Pending work needs supervision'
       fi
       if [ "$READ_ONLY" -eq 1 ]; then
-        printf '●  This read-only session should report the lapse, not repair it.\n'
+        hint='This read-only session should report the lapse, not repair it.'
       else
-        printf '●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.\n'
+        hint='Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.'
       fi
-      printf '●  %s\n' "$CONTINUE_LINE"
-      printf '●  %s\n' "$fix"
-      printf '●%s\n' "$rule"
+      if [ "${FM_VERBOSE:-0}" = 1 ]; then
+        printf '●%s\n' "$rule"
+        printf '●  WATCHER DOWN - SUPERVISION IS OFF\n'
+        printf '●  %s, but %s.\n' "$need" "$watcher_cause"
+        printf '●  %s\n' "$hint"
+        printf '●  %s\n' "$CONTINUE_LINE"
+        printf '●  %s\n' "$fix"
+        printf '●%s\n' "$rule"
+      else
+        printf '● WATCHER DOWN - SUPERVISION IS OFF: %s, but %s.\n' "$need" "$watcher_cause"
+        printf '● %s %s %s\n' "$fix" "$hint" "$CONTINUE_LINE"
+      fi
     } >&2
   else
-    printf 'WARNING: watcher still down (same stale episode; last beat: %s, grace %ss) - full banner already printed this episode.\n' \
+    printf 'WARNING: watcher still down (last beat: %s, grace %ss) - alarm already printed this episode.\n' \
       "$beacon_desc" "$GRACE" >&2
   fi
 else
