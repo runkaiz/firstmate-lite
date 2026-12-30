@@ -695,7 +695,7 @@ task_json_lines() {
     )
 
     review_ready=false
-    if [ "$kind" = ship ] && [ "$current_state" = done ] && [ "$pr_source" = meta ] && fm_pr_url_parse "$pr"; then
+    if [ "$kind" = ship ] && [ "$current_state" = "done" ] && [ "$pr_source" = meta ] && fm_pr_url_parse "$pr"; then
       detail=$(jq -r '.detail' <<< "$current_json")
       case "$current_source" in
         status-log)

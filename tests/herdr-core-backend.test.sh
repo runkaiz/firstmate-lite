@@ -137,8 +137,9 @@ transition=$(HC_TEST_LEVEL=blocked wait_core)
 [ "$(fm_transition_to_status "$transition")" = blocked ] && [ "$(fm_transition_workspace_id "$transition")" = s333.1 ] || fail 'lost verified blocked event'
 (
   unset FM_WAKE_QUEUE FM_WAKE_QUEUE_LOCK
+  # shellcheck source=/dev/null
   . "$ROOT/bin/fm-watch.sh"
-  lock="$STATE/.control-watch.lock"
+  lock="${STATE:?}/.control-watch.lock"
   dead="$STATE/.dead-reported-hc_lab_t1"
   since="$STATE/.stale-since-hc_lab_t1"
   fm_lock_try_acquire "$lock" || fail 'could not hold lifecycle lock'
@@ -178,8 +179,8 @@ transition=$(HC_TEST_LEVEL=blocked wait_core)
   [ ! -e "$dead" ] && [ ! -e "$since" ] && [ ! -s "$STATE/.wake-queue" ] &&
     [ ! -e "$lock" ] || fail 'watcher attributed an old observation to a new generation'
   ( HC_TEST_LEVEL=missing watch_window_transition hc:lab:t1 watch ) > "$dir/death"
-  [ "$(cat "$dead")" = 'missing g222.2' ] && [ -s "$since" ] && [ ! -e "$lock" ] &&
-    grep -q 'stale: hc:lab:t1' "$STATE/.wake-queue" || fail 'lost genuine Core recovery wake'
+  { [ "$(cat "$dead")" = 'missing g222.2' ] && [ -s "$since" ] && [ ! -e "$lock" ] &&
+    grep -q 'stale: hc:lab:t1' "$STATE/.wake-queue"; } || fail 'lost genuine Core recovery wake'
 )
 pass 'Core watcher skips retirement and rechecks generation before reporting death'
 rm "$FM_HOME/state/watch.meta"
@@ -297,7 +298,7 @@ for stage in "$dir/validation/state"/.hc-release.*; do
 done
 pass 'Core release collision preserves the destination without leaking a copy'
 pending=$(fm_task_inbox_write "$FM_HOME/state" example 'wait for the brief')
-if FM_HOME="$FM_HOME/" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$FM_HOME/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
+if FM_HOME="$FM_HOME/" PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$dir/spawn/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
   fail 'reported success on failed backlog transition'
 fi
 [ -s "$FM_HOME/submitted" ] && [ "$(cat "$FM_HOME/attempts")" = $'start\nstart' ] || fail "did not reach post-release failure: $(cat "$dir/output")"
@@ -311,7 +312,7 @@ pass 'Core preserves a released worker through failed backlog publication'
 if FM_CONTROL_EXIT_WAIT=1 FM_CONTROL_POLL=.05 FM_CONTROL_EXIT_RETRIES=1 PATH="$fake:$PATH" bash "$ROOT/bin/fm-control.sh" example exit > "$dir/output" 2>&1; then
   fail 'claimed exit with a live picker'
 fi
-[ "$(cat "$FM_HOME/submitted")" = /exit ] && grep -q 'exit=unconfirmed' "$dir/output" || fail "did not reach exit wait: $(cat "$dir/output")"
+{ [ "$(cat "$FM_HOME/submitted")" = /exit ] && grep -q 'exit=unconfirmed' "$dir/output"; } || fail "did not reach exit wait: $(cat "$dir/output")"
 if grep -qx enter "$FM_HOME/keys" 2>/dev/null; then fail 'confirmed a Core picker'; fi
 pass 'Core leaves the Claude exit picker untouched'
 
@@ -319,7 +320,7 @@ pass 'Core leaves the Claude exit picker untouched'
 : > "$FM_HOME/keys"
 rc=0
 FM_SEND_RETRIES=2 FM_SEND_SLEEP=.01 PATH="$fake:$PATH" bash "$ROOT/bin/fm-send.sh" example /pending > "$dir/output" 2>&1 || rc=$?
-[ "$rc" = 3 ] && [ "$(cat "$FM_HOME/keys")" = enter ] && grep -q 'do not retype' "$dir/output" || fail "pending exit $rc: $(cat "$dir/output")"
+{ [ "$rc" = 3 ] && [ "$(cat "$FM_HOME/keys")" = enter ] && grep -q 'do not retype' "$dir/output"; } || fail "pending exit $rc: $(cat "$dir/output")"
 pass 'fm-send warns against retyping a command still pending after Enter'
 
 task_tmp="$FM_HOME/state/.hc-temp-example"

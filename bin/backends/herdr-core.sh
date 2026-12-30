@@ -107,8 +107,9 @@ fm_hc_submit() { # target text retries poll settle label [before-type ...]
       [ "$HC_VERDICT" = pending ] || continue 2
     done
     if [ "$retry" = 1 ] && [ "$i" -lt "$limit" ]; then continue; fi
-    [ "$HC_ACTIVITY" != working ] && [ "$HC_TURN" = "$turn" ] &&
-      fm_composer_matches_command "$HC_VIEW" "$text" || continue
+    [ "$HC_ACTIVITY" != working ] || continue
+    [ "$HC_TURN" = "$turn" ] || continue
+    fm_composer_matches_command "$HC_VIEW" "$text" || continue
     if [ "$retry" = 1 ]; then
       printf pending
       return 0
