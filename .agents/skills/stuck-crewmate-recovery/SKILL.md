@@ -3,7 +3,7 @@ name: stuck-crewmate-recovery
 description: >-
   Agent-only playbook for stuck, missing, or context-heavy ordinary Firstmate direct reports.
   Use when the session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window, or after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
-  Also use when the fleet review or a context-rotation wake shows a worker at its context threshold or a stalled rotation handoff, or before sending a worker a follow-up instruction.
+  Also use at every delivered fleet review, before each worker follow-up instruction, on every context rotation wake, and when a worker reaches its context threshold or a rotation handoff stalls.
   Also use on the inverse case: a live crewmate reporting the no-mistakes pipeline dead, unreachable, or timed out.
   Reconciles recorded work before escalating from targeted inspection through safe relaunch or failure.
 user-invocable: false
@@ -37,5 +37,5 @@ Files under `references/` are resources of this skill, not additional catalogued
 
 - The session-start digest reports an ordinary direct report's endpoint dead or its metadata has no window: [dead-endpoint reconciliation](references/dead-endpoint.md).
 - A live crewmate reports the no-mistakes pipeline dead, unreachable, or timed out: [pipeline-dead claim](references/pipeline-dead-claim.md).
-- A worker is at its context threshold, a rotation handoff stalled, a `context rotation for` wake arrived, or you are about to send a worker a follow-up instruction: [context rotation](references/context-rotation.md).
+- Read [context rotation](references/context-rotation.md) at every delivered fleet review, before each worker follow-up instruction, on every `context rotation for` wake, and when a worker reaches its context threshold or a rotation handoff stalls.
 - A stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer: [live-endpoint escalation](references/live-endpoint-escalation.md).

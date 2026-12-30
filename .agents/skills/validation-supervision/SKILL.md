@@ -26,7 +26,8 @@ Resume fleet supervision immediately after the decision lands.
 
 Judge validation by the resolved state line from [`bin/fm-crew-state.sh`](../../../bin/fm-crew-state.sh), whose header owns outcome mappings and CI-monitor/daemon exceptions, never by shell liveness, the last status event, or a raw run record.
 Workers parked at approval or fix-review must follow the active gate help, with findings for another repair round selected under [`ask-user-authority`](../ask-user-authority/SKILL.md#decide).
-A worker hand-editing, committing, aborting, or restarting during an active validation run duplicates pipeline ownership outside that supersession sequence; steer it back to the gate response flow.
+Steer a worker back to the gate response flow if it hand-edits, commits, or restarts during an active validation run.
+Do the same for any abort outside supersession or captain-authorized recovery of a PR that predates its CI workflow.
 The worker reports the PR when CI first becomes green rather than waiting for merge monitoring to finish.
 
 On a `procevent ci` result, read the exact capture and its adapter classification before acknowledging it.
