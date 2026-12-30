@@ -61,7 +61,7 @@
 #              names, and the task's record rebinds to it; that is how a task
 #              whose terminal was destroyed is reclaimed by the home that owns
 #              it, rather than being stranded with a parked approval nobody can
-#              answer. Reclaim is HERDR-ONLY for the reason `exit` gives above.
+#              answer. Core always binds a fresh terminal.
 #              An explicit `default` model or effort clears that
 #              axis for the replacement. With no explicit axis, a ship or scout
 #              keeps the exact adapter already recorded for it.
@@ -964,6 +964,9 @@ do_relaunch() {
 
   require_state_verified_backend relaunch
   resolve_relaunch_profile
+  if [ "$BACKEND" = herdr-core ]; then
+    { fm_backend_source herdr-core && fm_hc_preflight "$TARGET_HARNESS"; } || die "Core relaunch prerequisites are unavailable"
+  fi
 
   case "$KIND" in
     ship|scout)

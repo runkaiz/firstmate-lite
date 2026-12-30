@@ -223,7 +223,8 @@ For spawn-capable adapters, the runtime session-provider backend controls where 
 
 | Runtime backend | Role | Reference |
 | --- | --- | --- |
-| `herdr` | The only runtime backend; has its own required CI lane | [`docs/herdr-backend.md`](herdr-backend.md) |
+| `herdr` | Default terminal workspace, with a required CI lane | [Herdr](herdr-backend.md) |
+| `herdr-core` | Opt-in headless Linux workers | [Core setup and dashboard](herdr-core-backend.md) |
 
 Task copies come from the native allocator described in [Task worktree allocator](#task-worktree-allocator-configworktree-allocator).
 
@@ -237,11 +238,11 @@ Local spawns choose the backend in this order:
 3. The first non-empty line of local, gitignored `config/backend`.
 4. Herdr.
 
-Every step is silent; an explicit setting exists only so a stale removed value is reported rather than ignored.
+The recorded backend governs existing tasks even after the default changes.
 
 ### Accepted backends
 
-The backend selector accepts only `herdr`; any other value is rejected.
+The selector accepts the two listed backends and refuses unknown values.
 The tmux, Zellij, Orca, and cmux backends were removed; a home still configured for one gets a message to switch to `herdr`, and a task record left on one is preserved and refused rather than cleaned up, so close its endpoint by hand before removing the record.
 
 ### Liveness classification
@@ -259,10 +260,12 @@ A backend spawn refusal from a missing dependency or version gate is terminal fo
 
 ### Task metadata
 
-Every new task meta records `backend=herdr`.
+Every new task records the selected `backend=`.
 An absent `backend=` names a legacy tmux task, which every consumer refuses as a removed backend while preserving its records.
 
 - Every new task records `endpoint_task_id=` as the cleanup binding between the metadata filename and its opaque runtime endpoint.
+
+- Core records use `window=hc:<session>:<address>` and the generation binding fields emitted by [the Core client](../bin/backends/herdr_core.py).
 
 - A herdr task additionally records `herdr_session=`, `herdr_workspace_id=`, `herdr_tab_id=`, and `herdr_pane_id=`.
 
@@ -272,7 +275,8 @@ Other kinds retain their records and endpoints but are excluded from worker supe
 ### Task selectors
 
 Task selectors for `fm-peek.sh`, `fm-send.sh`, and `fm-crew-state.sh` resolve centrally through `fm_backend_resolve_selector`.
-A selector containing `:` is passed through as an explicit backend endpoint escape hatch.
+A selector containing `:` names an explicit endpoint.
+A Core endpoint always requires one matching local worker record.
 
 Otherwise an exact task id matching `state/<id>.meta` wins before the legacy `fm-<id>` label fallback, so task ids that themselves start with `fm-` route to their own metadata instead of being stripped.
 A metadata-routed selector returns the recorded `window=` target, and a matching explicit target can still recover the recorded backend when metadata contains the same endpoint.
@@ -931,6 +935,7 @@ The per-backend delta is required only for the backend resolved by [Backend sele
 | Resolved backend | Additional tools |
 | --- | --- |
 | `herdr` | `herdr`, `jq` |
+| `herdr-core` | `herdr-core`, `jq`, `python3` |
 
 Herdr needs `jq` because its spawn and liveness paths parse backend JSON.
 
@@ -1391,7 +1396,7 @@ FM_DATA_OVERRIDE=        # alternate data dir, mainly for tests
 FM_PROJECTS_OVERRIDE=    # alternate projects dir, mainly for tests
 FM_CONFIG_OVERRIDE=      # alternate config dir, mainly for tests
 FM_PROC_ROOT_OVERRIDE=   # alternate /proc root for Linux process-identity reads in fm-wake-lib.sh and fm-teardown.sh, mainly for tests
-FM_BACKEND=             # optional runtime backend override for new spawns: herdr (the only backend)
+FM_BACKEND=             # optional runtime backend override for new spawns: herdr (default) or herdr-core
 FM_TRACE_CONTEXT=       # optional trace-context override; see "Trace context propagation"
 FM_TASK_ID=             # internal task-worker marker fm-spawn.sh exports into ship and scout panes, never set by hand; bin/fm-test-run.sh refuses to execute in the repository primary checkout while it is set
 FM_TASK_INBOX=          # internal: absolute path of the task's steering inbox (state/<id>.inbox) that fm-spawn.sh exports into every ship and scout launch, never set by hand; the steering doorbell names "$FM_TASK_INBOX"

@@ -267,6 +267,7 @@ fm_send_resolve_target() { # <raw-target>
 
   case "$raw" in
   *:*)
+    case "$raw" in hc:*:t*) echo "error: no local Core task binding" >&2; return 1 ;; esac
     assumed=herdr
     if ! fm_backend_target_exists "$assumed" "$raw"; then
       echo "error: explicit target '$raw' is not a live $assumed endpoint (tried meta=$STATE/$raw.meta; metadata window/terminal lookup; backend=$assumed). Use fm-<id> for a recorded task/lane, or pass a target whose backend endpoint can be verified." >&2
@@ -332,6 +333,9 @@ done
 
 
   fm_backend_validate "$TARGET_BACKEND" || exit 1
+  if [ "$TARGET_BACKEND" = herdr-core ]; then
+    fm_backend_source herdr-core && fm_hc validate "$T" "$EXPECTED_LABEL" || exit 1
+  fi
 
 
 

@@ -480,6 +480,10 @@ PR_URL=$(grep '^pr=' "$META" | tail -1 | cut -d= -f2- || true)
 # tasktmp is recorded by fm-spawn for tasks that set up a per-task temp root
 # (/tmp/fm-<id>/); absent for tasks spawned before that change, so tolerate empty.
 TASK_TMP=$(grep '^tasktmp=' "$META" | cut -d= -f2- || true)
+if [ "$BACKEND" = herdr-core ] && [ "$TASK_TMP" != "$STATE/.hc-temp-$ID" ]; then
+  echo 'REFUSED: inconsistent Core temporary directory' >&2
+  exit 1
+fi
 BUSY_GEN=$(fm_meta_get "$META" busy_gen)
 if [ -z "$BUSY_GEN" ]; then
   BUSY_GEN=$(cat "$STATE/$ID.busy-gen" 2>/dev/null || true)
@@ -509,6 +513,7 @@ teardown_idle_endpoint_pid() {
       return 1 ;;
   esac
   case "$BACKEND" in
+    herdr-core) return 0 ;; # Finished record, no idle shell.
     herdr)
       fm_backend_herdr_parse_target "$T" || return 1
       fm_backend_herdr_pane_idle_shell_pid "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE" || {
@@ -1511,7 +1516,13 @@ teardown_close_endpoint() {
     fi
   fi
 
-  if [ "$HERDR_PRESENTATION_RETIRE_CANDIDATE" = 1 ]; then
+  if [ "$BACKEND" = herdr-core ]; then
+    fm_hc remove "$T" "fm-$ID" || {
+      echo "REFUSED: Core removal unconfirmed for $ID, preserving task and copy" >&2
+      exit 1
+    }
+    rm -f "$STATE/.hc-attention-$ID"
+  elif [ "$HERDR_PRESENTATION_RETIRE_CANDIDATE" = 1 ]; then
     # The presentation lock was acquired before entering cleanup; a
     # contended lock already refused this teardown while everything was intact.
     if teardown_herdr_session_lock_held "$HERDR_PRESENTATION_SESSION"; then
@@ -1837,7 +1848,7 @@ teardown_launch_home_token() {
   printf '%s' "$hash"
 }
 LAUNCH_HOME_TOKEN=$(teardown_launch_home_token "$FM_HOME") || LAUNCH_HOME_TOKEN=
-if [ -n "$LAUNCH_HOME_TOKEN" ]; then
+if [ "$BACKEND" = herdr ] && [ -n "$LAUNCH_HOME_TOKEN" ]; then
   rm -rf "/tmp/fm-$ID+$LAUNCH_HOME_TOKEN"
 fi
 remove_pr_poll_artifacts "$STATE" "$ID" || exit 1

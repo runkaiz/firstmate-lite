@@ -256,7 +256,7 @@ window_is_busy() {  # <window> <tail40>
 # window_backend: the backend recorded in the meta whose window= matches <w>.
 # An absent backend= names a legacy tmux record (bin/fm-backend.sh's
 # legacy-record contract); tmux was removed, so no supervision path accepts it.
-# A window with no matching meta is a Herdr endpoint, the only backend.
+# Preserve legacy Herdr fallback outside the reserved Core namespace.
 window_backend() {
   local w=$1 meta backend
   meta=$(fm_backend_meta_for_window "$w" "$STATE" 2>/dev/null || true)
@@ -266,7 +266,7 @@ window_backend() {
     echo "$backend"
     return 0
   fi
-  echo herdr
+  case "$w" in hc:*:t*) echo herdr-core ;; *) echo herdr ;; esac
 }
 
 window_harness() {
@@ -802,7 +802,7 @@ context_rotation_scan() {
   local meta task gen win used threshold CONTEXT_ROTATION_READINGS=''
   for meta in "$STATE"/*.meta; do
     fm_meta_is_worker "$meta" || continue
-    [ "$(fm_backend_of_meta "$meta")" = herdr ] || continue
+    fm_backend_is_known "$(fm_backend_of_meta "$meta")" || continue
     context_rotation_read "$meta"
   done
   while read -r task gen win used threshold; do
@@ -1111,7 +1111,7 @@ watcher_capture() {  # <backend> <target> <lines> [expected-label]
 # corresponding wake has been recorded.
 collect_status_notifications() {  # <task> <events>
   local task=$1 events=$2 meta="$STATE/$1.meta" target line verb note category
-  [ -n "$events" ] && [ "$(fm_backend_of_meta "$meta")" = herdr ] || return 0
+  [ -n "$events" ] && fm_backend_is_known "$(fm_backend_of_meta "$meta")" || return 0
   fm_meta_is_worker "$meta" || return 0
   target=$(fm_backend_target_of_meta "$meta") || return 0
   case "$target" in ?*:?*) ;; *) return 0 ;; esac
@@ -1130,6 +1130,7 @@ collect_status_notifications() {  # <task> <events>
         esac
         ;;
     esac
+    if [ "$(fm_backend_of_meta "$meta")" = herdr-core ]; then target='@core:'; fi
     FM_STATUS_NOTIFICATIONS="$FM_STATUS_NOTIFICATIONS${target%%:*}"$'\t'"$category"$'\t'"$task"$'\n'
   done <<EOF
 $events
@@ -1157,6 +1158,10 @@ send_status_notifications() {
   done <<EOF
 $FM_STATUS_NOTIFICATIONS
 EOF
+  if [ "$selected_session" = @core ]; then
+    fm_backend_source herdr-core && fm_hc_attention "$STATE" "$selected_task" "$selected_category"
+    return
+  fi
   case "$selected_category" in
     ready) notify_herdr_task "$selected_session" 'Firstmate: review ready' "$selected_task" "done" ;;
     decision) notify_herdr_task "$selected_session" 'Firstmate: decision needed' "$selected_task" request ;;
@@ -1918,9 +1923,13 @@ EOF
       clear_pause_tracking "$key"
     fi
     backend=$(window_backend "$w")
-    if [ "$backend" = herdr ]; then
-      fm_backend_source herdr || continue
-      transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
+    if fm_backend_is_known "$backend"; then
+      fm_backend_source "$backend" || continue
+      if [ "$backend" = herdr-core ]; then
+        transition=$(fm_hc_transition "$STATE" "$w")
+      else
+        transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
+      fi
       transition_rc=$?
       if [ "$transition_rc" -eq 3 ]; then
         clear_background_wait "$task"
@@ -1932,7 +1941,7 @@ EOF
         clear_background_wait "$task"
         handle_paused_stale "$w" "$task"
       elif [ "$transition_rc" -eq 0 ]; then
-        handle_push_transition herdr "${w%%:*}" "$transition"
+        handle_push_transition "$backend" "${w%%:*}" "$transition"
       fi
       [ -z "$task" ] || [ ! -e "$STATE/.bgwait-$task" ] || handle_background_wait_stale "$w" "$task"
       continue

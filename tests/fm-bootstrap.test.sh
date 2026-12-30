@@ -616,7 +616,7 @@ test_unknown_backend_reports_invalid_configuration() {
   fakebin=$(make_fake_toolchain "$case_dir")
   out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
     "$ROOT/bin/fm-bootstrap.sh")
-  assert_contains "$out" "BACKEND_INVALID: bogus (known: herdr)" \
+  assert_contains "$out" "BACKEND_INVALID: bogus (known: herdr herdr-core)" \
     "bootstrap should report an unknown resolved backend"
   pass "bootstrap: unknown resolved backends fail closed with an actionable diagnostic"
 }

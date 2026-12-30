@@ -1233,7 +1233,7 @@ fm_backlog_close_marker_replay() {  # <state-dir> <marker-path> <authorized-data
     # A pending backlog close is not proof the exact Herdr pane was closed.
     # Replay must not erase the endpoint identity needed by guarded teardown,
     # even for a legacy pooled copy or an already agent-free shell tab.
-    if grep -q '^backend=herdr$' "$meta"; then
+    if grep -Eq '^backend=herdr(-core)?$' "$meta"; then
       FM_BACKLOG_TRANSITION_ERROR="Herdr task cleanup is unfinished; rerun guarded teardown for $id"
       return 1
     fi

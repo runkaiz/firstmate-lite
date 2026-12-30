@@ -1,0 +1,132 @@
+"""Synthetic Unix socket peers for observable generation-1 contracts."""
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import struct
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin/backends"))
+from herdr_core import Connection, FRAME, Grid, Home, events, observe
+
+
+def frame(kind, body, channel=1):
+    return FRAME.pack(channel, kind, len(body)) + body
+
+
+class Core(unittest.TestCase):
+    def capture(self, suffix):
+        term = dict(cols=16, rows=3, state="live", pid=4, address="t1b",
+                    created_ms=123, screen="exact", labels={})
+        answer = dict(jsonrpc="2.0", id=1, result=dict(terminal=term, channel=1,
+                                                      resize_notifications=True))
+        a, b = socket.socketpair()
+        with a, b:
+            b.sendall(frame(0, json.dumps(answer).encode(), 0)
+                      + frame(3, struct.pack("<HH", 16, 3)) + suffix)
+            b.shutdown(socket.SHUT_WR)
+            c = Connection(a)
+            c.framed = True
+            grid = observe(c, term)
+            other = Connection(b)
+            request = json.loads(other.frame(0)[1])
+            self.assertEqual(request["params"], dict(terminal="t1b", cols=16, rows=3,
+                             observe=True, history=0, resize_notifications=True))
+            self.assertEqual(other.frame(1)[0], 1)
+            self.assertEqual(other.frame(1)[0], 1)
+            self.assertEqual(other.frame(1), (2, b""))
+            return grid
+
+    def test_paint(self):
+        data = ("\x18\033[!p\033[?1049h\033[2mdim\033[0m\033[38;5;8mpal"
+                "\033[0m\033[38;2;75;75;75mgrey\033[0m界123456\033[2;3H\033(B\033[?9001l").encode()
+        i = data.index("界".encode()) + 1
+        g = self.capture(frame(0, data[:i]) + frame(0, data[i:]) + frame(2, b""))
+        self.assertTrue(g.alt)
+        self.assertEqual((g.x, g.y), (2, 1))
+        self.assertEqual(g.render(False), "dimpalgrey界1234\n56\n")
+        for style in ("2", "38;5;8", "38;2;75;75;75"):
+            self.assertIn("\033[" + style + "m", g.render(True))
+
+    def test_refusals(self):
+        for bad in (frame(0, b"partial")[:-1], frame(2, b"{}"), frame(3, b""),
+                    frame(0, b"", 5), FRAME.pack(1, 0, 2**25),
+                    frame(0, b"\x18\033[!p\033[?9001l") + frame(3, b"")):
+            with self.assertRaises(ValueError):
+                self.capture(bad)
+        with self.assertRaises(ValueError):
+            Grid(80, 24).paint(b"\033[2mhalf")
+
+    def test_bindings(self):
+        h = Home(os.environ["FM_HOME"])
+        t = "hc:default:t1b"
+        path = h.state / "item.meta"
+        path.write_text(f"""backend=herdr-core
+hc_session=default
+hc_address=t1b
+window={t}
+hc_pid=4
+hc_start=123
+hc_home={h.home}
+hc_socket={h.socket}
+hc_created_ms=234
+hc_token={'a'*32}
+hc_core=one
+worktree=/repo
+project=repo
+endpoint_task_id=item
+spawn_gen=s333.1
+harness=codex
+""")
+        m = h.meta(t, "fm-item")
+        class Stream:
+            info = {"core": {"id": "one"}}
+            def call(self, method, **kwargs):
+                assert method == "events.subscribe" and "fm.home" in kwargs["labels"]
+                return {"seq": 4, "terminals": []}
+
+            def timeout(self):
+                pass
+
+            def read(self):
+                return json.dumps(next(self.edges))
+
+        stream = Stream()
+        for edge, expected in (
+            ({"method": "event", "params": {"seq": 5, "terminal": "t1b"}}, t),
+            ({"method": "event", "params": {"seq": 8, "terminal": "t1b"}}, ""),
+            ({"method": "missed", "params": {"seq": 9}}, ""),
+        ):
+            stream.edges = iter([edge])
+            out = io.StringIO()
+            with redirect_stdout(out):
+                events(h, stream, 1, [t])
+            self.assertEqual(out.getvalue().strip(), expected)
+
+        class Fake:
+            info = {"core": {"id": "one"}}
+            def call(self, *args, **kwargs):
+                return dict(address="t1b", created_ms=234, pid=4, cwd="/repo",
+                            screen="exact", labels={"fm.token": "other"})
+        with self.assertRaises(ValueError):
+            h.get(Fake(), m)
+        for foreign in ("hc:default:remote/t1b", "hc:other:t1b"):
+            with self.assertRaises(ValueError):
+                h.meta(foreign)
+        with self.assertRaises(ValueError):
+            h.meta(t, "fm-other")
+        twin = h.state / "other.meta"
+        twin.write_text(path.read_text())
+        with self.assertRaises(ValueError):
+            h.meta(t)
+        twin.unlink()
+        path.write_text(path.read_text().replace("hc_home=", "hc_home=/other"))
+        with self.assertRaises(ValueError):
+            h.meta(t)
+
+
+if __name__ == "__main__":
+    unittest.main()

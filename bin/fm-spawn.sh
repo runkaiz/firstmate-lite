@@ -104,8 +104,7 @@
 #   --backend <name> is the explicit runtime session-provider backend for this
 #   exact task only (docs/configuration.md "Runtime backend" owns when that flag
 #   is authorized). Without it, bin/fm-backend.sh's fm_backend_name resolves
-#   the backend: herdr. Herdr is the only spawn-capable backend, and every
-#   spawn records backend=herdr in meta.
+#   the backend: herdr (default) or herdr-core (opt-in, existing local Core).
 #   A backend spawn refusal (missing dependency, version gate, unauthenticated
 #   socket, or unsupported mode) is terminal for that selected backend;
 #   callers must surface it instead of silently retrying another backend.
@@ -1249,7 +1248,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
   fm_backend_validate_spawn "$BACKEND" || exit 1
   fm_backend_source "$BACKEND" || exit 1
   # A relaunch must PROVE the previous agent is gone before it launches another
-  # one into the same endpoint, and only herdr has a recovery-grade
+  # one into the same endpoint. The selected backend needs a recovery-grade
   # classifier that can (bin/fm-control-lib.sh owns that capability table).
   fm_control_backend_state_verified "$BACKEND" || {
     echo "error: backend '$BACKEND' has no recovery-grade agent-state classifier, so a relaunch cannot prove the previous agent exited; refusing rather than risking two agents in one endpoint" >&2
@@ -1650,6 +1649,21 @@ case "$ARG3" in
   }
   ;;
 esac
+
+if [ -e "$STATE/$ID.hc-intent" ] || [ -L "$STATE/$ID.hc-intent" ]; then
+  echo 'error: unresolved Core launch, inspect before retry' >&2
+  exit 1
+fi
+if [ "$BACKEND" = herdr-core ]; then
+  [ "$RAW_LAUNCH" = 0 ] || { echo 'error: Core requires a verified harness template' >&2; exit 1; }
+  fm_hc_preflight "$HARNESS" || { echo 'error: Core requires a running local herdr-core 0.1.23+ with a verified socket and jq' >&2; exit 1; }
+  # Defer the initial prompt until the foreground worker is verified.
+  # shellcheck disable=SC2016
+  hc_prompt='"$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+  LAUNCH=${LAUNCH//--prompt-interactive /}
+  LAUNCH=${LAUNCH//"$hc_prompt"/}
+  if [ "$HARNESS" = codex ]; then LAUNCH=${LAUNCH/#codex /codex --no-daemon }; fi
+fi
 
 # config/crew-exclude-tools (header above): refuse before worker provisioning
 # if this launch cannot honor the list.
@@ -2401,7 +2415,7 @@ else
   WORKTREE_ALLOCATOR=$(fm_git_worktree_config "$CONFIG") || exit 1
 fi
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
-  case "$BACKEND" in herdr) ;; *) echo 'error: native Git allocator requires herdr ownership checks' >&2; exit 1 ;; esac
+  case "$BACKEND" in herdr|herdr-core) ;; *) echo 'error: native Git allocator requires endpoint ownership checks' >&2; exit 1 ;; esac
   if [ "$RELAUNCH" -eq 1 ]; then
     fm_git_worktree_identity "$STATE" "$ID" "$FM_HOME" "$PROJ_ABS" "$RELAUNCH_WT" || exit 1
   elif spawn_native_reclaim_candidate; then
@@ -2449,7 +2463,14 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
     validate_spawn_worktree 'native Git allocation' native
   fi
 fi
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$BACKEND" = herdr-core ]; then
+  if [ "$RELAUNCH" -eq 1 ]; then
+    WT=$RELAUNCH_WT
+    validate_spawn_worktree relaunch "$RELAUNCH_TARGET"
+    fm_hc remove "$RELAUNCH_TARGET" "fm-$ID" || exit 1
+  fi
+  T=
+elif [ "$RELAUNCH" -eq 1 ]; then
   # A relaunch takes the recorded worktree.
   # The worktree is REUSED, never re-created: its branch, commits and
   # uncommitted changes are exactly as the previous agent left them, and nothing
@@ -2469,8 +2490,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     # ids) from these values, which is the whole rebind - the task id, brief,
     # worktree, armed poll and status log are untouched.
     #
-    # Herdr is the ONLY backend that reaches here: the gate above rebinds only
-    # on a PROVEN-gone endpoint, and absence is provable only on herdr, whose
+    # Legacy Herdr reaches here only on a PROVEN-gone endpoint. Its
     # every read is scoped to the session the record names
     # (fm_control_endpoint_absence_verdict owns that argument).
     #
@@ -2708,6 +2728,11 @@ fi
 spawn_send_text_line() { # <target> <text>
   case "$BACKEND" in
   herdr) fm_backend_herdr_send_text_line "$1" "$2" ;;
+  herdr-core)
+    case "$2" in
+      'export GOTMPDIR='*) HC_EXPORTS="$HC_EXPORTS export GOTMPDIR=$(shell_quote "$TASK_TMP/gotmp"); " ;;
+      *) HC_EXPORTS="$HC_EXPORTS$2; " ;;
+    esac ;;
   esac
 }
 spawn_current_path() { # <target>
@@ -2723,6 +2748,7 @@ spawn_send_literal() { # <target> <text>
 spawn_send_key() { # <target> <key>
   case "$BACKEND" in
   herdr) fm_backend_herdr_send_key "$1" "$2" ;;
+  herdr-core) fm_hc_key "$1" "$2" "$W" ;;
   esac
 }
 
@@ -2825,7 +2851,7 @@ agy_spawn_fail() {  # <detail>
   agy_endpoint_cleanup
 }
 
-if [ "$RELAUNCH" -eq 1 ]; then
+if [ "$RELAUNCH" -eq 1 ] && [ "$BACKEND" = herdr ]; then
   # No worktree is acquired: the recorded one is reused as-is. What must be
   # proven instead is that the adopted endpoint's shell is actually sitting in
   # that worktree, so the replacement agent starts where the work is rather
@@ -2860,8 +2886,10 @@ fi
 # adoption. This also updates Herdr's restored pane shell before any harness is
 # started, so a later host restart inherits the task worktree rather than the
 # tab's original project directory.
-spawn_enter_recorded_worktree
-spawn_assert_agent_worktree
+if [ "$BACKEND" = herdr ]; then
+  spawn_enter_recorded_worktree
+  spawn_assert_agent_worktree
+fi
 
 # Pre-register Claude's workspace trust for the directory this launch starts in,
 # at the first point that directory is known and before any per-task state is
@@ -2916,6 +2944,7 @@ esac
 # can plant or swap a file in it. The staged launch command lives in a sibling
 # directory namespaced by home identity, not in this shared per-id root.
 TASK_TMP="/tmp/fm-$ID"
+if [ "$BACKEND" = herdr-core ]; then TASK_TMP="$STATE/.hc-temp-$ID"; fi
 if ! (umask 077 && mkdir "$TASK_TMP") 2>/dev/null; then
   if [ -L "$TASK_TMP" ] || [ ! -d "$TASK_TMP" ] || [ ! -O "$TASK_TMP" ] ||
     [ -n "$(find "$TASK_TMP" -prune \( -perm -g=w -o -perm -o=w \) -print 2>/dev/null)" ] ||
@@ -3308,7 +3337,6 @@ if [ "$EFFORT_CONTROL" = omitted ]; then
   printf 'warning: requested effort %s is not emitted for %s/%s; effective effort is unverified, not the requested value\n' "$EFFORT" "$HARNESS" "${MODEL:-default}" >&2
 fi
 
-META_WINDOW=$T
 SPAWN_GEN="s$(date +%s).${BASHPID:-$$}.$RANDOM"
 SPAWN_META_PATH="$STATE/$ID.meta"
 if [ "$SPAWN_META_LOCK_HELD" != 1 ]; then
@@ -3323,10 +3351,19 @@ else
   SPAWN_FRESH_COMMIT_PENDING=1
 fi
 SPAWN_META_PATH=$SPAWN_META_TMP
+if [ "$BACKEND" = herdr-core ]; then
+  HC_FIELDS=$(fm_hc run "$ID" "$SPAWN_GEN" "$WT") || {
+    echo 'error: Core launch unconfirmed, inspect launch intent before any retry' >&2
+    exit 1
+  }
+  HC_TOKEN=$(sed -n 's/^hc_token=//p' <<< "$HC_FIELDS")
+  T="hc:$(sed -n 's/^hc_session=//p' <<< "$HC_FIELDS"):$(sed -n 's/^hc_address=//p' <<< "$HC_FIELDS")"
+fi
+META_WINDOW=$T
 preserve_relaunch_meta() {
   awk -F= '
     BEGIN {
-      split("allocator window endpoint_task_id worktree project harness kind mode yolo branch tasktmp base_branch upstream_consent model effort launch_model_control launch_effort_control launch_service_control effective_profile account account_provider busy_gen spawn_gen traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id home projects control_relaunch_tx worker_stopped", keys, " ")
+      split("allocator window endpoint_task_id worktree project harness kind mode yolo branch tasktmp base_branch upstream_consent model effort launch_model_control launch_effort_control launch_service_control effective_profile account account_provider busy_gen spawn_gen traceparent backend herdr_session herdr_workspace_id herdr_tab_id herdr_pane_id hc_token hc_session hc_address hc_home hc_socket hc_pid hc_start hc_core hc_created_ms home projects control_relaunch_tx worker_stopped", keys, " ")
       for (i in keys) owned[keys[i]] = 1
     }
     !($1 in owned)
@@ -3367,6 +3404,8 @@ preserve_relaunch_meta() {
     echo "herdr_workspace_id=$HERDR_WORKSPACE_ID"
     echo "herdr_tab_id=$HERDR_TAB_ID"
     echo "herdr_pane_id=$HERDR_PANE_ID"
+  elif [ "$BACKEND" = herdr-core ]; then
+    printf '%s\n' "$HC_FIELDS"
   fi
 
   if [ "$SPAWN_REPLACEMENT" -eq 1 ]; then
@@ -3527,7 +3566,11 @@ case "$LAUNCH" in
     echo "error: could not publish the launch brief for $ID as an operational-inbox record under $brief_opstate; $HARNESS strips the typed operational marker, so the worker was not launched" >&2
     exit 1
   }
-  LAUNCH=${LAUNCH//__BRIEFDOORBELL__/"$(shell_quote "$brief_doorbell")"}
+  if [ "$BACKEND" = herdr-core ]; then
+    LAUNCH=${LAUNCH//__BRIEFDOORBELL__/}
+  else
+    LAUNCH=${LAUNCH//__BRIEFDOORBELL__/"$(shell_quote "$brief_doorbell")"}
+  fi
   ;;
 esac
 case "$LAUNCH" in
@@ -3593,6 +3636,7 @@ case "$SPAWN_GEN" in
   *[!A-Za-z0-9.]*|'') echo "error: spawn incarnation token is not a usable launch-file nonce" >&2; exit 1 ;;
 esac
 LAUNCH_DIR="/tmp/fm-$ID+$LAUNCH_HOME_TOKEN"
+if [ "$BACKEND" = herdr-core ]; then LAUNCH_DIR="$TASK_TMP/launch"; fi
 # Pane-scoped override: git in this worker reads our commit-msg strip without
 # rewriting the project's core.hooksPath. GIT_CONFIG_* takes precedence over
 # config files and is inherited by child git processes. When the home opts in
@@ -3668,6 +3712,7 @@ spawn_record_traceparent() {
   return "$status"
 }
 
+HC_EXPORTS=
 # Export GOTMPDIR into the crewmate's pane shell so the agent and every child
 # process (go build, go test, ...) inherit it. Sent before the launch command so
 # the env is set when the agent starts; the brief sleep lets the export land.
@@ -3699,6 +3744,7 @@ fi
 if [ "$LAUNCH_ENV_ENABLED" = 1 ]; then
   LAUNCH="$LAUNCH_ENV_PREFIX /bin/sh -c $(shell_quote "$LAUNCH")"
 fi
+if [ "$BACKEND" = herdr-core ]; then LAUNCH="$HC_EXPORTS$LAUNCH"; fi
 if ! (umask 077 && mkdir "$LAUNCH_DIR") 2>/dev/null; then
   if [ -L "$LAUNCH_DIR" ] || [ ! -d "$LAUNCH_DIR" ] || [ ! -O "$LAUNCH_DIR" ] ||
     [ -n "$(find "$LAUNCH_DIR" -prune \( -perm -g=w -o -perm -o=w \) -print 2>/dev/null)" ] ||
@@ -3719,22 +3765,42 @@ if ! (umask 077 && printf '%s\n' "$LAUNCH" >"$LAUNCH_STAGE" &&
   echo "error: could not stage the launch command at $LAUNCH_FILE" >&2
   exit 1
 fi
-sleep 0.3
-SPAWN_LAUNCH_SENT=1
-# errexit is on here: a failed send still exits.
-LAUNCH_SOURCE_TEXT=". $(shell_quote "$LAUNCH_FILE")"
-if ! spawn_send_literal "$T" "$LAUNCH_SOURCE_TEXT"; then
-  exit 1
+if [ "$BACKEND" = herdr-core ]; then
+  # Only this staged generation can release the waiting launcher. Keep the
+  # binding on uncertain delivery, even if the backlog transition fails.
+  rm -- "$STATE/$ID.hc-intent"
+  fm_hc validate "$T" "$W" || exit 1
+  SPAWN_FRESH_COMMIT_PENDING=0
+  SPAWN_LAUNCH_SENT=1
+  hc_stage=$(mktemp "$STATE/.hc-release.XXXXXX") || exit 1
+  cp "$LAUNCH_FILE" "$hc_stage" && ln "$hc_stage" "$STATE/.hc-launch-$HC_TOKEN" || exit 1
+  rm "$hc_stage"
+  hc_brief=${brief_doorbell:-}
+  if [ "$HARNESS" != claude ]; then
+    hc_brief=$("$FM_ROOT/bin/fm-operational-input.sh" encode launch-brief < "$BRIEF") || exit 1
+  fi
+  if ! fm_hc_deliver_brief "$T" "$W" "$HARNESS" "$hc_brief"; then
+    echo "error: launch delivery unconfirmed for $ID, inspect $T before retry" >&2
+    exit 1
+  fi
+else
+  sleep 0.3
+  SPAWN_LAUNCH_SENT=1
+  # errexit is on here: a failed send still exits.
+  LAUNCH_SOURCE_TEXT=". $(shell_quote "$LAUNCH_FILE")"
+  if ! spawn_send_literal "$T" "$LAUNCH_SOURCE_TEXT"; then
+    exit 1
+  fi
+  sleep 0.3
+  if [ "${HERDR_PROJECTED:-0}" -eq 1 ]; then
+    HERDR_PROJECTION_ABORT_CLEANUP=0
+    spawn_herdr_presentation_order_lock_release
+  fi
+  if ! spawn_send_key "$T" Enter; then
+    exit 1
+  fi
 fi
-sleep 0.3
-if [ "${HERDR_PROJECTED:-0}" -eq 1 ]; then
-  HERDR_PROJECTION_ABORT_CLEANUP=0
-  spawn_herdr_presentation_order_lock_release
-fi
-if ! spawn_send_key "$T" Enter; then
-  exit 1
-fi
-if [ "$HARNESS" = agy ]; then
+if [ "$HARNESS" = agy ] && [ "$BACKEND" = herdr ]; then
   if ! agy_wait_for_working; then
     if [ "$AGY_TRUST_ANSWERED" -eq 1 ]; then
       agy_spawn_fail "agy did not start processing its brief after the folder-trust dialog was answered in window $T"

@@ -217,7 +217,7 @@ SEP=' · '
 emit() {  # <state> <source> [detail]
   local reason
   case "$1:$2:${TASK_BACKEND:-}" in
-    done:status-log:herdr|done:run-step:herdr)
+    done:status-log:herdr|done:run-step:herdr|done:status-log:herdr-core|done:run-step:herdr-core)
       if [ -n "$BACKEND_TARGET" ]; then
         case "$(fm_backend_agent_state "$TASK_BACKEND" "$BACKEND_TARGET")" in
           dead|missing)
@@ -1177,18 +1177,19 @@ fi
 # --- fallback: no run attributed to this crew ------------------------------
 [ -n "$BACKEND_TARGET" ] || emit unknown none "no backend target recorded"
 HERDR_ACTIVITY=
-if [ "$TASK_BACKEND" = herdr ]; then
-  fm_backend_source herdr || emit unknown none "backend unreachable (Herdr adapter unavailable)"
-  HERDR_ACTIVITY=$(fm_backend_herdr_agent_state "$BACKEND_TARGET" activity)
+if fm_backend_is_known "$TASK_BACKEND"; then
+  fm_backend_source "$TASK_BACKEND" || emit unknown none "backend unreachable (Herdr adapter unavailable)"
+  HERDR_ACTIVITY=$(fm_backend_activity "$TASK_BACKEND" "$BACKEND_TARGET")
+  if [ "$TASK_BACKEND" = herdr-core ] && [ "$HERDR_ACTIVITY" = unknown ]; then HERDR_ACTIVITY=core-unreported; fi
   case "$HERDR_ACTIVITY" in
-    working) emit working pane "harness busy (herdr-native)" ;;
+    working) emit working pane "harness busy ($TASK_BACKEND-native)" ;;
     blocked)
       case "$LOG_VERB" in
         needs-decision|blocked) ;;
         *) emit blocked pane "Herdr agent is waiting for input" ;;
       esac
       ;;
-    idle)
+    idle|core-unreported)
       # Herdr can report idle during a foreground tool call. Keep only positive
       # harness lifecycle evidence of an open turn, with no rendered fallback.
       BUSY_RECORD=$(fm_busy_record_read "$STATE" "$ID") || BUSY_RECORD=

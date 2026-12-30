@@ -159,6 +159,9 @@ handle_push_transition() {  # <backend> <session> <record>
   window="$session:$pane_id"
   task=$(window_to_task "$window" "$STATE")
   [ -n "$task" ] || return 0
+  if [ "$backend" = herdr-core ]; then
+    [ "$(fm_transition_workspace_id "$record")" = "$(fm_meta_get "$STATE/$task.meta" spawn_gen)" ] || return 0
+  fi
   # A declared wait already names the human this transition would report: an
   # external dependency, or the captain a verified hold transferred the work to.
   # Either way the wait is durably recorded, so absorb the immediate escalation
@@ -173,10 +176,11 @@ handle_push_transition() {  # <backend> <session> <record>
   case $? in
     0|1) surface_end=${span_record%%$'\t'*}; rest=${span_record#*$'\t'}; surface_ident=${rest%%$'\t'*} ;;
   esac
-  reason="stale: $window (herdr: agent $to - waiting for input)"
+  reason="stale: $window ($backend: agent $to - waiting for input)"
   fm_wake_append stale "$window" "$reason" || exit 1
   fm_backend_commit_transition "$backend" "$STATE" "$session" "$record" || exit 1
   mark_surfaced "$STATE/$task.status" "$surface_end" "$surface_ident"
+  [ "$backend" != herdr-core ] || fm_hc_attention "$STATE" "$task" decision
   [ "$backend" != herdr ] || notify_herdr_task "$session" "Firstmate: decision needed" "$task" request
   wake "$reason"
 }

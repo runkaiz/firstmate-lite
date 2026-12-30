@@ -529,7 +529,7 @@ fm_control_rotation_relaunch_allowed() {  # <state> <task> <generation>
 fm_control_backend_supports_key() {  # <backend> <key>
   local backend=${1-} key=${2-}
   case "$backend" in
-    herdr)
+    herdr|herdr-core)
       case "$key" in Escape|Enter|C-c|C-u) return 0 ;; esac
       ;;
   esac
@@ -543,7 +543,7 @@ fm_control_backend_supports_key() {  # <backend> <key>
 # transition as success.
 fm_control_backend_state_verified() {  # <backend>
   case "${1-}" in
-    herdr) return 0 ;;
+    herdr|herdr-core) return 0 ;;
   esac
   return 1
 }
@@ -587,6 +587,12 @@ fm_control_endpoint_absence_verdict() {  # <backend> <target>
   fm_backend_source "$backend" \
     || { printf 'unproven\tbackend %s could not be loaded to prove anything about that endpoint' "'$backend'"; return 0; }
   case "$backend" in
+    herdr-core)
+      case "$(fm_backend_agent_state "$backend" "$target")" in
+        missing) printf 'gone\t' ;;
+        alive|dead) printf 'unproven\tCore terminal changed during recheck' ;;
+        *) printf 'unproven\tCore is unreachable or its identity changed' ;;
+      esac ;;
     herdr)
       # Start the RECORDED session's server (only the server - nothing is
       # created) and re-read the recorded pane. A pane that comes back with the
