@@ -1,0 +1,87 @@
+fm-lab-peek-2466047-7595
+{"id":"cli:workspace:create","result":{"root_pane":{"agent_status":"unknown","cwd":"{run-worktree}/.compact-live","focused":true,"foreground_cwd":"{run-worktree}/.compact-live","pane_id":"w1:p1","revision":0,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":40},"tab_id":"w1:t1","terminal_id":"term_663e0bdb148e01","workspace_id":"w1"},"tab":{"agent_status":"unknown","focused":true,"label":"1","number":1,"pane_count":1,"tab_id":"w1:t1","workspace_id":"w1"},"type":"workspace_created","workspace":{"active_tab_id":"w1:t1","agent_status":"unknown","focused":true,"label":"lab","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w1"}}}
+$ bin/fm-peek.sh fm-lab-peek-2466047-7595:w1:p1
+43
+44
+45
+ERROR: task failed
+Trust workspace? [Y/n]
+progress 1
+progress 2
+progress 3
+progress 4
+progress 5
+progress 6
+progress 7
+progress 8
+progress 9
+progress 10
+progress 11
+progress 12
+progress 13
+progress 14
+progress 15
+progress 16
+progress 17
+progress 18
+progress 19
+progress 20
+progress 21
+progress 22
+progress 23
+progress 24
+progress 25
+still waiting  (x5)
+
+│ approval pending │
+
+remaining context 42%
+bash-5.3$
+$ bin/fm-peek.sh --raw fm-lab-peek-2466047-7595:w1:p1
+43
+44
+45
+ERROR: task failed
+Trust workspace? [Y/n]
+progress 1
+progress 2
+progress 3
+progress 4
+progress 5
+progress 6
+progress 7
+progress 8
+progress 9
+progress 10
+progress 11
+progress 12
+progress 13
+progress 14
+progress 15
+progress 16
+progress 17
+progress 18
+progress 19
+progress 20
+progress 21
+progress 22
+progress 23
+progress 24
+progress 25
+still waiting
+still waiting
+still waiting
+still waiting
+still waiting
+╭───────────────╮
+│ approval pending            │
+╰───────────────╯
+remaining context 42%
+bash-5.3$$ bin/fm-peek.sh fm-lab-peek-2466047-7595:w1:p1 8
+still waiting  (x3)
+
+│ approval pending │
+
+remaining context 42%
+bash-5.3$
+teardown complete

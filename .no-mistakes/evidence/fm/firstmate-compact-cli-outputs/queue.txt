@@ -1,0 +1,50 @@
+$ bin/fm-queue.sh add first First, reviewed
+ok: add first state=queued
+$ bin/fm-queue.sh hold first --reason approval
+ok: hold first state=queued held=yes
+$ bin/fm-queue.sh unhold first
+ok: unhold first state=queued
+$ bin/fm-queue.sh add second Second --blocked-by first
+ok: add second state=queued blocked=yes
+$ bin/fm-queue.sh update second --priority 1
+ok: update second state=queued blocked=yes
+$ bin/fm-queue.sh start first
+ok: start first state=in_flight
+$ bin/fm-queue.sh update first --priority 2 --full
+ok: update first
+task:
+  id: first
+  title: First, reviewed
+  state: in_flight
+  kind: task
+  repo: "-"
+  priority: 2
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  hold_when: "-"
+  blocked: no
+  blocked_by: none
+  deps: none
+  created: 2026-12-30
+  closed: "-"
+  links: none
+  body: ""
+  notes_file: "-"
+  archived: no
+$ bin/fm-queue.sh done first --no-prune
+ok: done first state=done
+$ bin/fm-queue.sh list
+tasks[1]{id,title,state,kind,repo}:
+  second,Second,queued,task,"-"
+done_omitted: 1
+$ bin/fm-queue.sh list --all
+tasks[2]{id,title,state,kind,repo}:
+  second,Second,queued,task,"-"
+  first,"First, reviewed",done,task,"-"
+$ bin/fm-queue.sh list --state done
+tasks[1]{id,title,state,kind,repo}:
+  first,"First, reviewed",done,task,"-"
+$ bin/fm-queue.sh list --json
+{"tasks": [{"id": "second", "title": "Second", "state": "queued", "kind": "task", "repo": null, "priority": "1", "held": false, "hold_reason": null, "hold_kind": null, "hold_until": null, "hold_when": null, "blocked": false, "blocked_by": ["first"], "deps": ["first"], "created": "2026-12-30", "closed": null, "links": [], "body": "", "notes_file": null, "archived": false}, {"id": "first", "title": "First, reviewed", "state": "done", "kind": "task", "repo": null, "priority": "2", "held": false, "hold_reason": null, "hold_kind": null, "hold_until": null, "hold_when": null, "blocked": false, "blocked_by": [], "deps": [], "created": "2026-12-30", "closed": "2026-12-30", "links": [], "body": "", "notes_file": null, "archived": false}]}

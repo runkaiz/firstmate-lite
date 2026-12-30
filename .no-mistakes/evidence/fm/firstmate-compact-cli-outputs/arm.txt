@@ -1,0 +1,19 @@
+$ bin/fm-wake-drain.sh
+1798666708	1	signal	demo.status	signal:
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 1 --recovery-generation 2445402.1798666708.Z2Ru9K
+● WATCHER DOWN - SUPERVISION IS OFF: Pending work needs supervision, but no watcher has a fresh beacon (last beat: never, grace 300s).
+● After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180. Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair. This is a supervision warning only; the guarded operation WILL still run.
+$ bin/fm-watch-arm.sh --ack-through 1 --recovery-generation bad/generation
+wake drain: invalid recovery generation
+watcher: FAILED - wake acknowledgement failed; not arming
+exit 1
+1798666708	1	signal	demo.status	signal: {run-worktree}/.compact-live/arm/state/demo.status
+$ bin/fm-watch-arm.sh --ack-through 1 --recovery-generation 2445402.1798666708.Z2Ru9K
+pending bytes after arm: 0
+$ printf "done: local job finished\n" > demo.status
+/usr/bin/bash: line 32: kill: (2445894) - No such process
+watcher: started pid=2446091 (beacon fresh)
+signal: {run-worktree}/.compact-live/arm/state/demo.status
+exit 0
+1798666710	2	signal	demo.status	signal: {run-worktree}/.compact-live/arm/state/demo.status
+1798666710	3	signal	demo.status	signal: {run-worktree}/.compact-live/arm/state/demo.status

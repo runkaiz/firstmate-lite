@@ -1,0 +1,250 @@
+# Fleet View
+
+Schema: fm-fleet-snapshot.v1
+Home: {run-worktree}/.compact-live/fm
+
+## Under Way
+| ID | Current | Kind | Repo/Project | Endpoint | Context | Artifact |
+| --- | --- | --- | --- | --- | --- | --- |
+| research | unknown / none | scout | demo (worktree absent) | unknown | - | {run-worktree}/.compact-live/fm/data/research/report.md |
+
+## Queued
+| ID | Title | Repo | Kind | Blocked By | Artifact |
+| --- | --- | --- | --- | --- | --- |
+| second | Second | - | - | first | - |
+
+## Done
+1 done backlog record(s) omitted; --verbose shows them.
+# Fleet View
+
+Schema: fm-fleet-snapshot.v1
+Home: {run-worktree}/.compact-live/fm
+
+## Under Way
+| ID | Current | Kind | Repo/Project | Backend | Endpoint | Context | Artifact | Path | Watch |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| research | unknown / none | scout | demo | herdr | unknown | - | {run-worktree}/.compact-live/fm/data/research/report.md | {run-worktree}/.compact-live/fm/projects/gone (absent) | bin/fm-peek.sh fm-research |
+
+## Queued
+| ID | Title | Repo | Kind | Blocked By | Artifact |
+| --- | --- | --- | --- | --- | --- |
+| second | Second | - | - | first | - |
+
+## Done
+| ID | Title | Repo | Kind | Blocked By | Artifact |
+| --- | --- | --- | --- | --- | --- |
+| first | First, reviewed | - | - | - | - |
+{
+  "schema": "fm-fleet-snapshot.v1",
+  "generated": "2026-12-30T21:37:31Z",
+  "fm_home": "{run-worktree}/.compact-live/fm",
+  "roots": {
+    "fm_root": "{run-worktree}/.compact-live/root",
+    "state": "{run-worktree}/.compact-live/fm/state",
+    "data": "{run-worktree}/.compact-live/fm/data",
+    "config": "{run-worktree}/.compact-live/fm/config",
+    "projects": "{run-worktree}/.compact-live/fm/projects"
+  },
+  "backlog": {
+    "path": "{run-worktree}/.compact-live/fm/data/backlog.md",
+    "present": true,
+    "records": [
+      {
+        "order": 1,
+        "state": "queued",
+        "structured": true,
+        "id": "second",
+        "checked": false,
+        "title": "Second",
+        "repo": null,
+        "kind": null,
+        "priority": "1",
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": "first",
+        "blocked_by_ids": [
+          "first"
+        ],
+        "blocked_reason": null,
+        "since": "2026-12-30",
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] second - Second (since 2026-12-30) (priority: 1) blocked-by: first",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "queued",
+        "requires_child_metadata": false,
+        "hold_age_days": 0,
+        "hold_bucket": null,
+        "captain_actionable": false
+      },
+      {
+        "order": 2,
+        "state": "done",
+        "structured": true,
+        "id": "first",
+        "checked": true,
+        "title": "First, reviewed",
+        "repo": null,
+        "kind": null,
+        "priority": "2",
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": "2026-12-30",
+        "merged": null,
+        "reported": null,
+        "done": "2026-12-30",
+        "completion": {
+          "verb": "done",
+          "date": "2026-12-30"
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [x] first - First, reviewed (since 2026-12-30) (priority: 2) (done 2026-12-30)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "done",
+        "requires_child_metadata": false,
+        "hold_age_days": 0,
+        "hold_bucket": null,
+        "captain_actionable": false
+      }
+    ]
+  },
+  "tasks": [
+    {
+      "id": "research",
+      "kind": "scout",
+      "harness": "",
+      "mode": "",
+      "yolo": "",
+      "branch": null,
+      "project": "demo",
+      "spawn_gen": null,
+      "backend": "herdr",
+      "paths": {
+        "meta": {
+          "path": "{run-worktree}/.compact-live/fm/state/research.meta",
+          "present": true
+        },
+        "status_log": {
+          "path": "{run-worktree}/.compact-live/fm/state/research.status",
+          "present": true,
+          "kind": "event_history",
+          "last_event": {
+            "state": "blocked",
+            "note": "review needed",
+            "raw": "blocked: review needed",
+            "age_seconds": null
+          }
+        },
+        "worktree": {
+          "path": "{run-worktree}/.compact-live/fm/projects/gone",
+          "present": false
+        },
+        "report": {
+          "path": "{run-worktree}/.compact-live/fm/data/research/report.md",
+          "present": true
+        }
+      },
+      "current_state": {
+        "state": "unknown",
+        "source": "none",
+        "detail": "worktree gone (torn down?)",
+        "raw": "state: unknown · source: none · worktree gone (torn down?)",
+        "observed_at": "2026-12-30T21:37:31Z",
+        "freshness": "fresh"
+      },
+      "endpoint": {
+        "target": null,
+        "exists": null,
+        "agent_alive": "not_checked",
+        "status": "unknown",
+        "observed_at": "2026-12-30T21:37:31Z",
+        "freshness": "fresh"
+      },
+      "context": {
+        "used_percent": null,
+        "threshold_percent": 65,
+        "rotate": false
+      },
+      "pr": {
+        "url": null,
+        "source": "absent",
+        "head": null
+      },
+      "hints": {
+        "pending_decision": false,
+        "blocked_event": true,
+        "open_decisions": [
+          {
+            "key": "default",
+            "verb": "blocked",
+            "summary": "review needed"
+          }
+        ],
+        "scout_report_present": true,
+        "last_event_text": "blocked: review needed"
+      },
+      "actions": {
+        "watch": "bin/fm-peek.sh fm-research",
+        "steer": "bin/fm-send.sh fm-research '<instruction>'"
+      },
+      "backlog": null
+    }
+  ],
+  "main_inventory": {
+    "valid": true,
+    "reason": null,
+    "orphan_in_flight": [],
+    "unstructured_current_count": 0
+  },
+  "contributions": {
+    "known": 0,
+    "checked": 0,
+    "counts": {
+      "captain": 0,
+      "fleet": 0,
+      "maintainer": 0,
+      "nobody": 0
+    },
+    "unmeasured": 0,
+    "complete": true,
+    "proven_clear": true,
+    "stale_verdicts": 0,
+    "missing_verdicts": 0,
+    "unreadable_records": 0,
+    "valid_until": 900,
+    "captain": [],
+    "captain_omitted": 0
+  },
+  "scout_reports": [
+    {
+      "id": "research",
+      "path": "{run-worktree}/.compact-live/fm/data/research/report.md",
+      "kind": "scout"
+    }
+  ]
+}

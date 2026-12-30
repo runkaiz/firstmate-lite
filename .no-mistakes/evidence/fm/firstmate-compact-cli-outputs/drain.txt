@@ -1,0 +1,46 @@
+$ bin/fm-wake-drain.sh
+1798666690	1	signal	direct.status	signal: extra.status /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log
+1798666690	2	signal	history.turn-ended	needs-decision: extra.status /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log
+1798666690	3	check	demo.check.sh	check: demo.check.sh: inspect /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log  then {run-worktree}/.compact-live/wake lab [2]/state/original.log
+Wake events (observed at drain, not current state):
+wake-EVENT unread: direct.status: working: compiling
+wake-EVENT unread: direct.status: blocked: token missing
+wake-EVENT latest: direct.status: working: compiling
+wake-EVENT unread (historical, maybe not the trigger): history.status: working: compiling
+wake-EVENT unread (historical, maybe not the trigger): history.status: blocked: token missing
+wake-EVENT latest (historical, maybe not the trigger): history.status: working: compiling
+OPEN DECISIONS (still open):
+direct blocked: token missing
+history blocked: token missing
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 3 --recovery-generation 2442410.1798666690.eLnVYi
+● WATCHER DOWN - SUPERVISION IS OFF: Pending work needs supervision, but no watcher has a fresh beacon (last beat: never, grace 300s).
+● After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180. Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair. This is a supervision warning only; the guarded operation WILL still run.
+$ bin/fm-wake-drain.sh --verbose
+1798666690	1	signal	direct.status	signal: {run-worktree}/.compact-live/wake lab [2]/state/direct.status {run-worktree}/.compact-live/wake lab [2]/state/history.turn-ended {run-worktree}/.compact-live/wake lab [2]/state/extra.status /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log
+1798666690	2	signal	history.turn-ended	needs-decision: {run-worktree}/.compact-live/wake lab [2]/state/direct.status {run-worktree}/.compact-live/wake lab [2]/state/history.turn-ended {run-worktree}/.compact-live/wake lab [2]/state/extra.status /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log
+1798666690	3	check	{run-worktree}/.compact-live/wake lab [2]/state/demo.check.sh	check: {run-worktree}/.compact-live/wake lab [2]/state/demo.check.sh: inspect /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log  then {run-worktree}/.compact-live/wake lab [2]/state/original.log
+Wake events (observed at drain, not current state):
+wake-EVENT unread (historical, maybe not the trigger): history.status: working: compiling
+wake-EVENT unread (historical, maybe not the trigger): history.status: blocked: token missing
+wake-EVENT latest (historical, maybe not the trigger): history.status: working: compiling
+OPEN DECISIONS (still open):
+direct blocked: token missing
+history blocked: token missing
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 3 --recovery-generation 2442410.1798666690.eLnVYi
+WARNING: watcher still down (last beat: never, grace 300s) - alarm already printed this episode.
+$ FM_VERBOSE=1 bin/fm-wake-drain.sh
+1798666690	1	signal	direct.status	signal: {run-worktree}/.compact-live/wake lab [2]/state/direct.status {run-worktree}/.compact-live/wake lab [2]/state/history.turn-ended {run-worktree}/.compact-live/wake lab [2]/state/extra.status /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log
+1798666690	2	signal	history.turn-ended	needs-decision: {run-worktree}/.compact-live/wake lab [2]/state/direct.status {run-worktree}/.compact-live/wake lab [2]/state/history.turn-ended {run-worktree}/.compact-live/wake lab [2]/state/extra.status /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log
+1798666690	3	check	{run-worktree}/.compact-live/wake lab [2]/state/demo.check.sh	check: {run-worktree}/.compact-live/wake lab [2]/state/demo.check.sh: inspect /backup/home/runkai/.no-mistakes/worktrees/6b05071b95c8/01MB4D2PC3ND13HNM1VWMJ8Z7G/.compact-live/wake lab [2]/state/incident.log  then {run-worktree}/.compact-live/wake lab [2]/state/original.log
+Wake events (observed at drain, not current state):
+wake-EVENT unread (historical, maybe not the trigger): history.status: working: compiling
+wake-EVENT unread (historical, maybe not the trigger): history.status: blocked: token missing
+wake-EVENT latest (historical, maybe not the trigger): history.status: working: compiling
+OPEN DECISIONS (still open):
+direct blocked: token missing
+history blocked: token missing
+OPEN DECISIONS: close one by answering it: bin/fm-send.sh <task> --resolve-key <key> '<answer>'
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 3 --recovery-generation 2442410.1798666690.eLnVYi
+WARNING: watcher still down (last beat: never, grace 300s) - alarm already printed this episode.
