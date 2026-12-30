@@ -3172,26 +3172,13 @@ fm_backend_herdr_capture() {  # <target> <lines>
 }
 
 fm_backend_herdr_background_wait() {  # <target> <harness> <started-us> <ended-us> <prior-jobs>
-  local target=$1 harness=$2 started=$3 ended=$4 prior=$5 foreground pid now count tail margin=2
+  local target=$1 foreground pid
   fm_backend_herdr_parse_target "$target" || return 1
   foreground=$(fm_backend_herdr_foreground_process "$FM_BACKEND_HERDR_SESSION" "$FM_BACKEND_HERDR_PANE")
   case "$foreground" in agent\ *) ;; *) return 1 ;; esac
   pid=${foreground#* }
   [ "${pid:-0}" -gt 1 ] || return 1
-  if [ "$prior" -ge 0 ] \
-    && tail=$(fm_backend_herdr_visible_capture "$target" 2>/dev/null) \
-    && count=$(printf '%s\n' "$tail" | fm_harness_background_footer_count "$harness") \
-    && [ "$count" -gt "$prior" ]; then
-    printf 'footer'
-    return 0
-  fi
-  now=$(date +%s)
-  if count=$(fm_agent_process_detached_jobs "$pid" "$((now - ended / 1000000 + margin))" "$((now - (started + 999999) / 1000000 - 1))") \
-    && [ "$count" -gt 0 ]; then
-    printf 'process-group'
-    return 0
-  fi
-  return 1
+  fm_backend_background_evidence herdr "$pid" "$@"
 }
 
 # fm_backend_herdr_visible_capture: the visible viewport only. `--source

@@ -256,7 +256,7 @@ window_is_busy() {  # <window> <tail40>
 # window_backend: the backend recorded in the meta whose window= matches <w>.
 # An absent backend= names a legacy tmux record (bin/fm-backend.sh's
 # legacy-record contract); tmux was removed, so no supervision path accepts it.
-# A window with no matching meta is a Herdr endpoint, the only backend.
+# Preserve legacy Herdr fallback outside the reserved Core namespace.
 window_backend() {
   local w=$1 meta backend
   meta=$(fm_backend_meta_for_window "$w" "$STATE" 2>/dev/null || true)
@@ -266,7 +266,7 @@ window_backend() {
     echo "$backend"
     return 0
   fi
-  echo herdr
+  case "$w" in hc:*:t*) echo herdr-core ;; *) echo herdr ;; esac
 }
 
 window_harness() {
@@ -282,7 +282,7 @@ window_label() {
   [ -n "$task" ] && printf 'fm-%s' "$task"
 }
 
-inbox_steer_escalate_unavailable() {  # <window> <task> <record>
+inbox_steer_escalate_unavailable() {
   local w=$1 task=$2 rec=$3 reason
   reason="stale: $w (pending firstmate instruction: $rec is unhandled and the worker's agent has exited or its endpoint is missing; recover the worker)"
   if [ ! -d "${rec%/*}" ] || [ ! -f "$rec" ]; then
@@ -303,34 +303,36 @@ inbox_steer_escalate_unavailable() {  # <window> <task> <record>
 # dead, or missing worker; the ring helper protects pending composer text.
 # Normal retries keep the watcher blocking rather than waking firstmate.
 inbox_steer_check() {  # <window> <task>
-  local w=$1 task=$2 action verb rec count tail40 reason='' ring_rc backend agent_state
+  local w=$1 task=$2 backend generation rc=0
+  [ -d "$(fm_task_inbox_dir "$STATE" "$task")" ] || return 0
+  backend=$(window_backend "$w")
+  if [ "$backend" = herdr-core ]; then
+    generation=$(fm_meta_get "$STATE/$task.meta" spawn_gen)
+    watch_core_claim "$task" "$w" "$generation" || return 0
+  fi
+  inbox_steer_process "$w" "$task" "$backend" || rc=$?
+  watch_core_release || exit 1
+  return "$rc"
+}
+
+inbox_steer_process() {
+  local w=$1 task=$2 backend=$3 action verb rec count tail40 reason='' ring_rc agent_state
   local unread_alert=0 busy_budget
   action=$(fm_task_inbox_due_action "$STATE" "$task") || return 0
   verb=${action%% *}
-  if [ "$verb" = quiet ]; then
-    if rec=$(fm_task_inbox_due_unavailable "$STATE" "$task"); then
-      backend=$(window_backend "$w")
-      case "$(fm_backend_agent_state "$backend" "$w" 2>/dev/null || true)" in
-        dead|missing)
-          inbox_steer_escalate_unavailable "$w" "$task" "$rec"
-          ;;
-      esac
-    fi
-    return 0
-  fi
   if [ "$verb" = retry ] && [ -n "$(status_own_open_decisions "$STATE/$task.status")" ]; then
     return 0
   fi
   rec=${action#* }
   count=
   case "$verb" in
+    quiet) rec=$(fm_task_inbox_due_unavailable "$STATE" "$task") || return 0 ;;
     escalate)
       count=${rec##* }
       rec=${rec% *}
       unread_alert=1
       ;;
   esac
-  backend=$(window_backend "$w")
   agent_state=$(fm_backend_agent_state "$backend" "$w" 2>/dev/null || true)
   case "$agent_state" in
     dead|missing)
@@ -342,6 +344,7 @@ inbox_steer_check() {  # <window> <task>
       return 0
       ;;
   esac
+  [ "$verb" != quiet ] || return 0
   watcher_capture "$backend" "$w" 40 "$(window_label "$w")" || WATCHER_CAPTURE=
   tail40=$WATCHER_CAPTURE
   if window_is_busy "$w" "$tail40"; then
@@ -530,7 +533,6 @@ wedge_dead_record() {  # <window> <since-file> <triage-label> <idle-age> <fallba
   wake "$reason"
 }
 
-# Read without taking the task-control lock so a probe cannot block a lifecycle command.
 # The receipt contract is in docs/agent-control.md, "Stop receipts".
 stopped_finished_endpoint() {  # <task>
   local task=$1 meta stopped gen kind current
@@ -802,7 +804,7 @@ context_rotation_scan() {
   local meta task gen win used threshold CONTEXT_ROTATION_READINGS=''
   for meta in "$STATE"/*.meta; do
     fm_meta_is_worker "$meta" || continue
-    [ "$(fm_backend_of_meta "$meta")" = herdr ] || continue
+    fm_backend_is_known "$(fm_backend_of_meta "$meta")" || continue
     context_rotation_read "$meta"
   done
   while read -r task gen win used threshold; do
@@ -1352,6 +1354,40 @@ event_wait_or_sleep() {
   esac
 }
 
+watch_window_transition() {
+  local w=$1 task=$2 backend key last transition transition_rc=0 generation=
+  key=$(window_key "$w")
+  last=$(status_declared_wait_line "$STATE/$task.status")
+  if ! status_is_paused_or_captain_held "$last" && [ -e "$STATE/.paused-$key" ]; then
+    clear_pause_tracking "$key"
+  fi
+  backend=$(window_backend "$w")
+  fm_backend_is_known "$backend" && fm_backend_source "$backend" || return 0
+  if [ "$backend" = herdr-core ]; then
+    generation=$(fm_meta_get "$STATE/$task.meta" spawn_gen)
+    transition=$(fm_hc_transition "$STATE" "$w") || transition_rc=$?
+  else
+    transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}") || transition_rc=$?
+  fi
+  if [ "$transition_rc" -eq 3 ] || status_is_paused_or_captain_held "$last"; then
+    if [ "$backend" = herdr-core ]; then
+      watch_core_claim "$task" "$w" "$generation" || return 0
+    fi
+    clear_background_wait "$task"
+    if [ "$transition_rc" -eq 3 ]; then
+      if ! stopped_finished_endpoint "$task"; then
+        wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" "$transition"
+      fi
+    else
+      handle_paused_stale "$w" "$task"
+    fi
+    watch_core_release || exit 1
+  elif [ "$transition_rc" -eq 0 ]; then
+    handle_push_transition "$backend" "${w%%:*}" "$transition"
+  fi
+  [ -z "$task" ] || [ ! -e "$STATE/.bgwait-$task" ] || handle_background_wait_stale "$w" "$task"
+}
+
 # --- Main entry: the runtime below runs only when this file is executed as a
 # script. When sourced (unit tests loading the functions above), return here
 # before acquiring the singleton lock or entering the blocking loop.
@@ -1473,6 +1509,7 @@ pr_poll_publish_release() {
 
 watcher_cleanup() {
   local cleanup_status=0 owns_lock=0 transition=release-lock
+  watch_core_release || cleanup_status=1
   pr_poll_publish_release || cleanup_status=1
   pr_poll_control_release || cleanup_status=1
   if [ "$(cat "$WATCH_LOCK/pid" 2>/dev/null || true)" = "${WATCHER_PID:-}" ]; then
@@ -1912,33 +1949,7 @@ EOF
     if [ -n "$task" ] && fm_procevent_ci_waiting "$STATE" "$task" "$FM_ROOT"; then
       continue
     fi
-    key=$(window_key "$w")
-    last=$(status_declared_wait_line "$STATE/$task.status")
-    if ! status_is_paused_or_captain_held "$last" && [ -e "$STATE/.paused-$key" ]; then
-      clear_pause_tracking "$key"
-    fi
-    backend=$(window_backend "$w")
-    if [ "$backend" = herdr ]; then
-      fm_backend_source herdr || continue
-      transition=$(fm_backend_herdr_check_transition "$STATE" "${w%%:*}" "${w#*:}")
-      transition_rc=$?
-      if [ "$transition_rc" -eq 3 ]; then
-        clear_background_wait "$task"
-        if ! stopped_finished_endpoint "$task"; then
-          wedge_dead_record "$w" "$STATE/.stale-since-$key" "$task" 0 "$w" "$task" \
-            "$transition"
-        fi
-      elif status_is_paused_or_captain_held "$last"; then
-        clear_background_wait "$task"
-        handle_paused_stale "$w" "$task"
-      elif [ "$transition_rc" -eq 0 ]; then
-        handle_push_transition herdr "${w%%:*}" "$transition"
-      fi
-      [ -z "$task" ] || [ ! -e "$STATE/.bgwait-$task" ] || handle_background_wait_stale "$w" "$task"
-      continue
-    fi
-    # A legacy record from a removed backend (including tmux) has no supported
-    # staleness source; crew state reports it and teardown refuses it.
+    watch_window_transition "$w" "$task"
   done < <(recorded_windows)
 
   # Heartbeat: the watcher runs a cheap fleet-scan at a regular cadence no matter

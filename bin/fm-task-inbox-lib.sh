@@ -390,6 +390,7 @@ fm_task_inbox_ring() {  # <backend> <target> <record-path> [expected-label] [ver
   cstate=$(fm_backend_composer_state "$backend" "$target" "$label" 2>/dev/null) || cstate=unknown
   case "$cstate" in
     pending)
+      [ "$backend" = herdr ] || return 1
       if ! fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label"; then
         line=$(fm_task_inbox_doorbell_line "$rec" legacy) || return 2
         fm_task_inbox_composer_holds "$backend" "$target" "$line" "$label" || return 1

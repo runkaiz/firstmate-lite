@@ -243,6 +243,7 @@ install_cmd() {
 
 manual_install_url() {
   case "$1" in
+    herdr-core) echo "https://github.com/herdrdev/herdr-core" ;;
     herdr) echo "https://herdr.dev" ;;
     *) return 1 ;;
   esac

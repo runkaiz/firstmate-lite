@@ -217,7 +217,7 @@ SEP=' · '
 emit() {  # <state> <source> [detail]
   local reason
   case "$1:$2:${TASK_BACKEND:-}" in
-    done:status-log:herdr|done:run-step:herdr)
+    done:status-log:herdr|done:run-step:herdr|done:status-log:herdr-core|done:run-step:herdr-core)
       if [ -n "$BACKEND_TARGET" ]; then
         case "$(fm_backend_agent_state "$TASK_BACKEND" "$BACKEND_TARGET")" in
           dead|missing)
@@ -1091,10 +1091,6 @@ if [ "$HAVE_RUN" = 1 ]; then
             if [ "$CI_LOG_STATE" = green ]; then
               RUN_STATE="done"
               RUN_DETAIL="checks green: PR ready for review (still monitoring for merge/close)"
-              # The run's own PR URL makes this reading actionable even when
-              # the worker never reported it and no pr= was recorded.
-              ci_pr_url=$(strip_quotes "$(nm_field pr)")
-              [ -z "$ci_pr_url" ] || RUN_DETAIL="$RUN_DETAIL: $ci_pr_url"
             fi
             ;;
           fixing)
@@ -1103,6 +1099,14 @@ if [ "$HAVE_RUN" = 1 ]; then
         esac
       fi
     fi
+  fi
+
+  if [ "$RUN_SOURCE" = full ]; then
+    case "$RUN_DETAIL" in
+      "checks green: PR ready for review"*|"checks green: PR handed off for review")
+        ci_pr_url=$(strip_quotes "$(nm_field pr)")
+        [ -z "$ci_pr_url" ] || RUN_DETAIL="$RUN_DETAIL: $ci_pr_url" ;;
+    esac
   fi
 
   if [ "$RUN_STATE" = working ] && log_reports_ci_ready; then
@@ -1118,7 +1122,11 @@ if [ "$HAVE_RUN" = 1 ]; then
       CI_LOG_STATE=not-ready
     fi
     if [ "$CI_LOG_STATE" != not-ready ]; then
-      emit_ship_status_done "run still monitoring PR"
+      ci_pr_url=$(strip_quotes "$(nm_field pr)")
+      if [ -z "$ci_pr_url" ] || ! note_pr=$(fm_dod_pr_url_from_done_note "$(status_line_note "$LOG_LINE")") ||
+        [ "$ci_pr_url" = "$note_pr" ]; then
+        emit_ship_status_done "run still monitoring PR"
+      fi
     fi
   fi
 
@@ -1177,18 +1185,19 @@ fi
 # --- fallback: no run attributed to this crew ------------------------------
 [ -n "$BACKEND_TARGET" ] || emit unknown none "no backend target recorded"
 HERDR_ACTIVITY=
-if [ "$TASK_BACKEND" = herdr ]; then
-  fm_backend_source herdr || emit unknown none "backend unreachable (Herdr adapter unavailable)"
-  HERDR_ACTIVITY=$(fm_backend_herdr_agent_state "$BACKEND_TARGET" activity)
+if fm_backend_is_known "$TASK_BACKEND"; then
+  fm_backend_source "$TASK_BACKEND" || emit unknown none "backend unreachable (Herdr adapter unavailable)"
+  HERDR_ACTIVITY=$(fm_backend_activity "$TASK_BACKEND" "$BACKEND_TARGET")
+  if [ "$TASK_BACKEND" = herdr-core ] && [ "$HERDR_ACTIVITY" = unknown ]; then HERDR_ACTIVITY=core-unreported; fi
   case "$HERDR_ACTIVITY" in
-    working) emit working pane "harness busy (herdr-native)" ;;
+    working) emit working pane "harness busy ($TASK_BACKEND-native)" ;;
     blocked)
       case "$LOG_VERB" in
         needs-decision|blocked) ;;
         *) emit blocked pane "Herdr agent is waiting for input" ;;
       esac
       ;;
-    idle)
+    idle|core-unreported)
       # Herdr can report idle during a foreground tool call. Keep only positive
       # harness lifecycle evidence of an open turn, with no rendered fallback.
       BUSY_RECORD=$(fm_busy_record_read "$STATE" "$ID") || BUSY_RECORD=

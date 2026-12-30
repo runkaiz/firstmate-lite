@@ -8,6 +8,31 @@ This record contains reusable version-scoped evidence for active runtime guarant
 The backend guides own current setup, safety boundaries, and limitations.
 Exact task chronology, branch names, temporary homes, local paths, process ids, thread ids, and delivery transcripts remain in private reports or PR evidence.
 
+## Herdr Core
+
+Verified on Linux on 2026-12-30 with `hc --version` reporting `hc 0.1.23`.
+In a disposable session with private XDG directories, `hc schema` reported OpenRPC version 0.1.23 and generation 1.
+The live hello advertised `framed`, `attach`, `events`, `status`, `shell`, `resize_notifications`, `automatic_input`, `restart_environment` and `put_chunks`.
+There was no size-control negotiation or paste-only method.
+Even schema discovery can start Core.
+Use the [backend guide](../herdr-core-backend.md) for current limits.
+
+Refresh with `bash tests/herdr-core-backend.test.sh`, `bash tests/fm-dashboard.test.sh` and the credentialed `FM_HC_LIVE=1 bash tests/herdr-core-live.test.sh`.
+The live guard spends model tokens and uses disposable Core sessions.
+The public lifecycle fixture and the real tool probes cover different guarantees.
+The fixture observed the following result.
+
+```text
+Core spawn, 43% context, interrupt, fresh relaunch and teardown verified
+```
+
+Claude Code 2.1.358 and codex-cli 0.180.0 each processed the test prompt, preserved the viewer's draft and size, acknowledged the inbox doorbell, remained live after Escape and exited by slash command.
+Codex also processed dollar-prefixed input.
+Both reported `context unknown`.
+The AGY 1.6.6 probe used `agy --no-server` and does not verify the production invocation, so Core excludes AGY.
+Escape delivery does not establish cancellation of a running tool.
+These measurements do not establish native status coverage in every harness state, crash recovery, remote Mac behavior or safety against every concurrent keystroke.
+
 ## CI-only worker waits
 
 Verified on 2026-10-29 with Bash 5.3.9, Git 2.56.0 and deterministic no-mistakes/forge fixtures.

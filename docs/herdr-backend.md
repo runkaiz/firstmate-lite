@@ -43,7 +43,8 @@ Firstmate invokes its CLI as a separate process.
 
 ### Selecting Herdr
 
-Herdr is Firstmate's only runtime backend, so nothing needs configuring to select it.
+Herdr is the default.
+[Herdr Core](herdr-core-backend.md) is a separate opt-in backend.
 Start Herdr with `herdr` and launch the primary agent in its pane to watch tasks appear beside it.
 [`configuration.md`](configuration.md#backend-selection-order) owns the full selection order, including `config/backend` and `FM_BACKEND`.
 

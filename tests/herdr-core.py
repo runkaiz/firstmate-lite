@@ -1,0 +1,252 @@
+"""Synthetic Unix socket peers for observable generation-1 contracts."""
+from contextlib import redirect_stdout
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import unittest
+from unittest.mock import Mock, call, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin/backends"))
+from herdr_core import Connection, Grid, Home, Missing, close_endpoint, events, main, observe
+
+
+def frame(kind, body, channel=1):
+    return channel.to_bytes(4, "little") + bytes([kind]) + len(body).to_bytes(4, "little") + body
+
+
+class Core(unittest.TestCase):
+    def capture(self, suffix, credits=()):
+        term = dict(cols=16, rows=3, state="live", pid=4, address="t1b",
+                    created_ms=123, screen="exact", labels={})
+        answer = dict(jsonrpc="2.0", id=1, result=dict(terminal=term, channel=1,
+                                                      resize_notifications=True))
+        a, b = socket.socketpair()
+        with a, b:
+            b.sendall(frame(0, json.dumps(answer).encode(), 0)
+                      + frame(3, bytes.fromhex("10 00 03 00")) + suffix)
+            b.shutdown(socket.SHUT_WR)
+            c = Connection(a)
+            c.framed = True
+            grid = observe(c, term)
+            a.shutdown(socket.SHUT_WR)
+            with b.makefile("rb") as wire:
+                self.assertEqual(wire.read(5), bytes.fromhex("00 00 00 00 00"))
+                size = int.from_bytes(wire.read(4), "little")
+                request = json.loads(wire.read(size))
+                for count in credits:
+                    self.assertEqual(wire.read(13), bytes.fromhex("01 00 00 00 01 04 00 00 00")
+                                     + count.to_bytes(4, "little"))
+                self.assertEqual(wire.read(), bytes.fromhex("01 00 00 00 02 00 00 00 00"))
+            self.assertEqual(request["method"], "terminal.attach")
+            self.assertEqual(request["params"], dict(terminal="t1b", cols=16, rows=3,
+                             observe=True, history=0, resize_notifications=True))
+            return grid
+
+    def test_paint(self):
+        data = ("\x18\033[!p\033[?1049h\033[2mdim\033[0m\033[38;5;8mpal"
+                "\033[0m\033[38;2;75;75;75mgrey\033[0m界123456\033[2;3H\033(B\033[?9001l").encode()
+        i = data.index("界".encode()) + 1
+        g = self.capture(frame(0, data[:i]) + frame(0, data[i:]) + frame(2, b""),
+                         (i, len(data) - i))
+        self.assertTrue(g.alt)
+        self.assertEqual((g.x, g.y), (2, 1))
+        self.assertEqual(g.render(False), "dimpalgrey界1234\n56\n")
+        for style in ("2", "38;5;8", "38;2;75;75;75"):
+            self.assertIn("\033[" + style + "m", g.render(True))
+
+    def test_painted_spaces(self):
+        grid = Grid(16, 1).paint(b"\x18\033[!p/exit  \033[?9001l")
+        self.assertEqual(grid.render(True), "/exit  ")
+
+    def test_refusals(self):
+        for bad in (frame(0, b"partial")[:-1], frame(2, b"{}"), frame(3, b""),
+                    frame(0, b"", 5), bytes.fromhex("01 00 00 00 00 00 00 00 02"),
+                    frame(0, b"\x18\033[!p\033[?9001l") + frame(3, b"")):
+            with self.assertRaises(ValueError):
+                self.capture(bad)
+        with self.assertRaises(ValueError):
+            Grid(80, 24).paint(b"\033[2mhalf")
+
+    def bound_task(self):
+        h = Home(os.environ["FM_HOME"])
+        t = "hc:default:t1b"
+        path = h.state / "item.meta"
+        path.write_text(f"""backend=herdr-core
+hc_session=default
+hc_address=t1b
+window={t}
+hc_pid=4
+hc_start=123
+hc_home={h.home}
+hc_socket={h.socket}
+hc_created_ms=234
+hc_token={'a'*32}
+hc_core=one
+worktree=/repo
+project=repo
+endpoint_task_id=item
+spawn_gen=s333.1
+harness=codex
+""")
+        binding = {"fm.home": hashlib.sha256(os.fsencode(h.home)).digest()[:12].hex(),
+                   "fm.task": "93ff67a15a1261b5923d8a64", "fm.token": "a" * 32}
+        terminal = dict(address="t1b", created_ms=234, pid=4, cwd="/repo", screen="exact",
+                        labels=binding, keep=False, state="live", turn=7, status={"state": "idle"})
+        return h, t, path, terminal
+
+    def test_blocked_record_overrides_root(self):
+        h, window, _, terminal = self.bound_task()
+        idle = dict(terminal, cols=16, rows=3)
+        blocked = dict(idle, records={"agent": {"state": "blocked"}})
+        peer = Mock(info={"core": {"id": "one"}})
+        peer.call.return_value = {"seq": 1, "terminals": [blocked]}
+        peer.read.side_effect = TimeoutError
+        with redirect_stdout(io.StringIO()) as out:
+            events(h, peer, 1, [window])
+        self.assertEqual(out.getvalue().strip(), window)
+
+        grid = Grid(16, 3).paint("\x18\033[!p› \033[?9001l".encode())
+        with patch.object(Home, "connect", return_value=peer), patch("herdr_core.process", return_value=4), \
+                patch("herdr_core.observe", return_value=grid):
+            for observation, expected in ((idle, "unknown"), (blocked, "blocked"),
+                                          (dict(blocked, status={"state": "working"}), "blocked")):
+                peer.call.return_value = observation
+                with redirect_stdout(io.StringIO()) as out:
+                    main("activity", h.home, window, "fm-item")
+                self.assertEqual(out.getvalue().strip(), expected)
+            for op in ("composer", "send"):
+                for reads in ((idle, blocked), (blocked, idle)):
+                    with self.subTest(op=op, reads=reads), patch("sys.stdin", io.StringIO("hello")):
+                        peer.call.reset_mock()
+                        peer.call.side_effect = [*reads, {"turn": 8}]
+                        with self.assertRaises(ValueError):
+                            main(op, h.home, window, "fm-item")
+                        self.assertNotIn("terminal.send", [c.args[0] for c in peer.call.call_args_list])
+            peer.call.side_effect = [idle, idle, idle, idle, {"turn": 8}]
+            with redirect_stdout(io.StringIO()) as out, patch("sys.stdin", io.StringIO("hello")):
+                main("composer", h.home, window, "fm-item")
+                main("send", h.home, window, "fm-item")
+            self.assertIn("codex\tidle\t7\n", out.getvalue())
+            peer.call.assert_called_with("terminal.send", terminal="t1b", text="hello", wait=False)
+
+    def test_key_delivery(self):
+        h, window, _, idle = self.bound_task()
+        blocked = dict(idle, status={"state": "blocked"})
+        get = call("terminal.get", terminal="t1b")
+        enter = call("terminal.keys", terminal="t1b", keys=["enter"])
+        peer = Mock(info={"core": {"id": "one"}})
+        with patch.object(Home, "connect", return_value=peer), patch("herdr_core.process", return_value=4):
+            for changed in (blocked, dict(idle, turn=8), dict(idle, status={"state": "working"}),
+                            dict(idle, records={"agent": {"state": "blocked"}})):
+                for reads in ((idle, changed), (changed, idle)):
+                    with self.subTest(reads=reads):
+                        peer.call.reset_mock()
+                        peer.call.side_effect = [*reads, {}]
+                        with self.assertRaises(ValueError):
+                            main("keys", h.home, window, "fm-item", "enter", "7")
+                        self.assertEqual(peer.call.call_args_list, [get, get])
+            for terminal, args in ((idle, ("enter", "7")), (blocked, ("enter",)),
+                                   (dict(idle, records={"agent": {"state": "blocked"}}), ("enter",))):
+                peer.call.reset_mock()
+                peer.call.side_effect = [terminal, terminal, {}]
+                main("keys", h.home, window, "fm-item", *args)
+                self.assertEqual(peer.call.call_args_list, [get, get, enter])
+            peer.call.reset_mock()
+            peer.call.side_effect = [idle, idle, {}]
+            with self.assertRaises(ValueError):
+                main("keys", h.home, window, "fm-item", "ctrl+u")
+            self.assertNotIn("terminal.keys", [c.args[0] for c in peer.call.call_args_list])
+
+    def test_unconsumed_release(self):
+        h, window, path, terminal = self.bound_task()
+        path.write_text(path.read_text().replace("hc_pid=4", "hc_pid=999999999"))
+        finished = dict(terminal, pid=999999999, state="finished", reason="exited", finished_ms=456)
+        removed = {"removed": "t1b"}
+        release = h.state / (".hc-launch-" + "a" * 32)
+        other = h.state / (".hc-launch-" + "b" * 32)
+        other.touch(mode=0o600)
+        peer = Mock(info={"core": {"id": "one"}})
+        with patch.object(Home, "connect", return_value=peer):
+            release.touch(mode=0o600)
+            peer.call.side_effect = [finished, removed, finished]
+            with self.assertRaises(ValueError):
+                main("remove", h.home, window, "fm-item")
+            self.assertTrue(release.exists())
+            for replies in ([finished, removed, Missing()], [Missing()]):
+                release.touch(mode=0o600)
+                peer.call.side_effect = replies
+                main("remove", h.home, window, "fm-item")
+                self.assertFalse(release.exists())
+                self.assertTrue(other.exists())
+            peer.call.side_effect = [Missing()]
+            main("remove", h.home, window, "fm-item")
+            self.assertTrue(other.exists())
+
+    def test_bindings(self):
+        h, t, path, terminal = self.bound_task()
+        original = path.read_text()
+        for harness in ("agy", "pi", "omp"):
+            path.write_text(original.replace("harness=codex", "harness=" + harness))
+            with self.assertRaises(ValueError):
+                h.meta(t, "fm-item")
+        path.write_text(original.replace("harness=codex", "harness=claude"))
+        self.assertEqual(h.meta(t)["harness"], "claude")
+        path.write_text(original)
+        m = h.meta(t, "fm-item")
+        class Stream:
+            info = {"core": {"id": "one"}}
+            def call(self, method, **kwargs):
+                assert method == "events.subscribe" and "fm.home" in kwargs["labels"]
+                return {"seq": 4, "terminals": []}
+
+            def timeout(self):
+                pass
+
+            def read(self):
+                return json.dumps(next(self.edges))
+
+        stream = Stream()
+        for edge, expected in (
+            ({"method": "event", "params": {"seq": 5, "terminal": "t1b"}}, t),
+            ({"method": "event", "params": {"seq": 8, "terminal": "t1b"}}, ""),
+            ({"method": "missed", "params": {"seq": 9}}, ""),
+        ):
+            stream.edges = iter([edge])
+            out = io.StringIO()
+            with redirect_stdout(out):
+                events(h, stream, 1, [t])
+            self.assertEqual(out.getvalue().strip(), expected)
+
+        peer = Mock(info={"core": {"id": "one"}})
+        peer.call.return_value = terminal
+        self.assertEqual(h.get(peer, m)["state"], "live")
+        peer.call.assert_called_once_with("terminal.get", terminal="t1b")
+        with self.assertRaises(ValueError):
+            close_endpoint(h, peer, m)
+        self.assertEqual(peer.call.call_args_list, [call("terminal.get", terminal="t1b")] * 2)
+        for label, foreign_value in (("fm.token", "b" * 32), ("fm.home", "b" * 24),
+                                     ("fm.task", "21174f42195ce373d25030e2")):
+            with self.subTest(label=label), self.assertRaises(ValueError):
+                peer.call.return_value = dict(terminal, labels={**terminal["labels"], label: foreign_value})
+                h.get(peer, m)
+        for foreign in ("hc:default:remote/t1b", "hc:other:t1b"):
+            with self.assertRaises(ValueError):
+                h.meta(foreign)
+        with self.assertRaises(ValueError):
+            h.meta(t, "fm-other")
+        twin = h.state / "other.meta"
+        twin.write_text(path.read_text())
+        with self.assertRaises(ValueError):
+            h.meta(t)
+        twin.unlink()
+        path.write_text(path.read_text().replace("hc_home=", "hc_home=/other"))
+        with self.assertRaises(ValueError):
+            h.meta(t)
+
+
+if __name__ == "__main__":
+    unittest.main()

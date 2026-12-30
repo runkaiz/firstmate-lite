@@ -491,10 +491,10 @@ fm_busy_classify() {  # <backend> <target> <harness> <id> <state-dir> [tail40]
   # for BUSY (streaming means a turn is running); native idle is narrower
   # than turn state (a long foreground tool call reads idle) and stays
   # unknown here.
-  if [ "$backend" = herdr ] && command -v fm_backend_busy_state >/dev/null 2>&1; then
+  if { [ "$backend" = herdr ] || [ "$backend" = herdr-core ]; } && command -v fm_backend_busy_state >/dev/null 2>&1; then
     native=$(fm_backend_busy_state "$backend" "$target" 2>/dev/null || true)
     if [ "$native" = busy ]; then
-      printf 'busy herdr-native'
+      printf 'busy %s-native' "$backend"
       return 0
     fi
   fi
@@ -534,6 +534,12 @@ fm_busy_classify_live() {  # <backend> <target> <harness> <id> <state-dir> [expe
     return 0
   fi
   if ! fm_backend_target_exists "$backend" "$target" "$label" 2>/dev/null; then
+    if [ "$backend" = herdr-core ]; then
+      case "$(fm_backend_agent_state "$backend" "$target")" in
+        dead|missing) ;;
+        *) printf 'unknown capture-failed'; return 0 ;;
+      esac
+    fi
     printf 'dead endpoint-gone'
     return 0
   fi

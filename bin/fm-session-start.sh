@@ -554,6 +554,13 @@ fm_session_start_endpoint_read() {  # <backend> <target> [expected-label]
   # shellcheck disable=SC2016  # Positional parameters expand inside the child bash, not here.
   fm_run_timed "$ENDPOINT_TIMEOUT" bash -c '
     . "$1"
+    if [ "$2" = herdr-core ]; then
+      case "$(fm_backend_agent_state "$2" "$3")" in
+        alive) exit 0 ;;
+        dead|missing) exit 1 ;;
+        *) exit 2 ;;
+      esac
+    fi
     fm_backend_target_exists "$2" "$3" "$4"
   ' _ "$SCRIPT_DIR/fm-backend.sh" "$backend" "$target" "$label"
 }
@@ -809,6 +816,10 @@ section "FLEET STATE"
 print_backlog_compact "$DATA/backlog.md" "data/backlog.md"
 
 subsection "Work under way (state/*.meta)"
+for intent in "$STATE"/*.hc-intent; do
+  [ -e "$intent" ] || [ -L "$intent" ] || continue
+  printf 'Unconfirmed Core launch: %s (inspect before recovery)\n' "$(basename "$intent" .hc-intent)"
+done
 META_FOUND=0
 for meta in "$STATE"/*.meta; do
   [ -f "$meta" ] || continue
@@ -828,6 +839,8 @@ for meta in "$STATE"/*.meta; do
     # is the probe's own verdict that the endpoint is gone.
     if [ "$endpoint_rc" -eq 0 ]; then
       printf 'endpoint: alive (backend=%s window=%s)\n' "$backend" "$window"
+    elif [ "$backend" = herdr-core ] && [ "$endpoint_rc" -eq 2 ]; then
+      printf 'endpoint: unknown (backend=%s window=%s)\n' "$backend" "$window"
     elif [ "$endpoint_rc" -eq 124 ] || [ "$endpoint_rc" -ge 128 ]; then
       printf 'endpoint: error (backend=%s window=%s - the endpoint read died or hit its %ss bound; the digest continued past it)\n' \
         "$backend" "$window" "$ENDPOINT_TIMEOUT"

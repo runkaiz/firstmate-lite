@@ -25,7 +25,7 @@ This repository *is* the first mate: a set of instructions, skills, and small sc
 
 ### 1. Gather the crew's gear
 
-On a Linux machine you need:
+For the default setup on Linux you need:
 
 - A supported coding agent, logged in to its own account; the walkthrough below uses Claude Code.
 - The [command-line tools for your workflow](docs/configuration.md#toolchain), including the core tools and built-in backlog prerequisites.
@@ -127,7 +127,8 @@ If something breaks, tell the first mate what you saw - diagnosing its own setup
 
 - [docs/configuration.md](docs/configuration.md) - every setting, file, and supported agent.
 - [docs/architecture.md](docs/architecture.md) - how the crew, supervision, and isolated copies fit together.
-- [docs/herdr-backend.md](docs/herdr-backend.md) - watching and steering workers in Herdr, the terminal backend.
+- [docs/herdr-backend.md](docs/herdr-backend.md) - watching and steering workers in Herdr, the default terminal backend.
+- [Herdr Core](docs/herdr-core-backend.md) - headless Linux workers and a read-only dashboard feed for external viewers.
 - [docs/scripts.md](docs/scripts.md) - the `bin/` toolbelt.
 - [AGENTS.md](AGENTS.md) - the first mate's full job description.
 - [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/documentation-audiences.md](docs/documentation-audiences.md) - how to contribute and where docs belong.

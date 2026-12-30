@@ -1484,6 +1484,20 @@ _fm_composer_select_cursorless() {
   [ -n "$FM_COMPOSER_SELECTED_KIND" ]
 }
 
+fm_composer_matches_command() {
+  local screen=$1 text=$2 plain raw row glyph
+  plain=$(printf '%s\n' "$screen" | fm_composer_strip_ansi) || return 1
+  _fm_composer_scan_screen "$plain"
+  _fm_composer_select_cursorless "$plain" || return 1
+  [ "$FM_COMPOSER_SELECTED_AMBIG" = 0 ] &&
+    [ "$FM_COMPOSER_SELECTED_FIRST" = "$FM_COMPOSER_SELECTED_LAST" ] || return 1
+  raw=$(_fm_composer_screen_row "$FM_COMPOSER_SELECTED_FIRST" "$screen") || return 1
+  row=$(_fm_composer_screen_row "$FM_COMPOSER_SELECTED_FIRST" "$plain") || return 1
+  [ "$(printf '%s\n' "$raw" | fm_composer_strip_ghost)" = "$row" ] || return 1
+  fm_composer_leading_agent_glyph_var glyph "$row" || return 1
+  [ "${row#*"$glyph"}" = " $text" ]
+}
+
 fm_composer_extract_selected_content() {  # <caps> <screen>
   local caps=$1 screen=$2 styled=0 kv plain row raw content glyph joined='' prompt_row=-1
   local placeholder_position=0 prompt_is_shell=0 plain_content

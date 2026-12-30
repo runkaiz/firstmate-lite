@@ -4,14 +4,14 @@
 #
 # Design: data/fm-backend-design-d7/report.md ("Backend Interface") and
 # data/fm-backend-design-d7/herdr-addendum.md ("Events as the core
-# abstraction"). Herdr is the single verified, spawn-capable session provider:
+# abstraction"). Herdr is the default session provider:
 # bin/backends/herdr.sh (docs/herdr-backend.md). fm_backend_name owns the
 # selection precedence. The tmux, zellij, cmux, and orca backends were removed;
 # fm_backend_validate names them so a home still configured for one gets a
 # plain switch-to-herdr message instead of an unknown-name error.
 #
 # Legacy-record contract: every task this code spawns carries an explicit
-# `backend=herdr` line. A meta with no `backend=` line predates Herdr-only
+# `backend=` line. A meta with no `backend=` line predates Herdr-only
 # Firstmate and was written for a tmux task, so fm_backend_of_meta reports it as
 # `tmux` and every consumer refuses it loudly through the removed-backend
 # message instead of guessing a Herdr endpoint from it.
@@ -37,8 +37,8 @@ FM_BACKEND_CONFIG_DIR="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 # section 4's harness-verification discipline. herdr has its own required CI
 # lane, with current coverage in docs/herdr-backend.md and
 # docs/verification/runtime-backends.md.
-FM_BACKEND_KNOWN="herdr"
-FM_BACKEND_SPAWN="herdr"
+FM_BACKEND_KNOWN="herdr herdr-core"
+FM_BACKEND_SPAWN="herdr herdr-core"
 # Backends Firstmate-lite once shipped and removed. fm_backend_validate and the
 # endpoint validator read this list, to turn a stale selection or a legacy task
 # record into a plain switch message.
@@ -133,6 +133,7 @@ fm_backend_validate_spawn() {  # <name>
 # 1 and prints nothing for an unknown backend.
 fm_backend_required_tools() {  # <backend>
   case "$1" in
+    herdr-core) printf '%s' 'herdr-core jq python3' ;;
     herdr)  printf '%s' 'herdr jq' ;;
     *) return 1 ;;
   esac
@@ -296,6 +297,13 @@ fm_backend_validate_task_endpoint() {  # <meta-file> <task-id>
   fi
 
   case "$backend" in
+    herdr-core)
+      if [ "$binding" != "$id" ] || ! fm_backend_source herdr-core ||
+        ! fm_hc validate "$window" "fm-$id"; then
+          echo "REFUSED: invalid or unbound Core endpoint for $id" >&2
+          return 1
+      fi
+      ;;
     herdr)
       [ "$binding" = "$id" ] || {
         echo "REFUSED: legacy Herdr endpoint metadata for task $id lacks an exact task binding; preserving task state." >&2
@@ -398,7 +406,7 @@ fm_backend_source() {  # <name>
   # The sibling list rides in the positional parameters: zsh does not
   # word-split an unquoted expansion, so a space-separated string is one path.
   case "$name" in
-    herdr)
+    herdr-core|herdr)
       set -- fm-composer-lib.sh fm-transition-lib.sh fm-agent-process-lib.sh fm-session-lock-lib.sh
       ;;
     *)
@@ -411,6 +419,14 @@ fm_backend_source() {  # <name>
     fm_backend_source_readable "$sibling" || return 1
   done
   case "$name" in
+    herdr-core)
+      fm_backend_source_readable "$FM_BACKEND_LIB_DIR/backends/herdr_core.py" || return 1
+      if [ -z "${_FM_BACKEND_HC_SOURCED:-}" ]; then
+        # shellcheck source=/dev/null
+        . "$adapter" || return 1
+        _FM_BACKEND_HC_SOURCED=1
+      fi
+      ;;
     herdr)
       if [ -z "${_FM_BACKEND_HERDR_SOURCED:-}" ]; then
         # shellcheck source=/dev/null
@@ -421,21 +437,16 @@ fm_backend_source() {  # <name>
   esac
 }
 
-# fm_backend_resolve_selector: resolve a raw fm-send.sh/fm-peek.sh style
-# selector to a live session-provider target. Four forms, in order:
-#   target with ":"   used as-is (the escape hatch for a window/pane outside
-#                      this firstmate home) - backend-independent, a literal string.
-#   exact task id      routed through <state-dir>/<id>.meta's `window=` -
-#                      backend-independent, a stored value, NOT re-verified
-#                      against a live backend inventory.
-#   "fm-<id>"          legacy task window label fallback routed through
-#                      <state-dir>/<id>.meta when no exact
-#                      <state-dir>/fm-<id>.meta exists.
-#   anything else      first matched against recorded `window=` metadata,
-#                      then treated as an ad hoc bare tab label and resolved by searching the running Herdr sessions.
+# docs/configuration.md "Task selectors" owns resolution order.
+# An explicit Core address must pass the same local binding check as a
+# task selector. Only legacy Herdr allows endpoints outside this home.
 fm_backend_resolve_selector() {  # <raw-target> <state-dir>
   local raw=$1 state=$2 meta window
   case "$raw" in
+    hc:*:t*)
+      fm_backend_source herdr-core && fm_hc validate "$raw" || return 1
+      printf '%s' "$raw"
+      return 0 ;;
     *:*)
       printf '%s' "$raw"
       return 0
@@ -445,6 +456,9 @@ fm_backend_resolve_selector() {  # <raw-target> <state-dir>
   if [ -n "$meta" ]; then
     window=$(fm_backend_target_of_meta "$meta")
     [ -n "$window" ] || { echo "error: no backend target recorded in $meta" >&2; return 1; }
+    if [ "$(fm_backend_of_meta "$meta")" = herdr-core ]; then
+      fm_backend_source herdr-core && fm_hc validate "$window" "$(fm_backend_expected_label_of_selector "$raw" "$state")" || return 1
+    fi
     printf '%s' "$window"
     return 0
   fi
@@ -480,6 +494,7 @@ fm_backend_capture() {  # <backend> <target> <lines> [expected-label]
   shift
   fm_backend_source "$backend" || return 1
   case "$backend" in
+    herdr-core) fm_hc_capture "$@" ;;
     herdr) fm_backend_herdr_capture "$@" ;;
     *) echo "error: no capture implementation for backend '$backend'" >&2; return 1 ;;
   esac
@@ -488,7 +503,7 @@ fm_backend_capture() {  # <backend> <target> <lines> [expected-label]
 # FM_BACKEND_VISIBLE_CAPTURE: backends with a verified viewport-only read, each
 # implementing fm_backend_<name>_visible_capture. This one list answers both the
 # capability question and the dispatch, so they cannot disagree.
-FM_BACKEND_VISIBLE_CAPTURE="herdr"
+FM_BACKEND_VISIBLE_CAPTURE="herdr herdr-core"
 
 # fm_backend_visible_capture_supported: whether <backend> can read the visible
 # viewport WITHOUT scrollback. Callers that must not mistake a scrolled-away
@@ -518,6 +533,7 @@ fm_backend_send_key() {  # <backend> <target> <key> [expected-label] [before-key
   shift
   fm_backend_source "$backend" || return 1
   case "$backend" in
+    herdr-core) fm_hc_key "$@" ;;
     herdr) fm_backend_herdr_send_key "$1" "$2" "${@:4}" ;;
     *) echo "error: no send-key implementation for backend '$backend'" >&2; return 1 ;;
   esac
@@ -556,6 +572,7 @@ fm_backend_send_text_submit() {  # <backend> <target> <text> <retries> <enter-sl
     return 1
   fi
   case "$backend" in
+    herdr-core) fm_hc_submit "$@" || rc=$? ;;
     herdr) fm_backend_herdr_send_text_submit "$@" || rc=$? ;;
     *) echo "error: no send-text implementation for backend '$backend'" >&2; rc=1 ;;
   esac
@@ -584,6 +601,14 @@ fm_backend_kill() {  # <backend> <target>
   esac
 }
 
+fm_backend_activity() {  # <backend> <target>
+  fm_backend_source "$1" || return 1
+  case "$1" in
+    herdr) fm_backend_herdr_agent_state "$2" activity ;;
+    herdr-core) fm_hc activity "$2" "" || printf unreadable ;;
+  esac
+}
+
 # fm_backend_busy_state: busy/idle/unknown for delivery guards.
 # A backend without a native busy primitive reports unknown.
 fm_backend_busy_state() {  # <backend> <target>
@@ -591,9 +616,28 @@ fm_backend_busy_state() {  # <backend> <target>
   shift
   fm_backend_source "$backend" || { printf 'unknown'; return 0; }
   case "$backend" in
+    herdr-core) if [ "$(fm_hc activity "$1" "")" = working ]; then printf busy; else printf unknown; fi ;;
     herdr) fm_backend_herdr_busy_state "$@" ;;
     *) printf 'unknown' ;;
   esac
+}
+
+fm_backend_background_evidence() {
+  local backend=$1 pid=$2 target=$3 harness=$4 started=$5 ended=$6 prior=$7 now count tail margin=2
+  if [ "$prior" -ge 0 ] \
+    && tail=$(fm_backend_visible_capture "$backend" "$target" 2>/dev/null) \
+    && count=$(printf '%s\n' "$tail" | fm_harness_background_footer_count "$harness") \
+    && [ "$count" -gt "$prior" ]; then
+    printf 'footer'
+    return 0
+  fi
+  now=$(date +%s)
+  if count=$(fm_agent_process_detached_jobs "$pid" "$((now - ended / 1000000 + margin))" "$((now - (started + 999999) / 1000000 - 1))") \
+    && [ "$count" -gt 0 ]; then
+    printf 'process-group'
+    return 0
+  fi
+  return 1
 }
 
 # fm_backend_background_wait: print process-group or footer for evidence of
@@ -605,6 +649,10 @@ fm_backend_background_wait() {  # <backend> <target> <harness> <started-us> <end
   shift
   fm_backend_source "$backend" || return 1
   case "$backend" in
+    herdr-core)
+      local pid
+      pid=$(fm_hc pid "$1" "") || return 1
+      fm_backend_background_evidence "$backend" "$pid" "$@" ;;
     herdr) fm_backend_herdr_background_wait "$@" ;;
     *) return 1 ;;
   esac
@@ -625,24 +673,28 @@ fm_backend_composer_state() {  # <backend> <target> [expected-label] -> empty|pe
   shift
   fm_backend_source "$backend" || { printf 'unknown'; return 0; }
   case "$backend" in
+    herdr-core) fm_hc_composer "$@" ;;
     herdr) fm_backend_herdr_composer_state "$@" ;;
     *) printf 'unknown' ;;
   esac
 }
 
-# fm_backend_target_exists: cheap, READ-ONLY existence check - does the
+# fm_backend_target_exists: READ-ONLY existence check - does the
 # recorded TARGET endpoint still exist on BACKEND? Never starts a server or
 # session: for herdr this deliberately queries the pane directly instead of
 # going through fm_backend_herdr_target_ready (which auto-starts the herdr
 # server as a side effect via fm_backend_herdr_server_ensure - fine for an
 # operation that is about to use the pane, wrong for a passive liveness
 # probe). An unqueryable herdr pane (server down, pane closed) simply fails, which IS "does not exist" for this purpose.
+# Core requires a live terminal and verified foreground harness. Failure
+# here never authorizes recovery or cleanup.
 # Mirrors fm-crew-state.sh's pane_readable check; exists here as one shared
 # primitive so callers that only need a fast alive/dead read (recovery
 # digests, the session-start fleet digest) do not re-derive it inline.
 fm_backend_target_exists() {  # <backend> <target>
   local backend=$1 target=$2 session pane
   case "$backend" in
+    herdr-core) fm_backend_source herdr-core && fm_hc exists "$target" "${3:-}" ;;
     herdr)
       fm_backend_source herdr || return 1
       session=${target%%:*}
@@ -673,7 +725,8 @@ fm_backend_target_exists() {  # <backend> <target>
 #   ambiguous  - the endpoint exists but its process cannot be attributed.
 #   unreadable - a target or inventory read failed or contradicted itself.
 #   unverified - this backend has no recovery classifier.
-# Only `dead` and `missing` license recovery. Every `alive` is proven at
+# Only `dead` and `missing` license recovery. Core requires the recorded
+# launcher PID to be absent for either verdict. Every `alive` is proven at
 # process level through the shared classifier in bin/fm-agent-process-lib.sh,
 # never from a registration or a rendered title alone. The Herdr adapter reuses
 # its strict husk classifier -
@@ -685,6 +738,7 @@ fm_backend_agent_state() {  # <backend> <target>
   local backend=$1 target=$2
   fm_backend_source "$backend" || { printf 'unverified'; return 0; }
   case "$backend" in
+    herdr-core) fm_hc state "$target" "" || printf unreadable ;;
     herdr) fm_backend_herdr_agent_state "$target" ;;
     *) printf 'unverified' ;;
   esac
@@ -708,7 +762,7 @@ fm_backend_agent_alive() {  # <backend> <target>
 # and for those backends replaces its blind `sleep POLL` with a bounded wait on
 # fm_backend_wait_transition. Every push-capable backend reuses the shared
 # normalized-transition shape and policy table (bin/fm-transition-lib.sh); today
-# only herdr implements the surface (docs/herdr-backend.md "Native
+# the legacy Herdr implementation is in docs/herdr-backend.md ("Native
 # pane.agent_status_changed push escalation"). A backend with no native push
 # reports has-push false and returns 2 from the dispatchers below, so the
 # watcher falls back to its poll loop - the permanent fail-closed backstop.
@@ -716,7 +770,7 @@ fm_backend_agent_alive() {  # <backend> <target>
 # fm_backend_has_push: 0 if <backend> exposes a native transition push stream.
 fm_backend_has_push() {  # <backend>
   case "$1" in
-    herdr) return 0 ;;
+    herdr|herdr-core) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -731,6 +785,7 @@ fm_backend_events_capable() {  # <backend> <session>
   fm_backend_has_push "$backend" || return 1
   fm_backend_source "$backend" || return 1
   case "$backend" in
+    herdr-core) command -v python3 >/dev/null ;;
     herdr) fm_backend_herdr_events_capable "$@" ;;
     *) return 1 ;;
   esac
@@ -748,6 +803,14 @@ fm_backend_wait_transition() {  # <backend> <session> <timeout_secs> <state_dir>
   fm_backend_has_push "$backend" || return 2
   fm_backend_source "$backend" || return 2
   case "$backend" in
+    herdr-core)
+      local changed rc=0
+      changed=$(fm_hc events "$2" "${@:4}") || return 2
+      # Events shorten the poll. A fresh, bound level authorizes a wake.
+      [ -n "$changed" ] || return 1
+      fm_hc_transition "$3" "$changed" || rc=$?
+      [ "$rc" -ne 3 ] || return 1
+      return "$rc" ;;
     herdr) fm_backend_herdr_wait_transition "$@" ;;
     *) return 2 ;;
   esac
@@ -759,17 +822,42 @@ fm_backend_commit_transition() {  # <backend> <state_dir> <session> <record>
   fm_backend_has_push "$backend" || return 1
   fm_backend_source "$backend" || return 1
   case "$backend" in
+    herdr-core)
+      local marker
+      marker="$1/.hc-blocked-$(window_key "$2:$(fm_transition_pane_id "$3")")"
+      fm_transition_workspace_id "$3" > "$marker" ;;
     herdr) fm_backend_herdr_commit_transition "$@" ;;
     *) return 1 ;;
   esac
 }
 
-fm_backend_clear_transition() {  # <backend> <state_dir> <window>
+fm_backend_clear_transition() {  # <backend> <state_dir> <window> [Core meta]
   local backend=$1
   shift
   fm_backend_has_push "$backend" || return 0
   fm_backend_source "$backend" || return 1
   case "$backend" in
+    herdr-core)
+      local key blocked dead gen busy meta=${3:-}
+      [ ! -L "$meta" ] && [ "$(fm_meta_get "$meta" window)" = "$2" ] || return 1
+      gen=$(fm_meta_get "$meta" spawn_gen)
+      [ -n "$gen" ] || return 1
+      key=$(window_key "$2")
+      blocked="$1/.hc-blocked-$key"
+      dead="$1/.dead-reported-$key"
+      if [ ! -L "$blocked" ] && [ -f "$blocked" ] && [ "$(cat "$blocked")" = "$gen" ]; then
+        rm -f -- "$blocked" || return 1
+      fi
+      rm -f -- "$1/.paused-$key" "$1/.paused-resurfaced-$key" || return 1
+      if [ -e "$dead" ] || [ -L "$dead" ]; then
+        [ ! -L "$dead" ] && [ -f "$dead" ] || return 1
+        busy=$(fm_meta_get "$meta" busy_gen)
+        case "$(cat "$dead")" in
+          "dead $2"|"missing $2"|"dead ${busy:-$2}"|"missing ${busy:-$2}") ;;
+          *) return 1 ;;
+        esac
+      fi
+      rm -f -- "$dead" "$1/.stale-since-$key" ;;
     herdr) fm_backend_herdr_clear_transition "$@" ;;
     *) return 0 ;;
   esac

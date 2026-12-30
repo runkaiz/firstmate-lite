@@ -1138,6 +1138,19 @@ def main():
             if name not in ("command", "items", "file", "backend")
         ), "startup-groups accepts only queue selection options")
     source = Store(options.file, options.backend)
+    if os.environ.get("FM_QUEUE_OBSERVE") == "1":
+        # A dashboard must never open a writable lock or replay a journal.
+        # Refuse a concurrent publication instead of joining a transaction.
+        require(options.command in ("list", "snapshot"), "read-only queue observation")
+        def revision():
+            require(not journal_read(source.journal), "pending queue recovery")
+            return [(p.stat().st_ino, p.stat().st_mtime_ns) if p.exists() else None
+                    for p in (source.path, source.archive, source.notes)]
+        before = revision()
+        source.load()
+        require(before == revision(), "queue changed during observation")
+        execute(options, [source])
+        return
     paths = [source.path]
     if options.command == "mv" and options.to:
         target = canonical(options.to)

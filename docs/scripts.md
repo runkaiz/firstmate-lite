@@ -15,6 +15,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-startup-network.sh`  | Run session start's network checks and inactive-outcome scan off its blocking path, retaining reports and durable findings |
 | `fm-fleet-sync.sh`       | Refresh project clones with safe fast-forwards, self-heals, `STUCK:` reports, branch pruning, and bounded recovery from an orphaned `.git/packed-refs.lock` |
 | `fm-fleet-snapshot.sh`   | Print structured fleet snapshot JSON (schema `fm-fleet-snapshot.v1`) |
+| `fm-dashboard.sh` | Project the [read-only dashboard feed](herdr-core-backend.md#read-only-dashboard) across allowed homes |
 | `fm-fleet-ledger.sh`     | Append the opt-in fleet activity ledger's records ([contract](fleet-ledger.md))      |
 | `fm-fleet-view.sh`       | Show worker context, rotation flags and missing worktrees in compact Markdown with paths, watch commands and done history under `--verbose` |
 | `fm-bearings-snapshot.sh` | Project the bounded fleet snapshot to compact TOON; `--include-prs` adds live GitHub enrichment |
@@ -49,7 +50,8 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-git-strip-ai-trailers.sh` | Strip known AI commit trailers at commit-msg time and install that hook for a fleet launch |
 | `fm-backend.sh`          | Runtime-backend selection, meta helpers, selector resolution, and operation dispatch |
 | `fm-composer-lib.sh`     | Single fleet-wide owner of composer shapes, capability-aware screen classification, and verdicts |
-| `fm-agent-process-lib.sh` | Backend-neutral harness-process name classifier used by the herdr adapter |
+| `fm-agent-process-lib.sh` | Backend-neutral harness-process name classifier used by both runtime adapters |
+| `backends/herdr-core.sh` | Adapt [headless Core workers](herdr-core-backend.md) through `backends/herdr_core.py` |
 | `backends/herdr.sh`      | Herdr session-provider adapter, the default backend, with its own required CI lane   |
 | `fm-project-mode.sh`     | Resolve delivery posture, forge binding, ship-branch prefix, and retained history from `data/projects.md`, or check a clone's origin for CI workflows |
 | `fm-merge-local.sh`      | Fast-forward a `local-only` project's local default branch after approval            |

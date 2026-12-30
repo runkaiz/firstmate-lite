@@ -59,8 +59,10 @@
 #     fm-classify-lib.sh's authoritative status_open_decisions fold and reconciled
 #     against current_state; hints.pending_decision and hints.blocked_event are
 #     booleans derived from that set.
-#     endpoint.exists is the cheap local backend endpoint-presence read.
-#     endpoint.agent_alive is not probed: it reads "not_checked", or "unknown"
+#     pr.review_ready requires a completed ship with a recorded GitHub PR
+#     matching the done note or a review-ready run step for that PR.
+#     endpoint.exists uses fm_backend_target_exists (bin/fm-backend.sh).
+#     endpoint.agent_alive has no separate probe: it reads "not_checked", or "unknown"
 #     when the task generation changed during the snapshot.
 #     context is {used_percent,threshold_percent,rotate}: the worker's context
 #     use from bin/fm-context-use.sh, null when unknown, its rotation threshold
@@ -139,9 +141,9 @@ esac
 # shellcheck source=bin/fm-backend.sh
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/fm-backend.sh"
-# shellcheck source=bin/fm-classify-lib.sh
+# shellcheck source=bin/fm-dod-lib.sh
 # shellcheck disable=SC1091
-. "$SCRIPT_DIR/fm-classify-lib.sh"
+. "$SCRIPT_DIR/fm-dod-lib.sh"
 # shellcheck source=bin/fm-timeout-lib.sh
 # shellcheck disable=SC1091
 . "$SCRIPT_DIR/fm-timeout-lib.sh"  # fm_run_timed: the shared hard bound
@@ -271,6 +273,7 @@ first_pr_url_in_file() {  # <file>
 
 backlog_json() (  # [<backlog-path>] - defaults to this home's $BACKLOG
   local backlog=${1:-$BACKLOG}
+  [ ! -L "$backlog" ] || return 1
   if [ ! -f "$backlog" ]; then
     jq -n --arg path "$backlog" '{path:$path,present:false,records:[]}'
     return 0
@@ -502,10 +505,13 @@ snapshot_wait_current_reads() {  # <pid>...
 
 snapshot_capture_optional() {  # <source> <destination>
   local source=$1 destination=$2
-  [ -f "$source" ] || return 0
-  cp -p -- "$source" "$destination" && return 0
+  [ ! -L "$source" ] || return 1
+  if [ -f "$source" ] && cp -pP -- "$source" "$destination"; then
+    [ ! -L "$destination" ] && [ -f "$destination" ]
+    return
+  fi
   # Teardown may remove an optional observation after the existence check.
-  if [ ! -e "$source" ]; then
+  if [ ! -L "$source" ] && [ ! -e "$source" ]; then
     rm -f -- "$destination"
     return 0
   fi
@@ -521,7 +527,7 @@ snapshot_mark_optional_present() {  # <source> <destination>
 snapshot_task_generation_is_current() {  # <captured-meta> <id>
   local captured_meta=$1 id=$2 current_meta captured_gen current_gen captured_contents current_contents
   current_meta="$STATE/$id.meta"
-  [ -f "$current_meta" ] || return 1
+  [ ! -L "$current_meta" ] && [ -f "$current_meta" ] || return 1
   captured_gen=$(meta_value "$captured_meta" spawn_gen)
   if [ -n "$captured_gen" ]; then
     current_gen=$(meta_value "$current_meta" spawn_gen)
@@ -549,7 +555,7 @@ prefetch_task_observations() {  # <meta> <id>
 
   snapshot_task_generation_is_current "$meta" "$id" || generation_current=0
   if [ "$generation_current" = 1 ]; then
-    snapshot_capture_optional "$status_log" "$status_capture" || current_rc=1
+    snapshot_capture_optional "$status_log" "$status_capture" || return 1
     snapshot_mark_optional_present "$report_path" "$report_capture" || current_rc=1
   fi
 
@@ -601,22 +607,15 @@ prefetch_task_current_states() {
   # Publishers replace metadata atomically, so copying before workers start gives
   # composition one coherent task manifest even if publication or teardown races it.
   for meta in "$STATE"/*.meta; do
-    [ -e "$meta" ] || continue
     id=$(basename "$meta" .meta)
     captured_meta="$SNAPSHOT_TASK_DIR/$id.meta"
-    if ! cp -- "$meta" "$captured_meta" 2>"$captured_meta.copy-error"; then
-      # Teardown may unlink a task after the glob selected it but before cp opens
-      # it. That task is no longer in the inventory; other copy failures remain
-      # fatal rather than silently producing a partial snapshot.
-      if [ ! -e "$meta" ]; then
-        rm -f -- "$captured_meta" "$captured_meta.copy-error"
-        continue
-      fi
+    if ! snapshot_capture_optional "$meta" "$captured_meta" 2>"$captured_meta.copy-error"; then
       cat "$captured_meta.copy-error" >&2
       snapshot_task_cleanup
       return 1
     fi
     rm -f -- "$captured_meta.copy-error"
+    [ -f "$captured_meta" ] || continue
     # Only ship and scout records are fleet tasks; a record of any other kind
     # stays inert.
     case "$(meta_value "$captured_meta" kind)" in
@@ -651,7 +650,7 @@ prefetch_task_current_states() {
 task_json_lines() {
   local meta original_meta id kind harness mode yolo project worktree spawn_gen backend target status_log report_path
   local current_file endpoint_file observation_line index=0
-  local pr pr_source event_json current_json endpoint_exists agent_alive meta_json status_json report_json worktree_json
+  local pr pr_source review_ready detail event_json current_json endpoint_exists agent_alive meta_json status_json report_json worktree_json
   local last_event_raw current_state current_source pending_decision blocked_event report_present=0 pr_from_status
   local open_decisions_tsv open_decisions_json context_used
 
@@ -694,6 +693,22 @@ task_json_lines() {
     read -r current_state current_source < <(
       printf '%s' "$current_json" | jq -r '[.state // "", .source // ""] | @tsv'
     )
+
+    review_ready=false
+    if [ "$kind" = ship ] && [ "$current_state" = "done" ] && [ "$pr_source" = meta ] && fm_pr_url_parse "$pr"; then
+      detail=$(jq -r '.detail' <<< "$current_json")
+      case "$current_source" in
+        status-log)
+          if [ "$(fm_dod_pr_url_from_done_note "$detail")" = "$pr" ]; then review_ready=true; fi ;;
+        run-step)
+          detail=${detail%%" · "*}
+          detail=${detail%": $pr"}
+          case "$detail" in
+            "checks green: PR ready for review"|"checks green: PR ready for review (still monitoring for merge/close)"|"checks green: PR handed off for review")
+              review_ready=true ;;
+          esac ;;
+      esac
+    fi
 
     # Durable keyed open-decision set: fold the WHOLE status stream
     # (fm-classify-lib.sh's status_open_decisions) so a later unrelated event can
@@ -756,6 +771,7 @@ task_json_lines() {
       --arg target "$target" \
       --arg pr "$pr" \
       --arg pr_source "$pr_source" \
+      --argjson review_ready "$review_ready" \
       --arg pr_head "$(meta_value "$meta" pr_head)" \
       --arg agent_alive "$agent_alive" \
       --arg observed_at "$SNAPSHOT_NOW" \
@@ -798,7 +814,7 @@ task_json_lines() {
         context:{used_percent:$context_used,
           threshold_percent:(if $context_threshold < $context_rotation_off then $context_threshold else null end),
           rotate:($context_threshold < $context_rotation_off and $context_used != null and $context_used >= $context_threshold)},
-        pr:{url:($pr | if . == "" then null else . end),source:$pr_source,head:($pr_head | if . == "" then null else . end)},
+        pr:{url:($pr | if . == "" then null else . end),source:$pr_source,review_ready:$review_ready,head:($pr_head | if . == "" then null else . end)},
         hints:{
           pending_decision:$pending_decision,
           blocked_event:$blocked_event,
@@ -867,7 +883,7 @@ BACKLOG_JSON=$(backlog_json) || { echo "fm-fleet-snapshot: backlog read failed" 
 contribution_tasks_json() {
   local meta id merge_authority
   for meta in "$STATE"/*.meta; do
-    [ -f "$meta" ] && [ ! -L "$meta" ] || continue
+    [ ! -L "$meta" ] && [ -f "$meta" ] || continue
     id=$(basename "$meta" .meta)
     merge_authority=unknown
     if fm_merge_authority_resolve "$FM_HOME" "$STATE" "$meta" "$id"; then

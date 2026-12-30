@@ -2001,7 +2001,11 @@ other_branch_run:${FM_FAKE_AXI_STATUS#run:}"
       assert_contains "$out" "$phrase" "$status via $route names the green open PR"
       assert_not_contains "$out" "merged" "$status via $route must not claim a merge the run never observed"
       assert_not_contains "$out" "run active" "$status via $route must not read as in flight"
-      assert_not_contains "$out" "https://" "$status via $route reports only the review disposition"
+      if [ "$route" = coarse ]; then
+        assert_not_contains "$out" "https://" "$status must not borrow another branch's PR"
+      else
+        assert_contains "$out" "$phrase: https://github.com/o/r/pull/1" "$status via $route identifies the run's PR"
+      fi
       case "$route" in
         selected)
           FM_FAKE_AXI_STATUS+=$'\n'"$rewrite"

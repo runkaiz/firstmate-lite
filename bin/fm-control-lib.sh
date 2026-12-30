@@ -524,13 +524,15 @@ fm_control_rotation_relaunch_allowed() {  # <state> <task> <generation>
   ! fm_control_rotation_deferred "$task" "$statusf"
 }
 
-# Which named keys a backend adapter can deliver. Every session provider
-# normalizes Escape, Enter, Ctrl+C, and the Ctrl+U composer clear.
+# Which named keys a backend adapter can deliver.
 fm_control_backend_supports_key() {  # <backend> <key>
   local backend=${1-} key=${2-}
   case "$backend" in
-    herdr)
-      case "$key" in Escape|Enter|C-c|C-u) return 0 ;; esac
+    herdr|herdr-core)
+      case "$key" in
+        Escape|Enter|C-c) return 0 ;;
+        C-u) [ "$backend" = herdr ] && return 0 ;;
+      esac
       ;;
   esac
   return 1
@@ -543,7 +545,7 @@ fm_control_backend_supports_key() {  # <backend> <key>
 # transition as success.
 fm_control_backend_state_verified() {  # <backend>
   case "${1-}" in
-    herdr) return 0 ;;
+    herdr|herdr-core) return 0 ;;
   esac
   return 1
 }
@@ -565,7 +567,7 @@ fm_control_backend_state_verified() {  # <backend>
 #   alive    - the endpoint is there and an agent is running in it.
 #   unproven - neither could be established; the caller must refuse.
 #
-# fm_backend_agent_state's `missing` conflates "the endpoint was DESTROYED"
+# Legacy Herdr's `missing` conflates "the endpoint was DESTROYED"
 # with "the endpoint is UNREACHABLE from here right now". An unreachable
 # endpoint can still hold a live agent on the task's worktree, so every caller
 # that would act on absence - `exit` claiming the agent stopped, `relaunch`
@@ -578,6 +580,8 @@ fm_control_backend_state_verified() {  # <backend>
 #     passes `--session <session>`, so the recheck starts and reads the session
 #     the RECORD names, through that session's own socket. The answer is about
 #     the task's endpoint and nothing else.
+#   herdr-core requires a second missing verdict from the same live Core
+#     and absence of the recorded launcher PID. A changed answer refuses.
 #   Any other backend returns `unproven`, and both verbs refuse.
 #
 # Both control-plane callers share this one implementation so the proof cannot
@@ -587,6 +591,12 @@ fm_control_endpoint_absence_verdict() {  # <backend> <target>
   fm_backend_source "$backend" \
     || { printf 'unproven\tbackend %s could not be loaded to prove anything about that endpoint' "'$backend'"; return 0; }
   case "$backend" in
+    herdr-core)
+      case "$(fm_backend_agent_state "$backend" "$target")" in
+        missing) printf 'gone\t' ;;
+        alive|dead) printf 'unproven\tCore terminal changed during recheck' ;;
+        *) printf 'unproven\tCore is unreachable or its identity changed' ;;
+      esac ;;
     herdr)
       # Start the RECORDED session's server (only the server - nothing is
       # created) and re-read the recorded pane. A pane that comes back with the

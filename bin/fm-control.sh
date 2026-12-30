@@ -31,8 +31,8 @@
 #              `cancel=not-running` having sent one press.
 #   exit       Stop the agent, preserving its terminal endpoint, worktree, and
 #              every uncommitted change. Interrupts first when the task reads
-#              busy, then submits the harness's exit command. When that command
-#              opens Claude's background-task exit picker, confirms its selected
+#              busy, then submits the harness's exit command. On legacy Herdr,
+#              if Claude opens its background-task exit picker, confirms the selected
 #              Exit and stop tasks row with one Enter. Postcondition:
 #              the backend's recovery-grade classifier reports the agent gone.
 #              Already-stopped is success (idempotent). A successful exit writes
@@ -42,17 +42,16 @@
 #              An endpoint that reads
 #              `missing` is put through the control plane's per-backend absence
 #              proof (fm_control_endpoint_absence_verdict) before anything is
-#              claimed about it, because `missing` also covers an endpoint that
-#              is merely unreachable from this seat. That proof exists only on
-#              HERDR, whose reads are scoped to the session the record names:
+#              claimed about it, because a stopped legacy
+#              Herdr server can hide a surviving pane. With legacy Herdr,
 #              proven gone reports `endpoint-gone` rather than
 #              `already-stopped`, because the endpoint this verb normally
 #              preserves did not survive; a pane that turns out to be there and
 #              idle is the ordinary `already-stopped`; one whose agent is back
-#              takes the ordinary interrupt-then-exit path. Any other backend's
-#              `missing` REFUSES: this verb will not claim a stop it cannot see.
+#              takes the ordinary interrupt-then-exit path. Core refuses
+#              a changed or inconclusive recheck.
 #   relaunch   For local workers, transactionally replace the agent, in the
-#              SAME worktree - and the same endpoint whenever that endpoint
+#              SAME worktree - and the same legacy Herdr pane when it
 #              still exists - on the same or a newly chosen
 #              harness/model/effort - so switching harness is one ordinary use
 #              of this verb. When the recorded endpoint is instead proven gone -
@@ -61,7 +60,7 @@
 #              names, and the task's record rebinds to it; that is how a task
 #              whose terminal was destroyed is reclaimed by the home that owns
 #              it, rather than being stranded with a parked approval nobody can
-#              answer. Reclaim is HERDR-ONLY for the reason `exit` gives above.
+#              answer. Core always binds a fresh terminal.
 #              An explicit `default` model or effort clears that
 #              axis for the replacement. With no explicit axis, a ship or scout
 #              keeps the exact adapter already recorded for it.
@@ -371,7 +370,7 @@ wait_remaining() {
 # picker on screen, whose selected row is Exit and stop tasks.
 exit_picker_open() {
   local screen remaining
-  [ "$HARNESS" = claude ] && fm_backend_source "$BACKEND" || return 1
+  [ "$BACKEND" = herdr ] && [ "$HARNESS" = claude ] && fm_backend_source "$BACKEND" || return 1
   remaining=$(wait_remaining "$1") || return 1
   screen=$(fm_run_bash_timeout "$remaining" fm_backend_visible_capture "$BACKEND" "$T" "$LABEL" 2>/dev/null) || return 1
   fm_composer_blocking_dialog "$screen" >/dev/null
@@ -964,6 +963,9 @@ do_relaunch() {
 
   require_state_verified_backend relaunch
   resolve_relaunch_profile
+  if [ "$BACKEND" = herdr-core ]; then
+    { fm_backend_source herdr-core && fm_hc_preflight "$TARGET_HARNESS"; } || die "Core relaunch prerequisites are unavailable"
+  fi
 
   case "$KIND" in
     ship|scout)

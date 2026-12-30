@@ -7,8 +7,8 @@
 # worker, starts a session server, or writes anything.
 # `unknown` with exit 0 means no reliable reading: the endpoint is gone, the
 # runtime is unrecognized, or its reading is absent. It is never a guess.
-# With --busy, return a reading only for a Herdr worker with positive busy evidence.
-# Use the semantic busy record when present; when absent, use passive Herdr
+# With --busy, return a reading only for a worker with positive busy evidence.
+# Use the semantic busy record when present; when absent, use passive backend
 # activity or, for agy, the already captured screen's busy or background-step
 # signatures (bin/fm-busy-lib.sh). The probe never starts a stopped server.
 #
@@ -80,11 +80,11 @@ parse_codex() {
 
 context_probe_busy() {  # <task-id> <backend> <target> <harness> <visible-screen>
   local record
-  [ "$2" = herdr ] && [ -n "$5" ] || return 1
+  fm_backend_visible_capture_supported "$2" && [ -n "$5" ] || return 1
   if record=$(fm_busy_record_read "$STATE" "$1"); then
     fm_busy_is_busy '' "$3" "$4" "$1" "$STATE" "$5"
   elif [ "$record" = missing ]; then
-    { fm_backend_source herdr && [ "$(fm_backend_herdr_agent_state "$3" activity)" = working ]; } \
+    { [ "$(fm_backend_activity "$2" "$3")" = working ]; } \
       || { [ "$(fm_control_harness_family "$4")" = agy ] \
         && { printf '%s\n' "$5" | fm_busy_agy_tail_busy \
           || printf '%s\n' "$5" | fm_busy_agy_tail_background; }; }
@@ -127,7 +127,7 @@ case "$1" in
   -h|--help) usage ;;
   ''|-*|*/*) usage >&2; exit 2 ;;
   *)
-    if [ ! -f "$STATE/$1.meta" ] || ! fm_meta_is_worker "$STATE/$1.meta"; then
+    if [ -L "$STATE/$1.meta" ] || [ ! -f "$STATE/$1.meta" ] || ! fm_meta_is_worker "$STATE/$1.meta"; then
       echo "fm-context-use: no ship or scout task record for $1" >&2
       exit 1
     fi

@@ -2694,9 +2694,12 @@ crew_background_wait_evidence() {  # <state-dir> <task>
   backend=$(fm_backend_of_meta "$meta")
   target=$(fm_backend_target_of_meta "$meta")
   [ -n "$target" ] || return 1
-  [ "$backend" = herdr ] && fm_backend_source "$backend" || return 1
-  activity=$(fm_backend_herdr_agent_state "$target" activity)
+  fm_backend_source "$backend" || return 1
+  activity=$(fm_backend_activity "$backend" "$target")
   busy=$(fm_busy_adapter_record "$dir" "$task" "$harness") || busy=
+  if [ "$backend" = herdr-core ] && [ "$activity" = unknown ]; then
+    case "$busy" in idle\ *) activity=idle ;; esac
+  fi
   case "$activity:${busy%% *}" in
     working:*|idle:busy|done:busy) return 2 ;;
     idle:*|done:*) ;;
