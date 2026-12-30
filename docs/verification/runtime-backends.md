@@ -52,7 +52,7 @@ The macOS host read the same result through `hc exec --on griffin -- <home>/bin/
 Forty consecutive `plain` captures across three further open and close cycles all exited 0.
 `bin/fm-control.sh <id> exit` and `bin/fm-teardown.sh <id>` then removed the finished worker while it carried `herdr.seen=5`.
 An exact three-label comparison refused the same viewed terminal with `herdr-core: exists refused (ValueError)`.
-The stand-in does not establish how a real tool repaints after a viewer resize beyond the 121 by 41 probes above.
+The stand-in does not establish how a real tool repaints after a viewer resize beyond the 121 by 41 [live harness probes](../../tests/herdr-core-live.py).
 
 ## CI-only worker waits
 
