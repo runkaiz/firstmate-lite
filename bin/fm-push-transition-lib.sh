@@ -180,7 +180,6 @@ handle_push_transition() {  # <backend> <session> <record>
   fm_wake_append stale "$window" "$reason" || exit 1
   fm_backend_commit_transition "$backend" "$STATE" "$session" "$record" || exit 1
   mark_surfaced "$STATE/$task.status" "$surface_end" "$surface_ident"
-  [ "$backend" != herdr-core ] || fm_hc_attention "$STATE" "$task" decision
   [ "$backend" != herdr ] || notify_herdr_task "$session" "Firstmate: decision needed" "$task" request
   wake "$reason"
 }

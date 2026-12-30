@@ -1091,10 +1091,6 @@ if [ "$HAVE_RUN" = 1 ]; then
             if [ "$CI_LOG_STATE" = green ]; then
               RUN_STATE="done"
               RUN_DETAIL="checks green: PR ready for review (still monitoring for merge/close)"
-              # The run's own PR URL makes this reading actionable even when
-              # the worker never reported it and no pr= was recorded.
-              ci_pr_url=$(strip_quotes "$(nm_field pr)")
-              [ -z "$ci_pr_url" ] || RUN_DETAIL="$RUN_DETAIL: $ci_pr_url"
             fi
             ;;
           fixing)
@@ -1103,6 +1099,14 @@ if [ "$HAVE_RUN" = 1 ]; then
         esac
       fi
     fi
+  fi
+
+  if [ "$RUN_SOURCE" = full ]; then
+    case "$RUN_DETAIL" in
+      "checks green: PR ready for review"*|"checks green: PR handed off for review")
+        ci_pr_url=$(strip_quotes "$(nm_field pr)")
+        [ -z "$ci_pr_url" ] || RUN_DETAIL="$RUN_DETAIL: $ci_pr_url" ;;
+    esac
   fi
 
   if [ "$RUN_STATE" = working ] && log_reports_ci_ready; then
@@ -1118,7 +1122,11 @@ if [ "$HAVE_RUN" = 1 ]; then
       CI_LOG_STATE=not-ready
     fi
     if [ "$CI_LOG_STATE" != not-ready ]; then
-      emit_ship_status_done "run still monitoring PR"
+      ci_pr_url=$(strip_quotes "$(nm_field pr)")
+      if [ -z "$ci_pr_url" ] || ! note_pr=$(fm_dod_pr_url_from_done_note "$(status_line_note "$LOG_LINE")") ||
+        [ "$ci_pr_url" = "$note_pr" ]; then
+        emit_ship_status_done "run still monitoring PR"
+      fi
     fi
   fi
 

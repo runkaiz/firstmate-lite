@@ -26,10 +26,7 @@ COMMAND = {
                "claude", "--dangerously-skip-permissions", "--settings",
                '{"feedbackDrafts":"off","claudeMdExcludes":["**/CLAUDE.md"]}'],
     "codex": ["env", "CODEX_HOME=" + os.environ.get("HC_LAB_CODEX", ""), "codex",
-              "--no-daemon", "--disable", "hooks", "--dangerously-bypass-approvals-and-sandbox"],
-    "agy": ["env", "HOME=" + USER_HOME, "DBUS_SESSION_BUS_ADDRESS=" +
-            os.environ.get("DBUS_SESSION_BUS_ADDRESS", ""), "agy", "--no-server",
-            "--dangerously-skip-permissions"]
+              "--no-daemon", "--disable", "hooks", "--dangerously-bypass-approvals-and-sandbox"]
 }[AGENT]
 
 
@@ -107,12 +104,6 @@ harness={AGENT}
             return bash('fm_backend_agent_state herdr-core "$1" 2>/dev/null', window) == "alive"
 
         wait_for(started)
-        if AGENT == "agy":
-            wait_for(lambda: get().get("status") is not None)
-            if (get()["status"]["state"] == "blocked" and
-                    "Do you trust the contents of this project?" in screen() and
-                    "> Yes, I trust this folder" in screen()):
-                key("Enter")
         wait_for(lambda: verdict() == "empty")
         print("verified foreground, styled empty composer", flush=True)
         # Interactive viewer types only a human draft. No adapter DATA input.

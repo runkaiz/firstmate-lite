@@ -6,24 +6,33 @@ set -eu
 dir=$(fm_test_tmproot hc)
 export FM_HOME="$dir/home" XDG_RUNTIME_DIR="$dir/runtime"
 unset FM_BACKEND FM_CONFIG_OVERRIDE FM_STATE_OVERRIDE HC_SESSION HC_SOCKET
+unset FM_DATA_OVERRIDE FM_PROJECTS_OVERRIDE FM_ROOT_OVERRIDE
 mkdir -p "$FM_HOME"/{config,state}
 . "$ROOT/bin/fm-backend.sh"
+. "$ROOT/bin/fm-task-inbox-lib.sh"
 [ "$(fm_backend_name)" = herdr ] || fail 'legacy default'
 echo herdr-core > "$FM_HOME/config/backend"
 [ "$(fm_backend_name)" = herdr-core ] && [ "$(FM_BACKEND=herdr fm_backend_name)" = herdr ] || fail 'backend selection'
 fm_backend_validate_spawn herdr-core
 fm_backend_source herdr-core
 if fm_backend_resolve_selector hc:default:t1 "$FM_HOME/state" 2>/dev/null; then fail 'accepted unbound selector'; fi
+for harness in agy pi omp; do
+  if fm_hc_preflight "$harness" 2>"$dir/probe"; then fail "enabled $harness"; fi
+  grep -q 'no live-verified Core launch' "$dir/probe" || fail "probed a socket for $harness"
+done
 if fm_hc_key x Delete; then fail 'unsupported key'; fi
 # Verify retries at the public dispatch boundary. Simulate a popup losing
 # Enter, followed by a race where the viewer replaces the pending command.
 export HC_TEST_LOG="$dir/events"
 fm_hc() {
   case "$1" in
+    state) printf alive ;;
+    activity) printf idle ;;
+    plain) printf '› %s\n' "$HC_TEST_HELD" ;;
     composer)
       printf 'codex\tidle\t1\n'
-      if grep -q '^send' "$HC_TEST_LOG" && ! grep -q '^keys' "$HC_TEST_LOG"; then
-        printf '› %s\n' "$held"
+      if [ "${HC_TEST_PENDING:-0}" = 1 ] || { grep -q '^send' "$HC_TEST_LOG" && ! grep -q '^keys' "$HC_TEST_LOG"; }; then
+        printf '› %s\n' "$HC_TEST_HELD"
       else
         printf '› \n'
       fi ;;
@@ -33,15 +42,79 @@ fm_hc() {
   esac
 }
 : > "$HC_TEST_LOG"
-held="\$skill"
+HC_TEST_HELD="\$skill"
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 "\$skill" 2 .01 1.2 fm-test)
 [ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = $'send $skill\nkeys enter' ] || fail "retry $verdict $(cat "$HC_TEST_LOG")"
 : > "$HC_TEST_LOG"
-held='/exit DRAFT'
+HC_TEST_HELD='/exit DRAFT'
 verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 /exit 1 .01 1.2 fm-test)
 [ "$verdict" = unknown ] && [ "$(cat "$HC_TEST_LOG")" = 'send /exit' ] || fail 'submitted a draft'
+for HC_TEST_HELD in '/command a  b' $'/command a\n  b' $'/command a b\033[2mextra\033[0m' '/command a b '; do
+  : > "$HC_TEST_LOG"
+  verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 '/command a b' 1 .01 1.2 fm-test)
+  [ "$verdict" = unknown ] && [ "$(cat "$HC_TEST_LOG")" = 'send /command a b' ] || fail 'submitted changed popup'
+done
 : > "$HC_TEST_LOG"
+HC_TEST_HELD=$'\033[1m/command\033[0m a  b'
+verdict=$(fm_backend_send_text_submit herdr-core hc:default:t1 '/command a  b' 1 .01 1.2 fm-test)
+[ "$verdict" = empty ] && [ "$(cat "$HC_TEST_LOG")" = $'send /command a  b\nkeys enter' ] || fail 'missed exact styled command'
+: > "$HC_TEST_LOG"
+rec=$(fm_task_inbox_write "$FM_HOME/state" test 'private instruction')
+for format in current legacy; do
+  HC_TEST_HELD=$(fm_task_inbox_doorbell_line "$rec" "$format")
+  rc=0
+  HC_TEST_PENDING=1 fm_task_inbox_ring herdr-core hc:default:t1 "$rec" fm-test || rc=$?
+  [ "$rc" = 1 ] && [ ! -s "$HC_TEST_LOG" ] || fail 'submitted pending inbox text'
+done
 if fm_backend_send_text_submit herdr-core hc:default:t1 /exit 1 .01 1.2 fm-test false; then fail 'ignored veto'; fi
 [ ! -s "$HC_TEST_LOG" ] || fail 'veto still typed'
 python3 -B "$ROOT/tests/herdr-core.py"
 pass 'Core transport, selection and one-paste input guards'
+
+fake=$(fm_fakebin "$dir")
+fm_fake_exit0 "$fake" herdr-core herdr claude no-mistakes gh gh-axi
+export HOME="$dir/user" CLAUDE_CONFIG_DIR="$dir/user/.claude" FM_GUARD_READ_ONLY=1
+export FM_HOME="$dir/spawn" FM_QUEUE_TEST_CLI="$fake/queue"
+mkdir -p "$CLAUDE_CONFIG_DIR" "$FM_HOME"/{state,config,data/example,projects}
+fm_git_init_commit "$FM_HOME/projects/demo"
+fm_test_tasks_toml "$FM_HOME/.tasks.toml"
+printf '%s\n' "$dir/copies" > "$FM_HOME/config/git-worktree-root"
+echo lab > "$FM_HOME/config/herdr-core-session"
+printf '## In flight\n\n## Queued\n- [ ] example - test (kind: scout)\n\n## Done\n' > "$FM_HOME/data/backlog.md"
+printf "# Task\n## Captain's intent\nRead the fixture.\n\n## Firstmate spec\nReturn a report.\n" > "$FM_HOME/data/example/brief.md"
+cat > "$fake/queue" <<'EOF'
+#!/bin/sh
+if [ "$1" = start ]; then
+  echo start >> "$FM_HOME/attempts"
+  exit 1
+fi
+exec "$TEST_QUEUE" "$@"
+EOF
+cat > "$fake/python3" <<'EOF'
+#!/bin/sh
+case "${2:-}" in
+  */backends/herdr_core.py)
+    case "$3" in
+      probe) exit 0 ;;
+      run)
+        touch "$FM_HOME/state/example.hc-intent"
+        printf 'hc_home=%s\nhc_socket=%s/herdr-core/lab.sock\n' "$FM_HOME" "$XDG_RUNTIME_DIR"
+        printf 'hc_session=lab\nhc_address=t1\nhc_core=one\nhc_pid=4\nhc_start=123\nhc_created_ms=1\nhc_token=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
+        exit 0 ;;
+      composer) printf 'claude\tidle\t1\n❯ \n'; exit 0 ;;
+      send) cat > "$FM_HOME/submitted"; echo started; exit 0 ;;
+    esac ;;
+esac
+exec "$TEST_PYTHON" "$@"
+EOF
+chmod +x "$fake/queue" "$fake/python3"
+TEST_PYTHON=$(command -v python3)
+export TEST_PYTHON TEST_QUEUE="$ROOT/bin/fm-queue.py"
+if PATH="$fake:$PATH" bash "$ROOT/bin/fm-spawn.sh" example "$FM_HOME/projects/demo" --scout --backend herdr-core --harness claude > "$dir/output" 2>&1; then
+  fail 'reported success on failed backlog transition'
+fi
+[ -s "$FM_HOME/submitted" ] && [ "$(cat "$FM_HOME/attempts")" = $'start\nstart' ] || fail "did not reach post-release failure: $(cat "$dir/output")"
+python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$FM_HOME" hc:lab:t1 fm-example || fail 'lost released binding'
+gen=$(fm_meta_get "$FM_HOME/state/example.meta" busy_gen)
+[ -n "$gen" ] && [ "$gen" = "$(cat "$FM_HOME/state/example.busy-gen")" ] || fail 'lost busy generation'
+pass 'Core preserves a released worker through failed backlog publication'

@@ -26,15 +26,12 @@ The fixture observed the following result.
 Core spawn, 43% context, interrupt, fresh relaunch and teardown verified
 ```
 
-Claude Code 2.1.358, codex-cli 0.180.0 and AGY 1.6.6 each processed the test prompt, preserved the viewer's draft and size, acknowledged the inbox doorbell, remained live after Escape and exited by slash command.
+Claude Code 2.1.358 and codex-cli 0.180.0 each processed the test prompt, preserved the viewer's draft and size, acknowledged the inbox doorbell, remained live after Escape and exited by slash command.
 Codex also processed dollar-prefixed input.
-The live context outputs were `context unknown`, `context unknown` and `context 6%`, respectively.
+Both reported `context unknown`.
+The AGY 1.6.6 probe used `agy --no-server` and does not verify the production invocation, so Core excludes AGY.
 Escape delivery does not establish cancellation of a running tool.
 These measurements do not establish native status coverage in every harness state, crash recovery, remote Mac behavior or safety against every concurrent keystroke.
-
-```text
-ok - Core live verification (3 harnesses)
-```
 
 ## CI-only worker waits
 

@@ -19,7 +19,20 @@ cat > "$dir/fake/quota-axi" <<'EOF'
 [ "$*" = "--json --no-credential-refresh --max-age 2m" ] || exit 1
 echo '{"schemaVersion":6,"providers":[{"provider":"codex","accountKey":"secret","windows":[{"id":"a","resetsAt":"2031-02-01T00:00:00Z"}],"quotaSemantics":{"status":"known","effectiveAvailability":[{"scope":"all_models","status":"known","effectivePercentRemaining":44,"limitingWindowIds":["a"],"runway":{"status":"unknown"}}]}},{"provider":"codex","accountKey":"private","quotaSemantics":{"status":"unknown","effectiveAvailability":[{"scope":"all_models","status":"unknown"}]}}]}'
 EOF
-printf '#!/bin/sh\nexit 1\n' > "$dir/fake/herdr"
+cat > "$dir/fake/herdr" <<'EOF'
+#!/bin/sh
+echo '{"error":{"code":"pane_not_found"}}'
+EOF
+fm_fake_exit0 "$dir/fake" no-mistakes
+for source in fm-fleet-snapshot.sh fm-queue.sh; do
+  mv "$dir/bin/$source" "$dir/bin/real-$source"
+  cat > "$dir/bin/$source" <<'EOF'
+#!/bin/sh
+echo "$1" >> "$FM_HOME/../${0##*/}.calls"
+exec "$(dirname "$0")/real-${0##*/}" "$@"
+EOF
+  chmod +x "$dir/bin/$source"
+done
 chmod +x "$dir/fake/"*
 cat > "$FM_HOME/data/backlog.md" <<'EOF'
 ## In flight
@@ -29,38 +42,76 @@ cat > "$FM_HOME/data/backlog.md" <<'EOF'
 - [ ] later - secret (kind: ship) (hold: secret) (hold-kind: captain) (hold-until: 2099-08-01)
 - [ ] blocked - waiting blocked-by: open (kind: ship)
 - [ ] free - ready (kind: ship)
+- [ ] someday - not dispatchable (kind: idea)
+- [ ] goal - waiting blocked-by: open (kind: outcome)
 
 ## Done
 EOF
 # No endpoint here can reach a real session.
-fm_write_meta "$FM_HOME/state/old.meta" backend=herdr window=s:w1:p1 kind=ship project=/a/test spawn_gen=s333.1
+repo="$FM_HOME/projects/test"
+fm_git_init_commit "$repo"
+touch -t 200101010000 "$repo/README.md"
+cp "$repo/.git/index" "$dir/index"
+fm_write_meta "$FM_HOME/state/old.meta" backend=herdr window=s:w1:p1 kind=ship "project=$repo" "worktree=$repo" mode=local-only base_branch=main spawn_gen=s333.1
+echo 'done: local main' > "$FM_HOME/state/old.status"
 fm_write_meta "$FM_HOME/state/new.meta" backend=herdr-core window=hc:missing:t1 kind=scout project=/a/test spawn_gen=s334.2
-echo 'working: secret' > "$FM_HOME/state/new.status"
+cat > "$FM_HOME/state/new.status" <<'EOF'
+needs-decision: [key=private-one] secret
+needs-decision: [key=private-two] secret
+EOF
 before=$(find "$FM_HOME" -type f | sort)
-out=$(FM_STATE_OVERRIDE=/dev/null dashboard --json)
+out=$(FM_STATE_OVERRIDE=/dev/null GIT_OPTIONAL_LOCKS=1 dashboard --json)
+cmp -s "$repo/.git/index" "$dir/index" || fail 'dashboard refreshed the worktree index'
+GIT_OPTIONAL_LOCKS=1 git -C "$repo" status --porcelain --untracked-files=no >/dev/null
+if cmp -s "$repo/.git/index" "$dir/index"; then fail 'fixture did not exercise an index refresh'; fi
+[ "$(cat "$dir/fm-fleet-snapshot.sh.calls")" = --json ] || fail 'reobserved worker generations'
+[ "$(cat "$dir/fm-queue.sh.calls")" = list ] || fail 'mixed queue observations'
 [ "$(find "$FM_HOME" -type f | sort)" = "$before" ] || fail 'wrote fleet records'
 printf '%s' "$out" | jq -e '
   .schema=="fm-dashboard.v1" and .errors==[] and
   (.workers|length)==2 and .workers[0].address==null and
-  [.decisions[].id]==["open"] and
-  .queue=={queued:4,held:2,blocked:1,ready:1} and
+  [.decisions[].id]==["new","open"] and
+  any(.workers[];.id=="old" and .current_state=="done" and .elapsed>0) and
+  .queue=={queued:6,held:4,blocked:1,ready:1} and
   [.quota[].remaining]==[44,null] and .quota[0].resets_at=="2031-02-01T00:00:00Z" and
   (tostring|test("secret|private|\\.status")|not)
 ' >/dev/null || fail "dashboard result: $out"
+printf 'resolved: [key=private-one] secret\nresolved: [key=private-two] secret\n' >> "$FM_HOME/state/new.status"
 printf '#!/bin/sh\nexit 1\n' > "$dir/fake/quota-axi"
 out=$(dashboard --json)
-printf '%s' "$out" | jq -e '.quota==[] and any(.errors[];.source=="quota") and (.workers|length)==2' >/dev/null || fail 'missing quota hid fleet'
+printf '%s' "$out" | jq -e '[.decisions[].id]==["open"] and .quota==[] and any(.errors[];.source=="quota") and (.workers|length)==2' >/dev/null || fail 'missing quota hid fleet'
 pass 'dashboard bounds home selection, redacts rows, separates holds and preserves unknown quota'
 
 # Use the crew-state owner's real terminal result shape and a recorded URL.
 rm "$dir/bin/fm-crew-state.sh"
 cat > "$dir/bin/fm-crew-state.sh" <<'EOF'
 #!/bin/sh
-echo 'state: done · source: run-step · checks green: PR ready for review'
+cat "$FM_HOME/../current"
 EOF
 chmod +x "$dir/bin/fm-crew-state.sh"
-echo 'pr=https://github.com/example/demo/pull/17' >> "$FM_HOME/state/old.meta"
-out=$(dashboard --json)
-printf '%s' "$out" | jq -e '[.reviews[].url]==["https://github.com/example/demo/pull/17"]' >/dev/null || fail 'missing recorded review'
+check_review() {
+  local url=$1 source=$2 detail=$3 expected=$4
+  fm_write_meta "$FM_HOME/state/old.meta" backend=herdr window=s:w1:p1 kind=ship "pr=$url"
+  echo "state: done · source: $source · $detail" > "$dir/current"
+  out=$(dashboard --json)
+  printf '%s' "$out" | jq -e --arg expected "$expected" '
+    (all(.errors[];.source=="quota")) and
+    [.reviews[].url]==([$expected]|map(select(length>0)))
+  ' >/dev/null || fail "review $detail: $out"
+}
+pr=https://github.com/example/demo/pull/17
+other=https://github.com/example/demo/pull/18
+ready='checks green: PR ready for review'
+monitor="$ready (still monitoring for merge/close)"
+check_review "$pr" run-step "$ready" "$pr"
+check_review "$pr" run-step "$monitor: $pr · run: abc" "$pr"
+check_review "$pr" run-step "$monitor: $other · run: abc" ''
+check_review "$pr" run-step "checks green: PR handed off for review: $other" ''
+check_review "$pr" status-log "PR $pr checks green" "$pr"
+check_review "$pr" status-log "PR $other checks green" ''
+check_review "$pr" status-log "PR ready $pr" ''
+check_review https://example.org/example/demo/pull/17 run-step "$ready" ''
+invalid=https://github.com/bad--owner/demo/pull/17
+check_review "$invalid" status-log "PR $invalid" ''
 if dashboard --json --record-look 2>/dev/null; then fail 'allowed record-look'; fi
 pass 'dashboard exposes a completed review only with its recorded URL'

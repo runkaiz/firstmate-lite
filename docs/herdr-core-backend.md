@@ -1,6 +1,6 @@
 # Herdr Core workers and dashboard
 
-Use this opt-in backend for headless Claude, Codex and AGY workers on a Linux host with local process inspection.
+Use this opt-in backend for headless Claude and Codex workers on a Linux host with local process inspection.
 A second computer can display the same fleet by reading the dashboard on that host.
 See [configuration](configuration.md#backend-selection-order) for selection and [runtime verification](verification/runtime-backends.md#herdr-core) for tested versions and limits.
 
@@ -17,7 +17,7 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
 4. Select `--backend herdr-core` for one launch or set `config/backend` for new workers in that home.
    Only the canonical launch templates for the verified tools are enabled.
    Codex requires `--no-daemon`.
-   Keep Pi, OMP and custom commands on [legacy Herdr](herdr-backend.md).
+   Keep AGY, Pi, OMP and custom commands on [legacy Herdr](herdr-backend.md).
 
 Changing the selection leaves existing workers on their recorded backend.
 To roll back, select `herdr` for new launches and keep the Core session and socket available until its workers finish.
@@ -48,7 +48,8 @@ A scoped event subscription shortens the watcher's polling wait and each wake re
 
 Ordinary steering still uses the [task inbox](../bin/fm-task-inbox-lib.sh).
 After an empty composer check, Core serializes a single paste and submission with `terminal.send`.
-A pending slash command or Codex dollar invocation can receive one additional Enter after settling and matching the exact command.
+A pending slash command or Codex dollar invocation can receive one additional Enter after settling and matching the exact command on a single styled composer row.
+Pending inbox doorbells never receive an automatic Enter.
 An uncertain result requires inspection before another send.
 Keep Core's draft protection enabled.
 The composer check and server call are separate, so avoid simultaneous editing during delivery.
@@ -67,8 +68,9 @@ A remote viewer must invoke this same fixed command on the worker host and treat
 The `fm-dashboard.v1` result identifies the homes and UTC generation time.
 Worker rows carry the reconciled state, context percent and elapsed seconds, with null for unavailable readings.
 Only verified local Core addresses support a viewer join.
-Decisions identify open, nondeferred calls by home and task.
-Reviews require a completed task naming its recorded URL and have no live forge confirmation.
+Decisions identify actionable holds and unresolved worker requests by home and task.
+Reviews require a completed ship with a recorded GitHub PR that agrees with the current completion evidence.
+The dashboard does not query the forge.
 Queued totals include held and dependency-blocked rows, with holds counted first.
 The quota reader uses quota-axi's two-minute cache and disables credential renewal.
 Lane numbers separate accounts within one response and are not stable identifiers.

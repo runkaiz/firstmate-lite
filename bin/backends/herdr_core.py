@@ -15,6 +15,7 @@ import time
 from time import monotonic
 import unicodedata
 
+VERIFIED_HARNESSES = ("claude", "codex")
 FRAME = struct.Struct("<IBI")
 MAX = 2 ** 20
 
@@ -118,7 +119,7 @@ class Grid:
     def reset(self):
         self.x = self.y = 0
         self.style = ""
-        self.cells = [[(" ", "")] * self.cols for _ in range(self.rows)]
+        self.cells = [[(None, "")] * self.cols for _ in range(self.rows)]
 
     def csi(self, raw, op):
         if op in "hl" and re.fullmatch(r"\??[0-9;]+", raw):
@@ -148,7 +149,7 @@ class Grid:
             if raw == "2":
                 self.reset()
         elif op == "K" and raw in ("", "0"):
-            self.cells[self.y][self.x:] = [(" ", "")] * (self.cols - self.x)
+            self.cells[self.y][self.x:] = [(None, "")] * (self.cols - self.x)
         else:
             raise ValueError("unsupported repaint control")
 
@@ -180,11 +181,11 @@ class Grid:
                 require(unicodedata.category(c) not in ("Cc", "Cs"))
                 if unicodedata.combining(c) or c in ("\ufe0f", "\u2063"):
                     j = self.x - 1
-                    if j > 0 and not self.cells[self.y][j][0]:
+                    if j > 0 and self.cells[self.y][j][0] == "":
                         j -= 1
                     if j >= 0:
                         glyph, style = self.cells[self.y][j]
-                        self.cells[self.y][j] = (glyph + c, style)
+                        self.cells[self.y][j] = ((glyph or " ") + c, style)
                     continue
                 width = 2 if unicodedata.east_asian_width(c) in "WF" else 1
                 if self.x + width > self.cols:
@@ -201,12 +202,18 @@ class Grid:
         lines = []
         for row in self.cells:
             parts, active = [], ""
-            for char, style in row:
+            end = len(row)
+            while end and row[end - 1][0] is None:
+                end -= 1
+            for char, style in row[:end]:
                 if styled and style != active:
                     parts.append(("\033[0m" if active else "") + style)
                     active = style
-                parts.append(char)
-            lines.append("".join(parts).rstrip(" ") + ("\033[0m" if active else ""))
+                parts.append(" " if char is None else char)
+            if active:
+                parts.append("\033[0m")
+            line = "".join(parts)
+            lines.append(line if styled else line.rstrip(" "))
         return "\n".join(lines)
 
 
@@ -275,9 +282,7 @@ def process(t, m):
         if name in ("node", "bun", "python3") and len(argv) > 1:
             names.append(os.fsdecode(argv[1]))
         for arg in names:
-            if (Path(arg).name == harness or
-                    harness == "agy" and name == "antigravity" or
-                    harness == "pi" and name in ("pi-launcher", "Pi")):
+            if Path(arg).name == harness:
                 require(Path(path / "cwd").resolve(strict=True) == cwd)
                 subprocess.run(["/bin/bash", "-c",
                                 '. "$1" && test "$(fm_agent_process_classify "$2" "$3")" = agent',
@@ -359,7 +364,7 @@ class Home:
                 and m["project"] and m["worktree"].startswith("/")
                 and re.fullmatch("[a-zA-Z0-9_.-]+", task) and re.fullmatch(r"s[0-9.]+", m["spawn_gen"])
                 and re.fullmatch("[0-9a-f]{32}", m["hc_token"])
-                and m["harness"] in ("codex", "claude", "pi", "omp", "agy"))
+                and m["harness"] in VERIFIED_HARNESSES)
         for k in ("hc_created_ms", "hc_pid", "hc_start"):
             require(re.fullmatch("[1-9][0-9]*", m[k]))
         require(m["hc_core"] and not (self.state / (task + ".hc-intent")).exists())
@@ -539,7 +544,11 @@ def main(op, root, *args):
     if op == "validate":
         home.meta(*args)
         return
-    if op not in ("probe", "run", "events"):
+    if op == "probe":
+        harness, = args
+        if harness not in VERIFIED_HARNESSES:
+            sys.exit(f"herdr-core: {harness} has no live-verified Core launch")
+    elif op not in ("run", "events"):
         window, expected, *extra = args
         m = home.meta(window, expected)
     with socket.socket(socket.AF_UNIX) as sock:

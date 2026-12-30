@@ -5,20 +5,19 @@ import json
 import os
 from pathlib import Path
 import socket
-import struct
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin/backends"))
-from herdr_core import Connection, FRAME, Grid, Home, events, observe
+from herdr_core import Connection, Grid, Home, events, observe
 
 
 def frame(kind, body, channel=1):
-    return FRAME.pack(channel, kind, len(body)) + body
+    return channel.to_bytes(4, "little") + bytes([kind]) + len(body).to_bytes(4, "little") + body
 
 
 class Core(unittest.TestCase):
-    def capture(self, suffix):
+    def capture(self, suffix, credits=()):
         term = dict(cols=16, rows=3, state="live", pid=4, address="t1b",
                     created_ms=123, screen="exact", labels={})
         answer = dict(jsonrpc="2.0", id=1, result=dict(terminal=term, channel=1,
@@ -26,34 +25,44 @@ class Core(unittest.TestCase):
         a, b = socket.socketpair()
         with a, b:
             b.sendall(frame(0, json.dumps(answer).encode(), 0)
-                      + frame(3, struct.pack("<HH", 16, 3)) + suffix)
+                      + frame(3, bytes.fromhex("10 00 03 00")) + suffix)
             b.shutdown(socket.SHUT_WR)
             c = Connection(a)
             c.framed = True
             grid = observe(c, term)
-            other = Connection(b)
-            request = json.loads(other.frame(0)[1])
+            a.shutdown(socket.SHUT_WR)
+            with b.makefile("rb") as wire:
+                self.assertEqual(wire.read(5), bytes.fromhex("00 00 00 00 00"))
+                size = int.from_bytes(wire.read(4), "little")
+                request = json.loads(wire.read(size))
+                for count in credits:
+                    self.assertEqual(wire.read(13), bytes.fromhex("01 00 00 00 01 04 00 00 00")
+                                     + count.to_bytes(4, "little"))
+                self.assertEqual(wire.read(), bytes.fromhex("01 00 00 00 02 00 00 00 00"))
+            self.assertEqual(request["method"], "terminal.attach")
             self.assertEqual(request["params"], dict(terminal="t1b", cols=16, rows=3,
                              observe=True, history=0, resize_notifications=True))
-            self.assertEqual(other.frame(1)[0], 1)
-            self.assertEqual(other.frame(1)[0], 1)
-            self.assertEqual(other.frame(1), (2, b""))
             return grid
 
     def test_paint(self):
         data = ("\x18\033[!p\033[?1049h\033[2mdim\033[0m\033[38;5;8mpal"
                 "\033[0m\033[38;2;75;75;75mgrey\033[0m界123456\033[2;3H\033(B\033[?9001l").encode()
         i = data.index("界".encode()) + 1
-        g = self.capture(frame(0, data[:i]) + frame(0, data[i:]) + frame(2, b""))
+        g = self.capture(frame(0, data[:i]) + frame(0, data[i:]) + frame(2, b""),
+                         (i, len(data) - i))
         self.assertTrue(g.alt)
         self.assertEqual((g.x, g.y), (2, 1))
         self.assertEqual(g.render(False), "dimpalgrey界1234\n56\n")
         for style in ("2", "38;5;8", "38;2;75;75;75"):
             self.assertIn("\033[" + style + "m", g.render(True))
 
+    def test_painted_spaces(self):
+        grid = Grid(16, 1).paint(b"\x18\033[!p/exit  \033[?9001l")
+        self.assertEqual(grid.render(True), "/exit  ")
+
     def test_refusals(self):
         for bad in (frame(0, b"partial")[:-1], frame(2, b"{}"), frame(3, b""),
-                    frame(0, b"", 5), FRAME.pack(1, 0, 2**25),
+                    frame(0, b"", 5), bytes.fromhex("01 00 00 00 00 00 00 00 02"),
                     frame(0, b"\x18\033[!p\033[?9001l") + frame(3, b"")):
             with self.assertRaises(ValueError):
                 self.capture(bad)
@@ -81,6 +90,14 @@ endpoint_task_id=item
 spawn_gen=s333.1
 harness=codex
 """)
+        original = path.read_text()
+        for harness in ("agy", "pi", "omp"):
+            path.write_text(original.replace("harness=codex", "harness=" + harness))
+            with self.assertRaises(ValueError):
+                h.meta(t, "fm-item")
+        path.write_text(original.replace("harness=codex", "harness=claude"))
+        self.assertEqual(h.meta(t)["harness"], "claude")
+        path.write_text(original)
         m = h.meta(t, "fm-item")
         class Stream:
             info = {"core": {"id": "one"}}

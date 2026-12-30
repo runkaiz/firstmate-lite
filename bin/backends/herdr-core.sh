@@ -16,11 +16,7 @@ fm_hc() {
 }
 
 fm_hc_preflight() {
-  case "$1" in
-    claude|codex|agy) ;;
-    *) echo "error: $1 has no live-verified Core launch" >&2; return 1 ;;
-  esac
-  command -v jq >/dev/null && fm_hc probe
+  command -v jq >/dev/null && fm_hc probe "$1"
 }
 
 fm_backend_herdr_core_visible_capture() {
@@ -70,7 +66,7 @@ fm_hc_key() {
 }
 
 fm_hc_submit() { # target text retries poll settle label [before-type ...]
-  local target=$1 text=$2 label=${6:-} initial turn content receipt retry=0 i=0
+  local target=$1 text=$2 label=${6:-} initial turn receipt retry=0 i=0
   fm_hc_screen "$target" "$label" && [ "$HC_VERDICT" = empty ] || {
     printf send-failed
     return 0
@@ -107,8 +103,7 @@ fm_hc_submit() { # target text retries poll settle label [before-type ...]
     sleep 1.2
     fm_hc_screen "$target" "$label" && [ "$HC_VERDICT" = pending ] &&
       [ "$HC_ACTIVITY" != working ] && [ "$HC_TURN" = "$turn" ] || continue
-    content=$(FM_COMPOSER_GHOST_LUMA_MAX=0 fm_composer_extract_selected_content styled=1 "$HC_VIEW") || continue
-    [ "$content" = "$text" ] || continue
+    fm_composer_matches_command "$HC_VIEW" "$text" || continue
     retry=1
     fm_hc_key "$target" Enter "$label" || break
     i=0
@@ -135,16 +130,8 @@ fm_hc_transition() { # state window
   return 1
 }
 
-fm_hc_attention() { # state task category
-  local gen tmp
-  gen=$(fm_meta_get "$1/$2.meta" spawn_gen)
-  [ -n "$gen" ] || return 1
-  tmp=$(mktemp "$1/.hc-attention.XXXXXX") || return 1
-  printf '%s %s\n' "$gen" "$3" > "$tmp" && mv -f "$tmp" "$1/.hc-attention-$2"
-}
-
 fm_hc_deliver_brief() {
-  local target=$1 label=$2 harness=$3 message=$4 n=0 verdict pane
+  local target=$1 label=$2 message=$3 n=0 verdict
   # Core can return unavailable while an animated startup is repainting.
   # Wait out its 10s startup window before the sole initial submission.
   local created
@@ -157,11 +144,6 @@ fm_hc_deliver_brief() {
         [ "$verdict" = empty ]
         return
       fi
-    elif [ "$harness" = agy ] && [ "$AGY_TRUST_ANSWERED" = 0 ] &&
-         pane=$(fm_hc plain "$target" "$label" 2>/dev/null) &&
-         agy_pane_shows_trust_dialog "$pane" && grep -Fxq '> Yes, I trust this folder' <<< "$pane"; then
-      fm_hc_key "$target" Enter "$label" || return 1
-      AGY_TRUST_ANSWERED=1
     fi
     n=$((n+1))
     sleep 0.5

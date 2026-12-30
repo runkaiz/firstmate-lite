@@ -16,9 +16,9 @@ END = time.monotonic() + 4.5
 LIMIT = 128
 ENV = {k: os.environ[k] for k in ("HOME", "PATH", "LANG", "XDG_RUNTIME_DIR", "TMPDIR")
        if k in os.environ}
-ENV.update(FM_CREW_STATE_NO_FORGE="1", FM_QUEUE_OBSERVE="1", FM_SNAPSHOT_CREW_STATE_TIMEOUT="2", FM_GUARD_READ_ONLY="1")
+ENV.update(GIT_OPTIONAL_LOCKS="0", FM_CREW_STATE_NO_FORGE="1", FM_QUEUE_OBSERVE="1",
+           FM_SNAPSHOT_CREW_STATE_TIMEOUT="2", FM_GUARD_READ_ONLY="1")
 ATOM = re.compile(r"[A-Za-z0-9_.+-]{1,120}")
-URL = re.compile(r"https://[A-Za-z0-9.-]+/[\w.-]+/[\w.-]+/pull/[1-9][0-9]*", re.ASCII)
 
 
 def homes():
@@ -107,20 +107,18 @@ def quota(home):
     return rows
 
 
-def project(home, snap, bearings, result):
+def project(home, snap, result):
     name = str(home)
-    calls = {r["id"] for r in bearings["decisions_open"] if r["deferred"] is False}
-    elapsed = {r["id"]: r["elapsed_seconds"] for r in bearings["in_flight"]}
-    if snap["fm_home"] != name:
-        raise ValueError
-    for r in snap["backlog"]["records"]:
-        if r.get("captain_actionable") is True:
-            calls.add(r["id"])
+    calls = {r["id"] for r in snap["backlog"]["records"] if r.get("captain_actionable") is True}
+    generated = datetime.datetime.strptime(snap["generated"], "%Y-%m-%dT%H:%M:%SZ")
+    observed = int(generated.replace(tzinfo=datetime.timezone.utc).timestamp())
     for task in snap["tasks"]:
         ident, backend = task["id"], task["backend"]
         if not ATOM.fullmatch(ident) or backend not in ("herdr", "herdr-core"):
             result["omitted"]["workers"] += 1
             continue
+        if task["hints"]["pending_decision"]:
+            calls.add(ident)
         endpoint, current = task["endpoint"], task["current_state"]
         window, gen = endpoint["target"], task["spawn_gen"]
         if not re.fullmatch(r"[\w:@%+.-]{1,160}", window or "", re.ASCII):
@@ -132,22 +130,16 @@ def project(home, snap, bearings, result):
             match = re.fullmatch(r"hc:[A-Za-z0-9_-]+:(t[a-z0-9]+)", window)
             if match:
                 address = match[1]
+        start = re.match(r"s([0-9]+)\.", gen or "")
         project_name = Path(task["project"]).name
         result["workers"].append(dict(home=name, id=ident, generation=gen, backend=backend,
             project=project_name if ATOM.fullmatch(project_name) else None,
             window=window, address=address, binding="verified" if address else "unconfirmed",
             current_state=current["state"], context_used=task["context"]["used_percent"],
-            elapsed=elapsed.get(ident)))
+            elapsed=max(0, observed - int(start[1])) if start else None))
         pr = task["pr"]
-        url = pr["url"]
-        if (task["kind"] != "ship" or current["state"] != "done" or pr["source"] != "meta"
-                or not URL.fullmatch(url or "") or len(url) > 512):
-            continue
-        if ((current["source"] == "status-log" and
-             re.match(r"PR (?:ready )?" + re.escape(url) + r"(?:\s|$)", current["detail"])) or
-            (current["source"] == "run-step" and current["detail"].startswith(
-                ("checks green: PR ready for review", "checks green: PR handed off for review")))):
-            result["reviews"].append(dict(home=name, id=ident, url=url))
+        if pr["review_ready"] and len(pr["url"]) <= 512:
+            result["reviews"].append(dict(home=name, id=ident, url=pr["url"]))
     for ident in sorted(calls):
         if ATOM.fullmatch(ident):
             result["decisions"].append(dict(home=name, id=ident))
@@ -157,9 +149,6 @@ def read_source(home, source_name, cmd):
     data = run(home, [BIN / cmd[0], *cmd[1:]])
     if source_name == "fleet":
         if data["schema"] != "fm-fleet-snapshot.v1" or data["fm_home"] != str(home):
-            raise ValueError
-    elif source_name == "bearings":
-        if data["schema"] != "fm-bearings.v1":
             raise ValueError
     elif not isinstance(data["tasks"], list) or not all(
             isinstance(t["held"], bool) and isinstance(t["blocked"], bool) for t in data["tasks"]):
@@ -176,8 +165,6 @@ def main():
         omitted=dict(workers=0, decisions=0, reviews=0, quota=0))
     jobs = {}
     commands = dict(fleet=["fm-fleet-snapshot.sh", "--json"],
-                    bearings=["fm-bearings-snapshot.sh", "--json", "--all-decisions", "--all-in-flight"],
-                    ready=["fm-queue.sh", "ready", "--json"],
                     queued=["fm-queue.sh", "list", "--state", "queued", "--json"])
     with ThreadPoolExecutor(max_workers=12) as pool:
         jobs[selected[0], "quota"] = pool.submit(quota, selected[0])
@@ -194,16 +181,13 @@ def main():
     counts = dict(ready=0, queued=0, blocked=0, held=0)
     for home in selected:
         snap = values.get((home, "fleet"))
-        bearings = values.get((home, "bearings"), dict(decisions_open=[], in_flight=[]))
-        if not snap:
-            snap = dict(fm_home=str(home), tasks=[], backlog={"records": []})
-        project(home, snap, bearings, result)
-        if counts is not None and (home, "ready") in values and (home, "queued") in values:
-            queued = values[home, "queued"]["tasks"]
-            counts["ready"] += len(values[home, "ready"]["tasks"])
-            counts["queued"] += len(queued)
-            counts["held"] += sum(t["held"] for t in queued)
-            counts["blocked"] += sum(t["blocked"] and not t["held"] for t in queued)
+        if snap:
+            project(home, snap, result)
+        if counts is not None and (home, "queued") in values:
+            for task in values[home, "queued"]["tasks"]:
+                counts["queued"] += 1
+                bucket = "held" if task["held"] else "blocked" if task["blocked"] else "ready"
+                counts[bucket] += 1
         else:
             counts = None
     result["queue"] = counts

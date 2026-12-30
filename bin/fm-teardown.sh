@@ -1521,7 +1521,6 @@ teardown_close_endpoint() {
       echo "REFUSED: Core removal unconfirmed for $ID, preserving task and copy" >&2
       exit 1
     }
-    rm -f "$STATE/.hc-attention-$ID"
   elif [ "$HERDR_PRESENTATION_RETIRE_CANDIDATE" = 1 ]; then
     # The presentation lock was acquired before entering cleanup; a
     # contended lock already refused this teardown while everything was intact.

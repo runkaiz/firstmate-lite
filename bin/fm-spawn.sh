@@ -1660,7 +1660,6 @@ if [ "$BACKEND" = herdr-core ]; then
   # Defer the initial prompt until the foreground worker is verified.
   # shellcheck disable=SC2016
   hc_prompt='"$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
-  LAUNCH=${LAUNCH//--prompt-interactive /}
   LAUNCH=${LAUNCH//"$hc_prompt"/}
   if [ "$HARNESS" = codex ]; then LAUNCH=${LAUNCH/#codex /codex --no-daemon }; fi
 fi
@@ -2748,7 +2747,6 @@ spawn_send_literal() { # <target> <text>
 spawn_send_key() { # <target> <key>
   case "$BACKEND" in
   herdr) fm_backend_herdr_send_key "$1" "$2" ;;
-  herdr-core) fm_hc_key "$1" "$2" "$W" ;;
   esac
 }
 
@@ -3779,7 +3777,7 @@ if [ "$BACKEND" = herdr-core ]; then
   if [ "$HARNESS" != claude ]; then
     hc_brief=$("$FM_ROOT/bin/fm-operational-input.sh" encode launch-brief < "$BRIEF") || exit 1
   fi
-  if ! fm_hc_deliver_brief "$T" "$W" "$HARNESS" "$hc_brief"; then
+  if ! fm_hc_deliver_brief "$T" "$W" "$hc_brief"; then
     echo "error: launch delivery unconfirmed for $ID, inspect $T before retry" >&2
     exit 1
   fi
@@ -3848,12 +3846,14 @@ else
   fi
 fi
 if [ "$SPAWN_BACKLOG_COMMIT_STATUS" -ne 0 ]; then
-  if [ "$SPAWN_REPLACEMENT" -eq 0 ]; then
+  if [ "$SPAWN_FRESH_COMMIT_PENDING" = 1 ]; then
     if spawn_fresh_commit_rollback; then
       echo "error: task $ID's backlog item could not be moved to In flight ($FM_BACKLOG_TRANSITION_ERROR); its record was removed so no worker is left that the backlog does not own - close out endpoint $T and local copy $WT by hand, then re-run the spawn" >&2
     else
       echo "error: task $ID's backlog item could not be moved to In flight ($FM_BACKLOG_TRANSITION_ERROR), and failed-dispatch cleanup is incomplete; the provisional record may remain at $STATE/$ID.meta - close out endpoint $T and local copy $WT by hand, then remove the record and busy state before retrying" >&2
     fi
+  elif [ "$BACKEND" = herdr-core ]; then
+    echo "error: Core worker $ID was released on $T but its backlog transition failed ($FM_BACKLOG_TRANSITION_ERROR). Binding retained. Reconcile the backlog before retrying." >&2
   else
     echo "error: task $ID was republished but its backlog item could not be moved to In flight ($FM_BACKLOG_TRANSITION_ERROR); fix the backlog and re-run the relaunch" >&2
   fi
