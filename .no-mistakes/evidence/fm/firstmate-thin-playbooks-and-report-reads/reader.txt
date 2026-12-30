@@ -1,0 +1,115 @@
+Scout report with fenced decoy, 300 measurements and no final newline. Input sha256 71324b92478b832497d9706f5ba2f9c7b418cbec0972ce89160b611efd05f82d
+$ FM_HOME=$LAB/home  bin/fm-report.sh scout-42
+exit 0 stdout bytes 86
+## Summary
+Ship with fallback.
+[report: 2/310 lines, 4804 bytes; use --full for more]
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh scout-42 --full
+exit 0 stdout bytes 4804
+stdout sha256 71324b92478b832497d9706f5ba2f9c7b418cbec0972ce89160b611efd05f82d last bytes b'surement 299\nFinal observation \xe2\x80\x94 caf\xc3\xa9'
+$ FM_HOME=$LAB/home  bin/fm-report.sh oversize
+exit 0 stdout bytes 196
+## Summary
+Hold
+### Evidence
+Detail 1
+Detail 2
+Detail 3
+Detail 4
+Detail 5
+Detail 6
+Detail 7
+Detail 8
+Detail 9
+Detail 10
+Detail 11
+Detail 12
+[report: 15/303 lines, 3221 bytes; use --full for more]
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh legacy
+exit 0 stdout bytes 297
+Detail 1
+Detail 2
+Detail 3
+Detail 4
+Detail 5
+Detail 6
+Detail 7
+Detail 8
+Detail 9
+Detail 10
+Detail 11
+Detail 12
+Detail 13
+Detail 14
+Detail 15
+Detail 16
+Detail 17
+Detail 18
+Detail 19
+Detail 20
+Detail 21
+Detail 22
+Detail 23
+Detail 24
+Detail 25
+[report: 25/300 lines, 3192 bytes; use --full for more]
+
+$ FM_HOME=$LAB/home FM_DATA_OVERRIDE=$LAB/alternate bin/fm-report.sh scout-42
+exit 0 stdout bytes 28
+## Summary
+Alternate result
+
+$ env -u FM_HOME FM_DATA_OVERRIDE=$LAB/alternate bin/fm-report.sh scout-42
+exit 1 stdout bytes 0
+error: FM_HOME is not set; fm-report refuses to choose a firstmate home
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh ../private
+exit 1 stdout bytes 0
+error: invalid task id '../private'
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh ../private --full
+exit 1 stdout bytes 0
+error: invalid task id '../private'
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh alias
+exit 1 stdout bytes 0
+error: task directory for 'alias' is a symlink; refusing to follow it
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh alias --full
+exit 1 stdout bytes 0
+error: task directory for 'alias' is a symlink; refusing to follow it
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh link
+exit 1 stdout bytes 0
+error: report for 'link' is a symlink; refusing to follow it
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh link --full
+exit 1 stdout bytes 0
+error: report for 'link' is a symlink; refusing to follow it
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh empty
+exit 1 stdout bytes 0
+error: report for 'empty' is empty
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh empty --full
+exit 1 stdout bytes 0
+error: report for 'empty' is empty
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh missing
+exit 1 stdout bytes 0
+error: no report for 'missing' at $LAB/home/data/missing/report.md
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh missing --full
+exit 1 stdout bytes 0
+error: no report for 'missing' at $LAB/home/data/missing/report.md
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh scout-42 --lines 3
+exit 2 stdout bytes 0
+error: unknown option '--lines' (see --help)
+
+$ FM_HOME=$LAB/home  bin/fm-report.sh scout-42 --section 3
+exit 2 stdout bytes 0
+error: unknown option '--section' (see --help)
+

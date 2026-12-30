@@ -1,0 +1,290 @@
+[
+  {
+    "name": "skill:agent-rooms",
+    "description": "Agent-only procedure for discussion rooms, where live workers on different harnesses and models talk to each other directly on a shared board. Load before opening, steering, or closing a room, when the captain asks for workers to debate, compare notes, or reach agreement, and on a `room-cap` check wake.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/agent-rooms/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/agent-rooms"
+    }
+  },
+  {
+    "name": "skill:agent-skill-trigger-index",
+    "description": "Load only when auditing or maintaining the complete agent-only skill trigger index.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/agent-skill-trigger-index/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/agent-skill-trigger-index"
+    }
+  },
+  {
+    "name": "skill:ahoy",
+    "description": "Give a ten-second catch-up when the captain invokes /ahoy, asks for a morning brief, status report, catch-up, \"where did I leave off\", or \"what is in the works\". Detail and live/include PRs are explicit opt-ins.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/ahoy/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/ahoy"
+    }
+  },
+  {
+    "name": "skill:ask-user-authority",
+    "description": "Agent-only decision procedure for ask-user findings. Use before deciding any ask-user finding. This skill is the single owner of finding-decision policy: firstmate always applies judgment, decides findings that are unambiguous toward accepted intent, and escalates only genuinely ambiguous, expanding, or destructive ones. Finding authority is this skill's criteria, not the project's yolo posture.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/ask-user-authority/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/ask-user-authority"
+    }
+  },
+  {
+    "name": "skill:bootstrap-diagnostics",
+    "description": "Agent-only handling playbook for session-start bootstrap diagnostics. Use whenever the session-start digest's bootstrap or network-checks section prints an actionable diagnostic line - MISSING, MISSING_MANUAL, BACKEND_INVALID, NEEDS_GH_AUTH, TANGLE, STARTUP_MEMORY_BUDGET, CREW_DISPATCH invalid, FLEET_SYNC, NETWORK_CHECKS, BACKLOG_RECONCILE, or NATIVE_RESERVATION - or reports that an interrupted backlog cleanup may have left an endpoint or local copy, or when a standalone bin/fm-bootstrap.sh or bin/fm-startup-network.sh run prints one of those lines. A silent bootstrap section, or any other BOOTSTRAP_INFO fact, means no skill load.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/bootstrap-diagnostics/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/bootstrap-diagnostics"
+    }
+  },
+  {
+    "name": "skill:captain-hold-lifecycle",
+    "description": "Agent-only policy for completing investigations and visual reviews without losing unresolved captain calls, and for closing what the captain owns with his actual words. Load before treating an investigation, scout report, structured review, or visual review as complete, before ending a visual review that exposed a captain decision, when recording or routing the captain's answer, and on any RECORD DIVERGENCE line the wake drain prints. Also load when a bound source reports a reconcile selection or a reconcile request is outstanding.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/captain-hold-lifecycle/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/captain-hold-lifecycle"
+    }
+  },
+  {
+    "name": "skill:contribution-follow-up",
+    "description": "Load on a contributions check wake or before filing work linked to an upstream issue.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/contribution-follow-up/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/contribution-follow-up"
+    }
+  },
+  {
+    "name": "skill:diagnostic-reasoning",
+    "description": "Agent-only procedure for diagnosing reported bugs. Use before scoping a reported bug and before acting on a diagnostic report. Owns end-user-aligned reproduction, causal separation, divergent-path and history inspection, counterfactual testing, and disconfirming evidence.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/diagnostic-reasoning/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/diagnostic-reasoning"
+    }
+  },
+  {
+    "name": "skill:firstmate-coding-guidelines",
+    "description": "Agent-only reference for changing firstmate's shared, tracked material per AGENTS.md section 1. Use before editing any of that material, whether working as firstmate directly or as a crewmate briefed on a firstmate-repo task. Also use on every harness upgrade and before refreshing verification evidence for a harness-dependent check. Covers the knowledge-placement decision tree, the one-owner rule for contracts, the inline-stub pattern for content moved into a skill, AGENTS.md size discipline, trigger hygiene for new skills, and repo style rules (one sentence per line, plain dash, no agent co-author, shellcheck-clean bin scripts, colocated tests, and maintainer-verification evidence).",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/firstmate-coding-guidelines/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/firstmate-coding-guidelines"
+    }
+  },
+  {
+    "name": "skill:firstmate-self-repo",
+    "description": "The firstmate-repository publication boundary. Load before dispatching, promoting, relaunching, or delivering any task whose project is the firstmate repository itself, when a firstmate bug or improvement idea surfaces in ordinary use, before granting or revoking upstream publication authority, and before deciding whether any push, pull request, issue, comment, or fork may reach firstmate's own upstream.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/firstmate-self-repo/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/firstmate-self-repo"
+    }
+  },
+  {
+    "name": "skill:harness-adapters",
+    "description": "Agent-only reference for firstmate harness operations. Use before spawning or recovering a crewmate, handling a trust dialog, sending a harness-specific skill invocation, interrupting or exiting an agent, resuming an exited agent, or verifying a new harness adapter. Contains verified facts for claude, codex, pi, omp, and agy.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/harness-adapters/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/harness-adapters"
+    }
+  },
+  {
+    "name": "skill:operational-home-layout",
+    "description": "Load when locating, interpreting, or changing Firstmate home, config, data, state, project, or generated runtime paths.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/operational-home-layout/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/operational-home-layout"
+    }
+  },
+  {
+    "name": "skill:proactive",
+    "description": "Toggle persisted proactive orchestration on /proactive, or load when supervision instructions report proactive mode on. Supports /proactive on, /proactive off, and /proactive status.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/proactive/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/proactive"
+    }
+  },
+  {
+    "name": "skill:process-event-sources",
+    "description": "Agent-only procedure for registered process-to-event sources and their wakes. Use before arming a long-polling source firstmate owns, before registering a deterministic condition->action watch, on any `procevent <adapter> <source-id> <sequence>` check wake, and on any `process-event source stranded` or `process-event source failed to start` check wake. Owns the arming commands, the condition->action eligibility boundary, the durable result read, which wakes must be routed to their adapter instead of acknowledged generically, the handled acknowledgement contract, the one-owner rule, and the precise durability boundary.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/process-event-sources/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/process-event-sources"
+    }
+  },
+  {
+    "name": "skill:project-management",
+    "description": "Agent-only procedure for Firstmate project management. Use before adding, creating, removing, or initializing a project, or switching one to a no-mistakes mode. Cloning or registering a project is add intake and uses the same trigger. Owns project add, create, clone, remove, initialization, registry, delivery-mode, autonomy, and outward-consent decisions.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/project-management/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/project-management"
+    }
+  },
+  {
+    "name": "skill:quota-array-dispatch",
+    "description": "Agent-only decision procedure for resolving a matched crew-dispatch profile array from quota-axi's default TOON, ranking by spendPriority after three orthogonal gates. Load when a dispatch rule or default resolves to more than one profile candidate.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/quota-array-dispatch/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/quota-array-dispatch"
+    }
+  },
+  {
+    "name": "skill:scout-completion",
+    "description": "Load when a scout reports completion, presents a visual artifact for iteration, or is being considered for promotion to implementation.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/scout-completion/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/scout-completion"
+    }
+  },
+  {
+    "name": "skill:session-start-recovery",
+    "description": "Load when the session-start digest reports unfinished checks, actionable diagnostics, recovery inputs, or output requiring interpretation.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/session-start-recovery/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/session-start-recovery"
+    }
+  },
+  {
+    "name": "skill:ship-landing",
+    "description": "Load when a ship reports a PR or ready branch, when deciding or monitoring landing, and before task cleanup.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/ship-landing/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/ship-landing"
+    }
+  },
+  {
+    "name": "skill:stow",
+    "description": "Sweep the current session for uncaptured durable knowledge, file it to disk, persist the open work records this session knows are unfiled or now wrong, reconcile underway work through guarded cleanup and recovery, and curate the home's tiered, decaying startup memory before a context reset. Use when the captain invokes /stow (e.g. \"/stow\", \"stow what you've learned\"), before a session reset or context compaction, or periodically to keep operational memory current.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/stow/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/stow"
+    }
+  },
+  {
+    "name": "skill:stuck-crewmate-recovery",
+    "description": "Agent-only playbook for stuck, missing, or context-heavy ordinary Firstmate direct reports. Use whenever an ordinary direct report's endpoint is dead or missing, including when its metadata has no window. Also use after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, a failed steer, or a visible quota or usage-limit failure. Also use at every delivered fleet review, before each worker follow-up instruction, on every context rotation wake, and when a worker reaches its context threshold or a rotation handoff stalls. Also use on the inverse case: a live crewmate reporting the no-mistakes pipeline dead, unreachable, or timed out. Reconciles recorded work before escalating from targeted inspection through safe relaunch or failure.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/stuck-crewmate-recovery/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/stuck-crewmate-recovery"
+    }
+  },
+  {
+    "name": "skill:updatefirstmate",
+    "description": "Self-update a running firstmate from origin when the captain invokes /updatefirstmate or asks to pull the latest firstmate. Uses the guarded fast-forward path and re-reads the instruction surface when it changes.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/updatefirstmate/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/updatefirstmate"
+    }
+  },
+  {
+    "name": "skill:validation-supervision",
+    "description": "Load when a ship starts or already has an active no-mistakes validation run, including a mid-run requirement change or finding, and before deciding or answering any ask-user finding.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/validation-supervision/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/validation-supervision"
+    }
+  },
+  {
+    "name": "skill:work-queue",
+    "description": "Load before capturing or revising work/outcome intent, selecting queued work, and reconsidering eligibility at startup, heartbeat, or completion/teardown. Uses the native queue and existing lifecycle owners.",
+    "source": "skill",
+    "sourceInfo": {
+      "path": "{run-worktree}/.agents/skills/work-queue/SKILL.md",
+      "source": "local",
+      "scope": "temporary",
+      "origin": "top-level",
+      "baseDir": "{run-worktree}/.agents/skills/work-queue"
+    }
+  }
+]
