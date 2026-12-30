@@ -177,7 +177,7 @@ test_room_preserves_watcher_alarm() {
   alarm=$(in_room_env FM_HOME="$HOME_DIR" "$ROOT/bin/fm-send.sh" alice continue 2>&1) \
     || fail "ordinary guarded send failed: $alarm"
   assert_contains "$alarm" "WATCHER DOWN - SUPERVISION IS OFF" "room sends must leave the full alarm for the supervisor"
-  assert_not_contains "$alarm" "full banner already printed" "discarded room warnings cannot count as an announcement"
+  assert_not_contains "$alarm" "alarm already printed" "discarded room warnings cannot count as an announcement"
   pass "peer and firstmate room sends leave the first watcher alarm for ordinary supervision"
 }
 

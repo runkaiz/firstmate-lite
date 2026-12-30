@@ -27,6 +27,22 @@ test_unknown_fallback() {
   pass "renderer falls back to unknown.md for unverified harness names"
 }
 
+test_tracked_arm_acknowledgement_choices() {
+  local harness out
+  for harness in agy unknown; do
+    out=$("$RENDER" --harness "$harness") || fail "could not render $harness wake instructions"
+    assert_contains "$out" "If the drain prints \`WAKE_ACK_REQUIRED\`, acknowledge once after handling." \
+      "$harness must condition acknowledgement on a handled wake"
+    assert_contains "$out" "use \`bin/fm-watch-arm.sh --ack-through <sequence> --recovery-generation <generation>\`" \
+      "$harness lost the generation-bound combined arm"
+    assert_contains "$out" "Otherwise, run the printed \`bin/fm-wake-drain.sh\` command directly" \
+      "$harness must reserve standalone acknowledgement for the alternative to a tracked arm"
+    assert_not_contains "$out" "run the exact \`--ack-through\` command printed as \`WAKE_ACK_REQUIRED\`" \
+      "$harness also required a standalone acknowledgement before the combined arm"
+  done
+  pass "agy and fallback instructions offer mutually exclusive acknowledgement commands"
+}
+
 test_conditional_stanzas() {
   local home config out
   home="$TMP_ROOT/conditional-home"
@@ -197,6 +213,7 @@ test_proactive_preference_and_instruction_delivery() {
 
 test_selected_harness_block_only
 test_unknown_fallback
+test_tracked_arm_acknowledgement_choices
 test_conditional_stanzas
 test_repair_lines
 test_cross_harness_ordinary_continuation_and_repair_matrix

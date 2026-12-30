@@ -117,13 +117,39 @@ test_signal_annotation_surfaces_every_unread_note_not_only_the_newest() {
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" \
     || fail "signal drain failed on the incident shape"
 
-  grep -F 'unread wake-EVENT since last drain, not current state: task4.status: note: captain said use REST not RPC' "$out" >/dev/null \
+  awk '/observed at drain, not current state/ { warnings++ }
+       /^wake-EVENT/ && warnings != 1 { exit 1 }
+       END { if (warnings != 1) exit 1 }' "$out" \
+    || fail "expected one drain-time warning before the unread and latest events"
+  grep -F 'wake-EVENT unread: task4.status: note: captain said use REST not RPC' "$out" >/dev/null \
     || fail "the signal annotation dropped the buried answer note: $(cat "$out")"
-  grep -F 'latest wake-EVENT observed at drain, not current state: task4.status: note: re-read acknowledgement' "$out" >/dev/null \
+  grep -F 'wake-EVENT latest: task4.status: note: re-read acknowledgement' "$out" >/dev/null \
     || fail "the signal annotation dropped the newest routine note: $(cat "$out")"
   grep "$(printf '\tsignal\ttask4.status\t')" "$out" >/dev/null \
     || fail "surfacing unread notes hid the authoritative raw wake row"
   pass "a queued status signal annotates every unread note, not only the newest"
+}
+
+test_only_final_occurrence_is_latest_per_task() {
+  local dir state out task
+  dir=$(make_case repeated-events)
+  state="$dir/state"
+  out="$dir/drain.out"
+  for task in direct history; do
+    printf 'working: building\nblocked: missing dependency\nworking: building\n\n' > "$state/$task.status"
+    append_wake "$state" signal "$task.turn-ended" "signal: $task.turn-ended" || fail "turn-end append failed"
+  done
+  append_wake "$state" signal direct.status "signal: direct.status" || fail "status append failed"
+
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$dir/drain.err" || fail "repeated event drain failed"
+  assert_equals "$(grep '^wake-EVENT ' "$out")" 'wake-EVENT unread: direct.status: working: building
+wake-EVENT unread: direct.status: blocked: missing dependency
+wake-EVENT latest: direct.status: working: building
+wake-EVENT unread (historical, maybe not the trigger): history.status: working: building
+wake-EVENT unread (historical, maybe not the trigger): history.status: blocked: missing dependency
+wake-EVENT latest (historical, maybe not the trigger): history.status: working: building' \
+    "only the final event in each status log may be latest, even when its text repeats"
+  pass "direct and historical annotations preserve repeats and label only the last occurrence latest"
 }
 
 test_pending_reply_resolution_surfaces_once() {
@@ -353,7 +379,7 @@ test_empty_queue_does_not_swallow_later_signal_annotation() {
     || fail "publishing the delayed status signal failed"
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" \
     || fail "drain failed after delayed signal publication"
-  grep -F 'latest wake-EVENT observed at drain, not current state: task-delayed.status: done: shipped before watcher published signal' "$out" >/dev/null \
+  grep -F 'wake-EVENT latest: task-delayed.status: done: shipped before watcher published signal' "$out" >/dev/null \
     || fail "the empty-queue drain acknowledged an event before its signal annotation: $(cat "$out")"
   pass "an empty-queue drain still preserves the status for its later signal annotation"
 }
@@ -411,6 +437,7 @@ test_incident_note_answer_buried_under_routine_note_surfaces_both
 test_already_presented_notes_are_not_replayed
 test_brand_new_note_after_presentation_is_surfaced
 test_signal_annotation_surfaces_every_unread_note_not_only_the_newest
+test_only_final_occurrence_is_latest_per_task
 test_pending_reply_resolution_surfaces_once
 test_unread_output_over_cap_remains_recoverable
 test_snapshot_does_not_ack_a_later_append

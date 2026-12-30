@@ -159,7 +159,7 @@ A cycle the extension never restores is loud once the beacon passes grace.
 #### Persistent-watcher harnesses
 
 Under every persistent-watcher harness a live identity-matched watcher with a fresh beacon is still required, so the pull guard keeps the same strict semantics there.
-Its banner names the true failing condition, either a missing live watcher process or a genuinely stale beacon with its real age.
+Its alarm names the true failing condition, either a missing live watcher process or a genuinely stale beacon with its real age.
 It keys the once-per-episode dedup on that condition rather than the beacon mtime.
 
 ### State directory, grace, and missing input
@@ -402,7 +402,7 @@ It proves that a live foreign owner still prevents arming while repeated non-own
 - The auto-arm model's healthy fresh-beacon-without-a-watcher case, session-and-recovery-bound long-turn rewake tolerance, independently broken tolerance signals, open-claim negative control, stale-beacon alarm, and isolation from other models.
 - The extension model's live-watcher path, ownership-qualified fresh hand-off, held-lock failures, independently broken ownership signals, stale-beacon alarm, queued-wake warning, and omp harness routing.
 
-It also covers true-reason banner wording and reason-keyed episode dedup surviving a beacon mtime change.
+It also covers accurate alarm wording and reason-keyed episode dedup surviving a beacon mtime change.
 
 `tests/fm-supervision-instructions.test.sh` covers recovery-line ownership across supported primary harnesses.
 `tests/fm-omp-harness.test.sh` covers the omp extension pair over a fake omp API (forced continuation on exit 2, the `stop_hook_active` bound, the seatbelt block, the ownership proof).

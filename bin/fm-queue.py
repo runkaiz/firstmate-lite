@@ -12,7 +12,11 @@ are one authority, protected by a queue lock and a recoverable transaction.
 Task notes live beside this queue in <id>/notes.md; new or updated active note
 bodies contain only `notes: <id>/notes.md`.
 --body and --note accept at most 240 characters on one line; use --body-file
-for longer notes. show/view return content, list includes its path.
+for longer notes. show/view return content; list --fields notes_file adds its path.
+Ordinary output is compact: a mutation prints one `ok: <command> <id> state=<state>`
+line (plus held=yes or blocked=yes when true). --full prints the record.
+list counts omitted completed rows in done_omitted. Use --all or --state done
+to show them. --json output is the full structured record or listing in every case.
 CRLF and lone CR become LF in note content; writes retain the original text
 in note history before committing normalized notes.
 Every body replacement archives its predecessor. Archived IDs stay reserved.
@@ -754,6 +758,10 @@ def output(task, store, options, message=None):
         print(json.dumps({"ok": True, "task": data}, ensure_ascii=False))
         return
     if message:
+        if not options.full:
+            flags = "".join(f" {key}=yes" for key in ("held", "blocked") if data[key])
+            print(f"ok: {message} state={data['state']}{flags}")
+            return
         print("ok: " + message)
     print("task:")
     for key, value in data.items():
@@ -767,7 +775,8 @@ def parser():
   add/create <id> "<title>" [--body-file PATH] [--kind KIND] [--repo NAME]
        [--priority 0-4] [--blocked-by ID]... [--idea | --outcome]
   authorize <id> --body-file PATH [--kind ship|scout|task]
-  show/view <id> [--full | --history]    list [--state STATE] [--fields a,b]
+  show/view <id> [--full | --history]
+  list [--state STATE | --all] [--fields a,b]
   ready [--repo NAME] [--include-held]
   startup-groups   in-flight, held, blocked queued and ready
        tables, in that order, from one load
@@ -787,7 +796,8 @@ Dates are UTC. Captain holds require an answer/release even after their date.
 --when records a revisit condition; it is never evaluated as code or auto-released.
 Storage --start is accepted for compatibility imports; fm-queue.sh refuses
 add/create --start because fm-spawn owns the worker binding.
---json returns structured records; ordinary output is the existing TOON API.
+--json returns structured records; ordinary output is the compact TOON API.
+--full prints the full record after a mutation.
 '''
     p.add_argument("command", nargs="?", default="list")
     p.add_argument("items", nargs="*")
@@ -799,7 +809,7 @@ add/create --start because fm-spawn owns the worker binding.
     p.add_argument("--by", action="append", default=[])
     p.add_argument("--limit", type=int)
     p.add_argument("--keep", type=int)
-    for flag in ("json", "full", "archive-body", "start", "blocked", "include-held", "idea", "outcome", "dry-run", "no-prune", "history"):
+    for flag in ("json", "full", "archive-body", "start", "blocked", "include-held", "idea", "outcome", "dry-run", "no-prune", "history", "all"):
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--version", "-V", action="version", version=VERSION)
     return p
@@ -821,14 +831,20 @@ def listing(store, options, verb):
     if verb == "ready":
         tasks = [task for task in tasks if task.state == "queued" and not task.held() and not task.blocked(store.all) and task.meta.get("kind") not in ("idea", "outcome")]
         tasks.sort(key=lambda task: int(task.meta.get("priority", "2")))
+    omitted = 0
+    if verb == "list" and not (options.json or options.state or options.all):
+        omitted = sum(task.state == "done" for task in tasks)
+        tasks = [task for task in tasks if task.state != "done"]
     if options.limit is not None:
         require(options.limit >= 0, "limit must be nonnegative")
         tasks = tasks[:options.limit]
     if options.json:
         print(json.dumps({"tasks": [task.data(store.all) for task in tasks]}, ensure_ascii=False))
     else:
-        fields = list(dict.fromkeys(["id", "title", "state", "kind", "repo", "notes_file"] + (options.fields.split(",") if options.fields else [])))
+        fields = list(dict.fromkeys(["id", "title", "state", "kind", "repo"] + (options.fields.split(",") if options.fields else [])))
         table("ready" if verb == "ready" else "tasks", tasks, fields, store.all)
+        if omitted:
+            print(f"done_omitted: {omitted}")
         if verb == "ready" and options.include_held:
             table("held", held, fields, store.all)
 

@@ -221,6 +221,63 @@ test_attached_arm_reports_the_delivered_wake_after_drain() {
   pass "watch-arm: a delivered wake consumed by the handling turn still closes the attached arm cleanly"
 }
 
+test_ack_through_acknowledges_then_arms() {
+  local dir state fakebin out armout drain_err pair sequence generation i
+  dir=$(make_case ack-then-arm)
+  state="$dir/state"
+  fakebin="$dir/fakebin"
+  out="$dir/watch.out"
+  armout="$dir/arm.out"
+  drain_err="$dir/drain.err"
+  start_seed_watcher "$state" "$fakebin" "$out"
+  printf 'done: fixture finished\n' > "$state/demo.status"
+  wait_for_exit "$SEED_PID" 120
+  FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2> "$drain_err" || fail "drain failed"
+  pair=$(drain_ack_pair "$drain_err") || fail "drain printed no acknowledgement command: $(cat "$drain_err")"
+  IFS=$'\t' read -r sequence generation <<< "$pair"
+  [ -s "$state/.wake-queue" ] || fail "nothing was queued, so this case proves nothing"
+
+  PATH="$fakebin:$PATH" FM_STATE_OVERRIDE="$state" FM_POLL=1 FM_SIGNAL_GRACE=1 \
+    FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 FM_ARM_CONFIRM_TIMEOUT="$REARM_CONFIRM_SECONDS" \
+    "$WATCH_ARM" --ack-through "$sequence" --recovery-generation "$generation" > "$armout" 2>&1 &
+  ARM_PID=$!
+  i=0
+  while [ "$i" -lt "$REARM_REPORT_POLLS" ]; do
+    grep -q '^watcher: started ' "$armout" 2>/dev/null && break
+    is_live_non_zombie "$ARM_PID" || break
+    sleep 0.05
+    i=$((i + 1))
+  done
+  grep -q '^watcher: started ' "$armout" \
+    || fail "the combined call did not arm after a successful acknowledgement: $(cat "$armout")"
+  [ ! -s "$state/.wake-queue" ] || fail "the combined call armed without consuming the acknowledged rows"
+  FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --stop >/dev/null 2>&1 || fail "could not stop the armed watcher"
+  wait_for_exit "$ARM_PID" "$REARM_EXIT_POLLS" || true
+  pass "watch-arm: --ack-through acknowledges the handled wake and then arms in one call"
+}
+
+test_ack_through_refuses_to_arm_when_the_acknowledgement_fails() {
+  local dir state armout status before
+  dir=$(make_case ack-refused)
+  state="$dir/state"
+  armout="$dir/arm.out"
+  append_wake "$state" signal demo.status "signal: $state/demo.status" || fail "could not queue a wake"
+  before=$(cat "$state/.wake-queue")
+  status=0
+  FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --ack-through 1 --recovery-generation 'not/a/generation' \
+    > "$armout" 2>&1 || status=$?
+  expect_code 1 "$status" "a refused acknowledgement must fail the combined call"
+  grep -qF 'watcher: FAILED - wake acknowledgement failed; not arming' "$armout" \
+    || fail "the refusal did not say the watcher was not armed: $(cat "$armout")"
+  [ ! -e "$state/.watch.lock" ] || fail "a watcher was armed after a refused acknowledgement"
+  [ "$(cat "$state/.wake-queue")" = "$before" ] || fail "a refused acknowledgement changed the queue"
+  status=0
+  FM_STATE_OVERRIDE="$state" "$WATCH_ARM" --ack-through 1 > "$armout" 2>&1 || status=$?
+  expect_code 2 "$status" "an acknowledgement without its recovery generation must be a usage error"
+  [ ! -e "$state/.watch.lock" ] || fail "a watcher was armed from malformed acknowledgement arguments"
+  pass "watch-arm: --ack-through refuses to arm when the acknowledgement fails"
+}
+
 test_attached_arm_still_fails_on_a_wake_it_did_not_deliver() {
   local dir state fakebin out armout status
   dir=$(make_case attached-no-delivery)
@@ -1730,6 +1787,8 @@ test_recovery_consumption_serializes_queue_publication
 test_restart_preserves_recovery_across_reused_pid_lock
 test_markerless_legacy_queue_is_recovered_on_arm
 test_idle_source_stays_quiet_until_result
+test_ack_through_acknowledges_then_arms
+test_ack_through_refuses_to_arm_when_the_acknowledgement_fails
 test_append_wakes_live_announced_watcher
 test_handling_window_close_keeps_the_acknowledgement_valid
 test_moved_generation_acknowledgement_is_self_healing

@@ -626,7 +626,7 @@ EOF
       and .paths.report.path == ($data + "/bold-task/report.md")
       and .paths.report.present == true
   ' >/dev/null || fail "bold task did not join to override-backed backlog and report"
-  view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_DATA_OVERRIDE="$data" FM_PROJECTS_OVERRIDE="$projects" "$VIEW")
+  view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_DATA_OVERRIDE="$data" FM_PROJECTS_OVERRIDE="$projects" "$VIEW" --verbose)
   assert_contains "$view" "| bold-task | done / status-log | scout | alpha | herdr | present | unknown | $data/bold-task/report.md" \
     "view should render bold in-flight row from snapshot"
   assert_contains "$view" "| blocked-reason | Blocked Reason | beta | ship | queued-comma - waits on queued-comma | - |" \
@@ -731,18 +731,35 @@ EOF
 }
 
 test_view_renders_snapshot() {
-  local home fakebin view
+  local home fakebin view compact
   home=$(make_home view)
   write_fixture "$home"
+  rmdir "$home/projects/scout-worktree"
   fakebin=$(make_fakebin "$home")
-  view=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$VIEW")
+  compact=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$VIEW")
+  assert_contains "$compact" "Schema: " "compact view lost its schema marker"
+  assert_contains "$compact" "| ship-task | working / pane | ship | alpha | present | unknown | https://github.com/kunchenguid/firstmate/pull/9 |" \
+    "compact view should render the ship row's state, endpoint, context and artifact"
+  assert_contains "$compact" "| queued-task | Queued Task | alpha | ship | ship-task | -" \
+    "compact view should render queued backlog row"
+  assert_contains "$compact" "done backlog record(s) omitted; --verbose shows them." \
+    "compact view should count the done rows it omits"
+  assert_not_contains "$compact" "| done-task |" "compact view should omit the done table"
+  assert_not_contains "$compact" "bin/fm-peek.sh" "compact view should omit the watch command"
+  assert_not_contains "$compact" "| Path |" "compact view should omit the worktree path column"
+  assert_not_contains "$compact" "$home/projects/" "compact view exposed a worktree path"
+  assert_contains "$compact" "| scout | alpha (worktree absent) | present |" "a live endpoint masked a missing worktree"
+  assert_not_contains "$compact" "| legacy-task |" "a record that is neither ship nor scout must not appear as a worker"
+  view=$(PATH="$fakebin:$PATH" FM_HOME="$home" "$VIEW" --verbose)
+  [ "${#compact}" -lt "${#view}" ] || fail "compact view is not smaller than --verbose"
   assert_contains "$view" "| ship-task | working / pane | ship | alpha | herdr | present | unknown | https://github.com/kunchenguid/firstmate/pull/9" \
-    "view should render ship row from snapshot"
+    "verbose view should render ship row from snapshot"
+  assert_contains "$view" "$home/projects/scout-worktree (absent)" "verbose view lost the missing worktree path"
+  assert_contains "$view" "bin/fm-peek.sh fm-ship-task" "verbose view should keep the watch command"
   assert_contains "$view" "| queued-task | Queued Task | alpha | ship | ship-task | -" \
-    "view should render queued backlog row"
+    "verbose view should render queued backlog row"
   assert_contains "$view" "| done-task | Done Task | alpha | ship | - | https://github.com/kunchenguid/firstmate/pull/7 |" \
-    "view should render done backlog row"
-  assert_not_contains "$view" "| legacy-task |" "a record that is neither ship nor scout must not appear as a worker"
+    "verbose view should render done backlog row"
   pass "fleet view renders the snapshot and omits records that are neither ship nor scout"
 }
 
@@ -756,7 +773,7 @@ test_context_use_is_shown_and_flagged_at_threshold() {
   printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 65% | 7d 17%' > "$screen"
   view=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$VIEW")
   assert_contains "$view" "| present | **65% - ROTATE (>= 65%)** |" "a worker at 65% must be flagged"
-  assert_contains "$view" "| cmux-task | unknown / none | ship | alpha | cmux | absent | - |" \
+  assert_contains "$view" "| cmux-task | unknown / none | ship | alpha (worktree absent) | absent | - |" \
     "a worker without a live endpoint must show no reading"
   printf '%s\n' '────────────' '❯' '────────────' '  Opus 5.5 | ctx 64% | 7d 17%' > "$screen"
   out=$(PATH="$fakebin:$PATH" FM_HOME="$home" FM_FAKE_HERDR_SCREEN="$screen" "$SNAPSHOT" --json)

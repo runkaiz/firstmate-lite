@@ -69,7 +69,7 @@ test_signal_catchup_without_running_watcher() {
   wait_for_exit "$!" 40 || fail "watcher did not exit for first signal"
   grep -F "signal: $status_file" "$out" >/dev/null || fail "watcher did not print first signal"
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2> "$drain_err" || fail "drain after first signal failed"
-  grep "$(printf '\tsignal\t')" "$drain_out" | grep -F "$status_file" >/dev/null || fail "first signal was not queued"
+  grep "$(printf '\tsignal\t')" "$drain_out" | grep -F "$(basename "$status_file")" >/dev/null || fail "first signal was not queued"
   sequence=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$drain_err")
   generation=$(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through [0-9][0-9]* --recovery-generation \([A-Za-z0-9._-][A-Za-z0-9._-]*\)$/\1/p' "$drain_err")
   FM_STATE_OVERRIDE="$state" "$DRAIN" --ack-through "$sequence" --recovery-generation "$generation" \
@@ -102,7 +102,7 @@ SH
   wait_for_exit "$!" 40 || fail "watcher did not exit for check output"
   grep -F "check: $check_file: merged: https://example.test/pr/1" "$out" >/dev/null || fail "watcher did not print check wake"
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" || fail "drain after check wake failed"
-  grep "$(printf '\tcheck\t')" "$drain_out" | grep -F "$check_file" | grep -F 'merged: https://example.test/pr/1' >/dev/null || fail "check wake was not queued"
+  grep "$(printf '\tcheck\t')" "$drain_out" | grep -F "$(basename "$check_file")" | grep -F 'merged: https://example.test/pr/1' >/dev/null || fail "check wake was not queued"
   [ -e "$state/.last-check" ] || fail "check cadence marker was not written after queue append"
   pass "registered custom check output is queued before cadence suppression"
 }
@@ -152,7 +152,7 @@ test_drain_dedupes_obvious_duplicates() {
   count=$(awk 'NF { count++ } END { print count + 0 }' "$out")
   [ "$count" -eq 2 ] || fail "expected 2 deduped records, got $count"
   grep "$(printf '\theartbeat\theartbeat\theartbeat')" "$out" >/dev/null || fail "heartbeat was not preserved"
-  grep "$(printf '\tsignal\ttask.status\t')" "$out" | grep -F "$state/task.turn-ended" >/dev/null || fail "latest signal payload was not preserved"
+  grep "$(printf '\tsignal\ttask.status\t')" "$out" | grep -F "task.turn-ended" >/dev/null || fail "latest signal payload was not preserved"
   pass "drain collapses obvious duplicate heartbeat and signal records"
 }
 
@@ -234,6 +234,66 @@ test_drain_asserts_watcher_liveness() {
   pass "drain asserts watcher liveness: warns on a lapse, stays silent for a live watcher with a fresh beacon"
 }
 
+test_compact_presentation_keeps_signals_and_verbose_keeps_stored_rows() {
+  local dir state compact verbose env_verbose err batch stored sequence
+  dir=$(make_case "compact presentation [1]")
+  state="$dir/state"
+  err="$dir/drain.err"
+  batch="$state/alpha.status $state/first.status $state/alpha.turn-ended $state/beta.status $state/orphan.status"
+  append_wake "$state" signal alpha.status "signal: $batch" || fail "append failed"
+  append_wake "$state" signal alpha.turn-ended "signal: $batch" || fail "append failed"
+  append_wake "$state" signal beta.status "needs-decision: $batch" || fail "append failed"
+  append_wake "$state" check "$state/alpha.check.sh" "check: $state/alpha.check.sh: merged" || fail "append failed"
+  stored=$(cat "$state/.wake-queue")
+
+  compact=$(FM_STATE_OVERRIDE="$state" "$DRAIN" 2> "$err") || fail "compact drain failed"
+  assert_not_contains "$compact" "$state/" "compact rows repeated the state directory"
+  assert_not_contains "$compact" "observed at drain, not current state" "empty annotation section printed a heading"
+  assert_contains "$compact" "$(printf '\tsignal\talpha.status\tsignal: first.status orphan.status')" \
+    "compact signal row must preserve unrepresented files in batch order"
+  assert_contains "$compact" "$(printf '\tsignal\tbeta.status\tneeds-decision: first.status orphan.status')" \
+    "the decision row must retain its verb and the same unrepresented files"
+  assert_not_contains "$compact" "alpha.turn-ended beta.status" "compact signal row repeated files that have their own rows"
+  assert_contains "$compact" "$(printf '\tcheck\talpha.check.sh\tcheck: alpha.check.sh: merged')" \
+    "compact check row lost its key or result"
+  sequence=$(sed -n 's/^WAKE_ACK_REQUIRED: after handling completes run bin\/fm-wake-drain.sh --ack-through \([0-9][0-9]*\) --recovery-generation [A-Za-z0-9._-][A-Za-z0-9._-]*$/\1/p' "$err")
+  [ "$sequence" = 4 ] || fail "compact drain changed the acknowledgement command: $(cat "$err")"
+  [ "$(cat "$state/.wake-queue")" = "$stored" ] || fail "compact presentation changed the stored queue"
+
+  verbose=$(FM_STATE_OVERRIDE="$state" "$DRAIN" --verbose 2>/dev/null) || fail "verbose drain failed"
+  assert_contains "$verbose" "$stored" "--verbose did not print the stored rows unchanged"
+  env_verbose=$(FM_VERBOSE=1 FM_STATE_OVERRIDE="$state" "$DRAIN" 2>/dev/null) || fail "FM_VERBOSE drain failed"
+  assert_contains "$env_verbose" "$stored" "FM_VERBOSE=1 did not print the stored rows unchanged"
+  [ $(( ${#compact} * 2 )) -lt "${#verbose}" ] \
+    || fail "compact presentation (${#compact} bytes) is not under half the verbose one (${#verbose} bytes)"
+
+  FM_STATE_OVERRIDE="$state" "$DRAIN" --verbose --ack-through 4 \
+    --recovery-generation "$(sed -n 's/^WAKE_ACK_REQUIRED:.*--recovery-generation //p' "$err")" \
+    || fail "--verbose refused the acknowledgement arguments"
+  [ ! -s "$state/.wake-queue" ] || fail "acknowledgement after --verbose left rows behind"
+  pass "compact drain rows keep verbs, unique files and the ack command; --verbose and FM_VERBOSE=1 print stored rows"
+}
+
+test_compact_paths_preserve_check_results_and_unrelated_files() {
+  local dir state compact check result backup
+  dir=$(make_case compact-paths)
+  state="$dir/state"
+  check="$state/alpha.check.sh"
+  result="inspect /backup$state/incident.log  then $state/original.log"
+  backup="/backup$state/alpha.status"
+  append_wake "$state" check "$check" "check: $check: $result" || fail "check append failed"
+  append_wake "$state" signal "$backup" "signal: $backup /backupalpha.status $state/alpha.status" || fail "backup append failed"
+  append_wake "$state" signal "$state/beta.status" "needs-decision: $state/beta.status $backup.log" || fail "signal append failed"
+  compact=$(FM_STATE_OVERRIDE="$state" "$DRAIN" 2>/dev/null) || fail "compact drain failed"
+  assert_contains "$compact" "$(printf '\tcheck\talpha.check.sh\tcheck: alpha.check.sh: %s' "$result")" \
+    "compact output rewrote a registered check result"
+  assert_contains "$compact" "$(printf '\tsignal\t%s\tsignal: /backupalpha.status alpha.status' "$backup")" \
+    "compact output rewrote a backup path or hid a distinct state file"
+  assert_contains "$compact" "$(printf '\tsignal\tbeta.status\tneeds-decision: %s.log' "$backup")" \
+    "compact output lost the backup path from a decision batch"
+  pass "compact presentation shortens state paths without rewriting arbitrary check results or backup paths"
+}
+
 test_structural_signal_enrichment_preserves_raw_rows() {
   local dir state out expected actual annotation_count outside perl_bin
   dir=$(make_case enrichment)
@@ -279,12 +339,13 @@ SH
   awk -F '\t' 'NF == 5 { print }' "$out" > "$actual"
   cmp -s "$expected" "$actual" || fail "enrichment changed or reordered an authoritative raw row"
 
-  annotation_count=$(grep -c '^wake annotation:' "$out" || true)
+  annotation_count=$(grep -c '^wake-EVENT' "$out" || true)
   [ "$annotation_count" -eq 1 ] || fail "expected only the unreadable-race-safe status annotation, got $annotation_count"
-  if grep -E '^wake annotation:.*: task\.status:' "$out" >/dev/null; then
+  grep -F 'observed at drain, not current state' "$out" >/dev/null || fail "historical event lacked a drain-time warning"
+  if grep -E '^wake-EVENT.*: task\.status:' "$out" >/dev/null; then
     fail "replaced status file produced an annotation"
   fi
-  grep -F 'latest wake-EVENT observed at drain, not current state; historical / not necessarily the triggering event: turn-only.status:' "$out" >/dev/null \
+  grep -F 'wake-EVENT latest (historical, maybe not the trigger): turn-only.status:' "$out" >/dev/null \
     || fail "bare turn-end mapping did not carry the historical warning"
   if grep -F 'must-not-be-read' "$out" >/dev/null; then
     fail "drain trusted a payload path or followed an out-of-state status symlink"
@@ -314,22 +375,24 @@ test_enrichment_preserves_all_unread_lines_and_status_file_failures() {
   chmod 000 "$state/unreadable.status"
   append_wake "$state" signal unreadable.status "signal: unreadable" || fail "unreadable status wake append failed"
 
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" \
+  FM_STATE_OVERRIDE="$state" "$DRAIN" --verbose > "$out" \
     || fail "complete enrichment drain failed"
+  [ "$(grep -cF 'observed at drain, not current state' "$out")" -eq 1 ] \
+    || fail "verbose drain must warn once across all annotated tasks"
   raw_count=$(awk -F '\t' 'NF == 5 { count++ } END { print count + 0 }' "$out")
   [ "$raw_count" -eq 13 ] || fail "missing, unreadable, malformed, empty, or oversized status input hid a raw row"
 
-  expected="wake annotation: latest wake-EVENT observed at drain, not current state: huge.status: $(cat "$state/huge.status")"
+  expected="wake-EVENT latest: huge.status: $(cat "$state/huge.status")"
   grep -Fx "$expected" "$out" >/dev/null \
     || fail "the oversized unread status line was truncated or omitted"
   i=1
   while [ "$i" -le 8 ]; do
-    expected="wake annotation: latest wake-EVENT observed at drain, not current state: many-$i.status: $(cat "$state/many-$i.status")"
+    expected="wake-EVENT latest: many-$i.status: $(cat "$state/many-$i.status")"
     grep -Fx "$expected" "$out" >/dev/null \
       || fail "readable status many-$i was truncated or omitted"
     i=$((i + 1))
   done
-  if grep -E '^wake annotation:.*(truncated|omitted)' "$out" >/dev/null; then
+  if grep -E '^wake-EVENT.*(truncated|omitted)' "$out" >/dev/null; then
     fail "complete unread annotation output still reported dropped content"
   fi
   if grep -E ': (empty|missing|malformed|unreadable)\.status:' "$out" >/dev/null; then
@@ -1558,7 +1621,7 @@ test_historical_annotation_skips_announced_status() {
   append_wake "$state" signal scout.turn-ended "signal: $state/scout.turn-ended" \
     || fail "second turn-ended wake append failed"
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" || fail "second drain failed"
-  grep -F 'historical / not necessarily the triggering event: scout.status: working: fresh unannounced progress' "$out" >/dev/null \
+  grep -F '(historical, maybe not the trigger): scout.status: working: fresh unannounced progress' "$out" >/dev/null \
     || fail "an unannounced status line lost its historical annotation"
   ack_drain_err "$state" "$err" || fail "could not acknowledge the second drain"
 
@@ -1672,6 +1735,8 @@ test_drain_asserts_watcher_liveness
 test_structural_signal_enrichment_preserves_raw_rows
 test_enrichment_preserves_all_unread_lines_and_status_file_failures
 test_slow_annotation_does_not_block_append_and_deleted_file_fails_open
+test_compact_presentation_keeps_signals_and_verbose_keeps_stored_rows
+test_compact_paths_preserve_check_results_and_unrelated_files
 test_uncountable_queue_still_raises_the_pending_alarm
 test_unconsumable_rows_are_retired_instead_of_wedging_the_queue
 test_main_ack_leaves_a_row_that_arrived_after_its_drain_unclaimed

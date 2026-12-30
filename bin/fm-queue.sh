@@ -2,6 +2,7 @@
 # fm-queue.sh - native queue addressed to this operational home.
 # Usage: fm-queue.sh [<command> [args...]]
 # Run `fm-queue.sh <command> --help` for the shipped storage interface.
+# Use --full for mutation details and list --all to include completed tasks.
 # FM_DATA_OVERRIDE, then FM_HOME/data, then the code-root data select the queue.
 # The existing addressing/transition library owns path and symlink refusals.
 # Relative --to, --backup-dir and --*-file values resolve from the caller directory;

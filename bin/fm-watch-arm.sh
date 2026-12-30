@@ -61,6 +61,13 @@
 # state/.watch-triage.log remains exclusively the watcher's absorbed-wake debug
 # log and is never written here.
 #
+# --ack-through <sequence> --recovery-generation <generation>: acknowledge then
+# arm in one call. It first runs bin/fm-wake-drain.sh with exactly these
+# arguments, the command a drain prints as WAKE_ACK_REQUIRED, and arms only
+# when that acknowledgement exits zero; a refused acknowledgement prints
+# "watcher: FAILED - wake acknowledgement failed; not arming", starts no watcher
+# and exits 1. The standalone acknowledgement and the plain arm are unchanged.
+#
 # --restart: stop ONLY this FM_HOME's watcher (the pid recorded in THIS home's
 # state/.watch.lock) and own a fresh cycle, or attach if a verified live peer
 # wins the singleton while the duplicate child stands down. It
@@ -501,6 +508,14 @@ handling_watcher_pid=
 take_over_arm_pid=
 case "${1:-}" in
   ''|arm|--arm) mode=arm ;;
+  --ack-through)
+    [ "$#" -eq 4 ] && [ "${3:-}" = --recovery-generation ] \
+      || { echo "watcher: invalid acknowledgement arguments" >&2; exit 2; }
+    if ! "$SCRIPT_DIR/fm-wake-drain.sh" --ack-through "$2" --recovery-generation "$4"; then
+      echo "watcher: FAILED - wake acknowledgement failed; not arming"
+      exit 1
+    fi
+    ;;
   --restart) mode=restart ;;
   --stop) mode=stop ;;
   --take-over)
@@ -518,7 +533,7 @@ case "${1:-}" in
     case "$handling_watcher_pid" in ''|*[!0-9]*) echo "watcher: invalid successor watcher pid" >&2; exit 2 ;; esac
     [ "$#" -eq 4 ] || { echo "watcher: unexpected handling delivery arguments" >&2; exit 2; }
     ;;
-  *) echo "usage: $(basename "$0") [--restart | --stop | --take-over ARM_PID | --handling-delivered GENERATION --watcher-pid PID]" >&2; exit 2 ;;
+  *) echo "usage: $(basename "$0") [--ack-through SEQUENCE --recovery-generation GENERATION | --restart | --stop | --take-over ARM_PID | --handling-delivered GENERATION --watcher-pid PID]" >&2; exit 2 ;;
 esac
 
 if [ "$mode" = handling-delivered ]; then

@@ -2296,23 +2296,25 @@ fm_wake_unread_events() {  # <validated-status-path> <unused-tail-byte-cap> <min
     {
       line_start = pos
       pos += length($0) + 1
-      if ($0 ~ /[^[:space:]]/ && line_start >= min) print $0
+      if ($0 ~ /[^[:space:]]/ && line_start >= min) {
+        gsub(/[\t\r]/, " ")
+        print $0
+      }
     }
   ') || return 1
   [ -n "$FM_WAKE_UNREAD_LINES" ] || return 1
   FM_WAKE_EVENT_LINE=$(printf '%s\n' "$FM_WAKE_UNREAD_LINES" | tail -1)
-  FM_WAKE_EVENT_LINE=$(printf '%s' "$FM_WAKE_EVENT_LINE" | LC_ALL=C tr '\t\r' '  ')
 }
 
 fm_wake_latest_event() {  # <validated-status-path> <tail-byte-cap>
   fm_wake_unread_events "$1" "$2" 0
 }
 
-# Print supplemental drain-time context only after the caller has committed the
-# raw queue consumption and released the append lock.
+# Use the original rows after releasing the queue lock so compact display
+# formatting cannot affect which status files supply annotations.
 fm_wake_print_annotations() {  # <deduped-raw-rows> [<presentation-snapshot>]
-  local rows=$1 snapshot=${2:-} manifest status_key mode path prefix line task endpoint
-  local snapshot_task snapshot_endpoint snapshot_ident ident offset last_event event_line
+  local rows=$1 snapshot=${2:-} manifest status_key mode path suffix task endpoint
+  local snapshot_task snapshot_endpoint snapshot_ident ident offset event_line heading_shown=0
   local LC_ALL=C
   FM_WAKE_PRESENTED_STATUS_SNAPSHOTS=
 
@@ -2376,22 +2378,18 @@ EOF
       # presentation commit will reject a changed snapshot identity.
       continue
     fi
-    last_event=$FM_WAKE_EVENT_LINE
-    while IFS= read -r event_line || [ -n "$event_line" ]; do
-      [ -n "$event_line" ] || continue
-      event_line=$(printf '%s' "$event_line" | LC_ALL=C tr '\t\r' '  ')
-      prefix="wake annotation: latest wake-EVENT observed at drain, not current state"
-      if [ "$event_line" != "$last_event" ]; then
-        prefix="wake annotation: unread wake-EVENT since last drain, not current state"
-      fi
-      if [ "$mode" = historical ]; then
-        prefix="$prefix; historical / not necessarily the triggering event"
-      fi
-      line="$prefix: $status_key: $event_line"
-      printf '%s\n' "$line" || return 1
-    done <<EOF
-$FM_WAKE_UNREAD_LINES
-EOF
+    if [ "$heading_shown" -eq 0 ]; then
+      printf 'Wake events (observed at drain, not current state):\n' || return 1
+      heading_shown=1
+    fi
+    suffix=
+    if [ "$mode" = historical ]; then suffix=" (historical, maybe not the trigger)"; fi
+    if [[ "$FM_WAKE_UNREAD_LINES" == *$'\n'* ]]; then
+      while IFS= read -r event_line; do
+        printf 'wake-EVENT unread%s: %s: %s\n' "$suffix" "$status_key" "$event_line" || return 1
+      done <<< "${FM_WAKE_UNREAD_LINES%$'\n'*}"
+    fi
+    printf 'wake-EVENT latest%s: %s: %s\n' "$suffix" "$status_key" "$FM_WAKE_EVENT_LINE" || return 1
     if [ -n "$ident" ]; then
       FM_WAKE_PRESENTED_STATUS_SNAPSHOTS="$FM_WAKE_PRESENTED_STATUS_SNAPSHOTS$task$(printf '\t')$endpoint$(printf '\t')$ident
 "

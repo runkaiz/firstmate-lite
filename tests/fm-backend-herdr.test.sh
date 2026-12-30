@@ -5163,6 +5163,50 @@ test_dispatch_composer_state_routes_by_backend() {
   pass "fm_backend_composer_state dispatches herdr to its thin classifier, unknown for removed or unrecognized backends"
 }
 
+test_peek_is_compact_by_default_and_raw_on_request() {
+  local dir state log resp fb neutral pane raw compact bounded n
+  dir="$TMP_ROOT/peek-compact"; state="$dir/state"; mkdir -p "$state" "$dir/responses"
+  log="$dir/log"; resp="$dir/responses"; : > "$log"
+  neutral="$dir/neutral-root"; mkdir -p "$neutral"
+  fm_write_meta "$state/herdr-stale.meta" "window=default:w1:p2" "backend=herdr"
+  touch "$state/.last-watcher-beat"
+  fb=$(make_herdr_fakebin "$dir")
+  pane="$dir/pane.txt"
+  {
+    printf 'old scrollback line\n'
+    printf 'error: build failed at step 3          \n'
+    printf 'Do you trust the files in this folder?   \n'
+    for n in $(seq 1 25); do printf 'step %s\n' "$n"; done
+    for _ in $(seq 1 7); do printf '%-48s\n' 'progress step ok'; done
+    printf '\nprogress step ok\n'
+    printf '╭──────────────────────╮\n│ > draft reply                  │\n╰──────────────────────╯\n'
+    printf '  ctx 62%% used        \n'
+  } > "$pane"
+  for n in 1 2 3 4; do cp "$pane" "$resp/$n.out"; done
+  peek() {
+    PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$neutral" FM_STATE_OVERRIDE="$state" \
+      FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" "$ROOT/bin/fm-peek.sh" "$@" 2>/dev/null
+  }
+  compact=$(peek default:w1:p2) || fail "compact peek failed"
+  raw=$(peek --raw default:w1:p2) || fail "--raw peek failed"
+  bounded=$(peek default:w1:p2 8) || fail "bounded peek failed"
+  [ "$raw" = "$(tail -n 40 "$pane")" ] || fail "--raw changed the default 40-line capture"
+  [ $(( ${#compact} * 2 )) -lt "${#raw}" ] || fail "compact peek (${#compact} bytes) is not under half of the raw capture (${#raw} bytes)"
+  assert_contains "$compact" "error: build failed at step 3" "compact peek hid an error line"
+  assert_contains "$compact" "Do you trust the files in this folder?" "compact peek hid a trust dialog"
+  assert_contains "$compact" "│ > draft reply │" "compact peek hid the prompt line"
+  assert_contains "$compact" "  ctx 62% used" "compact peek hid the context line"
+  assert_contains "$compact" "progress step ok  (x8)" "compact peek did not count a repeated line"
+  assert_not_contains "$compact" "old scrollback line" "default peek did not stay bounded to the recent tail"
+  assert_not_contains "$compact" "╭──" "compact peek kept a border-only line"
+  case "$compact" in *" "$'\n'*) fail "compact peek kept trailing spaces" ;; esac
+  assert_contains "$bounded" "  ctx 62% used" "an explicit line count lost the newest line"
+  assert_not_contains "$bounded" "error: build failed" "an explicit line count did not bound the capture"
+  [ "$(peek default:w1:p2 8 --raw)" = "$(tail -n 8 "$pane")" ] || fail "--raw with a line count changed the bounded capture"
+
+  pass "fm-peek keeps warnings across the 40-line capture and --raw preserves padding"
+}
+
 test_scripts_route_explicit_target_through_meta_backend() {
   local dir state log resp fb neutral out
   dir="$TMP_ROOT/script-explicit-target"; state="$dir/state"; mkdir -p "$state" "$dir/responses"
@@ -5928,6 +5972,7 @@ test_dispatch_routes_herdr_backend
 test_dispatch_busy_state_unknown_for_removed_backend
 test_dispatch_composer_state_routes_by_backend
 test_scripts_route_explicit_target_through_meta_backend
+test_peek_is_compact_by_default_and_raw_on_request
 test_normalize_event_leaves_from_empty
 test_escalation_marker_keys_like_watcher
 test_apply_transition_blocked_requires_commit_to_dedupe

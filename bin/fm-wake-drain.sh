@@ -6,6 +6,20 @@
 # (STATUS OUTCOME BACKSTOP), OPEN DECISIONS, and captain-call record divergence,
 # then assert liveness.
 #
+# Usage: fm-wake-drain.sh [--verbose] [--ack-through SEQUENCE --recovery-generation GENERATION]
+# Presentation is compact by default and changes no durable record:
+# - row keys, signal files and check script paths under the state directory
+#   print relative to it. Check results are preserved verbatim;
+# - a signal row's payload keeps its `signal:` or `needs-decision:` verb and
+#   lists only batch files that have no presented row of their own;
+# - `wake-EVENT latest:` marks the newest unread status line of a signalled task
+#   and `wake-EVENT unread:` an earlier unread one; both are wake events
+#   observed at drain, not current state, and `(historical, maybe not the
+#   trigger)` marks one shown for a turn-end row;
+# - the watcher-down alarm is bin/fm-guard.sh's two-line form.
+# --verbose (or FM_VERBOSE=1) prints the stored rows unchanged and the guard's
+# full banner.
+#
 # Stderr names the exact `handled` command for each presented captured process-event result.
 # Never acknowledge during the drain: an interrupted handling turn must remain
 # durable for re-handling.
@@ -182,8 +196,18 @@ presented_max_row() { # <rows-file>
   fi
 }
 
+VERBOSE=0
+[ "${FM_VERBOSE:-0}" != 1 ] || VERBOSE=1
+if [ "${1:-}" = --verbose ]; then
+  VERBOSE=1
+  shift
+fi
+
 case "${1:-}" in
   '') ;;
+  -h|--help)
+    sed -n '/^# Usage:/,/^#$/s/^# //p' "$0"
+    exit 0 ;;
   --ack-through)
     ACK_THROUGH=${2:-}
     case "$ACK_THROUGH" in ''|*[!0-9]*) echo "wake drain: invalid acknowledgement sequence" >&2; exit 2 ;; esac
@@ -193,8 +217,53 @@ case "${1:-}" in
     case "$ACK_GENERATION" in ''|*[!A-Za-z0-9._-]*) echo "wake drain: invalid recovery generation" >&2; exit 2 ;; esac
     [ "$#" -eq 4 ] || { echo "wake drain: unexpected acknowledgement arguments" >&2; exit 2; }
     ;;
-  *) echo "usage: fm-wake-drain.sh [--ack-through SEQUENCE --recovery-generation GENERATION]" >&2; exit 2 ;;
+  *) echo "usage: fm-wake-drain.sh [--verbose] [--ack-through SEQUENCE --recovery-generation GENERATION]" >&2; exit 2 ;;
 esac
+
+# Compact presentation of the deduplicated rows (header); the queue is untouched.
+print_rows() {  # <deduped-raw-rows>
+  if [ "$VERBOSE" = 1 ]; then
+    printf '%s\n' "$1"
+    return
+  fi
+  printf '%s\n' "$1" | LC_ALL=C FM_STATE_PREFIX="$STATE/" awk -F '\t' '
+    BEGIN { state = ENVIRON["FM_STATE_PREFIX"] }
+    function path_start(text, pos) {
+      return substr(text, pos, length(state)) == state ? pos + length(state) : pos
+    }
+    function relative(path) {
+      return substr(path, path_start(path, 1))
+    }
+    {
+      rows[++count] = $0
+      if ($3 == "signal") own[relative($4)] = 1
+    }
+    END {
+      for (i = 1; i <= count; i++) {
+        fields = split(rows[i], cell, "\t")
+        printf "%s\t%s\t%s\t%s\t", cell[1], cell[2], cell[3], relative(cell[4])
+        payload = cell[5]
+        if (cell[3] == "check" && index(payload, "check: " cell[4] ": ") == 1) {
+          payload = "check: " relative(substr(payload, length("check: ") + 1))
+        } else if (cell[3] == "signal" && match(payload, /^(signal|needs-decision):/)) {
+          printf "%s", substr(payload, 1, RLENGTH)
+          pos = RLENGTH + 1
+          while (substr(payload, pos, 1) == " ") {
+            start = path_start(payload, pos + 1)
+            pos = start
+            while (pos <= length(payload) && substr(payload, pos, 1) != " ") pos++
+            file = substr(payload, start, pos - start)
+            if (!(file in own)) printf " %s", file
+          }
+          payload = substr(payload, pos)
+        }
+        printf "%s", payload
+        for (j = 6; j <= fields; j++) printf "\t%s", cell[j]
+        print ""
+      }
+    }
+  '
+}
 
 # Defense in depth for the supervision chain: this script runs at the top of
 # every wake-handling and recovery turn, so assert supervision health here too. A
@@ -208,7 +277,7 @@ esac
 # Persistent-watcher models still require the live identity-matched watcher.
 # Never let a guard hiccup change the drain's exit status.
 assert_watcher_liveness() {
-  FM_GUARD_SUPPRESS_QUEUE_WARNING=1 "$SCRIPT_DIR/fm-guard.sh" || true
+  FM_VERBOSE=$VERBOSE FM_GUARD_SUPPRESS_QUEUE_WARNING=1 "$SCRIPT_DIR/fm-guard.sh" || true
 }
 
 # Mark presentation-stage inactive terminal outcomes only after the handling
@@ -348,7 +417,7 @@ EOF
 
   [ "$rc" -eq 0 ] || return 1
   [ "$shown" -gt 0 ] || [ "$omitted" -gt 0 ] || return 0
-  printf 'STATUS OUTCOME BACKSTOP (newest captain-facing task event not yet presented):\n' || return 1
+  printf 'STATUS OUTCOME BACKSTOP (unpresented captain-facing events):\n' || return 1
   printf '%s' "$output" || return 1
   if [ "$omitted" -gt 0 ]; then
     printf 'STATUS OUTCOME BACKSTOP: %d more omitted (byte cap)\n' "$omitted" || return 1
@@ -376,7 +445,7 @@ print_unread_status_section() {
     [ -n "$line" ] || continue
     line="$task $line"
     if [ "$shown" -eq 0 ]; then
-      printf 'UNREAD STATUS (new since last drain, not re-printed after this presentation):\n' || return 1
+      printf 'UNREAD STATUS (shown once):\n' || return 1
     fi
     printf '%s\n' "$line" || return 1
     shown=$((shown + 1))
@@ -454,7 +523,7 @@ $open
 EOF
 
   [ "$shown" -gt 0 ] || [ "$omitted" -gt 0 ] || return 0
-  printf 'OPEN DECISIONS (still open, folded from the durable status logs - not just the latest line):\n' || return 1
+  printf 'OPEN DECISIONS (still open):\n' || return 1
   printf '%s' "$output" || return 1
   if [ "$omitted" -gt 0 ]; then
     printf 'OPEN DECISIONS: %d more omitted (byte cap)\n' "$omitted" || return 1
@@ -515,7 +584,7 @@ $diverged
 EOF
 
   [ "$shown" -gt 0 ] || [ "$omitted" -gt 0 ] || return 0
-  printf 'RECORD DIVERGENCE (answered in the status log, still held in the backlog - nothing was closed automatically):\n' || return 1
+  printf 'RECORD DIVERGENCE (resolved in the status log, still held in the backlog; nothing was closed):\n' || return 1
   printf '%s' "$output" || return 1
   if [ "$omitted" -gt 0 ]; then
     printf 'RECORD DIVERGENCE: %d more omitted (byte cap)\n' "$omitted" || return 1
@@ -778,7 +847,7 @@ case "${FM_WAKE_DRAIN_TEST_DELAY_BEFORE_COMMIT:-0}" in
   *) sleep "$FM_WAKE_DRAIN_TEST_DELAY_BEFORE_COMMIT" ;;
 esac
 if [ -n "$RAW_ROWS" ]; then
-  printf '%s\n' "$RAW_ROWS" || exit "$?"
+  print_rows "$RAW_ROWS" || exit "$?"
 fi
 fm_recovery_marker_snapshot "$RECOVERY_MARKER" || exit 1
 RECOVERY_MARKER_TOKEN=$FM_RECOVERY_MARKER_TOKEN

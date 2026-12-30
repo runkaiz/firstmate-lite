@@ -2,7 +2,11 @@ Mode: Antigravity CLI continuous background supervision.
 
 When this session owns supervision:
 1. Drain first with `bin/fm-wake-drain.sh`.
-   After handling all emitted wakes and reconciling open decisions and unread status lines, run the exact `--ack-through` command printed as `WAKE_ACK_REQUIRED`.
+   Handle all emitted wakes and reconcile open decisions and unread status lines.
+   If the drain prints `WAKE_ACK_REQUIRED`, acknowledge once after handling.
+   - When arming now, use `bin/fm-watch-arm.sh --ack-through <sequence> --recovery-generation <generation>` in step 2 with the printed arguments.
+     This runs the printed acknowledgement for you.
+   - Otherwise, run the printed `bin/fm-wake-drain.sh` command directly.
 2. Start or re-arm only while the shared [supervision-need predicate](../turnend-guard.md#supervision-need) requires a watcher.
    Run `bin/fm-watch-arm.sh` as its own agy `run_command` call with `WaitMsBeforeAsync: 1000` and `IsDaemon: false`.
    Omit `NotificationTimeoutSeconds`.

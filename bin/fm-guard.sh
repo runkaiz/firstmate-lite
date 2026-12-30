@@ -6,10 +6,11 @@
 # non-default branch, because that means firstmate-on-itself work landed in the
 # primary instead of an isolated worktree.
 # Then, if the home needs supervision (bin/fm-supervision-lib.sh owns that
-# condition set) and that supervision is not healthy, prints a loud, clearly
-# delimited banner so the agent cannot skim past
-# it in the tool output of whatever it was doing - the one channel every harness
-# has. Supervision health is MODEL-AWARE (fm_watcher_supervision_verdict in
+# condition set) and that supervision is not healthy, prints a two-line
+# `WATCHER DOWN - SUPERVISION IS OFF` alarm (the failing condition, then the
+# repair instruction) in the tool output of whatever the agent was doing - the
+# one channel every harness has. FM_VERBOSE=1 prints the same content as the
+# full bordered banner. Supervision health is MODEL-AWARE (fm_watcher_supervision_verdict in
 # bin/fm-wake-lib.sh): under the Claude Stop auto-arm model the watcher runs only
 # between turns, so mid-turn a fresh beacon with no live watcher is healthy, and
 # a stale beacon is still healthy while fm_autoarm_midturn_healthy proves a
@@ -20,8 +21,8 @@
 # while that live omp session provably owns continuity; any held but unhealthy
 # lock is down; under every
 # persistent-watcher harness a live identity-matched watcher with a fresh beacon
-# is required. The banner names the true failing condition (a missing live
-# watcher process vs a genuinely stale beacon). The full banner is emitted once
+# is required. The alarm names the true failing condition (a missing live
+# watcher process vs a genuinely stale beacon). The initial alarm is emitted once
 # per distinct down-episode in this FM_HOME (keyed to the failing condition, not
 # the beacon mtime, which a healthy between-turns watcher advances every poll);
 # later guarded commands in the same episode print a one-line reminder instead.
@@ -59,14 +60,14 @@ STALE_BANNER_MARKER="$STATE/.guard-watcher-stale-banner"
 # Deterministic episode key from the qualitative down-state (the failing
 # condition), NOT the beacon mtime: under the auto-arm model a healthy
 # between-turns watcher advances that mtime every poll, which made the "same
-# episode" key change every turn and re-print the full banner. Keying on the
+# episode" key change every turn and re-print the initial alarm. Keying on the
 # failing condition keeps one continuous down-episode stable, while positive
 # recovery clears the marker (below) and re-arms the next episode.
 fm_guard_stale_episode_key() {
   printf '%s\n' "$1"
 }
 
-# Claim the full banner for this episode. Exit 0 = print full banner (this call
+# Claim the initial alarm for this episode. Exit 0 = print it (this call
 # owns the first announcement). Exit 1 = same episode already announced (print
 # reminder). The shared wake lock helper owns the race-safety mechanics; the
 # re-check under the lock makes concurrent claims idempotent.
@@ -128,7 +129,7 @@ fm_guard_clear_stale_banner() {
 # firstmate PRIMARY checkout (FM_ROOT) must stay on its default branch. If a
 # crewmate's branch/commits landed here instead of in its own isolated worktree,
 # the primary is stranded on a feature branch - surface it loudly on the very next
-# fleet action, the same way the watcher-down banner does. Scoped to the primary
+# fleet action, the same way the watcher-down alarm does. Scoped to the primary
 # only: detached HEAD (linked worktrees) never trips this.
 tangle_branch=$(fm_primary_tangle_branch "$FM_ROOT" || true)
 if [ -n "$tangle_branch" ]; then
@@ -172,8 +173,8 @@ if [ -s "$FM_WAKE_QUEUE" ]; then
   queue_pending=true
 fi
 
-# No fresh watcher with tasks in flight is the dangerous state: emit a prominent,
-# bordered banner FIRST so it reads as an alarm, not a buried stderr line. Later
+# No fresh watcher with tasks in flight is the dangerous state: emit the alarm
+# FIRST so it reads as an alarm, not a buried stderr line. Later
 # calls in the same episode get a one-line reminder only.
 if [ "$watcher_healthy" = false ]; then
   episode_key=$(fm_guard_stale_episode_key "$watcher_down_reason")
@@ -193,43 +194,50 @@ if [ "$watcher_healthy" = false ]; then
       --repair-line 2>/dev/null || printf '%s\n' 'Repair missing watcher supervision according to the session-start operating block.')
     rule='━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
     {
-      printf '●%s\n' "$rule"
-      printf '●  WATCHER DOWN - SUPERVISION IS OFF\n'
       if [ "$watcher_down_reason" = no-watcher ]; then
         watcher_cause=$(printf 'no live watcher process holds this home lock (last beat: %s)' "$beacon_desc")
       else
         watcher_cause=$(printf 'no watcher has a fresh beacon (last beat: %s, grace %ss)' "$beacon_desc" "$GRACE")
       fi
       if [ "$in_flight" -gt 0 ]; then
-        printf '●  %s task(s) in flight, but %s.\n' "$in_flight" "$watcher_cause"
+        need="$in_flight task(s) in flight"
       elif [ "$sources" -gt 0 ]; then
-        printf '●  %s process-event source(s) registered, but %s.\n' "$sources" "$watcher_cause"
+        need="$sources process-event source(s) registered"
       elif [ "$checks" -gt 0 ]; then
-        printf '●  %s registered custom check(s), but %s.\n' "$checks" "$watcher_cause"
+        need="$checks registered custom check(s)"
       else
-        printf '●  Pending work needs supervision, but %s.\n' "$watcher_cause"
+        need='Pending work needs supervision'
       fi
       if [ "$READ_ONLY" -eq 1 ]; then
-        printf '●  This read-only session should report the lapse, not repair it.\n'
+        hint='This read-only session should report the lapse, not repair it.'
       else
-        printf '●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.\n'
+        hint='Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.'
       fi
-      printf '●  %s\n' "$CONTINUE_LINE"
-      printf '●  %s\n' "$fix"
-      printf '●%s\n' "$rule"
+      if [ "${FM_VERBOSE:-0}" = 1 ]; then
+        printf '●%s\n' "$rule"
+        printf '●  WATCHER DOWN - SUPERVISION IS OFF\n'
+        printf '●  %s, but %s.\n' "$need" "$watcher_cause"
+        printf '●  %s\n' "$hint"
+        printf '●  %s\n' "$CONTINUE_LINE"
+        printf '●  %s\n' "$fix"
+        printf '●%s\n' "$rule"
+      else
+        printf '● WATCHER DOWN - SUPERVISION IS OFF: %s, but %s.\n' "$need" "$watcher_cause"
+        printf '● %s %s %s\n' "$fix" "$hint" "$CONTINUE_LINE"
+      fi
     } >&2
   else
-    printf 'WARNING: watcher still down (same stale episode; last beat: %s, grace %ss) - full banner already printed this episode.\n' \
+    printf 'WARNING: watcher still down (last beat: %s, grace %ss) - alarm already printed this episode.\n' \
       "$beacon_desc" "$GRACE" >&2
   fi
 else
   # Healthy again while work is still in flight: end the episode so a later
-  # restale re-prints the full banner.
+  # restale re-prints the initial alarm.
   [ "$READ_ONLY" -eq 1 ] || fm_guard_clear_stale_banner
 fi
 
-# Keep the independent queue warning after the banner so the no-watcher alarm
-# reads first. The caller's queue-warning setting applies even when a watcher is alive.
+# Give the watcher alarm priority over the independent queue warning.
+# The queue warning setting also applies when a watcher is alive.
 if "$queue_pending" && [ "${FM_GUARD_SUPPRESS_QUEUE_WARNING:-0}" != 1 ]; then
   if [ "$READ_ONLY" -eq 1 ]; then
     echo "WARNING: queued wakes pending - left untouched because this session lacks verified fleet-lock ownership." >&2
