@@ -117,6 +117,10 @@ test_signal_annotation_surfaces_every_unread_note_not_only_the_newest() {
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$err" \
     || fail "signal drain failed on the incident shape"
 
+  awk '/observed at drain, not current state/ { warnings++ }
+       /^wake-EVENT/ && warnings != 1 { exit 1 }
+       END { if (warnings != 1) exit 1 }' "$out" \
+    || fail "expected one drain-time warning before the unread and latest events"
   grep -F 'wake-EVENT unread: task4.status: note: captain said use REST not RPC' "$out" >/dev/null \
     || fail "the signal annotation dropped the buried answer note: $(cat "$out")"
   grep -F 'wake-EVENT latest: task4.status: note: re-read acknowledgement' "$out" >/dev/null \

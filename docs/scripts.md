@@ -16,7 +16,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-fleet-sync.sh`       | Refresh project clones with safe fast-forwards, self-heals, `STUCK:` reports, branch pruning, and bounded recovery from an orphaned `.git/packed-refs.lock` |
 | `fm-fleet-snapshot.sh`   | Print structured fleet snapshot JSON (schema `fm-fleet-snapshot.v1`) |
 | `fm-fleet-ledger.sh`     | Append the opt-in fleet activity ledger's records ([contract](fleet-ledger.md))      |
-| `fm-fleet-view.sh`       | Render the fleet snapshot as compact Markdown with worker context readings and rotation flags; `--verbose` adds paths, watch commands, and done history |
+| `fm-fleet-view.sh`       | Show worker context, rotation flags and missing worktrees in compact Markdown with paths, watch commands and done history under `--verbose` |
 | `fm-bearings-snapshot.sh` | Project the bounded fleet snapshot to compact TOON; `--include-prs` adds live GitHub enrichment |
 | `fm-install.sh` | Install shared code and link a private home |
 | `fm-start.sh` | Launch an agent from its linked home |
@@ -75,7 +75,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-supervision-lib.sh`  | Shared in-flight-work-without-fresh-watcher-beacon predicate                         |
 | `fm-ff-lib.sh`           | Shared guarded fast-forward helper for local code updates |
 | `fm-lock-lib.sh`         | Shared "is this git lock provably abandoned?" proof used by teardown and fleet-sync   |
-| `fm-queue.sh`            | Address the native queue for this home from any working directory                   |
+| `fm-queue.sh`            | Manage this home's queue from any directory with compact TOON output, `--full` mutation details and `list --all` for completed tasks |
 | `fm-queue.py`            | Native Markdown storage, archive identities, transactions and compatibility backups  |
 | `fm-tasks-axi.sh`        | Deprecated native queue entry-point alias                                           |
 | `fm-tasks-axi-lib.sh`    | Native queue availability and legacy backend-selection aliases                  |
@@ -84,7 +84,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-quota-choose.sh`     | Choose the first candidate with known positive quota from an ordered harness:model list |
 | `fm-resource-lock.sh`    | `run` holds a declared machine resource for a heavy command; `brief` renders the worker instructions |
 | `fm-quota-failover.sh`   | Move a spawn or a quota-stopped worker off an exhausted runtime onto the next configured dispatch profile, once |
-| `fm-wake-drain.sh`       | Present compactly and acknowledge queued wake rows alongside status, outcome-backstop, decision, divergence, recovery, and supervision checks |
+| `fm-wake-drain.sh`       | Present and acknowledge compact wake rows with event history, outcome backstops, decisions, divergence, recovery and supervision checks (`--verbose` for stored rows) |
 | `fm-wake-lib.sh`         | Shared durable wake queue, recovery generations, portable locks, and watcher identity/health helpers |
 | `fm-path-lib.sh`         | Fork-free `dirname`/`basename` equivalents with no source-time side effects             |
 | `fm-classify-lib.sh`     | Shared wake classification, durable keyed-decision folds and scans, unread status selection, home-owned status-append ranges, and bounded latest-event snapshots |
@@ -96,7 +96,7 @@ The shared no-mistakes gate lifecycle boundary is summarized in [architecture.md
 | `fm-busy-lib.sh`         | Single owner of the semantic busy-state contract: verdicts, source attribution, and per-harness sources |
 | `fm-busy-event.sh`       | The only writer of a task's semantic busy-state record and native-harness progress marker; arms an incarnation and applies lifecycle events |
 | `fm-context-use.sh`      | Print a live worker's context-window use as a percentage, or `unknown`               |
-| `fm-peek.sh`             | Print a bounded, compacted tail of a crewmate endpoint; `--raw` prints the capture untouched |
+| `fm-peek.sh`             | Print the last 40 lines of a crewmate endpoint by default, compacted or untouched with `--raw` |
 | `fm-check-register.sh`   | Bind an intentional custom watcher check to its current bytes                       |
 | `fm-check-unregister.sh` | Retire a custom watcher check and its trust binding by validated task id            |
 | `fm-check-lib.sh`        | Validate custom-check registrations and prepare private execution snapshots          |

@@ -70,7 +70,7 @@ class QueueTests(unittest.TestCase):
         self.archive.write_text(archive)
         return self.file.read_bytes(), self.archive.read_bytes()
 
-    def test_default_output_is_compact_and_verbose_json_keep_the_record(self):
+    def test_default_output_is_compact_and_full_and_json_keep_the_record(self):
         body = self.home / "body.md"
         body.write_text("\n".join(f"note line {index}" for index in range(40)))
         added = self.call("add", "one", "First", "--body-file", str(body))
@@ -81,18 +81,18 @@ class QueueTests(unittest.TestCase):
         self.call("add", "two", "Second", "--blocked-by", "one")
         self.assertEqual(self.call("update", "two", "--priority", "1").stdout, "ok: update two state=queued blocked=yes\n")
         self.assertEqual(self.call("start", "one").stdout, "ok: start one state=in_flight\n")
-        for flag in ("--verbose", "--full"):
-            full = self.call("update", "one", "--priority", "3" if flag == "--full" else "2", flag).stdout
-            self.assertTrue(full.startswith("ok: update one\ntask:\n  id: one\n"), full)
-            self.assertIn("  state: in_flight\n", full)
-            self.assertIn("  notes_file: one/notes.md\n", full)
+        full = self.call("update", "one", "--priority", "3", "--full").stdout
+        self.assertTrue(full.startswith("ok: update one\ntask:\n  id: one\n"), full)
+        self.assertIn("  state: in_flight\n", full)
+        self.assertIn("  notes_file: one/notes.md\n", full)
         record = json.loads(self.call("update", "one", "--priority", "0", "--json").stdout)
         self.assertTrue(record["ok"])
         self.assertEqual(record["task"]["body"], body.read_text())
         self.assertEqual(self.call("done", "one", "--no-prune").stdout, "ok: done one state=done\n")
 
         listed = self.call("list").stdout
-        self.assertEqual(listed, 'tasks[1]{id,title,state,kind,repo}:\n  two,Second,queued,task,"-"\n(1 done row(s) omitted; list --all or --state done shows them)\n')
+        self.assertEqual(listed, 'tasks[1]{id,title,state,kind,repo}:\n  two,Second,queued,task,"-"\ndone_omitted: 1\n')
+        self.assertEqual(self.call("list", "--limit", "0").stdout, "tasks[0]{id,title,state,kind,repo}:\ndone_omitted: 1\n")
         self.assertIn("  one,Renamed,done,", self.call("list", "--all").stdout)
         self.assertNotIn("omitted", self.call("list", "--all").stdout)
         self.assertEqual(self.call("list", "--state", "done").stdout.splitlines()[0], "tasks[1]{id,title,state,kind,repo}:")

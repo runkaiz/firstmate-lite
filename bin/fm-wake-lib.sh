@@ -2312,7 +2312,7 @@ fm_wake_latest_event() {  # <validated-status-path> <tail-byte-cap>
 # raw queue consumption and released the append lock.
 fm_wake_print_annotations() {  # <deduped-raw-rows> [<presentation-snapshot>]
   local rows=$1 snapshot=${2:-} manifest status_key mode path prefix line task endpoint
-  local snapshot_task snapshot_endpoint snapshot_ident ident offset last_event event_line
+  local snapshot_task snapshot_endpoint snapshot_ident ident offset last_event event_line heading_shown=0
   local LC_ALL=C
   FM_WAKE_PRESENTED_STATUS_SNAPSHOTS=
 
@@ -2377,6 +2377,10 @@ EOF
       continue
     fi
     last_event=$FM_WAKE_EVENT_LINE
+    if [ "$heading_shown" -eq 0 ]; then
+      printf 'Wake events (observed at drain, not current state):\n' || return 1
+      heading_shown=1
+    fi
     while IFS= read -r event_line || [ -n "$event_line" ]; do
       [ -n "$event_line" ] || continue
       event_line=$(printf '%s' "$event_line" | LC_ALL=C tr '\t\r' '  ')

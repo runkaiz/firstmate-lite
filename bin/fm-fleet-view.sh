@@ -9,29 +9,30 @@
 # a dash without a confirmed endpoint.
 # The default view is compact: Under Way keeps the Current, Endpoint, Context
 # and Artifact signals a fleet review acts on, and Done is one count line.
-# --verbose (or --all) adds the Backend, Path and Watch columns and the Done table.
+# Missing worktrees are flagged even when their endpoints are present.
+# --verbose adds the Backend, Path and Watch columns and the Done table.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<'EOF'
-usage: fm-fleet-view.sh [--verbose | --all | --json]
+usage: fm-fleet-view.sh [--verbose | --json]
 
-Render a compact human fleet view from fm-fleet-snapshot.sh.
-Use --verbose or --all to add the Backend, Path and Watch columns and the Done table.
+Render a compact human fleet view with missing worktrees flagged.
+Use --verbose to add the Backend, Path and Watch columns and the Done table.
 Use --json to print the underlying snapshot.
 EOF
 }
 
+[ "$#" -le 1 ] || { usage >&2; exit 2; }
 case "${1:-}" in
   -h|--help) usage; exit 0 ;;
   --json) "$SCRIPT_DIR/fm-fleet-snapshot.sh" --json; exit $? ;;
-  --verbose|--all) VERBOSE=true ;;
+  --verbose) VERBOSE=true ;;
   "") VERBOSE=false ;;
   *) usage >&2; exit 2 ;;
 esac
-[ "$#" -le 1 ] || { usage >&2; exit 2; }
 
 command -v jq >/dev/null 2>&1 || { echo "fm-fleet-view: jq not found" >&2; exit 1; }
 
@@ -52,15 +53,13 @@ printf '%s\n' "$SNAPSHOT" | jq -r --argjson verbose "$VERBOSE" '
     if $t.pr.url != null then $t.pr.url
     elif $t.paths.report.present then $t.paths.report.path
     else "-" end;
-  def path_of($t):
-    if $t.paths.worktree.present then $t.paths.worktree.path
-    elif $t.paths.worktree.path != null then $t.paths.worktree.path + " (absent)"
-    else "-" end;
   def task_row($t):
-    "| \($t.id) | \($t.current_state.state) / \($t.current_state.source) | \($t.kind) | \(dash($t.backlog.repo // $t.project)) | "
-    + (if $verbose then "\($t.backend) | " else "" end)
-    + "\(endpoint_exists($t)) | \(context_use($t)) | \(artifact($t)) |"
-    + (if $verbose then " \(path_of($t)) | \($t.actions.watch) |" else "" end);
+    $t.paths.worktree as $tree
+    | ($tree.path != null and ($tree.present | not)) as $missing
+    | "| \($t.id) | \($t.current_state.state) / \($t.current_state.source) | \($t.kind) | \(dash($t.backlog.repo // $t.project))"
+    + (if $verbose then " | \($t.backend)" elif $missing then " (worktree absent)" else "" end)
+    + " | \(endpoint_exists($t)) | \(context_use($t)) | \(artifact($t)) |"
+    + (if $verbose then " \(dash($tree.path))\(if $missing then " (absent)" else "" end) | \($t.actions.watch) |" else "" end);
   def blocker($r):
     if ($r.blocked_by // "") == "" then "-"
     elif ($r.blocked_reason // "") == "" then $r.blocked_by

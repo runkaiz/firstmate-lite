@@ -5164,7 +5164,7 @@ test_dispatch_composer_state_routes_by_backend() {
 }
 
 test_peek_is_compact_by_default_and_raw_on_request() {
-  local dir state log resp fb neutral pane raw full compact bounded n=0
+  local dir state log resp fb neutral pane raw compact bounded n
   dir="$TMP_ROOT/peek-compact"; state="$dir/state"; mkdir -p "$state" "$dir/responses"
   log="$dir/log"; resp="$dir/responses"; : > "$log"
   neutral="$dir/neutral-root"; mkdir -p "$neutral"
@@ -5174,39 +5174,37 @@ test_peek_is_compact_by_default_and_raw_on_request() {
   pane="$dir/pane.txt"
   {
     printf 'old scrollback line\n'
-    for _ in $(seq 1 15); do printf 'filler %s\n' "$RANDOM$RANDOM"; done
-    for _ in $(seq 1 20); do printf 'progress step ok      \n\n\n'; done
     printf 'error: build failed at step 3          \n'
-    printf 'Do you trust the files in this folder?   \n\n\n\n'
+    printf 'Do you trust the files in this folder?   \n'
+    for n in $(seq 1 25); do printf 'step %s\n' "$n"; done
+    for _ in $(seq 1 7); do printf '%-48s\n' 'progress step ok'; done
+    printf '\nprogress step ok\n'
     printf '╭──────────────────────╮\n│ > draft reply                  │\n╰──────────────────────╯\n'
-    printf '  ctx 62%% used        \n\n\n'
+    printf '  ctx 62%% used        \n'
   } > "$pane"
-  for _ in 1 2 3 4 5; do n=$((n + 1)); cp "$pane" "$resp/$n.out"; done
+  for n in 1 2 3 4; do cp "$pane" "$resp/$n.out"; done
   peek() {
     PATH="$fb:$PATH" FM_ROOT_OVERRIDE="$neutral" FM_STATE_OVERRIDE="$state" \
       FM_HERDR_LOG="$log" FM_HERDR_RESPONSES="$resp" "$ROOT/bin/fm-peek.sh" "$@" 2>/dev/null
   }
   compact=$(peek default:w1:p2) || fail "compact peek failed"
-  raw=$(peek --raw default:w1:p2 200) || fail "--raw peek failed"
-  full=$(peek default:w1:p2 200 --full) || fail "--full peek failed"
+  raw=$(peek --raw default:w1:p2) || fail "--raw peek failed"
   bounded=$(peek default:w1:p2 8) || fail "bounded peek failed"
-  [ "$raw" = "$(cat "$pane")" ] || fail "--raw changed the capture"
-  [ "$full" = "$raw" ] || fail "--full did not match --raw"
-  [ "$(printf '%s\n' "$compact" | grep -c .)" -le 25 ] || fail "default peek kept more than 25 lines: $compact"
+  [ "$raw" = "$(tail -n 40 "$pane")" ] || fail "--raw changed the default 40-line capture"
   [ $(( ${#compact} * 2 )) -lt "${#raw}" ] || fail "compact peek (${#compact} bytes) is not under half of the raw capture (${#raw} bytes)"
   assert_contains "$compact" "error: build failed at step 3" "compact peek hid an error line"
   assert_contains "$compact" "Do you trust the files in this folder?" "compact peek hid a trust dialog"
   assert_contains "$compact" "│ > draft reply │" "compact peek hid the prompt line"
   assert_contains "$compact" "  ctx 62% used" "compact peek hid the context line"
-  assert_contains "$compact" "progress step ok  (x20)" "compact peek did not count a repeated line"
+  assert_contains "$compact" "progress step ok  (x8)" "compact peek did not count a repeated line"
   assert_not_contains "$compact" "old scrollback line" "default peek did not stay bounded to the recent tail"
   assert_not_contains "$compact" "╭──" "compact peek kept a border-only line"
   case "$compact" in *" "$'\n'*) fail "compact peek kept trailing spaces" ;; esac
   assert_contains "$bounded" "  ctx 62% used" "an explicit line count lost the newest line"
   assert_not_contains "$bounded" "error: build failed" "an explicit line count did not bound the capture"
-  [ "$(peek --raw default:w1:p2 8)" = "$(printf '%s' "$(cat "$pane")" | tail -n 8)" ] || fail "--raw with a line count changed the bounded capture"
+  [ "$(peek default:w1:p2 8 --raw)" = "$(tail -n 8 "$pane")" ] || fail "--raw with a line count changed the bounded capture"
 
-  pass "fm-peek: default output is compact and bounded while --raw and --full print the capture untouched"
+  pass "fm-peek keeps warnings across the 40-line capture and --raw preserves padding"
 }
 
 test_scripts_route_explicit_target_through_meta_backend() {

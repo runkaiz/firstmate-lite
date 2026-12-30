@@ -14,9 +14,9 @@ bodies contain only `notes: <id>/notes.md`.
 --body and --note accept at most 240 characters on one line; use --body-file
 for longer notes. show/view return content; list --fields notes_file adds its path.
 Ordinary output is compact: a mutation prints one `ok: <command> <id> state=<state>`
-line (plus held=yes or blocked=yes when true); --verbose or --full prints the record.
-list omits completed rows and counts them on a final line; --all or --state done
-shows them. --json output is the full structured record or listing in every case.
+line (plus held=yes or blocked=yes when true). --full prints the record.
+list counts omitted completed rows in done_omitted. Use --all or --state done
+to show them. --json output is the full structured record or listing in every case.
 CRLF and lone CR become LF in note content; writes retain the original text
 in note history before committing normalized notes.
 Every body replacement archives its predecessor. Archived IDs stay reserved.
@@ -758,7 +758,7 @@ def output(task, store, options, message=None):
         print(json.dumps({"ok": True, "task": data}, ensure_ascii=False))
         return
     if message:
-        if not (options.verbose or options.full):
+        if not options.full:
             flags = "".join(f" {key}=yes" for key in ("held", "blocked") if data[key])
             print(f"ok: {message} state={data['state']}{flags}")
             return
@@ -797,7 +797,7 @@ Dates are UTC. Captain holds require an answer/release even after their date.
 Storage --start is accepted for compatibility imports; fm-queue.sh refuses
 add/create --start because fm-spawn owns the worker binding.
 --json returns structured records; ordinary output is the compact TOON API.
---verbose or --full prints the full record after a mutation.
+--full prints the full record after a mutation.
 '''
     p.add_argument("command", nargs="?", default="list")
     p.add_argument("items", nargs="*")
@@ -809,7 +809,7 @@ add/create --start because fm-spawn owns the worker binding.
     p.add_argument("--by", action="append", default=[])
     p.add_argument("--limit", type=int)
     p.add_argument("--keep", type=int)
-    for flag in ("json", "full", "archive-body", "start", "blocked", "include-held", "idea", "outcome", "dry-run", "no-prune", "history", "verbose", "all"):
+    for flag in ("json", "full", "archive-body", "start", "blocked", "include-held", "idea", "outcome", "dry-run", "no-prune", "history", "all"):
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--version", "-V", action="version", version=VERSION)
     return p
@@ -844,7 +844,7 @@ def listing(store, options, verb):
         fields = list(dict.fromkeys(["id", "title", "state", "kind", "repo"] + (options.fields.split(",") if options.fields else [])))
         table("ready" if verb == "ready" else "tasks", tasks, fields, store.all)
         if omitted:
-            print(f"({omitted} done row(s) omitted; list --all or --state done shows them)")
+            print(f"done_omitted: {omitted}")
         if verb == "ready" and options.include_held:
             table("held", held, fields, store.all)
 

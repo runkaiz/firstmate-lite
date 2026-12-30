@@ -8,7 +8,8 @@
 #
 # Usage: fm-wake-drain.sh [--verbose] [--ack-through SEQUENCE --recovery-generation GENERATION]
 # Presentation is compact by default and changes no durable record:
-# - a path under this home's state directory prints relative to it;
+# - row keys, signal files and check script paths under the state directory
+#   print relative to it. Check results are preserved verbatim;
 # - a signal row's payload keeps its `signal:` or `needs-decision:` verb and
 #   lists only batch files that have no presented row of their own;
 # - `wake-EVENT latest:` marks the newest unread status line of a signalled task
@@ -204,6 +205,9 @@ fi
 
 case "${1:-}" in
   '') ;;
+  -h|--help)
+    sed -n '/^# Usage:/,/^#$/s/^# //p' "$0"
+    exit 0 ;;
   --ack-through)
     ACK_THROUGH=${2:-}
     case "$ACK_THROUGH" in ''|*[!0-9]*) echo "wake drain: invalid acknowledgement sequence" >&2; exit 2 ;; esac
@@ -222,14 +226,10 @@ print_rows() {  # <deduped-raw-rows>
     printf '%s\n' "$1"
     return
   fi
-  printf '%s\n' "$1" | awk -F '\t' -v state="$STATE/" '
-    function relative(text,   out, at) {
-      out = ""
-      while ((at = index(text, state)) > 0) {
-        out = out substr(text, 1, at - 1)
-        text = substr(text, at + length(state))
-      }
-      return out text
+  printf '%s\n' "$1" | FM_STATE_PREFIX="$STATE/" awk -F '\t' '
+    BEGIN { state = ENVIRON["FM_STATE_PREFIX"] }
+    function relative(path) {
+      return index(path, state) == 1 ? substr(path, length(state) + 1) : path
     }
     {
       rows[++count] = $0
@@ -239,13 +239,21 @@ print_rows() {  # <deduped-raw-rows>
       for (i = 1; i <= count; i++) {
         fields = split(rows[i], cell, "\t")
         key = relative(cell[4])
-        payload = relative(cell[5])
-        for (j = 6; j <= fields; j++) payload = payload "\t" relative(cell[j])
-        if (cell[3] == "signal" && match(payload, /^(signal|needs-decision):/)) {
-          verb = substr(payload, 1, RLENGTH)
-          listed = split(substr(payload, RLENGTH + 1), file, " ")
-          payload = verb
-          for (j = 1; j <= listed; j++) if (!(file[j] in own)) payload = payload " " file[j]
+        payload = cell[5]
+        for (j = 6; j <= fields; j++) payload = payload "\t" cell[j]
+        if (cell[3] == "check" && index(payload, "check: " cell[4] ": ") == 1) {
+          payload = "check: " relative(substr(payload, length("check: ") + 1))
+        } else if (cell[3] == "signal" && match(payload, /^(signal|needs-decision):/)) {
+          files = substr(payload, RLENGTH + 1)
+          payload = substr(payload, 1, RLENGTH)
+          while (substr(files, 1, 1) == " ") {
+            files = relative(substr(files, 2))
+            end = index(files " ", " ")
+            file = substr(files, 1, end - 1)
+            if (!(file in own)) payload = payload " " file
+            files = substr(files, end)
+          }
+          payload = payload files
         }
         printf "%s\t%s\t%s\t%s\t%s\n", cell[1], cell[2], cell[3], key, payload
       }

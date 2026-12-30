@@ -248,6 +248,7 @@ test_compact_presentation_keeps_signals_and_verbose_keeps_stored_rows() {
 
   compact=$(FM_STATE_OVERRIDE="$state" "$DRAIN" 2> "$err") || fail "compact drain failed"
   assert_not_contains "$compact" "$state/" "compact rows repeated the state directory"
+  assert_not_contains "$compact" "observed at drain, not current state" "empty annotation section printed a heading"
   assert_contains "$compact" "$(printf '\tsignal\talpha.status\tsignal: orphan.status')" \
     "compact signal row lost its verb or the batch file that has no row of its own"
   assert_contains "$compact" "$(printf '\tsignal\tbeta.status\tneeds-decision: orphan.status')" \
@@ -271,6 +272,26 @@ test_compact_presentation_keeps_signals_and_verbose_keeps_stored_rows() {
     || fail "--verbose refused the acknowledgement arguments"
   [ ! -s "$state/.wake-queue" ] || fail "acknowledgement after --verbose left rows behind"
   pass "compact drain rows keep verbs, unique files and the ack command; --verbose and FM_VERBOSE=1 print stored rows"
+}
+
+test_compact_paths_preserve_check_results_and_unrelated_files() {
+  local dir state compact check result backup
+  dir=$(make_case compact-paths)
+  state="$dir/state"
+  check="$state/alpha.check.sh"
+  result="inspect /backup$state/incident.log  then $state/original.log"
+  backup="/backup$state/alpha.status"
+  append_wake "$state" check "$check" "check: $check: $result" || fail "check append failed"
+  append_wake "$state" signal "$backup" "signal: $backup /backupalpha.status $state/alpha.status" || fail "backup append failed"
+  append_wake "$state" signal "$state/beta.status" "needs-decision: $state/beta.status $backup.log" || fail "signal append failed"
+  compact=$(FM_STATE_OVERRIDE="$state" "$DRAIN" 2>/dev/null) || fail "compact drain failed"
+  assert_contains "$compact" "$(printf '\tcheck\talpha.check.sh\tcheck: alpha.check.sh: %s' "$result")" \
+    "compact output rewrote a registered check result"
+  assert_contains "$compact" "$(printf '\tsignal\t%s\tsignal: /backupalpha.status alpha.status' "$backup")" \
+    "compact output rewrote a backup path or hid a distinct state file"
+  assert_contains "$compact" "$(printf '\tsignal\tbeta.status\tneeds-decision: %s.log' "$backup")" \
+    "compact output lost the backup path from a decision batch"
+  pass "compact presentation shortens state paths without rewriting arbitrary check results or backup paths"
 }
 
 test_structural_signal_enrichment_preserves_raw_rows() {
@@ -320,6 +341,7 @@ SH
 
   annotation_count=$(grep -c '^wake-EVENT' "$out" || true)
   [ "$annotation_count" -eq 1 ] || fail "expected only the unreadable-race-safe status annotation, got $annotation_count"
+  grep -F 'observed at drain, not current state' "$out" >/dev/null || fail "historical event lacked a drain-time warning"
   if grep -E '^wake-EVENT.*: task\.status:' "$out" >/dev/null; then
     fail "replaced status file produced an annotation"
   fi
@@ -353,8 +375,10 @@ test_enrichment_preserves_all_unread_lines_and_status_file_failures() {
   chmod 000 "$state/unreadable.status"
   append_wake "$state" signal unreadable.status "signal: unreadable" || fail "unreadable status wake append failed"
 
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" \
+  FM_STATE_OVERRIDE="$state" "$DRAIN" --verbose > "$out" \
     || fail "complete enrichment drain failed"
+  [ "$(grep -cF 'observed at drain, not current state' "$out")" -eq 1 ] \
+    || fail "verbose drain must warn once across all annotated tasks"
   raw_count=$(awk -F '\t' 'NF == 5 { count++ } END { print count + 0 }' "$out")
   [ "$raw_count" -eq 13 ] || fail "missing, unreadable, malformed, empty, or oversized status input hid a raw row"
 
@@ -1712,6 +1736,7 @@ test_structural_signal_enrichment_preserves_raw_rows
 test_enrichment_preserves_all_unread_lines_and_status_file_failures
 test_slow_annotation_does_not_block_append_and_deleted_file_fails_open
 test_compact_presentation_keeps_signals_and_verbose_keeps_stored_rows
+test_compact_paths_preserve_check_results_and_unrelated_files
 test_uncountable_queue_still_raises_the_pending_alarm
 test_unconsumable_rows_are_retired_instead_of_wedging_the_queue
 test_main_ack_leaves_a_row_that_arrived_after_its_drain_unclaimed
