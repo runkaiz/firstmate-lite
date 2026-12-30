@@ -25,7 +25,7 @@ These skills are not captain-invocable; load them only at their precise triggers
 - `project-management` - load before adding, creating, removing, or initializing a project, or switching one to a no-mistakes mode.
   Cloning or registering a project is add intake and uses the same trigger.
 - `stuck-crewmate-recovery` - load whenever an ordinary direct report's endpoint is dead or missing, including when its metadata has no window.
-  Also load after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer, and whenever a live worker reports its no-mistakes pipeline dead, unreachable, or timed out.
+  Also load after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, a failed steer, or a visible quota or usage-limit failure, and whenever a live worker reports its no-mistakes pipeline dead, unreachable, or timed out.
   Also load at every delivered fleet review, before each worker follow-up instruction, on every context rotation wake, and when a worker reaches its context threshold or a rotation handoff stalls.
 - `captain-hold-lifecycle` - load before treating an investigation or visual review as complete, before ending a visual review that exposed a captain decision, when recording or routing the captain's answer, and on any `RECORD DIVERGENCE` line from the wake drain.
   Also load when a bound source reports a reconcile selection or a reconcile request is outstanding.

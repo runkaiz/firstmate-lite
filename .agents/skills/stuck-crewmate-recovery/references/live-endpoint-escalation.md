@@ -1,7 +1,7 @@
 # Live-endpoint escalation
 
-Read this after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
-For an exited worker or missing endpoint, [reconcile first](dead-endpoint.md) and route any permitted relaunch through step 1's guarded `bin/fm-quota-failover.sh relaunch` when the terminal shows a quota or usage-limit failure.
+Read this after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, a failed steer, or a visible quota or usage-limit failure even after the worker exits.
+For an exited worker or missing endpoint, [check validation and ownership](dead-endpoint.md) before any relaunch, including quota failover.
 
 Escalate in order:
 
@@ -9,7 +9,7 @@ Escalate in order:
    The pending record shows what was requested, and the [steering inbox contract](../../../../bin/fm-task-inbox-lib.sh) explains how its read receipt affects the wake.
    If the pane shows the worker stopped on a quota or usage-limit failure, use [`bin/fm-quota-failover.sh`](../../../../bin/fm-quota-failover.sh)'s `relaunch` interface with this home's `FM_HOME` and the exact task ID instead of the steps below; its header owns candidate selection, exit codes, and the once-only attempt guard.
    Report a switch or blocker to the captain, including a failed relaunch attempt, and never retry it by hand.
-   Exit 3 means it saw no genuine quota failure, so continue with the steps below.
+   Only exit 3 (no quota failure detected) returns to ordinary recovery - the recorded harness for an exited worker or the steps below for a live worker.
 2. If the crewmate is waiting on a question its brief already answers, answer in one line via `FM_HOME=<this-firstmate-home> bin/fm-send.sh` from an active firstmate session unless `FM_HOME` is already set to the active firstmate home.
 3. If the crewmate is confused or looping, interrupt with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> interrupt`, then redirect with one corrective line through `fm-send`.
 4. If the crewmate is genuinely wedged after redirection, relaunch it with `FM_HOME=<this-firstmate-home> bin/fm-control.sh <task-id> relaunch --note '<progress so far>'`, which stops the agent, carries the brief plus that note into a replacement in the same local copy, and restores the prior record if the replacement cannot start.

@@ -3,7 +3,7 @@ name: stuck-crewmate-recovery
 description: >-
   Agent-only playbook for stuck, missing, or context-heavy ordinary Firstmate direct reports.
   Use whenever an ordinary direct report's endpoint is dead or missing, including when its metadata has no window.
-  Also use after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer.
+  Also use after a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, a failed steer, or a visible quota or usage-limit failure.
   Also use at every delivered fleet review, before each worker follow-up instruction, on every context rotation wake, and when a worker reaches its context threshold or a rotation handoff stalls.
   Also use on the inverse case: a live crewmate reporting the no-mistakes pipeline dead, unreachable, or timed out.
   Reconciles recorded work before escalating from targeted inspection through safe relaunch or failure.
@@ -36,7 +36,7 @@ It is one instance serving every lane and home, so a restart kills other lanes' 
 Read every reference that matches the situation before acting.
 Files under `references/` are resources of this skill, not additional catalogued skills.
 
-- Whenever you confirm an endpoint is dead or missing, even mid-procedure, follow [dead-endpoint reconciliation](references/dead-endpoint.md) before any relaunch.
+- Whenever you confirm an endpoint is dead or missing, even mid-procedure, follow [dead-endpoint reconciliation](references/dead-endpoint.md) before any relaunch, including quota failover.
 - A live crewmate reports the no-mistakes pipeline dead, unreachable, or timed out: [pipeline-dead claim](references/pipeline-dead-claim.md).
 - Read [context rotation](references/context-rotation.md) at every delivered fleet review, before each worker follow-up instruction, on every `context rotation for` wake, and when a worker reaches its context threshold or a rotation handoff stalls.
-- A stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, or a failed steer: [live-endpoint escalation](references/live-endpoint-escalation.md).
+- Read [live-endpoint escalation](references/live-endpoint-escalation.md) for a stale wake, looping pane, repeated confusion, an answered-by-brief question, an unresponsive crewmate, a failed steer, or a visible quota or usage-limit failure even after the worker exits.

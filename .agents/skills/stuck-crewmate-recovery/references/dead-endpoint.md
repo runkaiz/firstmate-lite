@@ -14,7 +14,9 @@ When no authoritative run accounts for the task, inspect only its recorded backe
 Use `git -C <project> worktree list` to confirm the recorded native task copy still exists.
 
 Before relaunch, prove that no live agent still owns the recorded task and that the existing worktree remains available.
-Preserve its uncommitted changes and commits, keep the same task identity, and resume or relaunch the recorded harness in that existing worktree with the same brief plus a concise progress note.
+Preserve the task identity, worktree, uncommitted changes and commits.
+Inspect any surviving pane and, if it shows a quota or usage-limit failure, use [step 1's guarded quota failover](live-endpoint-escalation.md) instead of restarting the recorded harness.
+Otherwise, resume or relaunch the recorded harness in that worktree with the same brief plus a concise progress note.
 A local HERDR endpoint that is not merely idle but destroyed - a pane or workspace removed in Herdr churn - is recovered by that same relaunch, which creates one fresh endpoint in the existing worktree and rebinds the task's record to it; nothing special is needed, and the worktree is untouched ([`docs/agent-control.md`](../../../../docs/agent-control.md) "Reclaiming a task whose endpoint is gone").
 That relaunch proves the endpoint is destroyed before it rebinds, so a Herdr server that was merely stopped is adopted back rather than duplicated.
 A task record left on a removed backend has no reclaim: `exit` and `relaunch` refuse it, and the operator closes its endpoint by hand.
