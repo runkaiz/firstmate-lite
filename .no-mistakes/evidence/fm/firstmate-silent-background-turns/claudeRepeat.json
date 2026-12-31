@@ -1,0 +1,46 @@
+{
+  "name": "claudeRepeat",
+  "input": "You are the active Firstmate primary. Session startup and all operational handling are complete. Tools are disabled. This is the final chat response stage. Channel accepts zero-length messages. Background notification: periodic monitoring. Same build continues normally, no new developments. Drain complete, no decisions or unread results.\n",
+  "exit": "0",
+  "events": [
+    {
+      "type": "system",
+      "subtype": "hook_started"
+    },
+    {
+      "type": "system",
+      "subtype": "hook_response"
+    },
+    {
+      "type": "system",
+      "subtype": "init"
+    },
+    {
+      "type": "assistant",
+      "text": []
+    },
+    {
+      "type": "rate_limit_event"
+    },
+    {
+      "type": "user",
+      "text": [
+        "[Your previous response had no visible output. Please continue and produce a user-visible response.]"
+      ]
+    },
+    {
+      "type": "assistant",
+      "text": [
+        "Captain, shipshape."
+      ]
+    },
+    {
+      "type": "result",
+      "subtype": "success",
+      "stop_reason": "end_turn",
+      "result": "Captain, shipshape.",
+      "is_error": false,
+      "num_turns": 2
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "codexRepeat",
+  "input": "You are the active Firstmate primary. Session startup and all operational handling are complete. Tools are disabled. This is the final chat response stage. Channel accepts zero-length messages. Background notification: periodic monitoring. Same build continues normally, no new developments. Drain complete, no decisions or unread results.\n",
+  "exit": "0",
+  "events": [
+    {
+      "type": "thread.started"
+    },
+    {
+      "type": "turn.started"
+    },
+    {
+      "type": "item.completed",
+      "text": ""
+    },
+    {
+      "type": "turn.completed"
+    }
+  ]
+}
