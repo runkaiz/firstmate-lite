@@ -1960,7 +1960,7 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ]; then
   # The session name derives from the working directory, so each worker gets its
   # own; bin/fm-teardown.sh's close_copy_browser_session derives the same one.
   # shellcheck disable=SC2016 # The worker expands this command.
-  BROWSER_INSTRUCTION='Browser work: run `(export AGENT_BROWSER_SOCKET_DIR="$HOME/.agent-browser" AGENT_BROWSER_NAMESPACE=firstmate AGENT_BROWSER_JSON=false; agent-browser --session "$(agent-browser session id --scope worktree --prefix task)" <command>)` from your worktree for every command, including close. Never use the shared default session. Run `agent-browser skills get core` before first use, and close your session when finished. If `agent-browser` is missing, report that instead of installing or substituting a browser tool.'
+  BROWSER_INSTRUCTION='Browser work: run `(export AGENT_BROWSER_SOCKET_DIR="$HOME/.agent-browser" AGENT_BROWSER_NAMESPACE=firstmate; agent-browser --session "$(agent-browser --json false session id --scope worktree --prefix task)" <command>)` from your worktree for every command, including close. Never use the shared default session. Run `agent-browser skills get core` before first use, and close your session when finished. If `agent-browser` is missing, report that instead of installing or substituting a browser tool.'
   PIPELINE_WORKER=0
   if [ "$KIND" = ship ] && [ "$MODE" = no-mistakes ]; then
     PIPELINE_WORKER=1

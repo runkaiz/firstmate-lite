@@ -1353,8 +1353,10 @@ SH
       cat > "$FAKEBIN_DIR/agent-browser" <<'SH'
 #!/bin/sh
 [ "$AGENT_BROWSER_SOCKET_DIR" = "$HOME/.agent-browser" ] && [ "$AGENT_BROWSER_NAMESPACE" = firstmate ] || exit 1
+json=true
+if [ "${1:-}" = --json ]; then json=$2; shift 2; fi
 if [ "$*" = 'session id --scope worktree --prefix task' ]; then
-  if [ "${AGENT_BROWSER_JSON:-}" = 1 ]; then
+  if [ "$json" != false ]; then
     echo '{"success":true,"data":{"session":"task-fixture"}}'
   else
     echo task-fixture

@@ -1010,7 +1010,7 @@ test_agy_launch_carries_the_brief_with_model_effort_and_autonomy() {
   assert_not_contains "$launch" "__MODELFLAG__" "agy launch left its model placeholder unsubstituted"
   assert_not_contains "$launch" "__BRIEF__" "agy launch left its brief placeholder unsubstituted"
   # shellcheck disable=SC2016 # The worker expands this command.
-  assert_grep 'agent-browser --session "$(agent-browser session id --scope worktree --prefix task)"' \
+  assert_grep 'agent-browser --session "$(agent-browser --json false session id --scope worktree --prefix task)"' \
     "$HOME_DIR/data/$id/launch-brief.md" "agy instructions did not name the worker's own browser session"
   meta="$HOME_DIR/state/$id.meta"
   assert_grep 'harness=agy' "$meta" "agy meta did not record its harness"

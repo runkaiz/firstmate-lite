@@ -973,10 +973,12 @@ mkdir "$browser_dir"
 export FM_FAKE_BROWSER_DIR="$browser_dir"
 cat > "$fakebin/agent-browser" <<'SH'
 #!/usr/bin/env bash
+json=true
+if [ "${1:-}" = --json ]; then json=$2; shift 2; fi
 if [ "$*" = 'session id --scope worktree --prefix task' ]; then
   echo "session id" >> "$FM_FAKE_BROWSER_DIR/log"
   session="task-$(git rev-parse --show-toplevel | cksum | cut -d' ' -f1)"
-  if [ "${AGENT_BROWSER_JSON:-}" = 1 ]; then
+  if [ "$json" != false ]; then
     printf '{"success":true,"data":{"session":"%s"}}\n' "$session"
   else
     echo "$session"
@@ -997,7 +999,7 @@ rm "$FM_FAKE_BROWSER_DIR/$session"
 SH
 chmod +x "$fakebin/agent-browser"
 browser_session_id() {
-  (cd "$1" && AGENT_BROWSER_JSON=false "$fakebin/agent-browser" session id --scope worktree --prefix task)
+  (cd "$1" && "$fakebin/agent-browser" --json false session id --scope worktree --prefix task)
 }
 assert_browser_close_attempt() {
   assert_equals "session id
