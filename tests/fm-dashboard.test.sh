@@ -24,6 +24,14 @@ cat > "$dir/fake/herdr" <<'EOF'
 echo '{"error":{"code":"pane_not_found"}}'
 EOF
 fm_fake_exit0 "$dir/fake" no-mistakes
+fm_fake_exit0 "$dir/fake" hc
+rm "$dir/bin/fm-contributions.sh"
+cat > "$dir/bin/fm-contributions.sh" <<'EOF'
+#!/bin/sh
+touch "$FM_HOME/../contributions-called"
+exit 1
+EOF
+chmod +x "$dir/bin/fm-contributions.sh"
 for source in fm-fleet-snapshot.sh fm-queue.sh; do
   mv "$dir/bin/$source" "$dir/bin/real-$source"
   cat > "$dir/bin/$source" <<'EOF'
@@ -147,6 +155,7 @@ check_review https://example.org/example/demo/pull/17 run-step "$ready" ''
 invalid=https://github.com/bad--owner/demo/pull/17
 check_review "$invalid" status-log "PR $invalid" ''
 if dashboard --json --record-look 2>/dev/null; then fail 'allowed record-look'; fi
+[ ! -e "$dir/contributions-called" ] || fail 'dashboard requested contribution coverage'
 pass 'dashboard exposes a completed review only with its recorded URL'
 
 queue="$FM_HOME/data/backlog.md"

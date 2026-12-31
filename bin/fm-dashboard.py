@@ -168,7 +168,7 @@ def main():
         workers=[], decisions=[], reviews=[], quota=[], errors=[], queue=None,
         omitted=dict(workers=0, decisions=0, reviews=0, quota=0))
     jobs = {}
-    commands = dict(fleet=["fm-fleet-snapshot.sh", "--json"],
+    commands = dict(fleet=["fm-fleet-snapshot.sh", "--json", "--dashboard"],
                     queued=["fm-queue.sh", "list", "--state", "queued", "--json"])
     with ThreadPoolExecutor(max_workers=12) as pool:
         jobs[selected[0], "quota"] = pool.submit(quota, selected[0])

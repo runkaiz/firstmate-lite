@@ -77,6 +77,8 @@
 #     and an action-free inventory warning gate.
 #   contributions: cached owned-contribution coverage; fm-contributions.sh owns it.
 #
+# --json --dashboard skips contribution coverage and the historical report
+# scan, returning null and [] respectively while retaining task observations.
 # --contribution-input prints only the canonical backlog/tasks ownership pair,
 # without worker observations, for the home-local poll.
 # Compatibility: JSON is the primary machine-readable surface.
@@ -157,11 +159,14 @@ esac
 
 usage() {
   cat <<'EOF'
-usage: fm-fleet-snapshot.sh --json
+usage: fm-fleet-snapshot.sh --json [--dashboard]
        fm-fleet-snapshot.sh --contribution-input
 
 Print a structured snapshot of the firstmate fleet.
 JSON is the stable machine-readable output contract.
+
+--dashboard skips contribution coverage (contributions: null) and historical
+report discovery (scout_reports: []) for the sidebar.
 
 --contribution-input emits the canonical local backlog/tasks ownership pair only,
 without worker observations.
@@ -180,7 +185,9 @@ EOF
 
 OUTPUT_MODE=json
 case "${1:---json}" in
-  --json) ;;
+  --json)
+    if [ "${2:-}" = --dashboard ]; then OUTPUT_MODE=dashboard; fi
+    ;;
   --contribution-input) OUTPUT_MODE=contribution-input ;;
   -h|--help) usage; exit 0 ;;
   *) usage >&2; exit 2 ;;
@@ -865,18 +872,12 @@ snapshot_cleanup() {
 trap snapshot_cleanup EXIT
 
 scout_report_lines() {
-  local report id
   if [ ! -d "$DATA" ]; then
     jq -n '[]'
     return 0
   fi
   LC_ALL=C find "$DATA" -mindepth 2 -maxdepth 2 -type f -name report.md -print \
-    | sort \
-    | while IFS= read -r report; do
-      id=$(basename "$(dirname "$report")")
-      jq -n --arg id "$id" --arg path "$report" '{id:$id,path:$path}'
-    done \
-    | jq -s 'sort_by(.id)'
+    | jq -Rn '[inputs | {id:(split("/")[-2]),path:.}] | sort_by(.id)'
 }
 
 BACKLOG_JSON=$(backlog_json) || { echo "fm-fleet-snapshot: backlog read failed" >&2; exit 1; }
@@ -923,18 +924,23 @@ printf '%s\n' "$TASKS_JSON" > "$TASKS_JSON_FILE" \
   || { echo "fm-fleet-snapshot: temporary task file write failed" >&2; exit 1; }
 
 CONTRIBUTIONS_JSON_FILE="$JSON_TRANSPORT_DIR/contributions.json"
-CONTRIBUTION_TASKS_JSON=$(contribution_tasks_json) \
-  || { echo "fm-fleet-snapshot: contribution task read failed" >&2; exit 1; }
-printf '%s\n' "$CONTRIBUTION_TASKS_JSON" > "$JSON_TRANSPORT_DIR/contribution-tasks.json" \
-  || { echo "fm-fleet-snapshot: contribution task staging failed" >&2; exit 1; }
-jq -n --slurpfile backlog "$BACKLOG_JSON_FILE" --slurpfile tasks "$JSON_TRANSPORT_DIR/contribution-tasks.json" \
-  '{backlog:$backlog[0],tasks:$tasks[0]}' > "$JSON_TRANSPORT_DIR/contribution-input.json"
-FM_CONTRIBUTIONS_NOW="$SNAPSHOT_NOW" "$SCRIPT_DIR/fm-contributions.sh" snapshot \
-  "$JSON_TRANSPORT_DIR/contribution-input.json" > "$CONTRIBUTIONS_JSON_FILE" \
-  || { echo "fm-fleet-snapshot: contribution coverage unavailable" >&2; exit 1; }
+if [ "$OUTPUT_MODE" = dashboard ]; then
+  printf 'null\n' > "$CONTRIBUTIONS_JSON_FILE" || exit 1
+  printf '[]\n' > "$SCOUT_REPORTS_JSON_FILE" || exit 1
+else
+  CONTRIBUTION_TASKS_JSON=$(contribution_tasks_json) \
+    || { echo "fm-fleet-snapshot: contribution task read failed" >&2; exit 1; }
+  printf '%s\n' "$CONTRIBUTION_TASKS_JSON" > "$JSON_TRANSPORT_DIR/contribution-tasks.json" \
+    || { echo "fm-fleet-snapshot: contribution task staging failed" >&2; exit 1; }
+  jq -n --slurpfile backlog "$BACKLOG_JSON_FILE" --slurpfile tasks "$JSON_TRANSPORT_DIR/contribution-tasks.json" \
+    '{backlog:$backlog[0],tasks:$tasks[0]}' > "$JSON_TRANSPORT_DIR/contribution-input.json"
+  FM_CONTRIBUTIONS_NOW="$SNAPSHOT_NOW" "$SCRIPT_DIR/fm-contributions.sh" snapshot \
+    "$JSON_TRANSPORT_DIR/contribution-input.json" > "$CONTRIBUTIONS_JSON_FILE" \
+    || { echo "fm-fleet-snapshot: contribution coverage unavailable" >&2; exit 1; }
 
-scout_report_lines > "$SCOUT_REPORTS_JSON_FILE" \
-  || { echo "fm-fleet-snapshot: scout report snapshot failed" >&2; exit 1; }
+  scout_report_lines > "$SCOUT_REPORTS_JSON_FILE" \
+    || { echo "fm-fleet-snapshot: scout report snapshot failed" >&2; exit 1; }
+fi
 main_inventory_json "$BACKLOG_JSON_FILE" "$TASKS_JSON_FILE" > "$MAIN_INVENTORY_JSON_FILE" \
   || { echo "fm-fleet-snapshot: main inventory summary failed" >&2; exit 1; }
 
