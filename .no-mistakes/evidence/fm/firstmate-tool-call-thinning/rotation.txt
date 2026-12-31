@@ -1,0 +1,2 @@
+stale: solo (context rotation for solo at 91%: no readiness report 1798681979s after the handoff steer {run-worktree}/.gatechecks/fm-lab.U8k06m/state/solo.inbox/1.msg; follow references/context-rotation.md in stuck-crewmate-recovery)
+stale: context-rotation (context rotation sweep for 1798681991 failed with exit 1; follow references/context-rotation.md in stuck-crewmate-recovery)

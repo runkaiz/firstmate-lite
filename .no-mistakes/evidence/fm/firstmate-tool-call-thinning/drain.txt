@@ -1,0 +1,14 @@
+1798681920	1	signal	direct.status	signal:
+1798681920	2	signal	history.turn-ended	signal:
+Wake events (observed at drain, not current state):
+wake-EVENT latest: direct.status: done: new shipment
+wake-EVENT latest (historical, maybe not the trigger): history.status: done: historical shipment
+STATUS OUTCOME BACKSTOP (unpresented captain-facing events):
+extra done: extra shipment
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 2 --recovery-generation 3011746.1798681920.YYQHVa
+● WATCHER DOWN - SUPERVISION IS OFF: Pending work needs supervision, but no watcher has a fresh beacon (last beat: never, grace 300s).
+● After draining queued wakes, repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180. Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair. This is a supervision warning only; the guarded operation WILL still run.
+1	direct	19	strong:60:16729236090:2026-12-30 17:52:00.524673823 -0800
+2	extra	21	strong:60:16729236094:2026-12-30 17:52:00.525000246 -0800
+2	history	27	strong:60:16729236093:2026-12-30 17:52:00.525000246 -0800
+post-ack drain bytes = 0

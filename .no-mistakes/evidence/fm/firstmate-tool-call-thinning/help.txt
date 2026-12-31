@@ -1,0 +1,320 @@
+bin/fm-brief.sh quick and full bytes 810 9953
+Usage: fm-brief.sh ID REPO (--mode MODE | --scout) [flags]
+Flags:
+  --mode no-mistakes|direct-PR|local-only   Ship delivery contract
+  --branch-prefix PREFIX   Ship branch naming policy
+  --base-branch BRANCH     Start and target branch
+  --intent-file PATH       Original request
+  --spec-file PATH         Implementation instructions
+  --quote PATH#HEADING     Embed a section verbatim (repeatable)
+  --herdr-lab              Include isolated lab instructions
+  --delivery-surface internal-only|product-facing|mixed|unknown
+  --project DIR            Check repository lineage
+  --upstream-consent HOST/OWNER/REPO   One-task publication consent
+  --forge none             Only supported value for ship briefs
+Refuses to overwrite an existing brief.
+  -h, --help   Quick reference
+  --help-full  Full contract
+bin/fm-spawn.sh quick and full bytes 831 28205
+Usage: fm-spawn.sh ID PROJECT (--mode MODE --yolo on|off | --scout) [flags]
+       fm-spawn.sh ID --relaunch [--harness NAME] [--model MODEL] [--effort LEVEL]
+Flags:
+  --mode no-mistakes|direct-PR|local-only   Match the ship brief.
+  --branch-prefix PREFIX   Ship branch naming policy
+  --base-branch BRANCH     Start and target branch
+  --harness NAME           Override the crew default
+  --model MODEL --effort LEVEL   Concrete launch settings
+  --backend NAME           Select an authorized runtime
+  --upstream-consent HOST/OWNER/REPO   One-task publication consent
+  --herdr-resume-lock-wait   Wait for the resume lock
+Supply a brief and a queued item where automatic transitions apply.
+Submission alone does not prove processing. Inspect unresolved trust prompts.
+  -h, --help   Quick reference
+  --help-full  Full contract
+bin/fm-teardown.sh quick and full bytes 1611 13547
+Usage: fm-teardown.sh <task-id> [--preserve-untracked <path>]...
+                        [--landed-pr <URL> --landed-head <SHA> | --retain-branch | --archive-scout-head]
+  --landed-pr and --landed-head explicitly supply sibling publication proof
+  for a local-only producer. The canonical GitHub URL must match origin,
+  the forge must return that exact merged PR/head and the expected base,
+  its merge commit must be in the refreshed origin base, and its head must
+  contain this copy's HEAD. No patch equivalence is accepted on this path.
+  This does not change mode/pr metadata, merge local divergence, waive any
+  dirt/owner gate. The backlog note names this delivery.
+  --retain-branch (native ships only, never with sibling proof)
+  retires a clean copy whose HEAD is contained in its recorded branch= ref,
+  after the captain decided that work stays on its branch unlanded. It pins
+  refs/firstmate/retained-work/<id>, deletes no ref, keeps every dirt/owner
+  gate, and the backlog note names the retained refs instead of a landing.
+  --archive-scout-head (finished local native scouts with a report only)
+  saves a moved HEAD as a verified bundle under data/<id>/ and detaches
+  the clean copy at its recorded base before ordinary retirement.
+  Name unclassified leftovers with --preserve-untracked as usual.
+  It never combines with --force, --retain-branch or sibling proof.
+  --force is refused for every native task copy, which is every task copy:
+  teardown never force-discards a copy.
+Flags: --help-full shows the complete contract.
+Use --preserve-untracked PATH for each unclassified leftover.
+bin/fm-captain-hold.sh quick and full bytes 1109 12376
+Usage:
+  fm-captain-hold.sh hold <task-id> --reason <reason> \
+    [--title <title>] [--repo <repo>] [--origin <origin-id>] [--until YYYY-MM-DD | --when <condition>]
+  fm-captain-hold.sh answer <task-id> --decision-file <path> [--release]
+  fm-captain-hold.sh answers [<legacy-origin> | --any-origin] --source <provenance>   (keyed answers on stdin)
+  fm-captain-hold.sh reconcile-requests --source-id <source-id> --source <provenance>   (task ids on stdin)
+  fm-captain-hold.sh bind <source-id> [<legacy-origin> | --any-origin]
+  fm-captain-hold.sh unbind <source-id>
+  fm-captain-hold.sh binding <source-id>
+  fm-captain-hold.sh complete <origin-id> (--none | <task-id>...)
+  fm-captain-hold.sh verify <origin-id>
+  fm-captain-hold.sh open <task-id> [--identity] [--distinguish-absent]
+  fm-captain-hold.sh diverged
+  fm-captain-hold.sh reconcile list
+  fm-captain-hold.sh reconcile close <task-id> --evidence-file <path>
+  fm-captain-hold.sh reconcile note <task-id> --note-file <path>
+Flags: --help-full shows the complete contract.
+A hold requires an explicit answer. A due date alone never releases it.
+bin/fm-queue.sh quick and full bytes 673 6365
+Usage: fm-queue.sh [COMMAND [ARGS]] [flags]
+Commands:
+  list | ready | startup-groups | show ID | snapshot | check
+  add ID TITLE | update ID | authorize ID | hold ID | unhold ID
+  block ID --by ID | unblock ID --by ID | done ID | reopen ID
+  prune | rm | mv | link | migrate | migrate-notes
+Flags:
+  --json          Full structured output
+  --full          Mutation detail
+  list --all      Include completed rows
+  --body-file PATH   Read a long note
+  COMMAND --help  Storage syntax and options
+FM_DATA_OVERRIDE or FM_HOME/data selects the queue. Caller --file is refused.
+Use fm-spawn.sh for worker dispatch.
+  -h, --help   Quick reference
+  --help-full  Full contract
+                   [--keep KEEP] [--json] [--full] [--archive-body] [--start]
+  --archive-body
+bin/fm-bearings-snapshot.sh quick and full bytes 2232 3450
+Usage: fm-bearings-snapshot.sh [--json] [--record-look] [--include-prs] [--fields <list>]
+                               [--all-in-flight] [--all-decisions]
+                               [--all-landed]
+                               [--all-reports] [--all-queued]
+                               [--all-recorded-prs] [--all-unhealthy]
+                               [--all-pr-repos]
+
+Flags: --help-full includes the header and schema.
+Compact bearings projection over fm-fleet-snapshot.sh. TOON by default.
+--include-prs additionally performs live GitHub discovery and checks.
+--record-look compares and saves one compact checkpoint at state/ahoy-last.json.
+  since_last_look reports newly visible deliveries, changed current rows, and
+  current rows no longer observed, without treating their absence as completion;
+  each change includes previous (null for a newly observed row) and current values.
+  Empty, proven-clear contributions omit diagnostic counters.
+  Calls use open/updated markers. See decisions_open for current summaries.
+  It is observation history, not proof of the exact time a delivery landed.
+  Default snapshot calls do not read or change that checkpoint.
+
+Default fields: schema, home, generated, prs, in_flight{id,kind,state,stage,elapsed_seconds,repo,name,doing},
+  decisions_open{id,key,verb,summary,owner}, landed{id,what,artifact,owner},
+  gates{id,title,blocked_by,reason,owner,filed}, reports{id,path}, recorded_prs{id,url},
+  unhealthy_endpoints{...} (only when non-empty; never landed work awaiting cleanup), omitted{surface,reveal}.
+Default gates are selected newest filed first before their bound; undated gates
+  retain input order after dated gates.
+landed is this home's Done, newest first, bounded by FM_BEARINGS_LANDED with
+  omitted[] disclosure. --all-landed reveals the full newest-first set.
+Opt-in surfaces: --fields bodies|paths|actions|endpoints, --all-in-flight,
+  --all-decisions (all open decisions and captain holds in the bounded snapshot),
+  --all-landed, --all-reports (includes landed report pointers), --all-queued, --all-recorded-prs,
+  --all-unhealthy, --all-pr-repos, --include-prs (adds candidate_prs).
+Raise FM_BEARINGS_PR_LIMIT to expand per-repository open-PR results.
+bin/fm-watch-arm.sh quick and full bytes 762 6746
+Usage: fm-watch-arm.sh [operation]
+Flags: choose one operation
+  --ack-through SEQUENCE --recovery-generation GENERATION
+      Acknowledge handled records and re-arm.
+  --restart                 Replace this home's watcher.
+  --stop                    Stop this home's watcher.
+  --take-over ARM_PID       Continue a confirmed arm cycle.
+  --handling-delivered GENERATION --watcher-pid PID
+      Bind handling to the delivered generation and watcher.
+Without flags, start or attach and wait for an actionable wake.
+Use the harness's tracked supervision mechanism, never shell &.
+Startup requires a live watcher with a fresh beacon.
+A failed verification requires inspection before relying on coverage.
+  -h, --help   Quick reference
+  --help-full  Full contract
+bin/fm-wake-drain.sh quick and full bytes 736 2456
+Usage: fm-wake-drain.sh [--verbose] [--ack-through SEQUENCE --recovery-generation GENERATION]
+Flags:
+  --verbose   Show raw stored rows and full guard diagnostics.
+  --ack-through SEQUENCE --recovery-generation GENERATION
+      Acknowledge a previously handled presentation.
+
+Drain before handling. Wake events describe observations at drain time.
+Use fm-crew-state.sh for current state.
+Review unread status, outstanding outcomes, decisions and divergences
+even when there are no wake records.
+Handle captured process results with the commands printed on stderr.
+Run the printed WAKE_ACK_REQUIRED command once after handling completes.
+Never acknowledge an interrupted turn.
+  -h, --help   Quick reference
+  --help-full  Full contract
+bin/fm-merge-local.sh quick and full bytes 687 1991
+Usage: fm-merge-local.sh TASK_ID [--proactive]
+Flags:
+  --proactive   Recheck and lock active proactive approval through merge.
+                Requires reconciled completion and a clean worker at HEAD.
+
+Fast-forward the default branch for an approved local-only ship.
+Evaluate landing authority before invoking this command.
+A done declaration alone does not establish validation or approval.
+Resolve any captain hold with answer --release before merging.
+The recorded ship branch or retained record identifies the source.
+Divergence refuses the merge. Have the worker rebase first.
+No pull request is merged by this command.
+  -h, --help   Quick reference
+  --help-full  Full contract
+bin/fm-session-start.sh quick and full bytes 380 14242
+Usage: fm-session-start.sh [--reemit] [--source SOURCE]
+Print the startup digest. Check the lock banner before acting, even on exit 0.
+Flags:
+  --reemit         Recheck the lock and present wakes without repeating startup sweeps
+  --source SOURCE  Native session event supplied by fm-sessionstart-run.sh
+  -h, --help       Quick reference
+  --help-full      Full startup contract
+bin/fm-procevent.sh quick and full bytes 700 12733
+Usage:
+  fm-procevent.sh register <adapter> <source-id> -- <argv>...
+  fm-procevent.sh start <source-id>
+  fm-procevent.sh ensure-listening <source-id>
+  fm-procevent.sh reconcile
+  fm-procevent.sh classify <result-file>
+  fm-procevent.sh handled <source-id> <sequence>
+  fm-procevent.sh retire <source-id> [--if-absent|--if-matches <adapter> -- <argv>...]
+  fm-procevent.sh sweep-home [--preflight]
+  fm-procevent.sh list
+
+Flags:
+  -h, --help   Quick reference
+  --help-full  Full source and delivery contract
+Durability boundary: see bin/fm-procevent-lib.sh. This runner proves capture
+before publication and bounded re-announcement until handled, and nothing
+about the source side of the handoff.
+usage: fm-queue.py [-h] [--file FILE] [--backend BACKEND] [--kind KIND]
+                   [--hold-kind HOLD_KIND] [--repo REPO] [--body BODY]
+                   [--body-file BODY_FILE] [--title TITLE] [--pr PR]
+                   [--report REPORT] [--note NOTE] [--to TO] [--reason REASON]
+                   [--until UNTIL] [--when WHEN] [--fields FIELDS]
+                   [--backup-dir BACKUP_DIR] [--predecessor PREDECESSOR]
+                   [--successor SUCCESSOR] [--priority {0,1,2,3,4}]
+                   [--state {queued,in_flight,done,held}]
+                   [--blocked-by BLOCKED_BY] [--by BY] [--limit LIMIT]
+                   [--keep KEEP] [--json] [--full] [--archive-body] [--start]
+                   [--blocked] [--include-held] [--idea] [--outcome]
+                   [--dry-run] [--no-prune] [--history] [--all] [--version]
+                   [command] [items ...]
+
+Firstmate's native Markdown queue; no external queue executable or package.
+
+Usage: fm-queue.py [command] [args] [--file PATH] [--json]
+This is the storage interface. Use fm-queue.sh for operational-home addressing.
+The existing .tasks.toml Markdown paths/retention and TASKS_AXI_FILE pin are
+accepted for compatibility; FM_QUEUE_FILE takes precedence over that old pin.
+Only the Markdown backend is supported. Other adapters fail before mutation.
+
+Rows retain the existing Markdown representation. Active/archive/note files
+are one authority, protected by a queue lock and a recoverable transaction.
+Task notes live beside this queue in <id>/notes.md; new or updated active note
+bodies contain only `notes: <id>/notes.md`.
+--body and --note accept at most 240 characters on one line; use --body-file
+for longer notes. show/view return content; list --fields notes_file adds its path.
+Ordinary output is compact: a mutation prints one `ok: <command> <id> state=<state>`
+line (plus held=yes or blocked=yes when true). --full prints the record.
+list counts omitted completed rows in done_omitted. Use --all or --state done
+to show them. --json output is the full structured record or listing in every case.
+CRLF and lone CR become LF in note content; writes retain the original text
+in note history before committing normalized notes.
+Every body replacement archives its predecessor. Archived IDs stay reserved.
+`migrate-notes [--dry-run]` moves active inline notes, archiving their old rows;
+existing different notes are retained before the inline text. Repeating is a no-op.
+See docs/queue.md for archive preservation, identity resolution and move limits.
+`show <id> --history --json` exposes record digests for `link`; plain
+`--history` shows locations, states, completion dates and titles only.
+Migration needs no rewrite: `migrate --dry-run` validates existing records;
+`migrate --backup-dir DIR` also creates an exclusive byte-for-byte backup.
+Its manifest maps saved files to source paths and SHA-256 hashes, including
+every referenced active task notes file; restore their relative placement.
+Neither command activates a home or installs anything. Never run two writers
+using different lock protocols against the same queue during activation.
+
+positional arguments:
+  command
+  items
+
+options:
+  -h, --help            show this help message and exit
+  --file FILE
+  --backend BACKEND
+  --kind KIND
+  --hold-kind HOLD_KIND
+  --repo REPO
+  --body BODY
+  --body-file BODY_FILE
+  --title TITLE
+  --pr PR
+  --report REPORT
+  --note NOTE
+  --to TO
+  --reason REASON
+  --until UNTIL
+  --when WHEN
+  --fields FIELDS
+  --backup-dir BACKUP_DIR
+  --predecessor PREDECESSOR
+  --successor SUCCESSOR
+  --priority {0,1,2,3,4}
+  --state {queued,in_flight,done,held}
+  --blocked-by BLOCKED_BY
+  --by BY
+  --limit LIMIT
+  --keep KEEP
+  --json
+  --full
+  --archive-body
+  --start
+  --blocked
+  --include-held
+  --idea
+  --outcome
+  --dry-run
+  --no-prune
+  --history
+  --all
+  --version, -V         show program's version number and exit
+
+Commands (aliases share the same authority):
+  add/create <id> "<title>" [--body-file PATH] [--kind KIND] [--repo NAME]
+       [--priority 0-4] [--blocked-by ID]... [--idea | --outcome]
+  authorize <id> --body-file PATH [--kind ship|scout|task]
+  show/view <id> [--full | --history]
+  list [--state STATE | --all] [--fields a,b]
+  ready [--repo NAME] [--include-held]
+  startup-groups   in-flight, held, blocked queued and ready
+       tables, in that order, from one load
+  update/edit <id> [--body-file PATH] [--title TEXT] [--priority 0-4]
+  hold <id> --reason TEXT [--kind captain|external|load|parked|future]
+       [--until YYYY-MM-DD | --when CONDITION]   unhold <id>
+  block/unblock <id> --by <other-id>
+  start <id>    done/close <id> [--pr URL] [--report PATH] [--note TEXT]
+       [--keep N | --no-prune]    reopen <id>
+  prune [--keep N]    rm <completed-id>
+  mv <id> [<id>...] --to <queue-file-or-directory> (single-record identities only)
+  link <id> --predecessor sha256:...#N --successor sha256:...#N [--dry-run]
+  migrate-notes [--dry-run]
+  snapshot    check    migrate --dry-run    migrate --backup-dir <new-directory>
+
+Dates are UTC. Captain holds require an answer/release even after their date.
+--when records a revisit condition; it is never evaluated as code or auto-released.
+Storage --start is accepted for compatibility imports; fm-queue.sh refuses
+add/create --start because fm-spawn owns the worker binding.
+--json returns structured records; ordinary output is the compact TOON API.
+--full prints the full record after a mutation.

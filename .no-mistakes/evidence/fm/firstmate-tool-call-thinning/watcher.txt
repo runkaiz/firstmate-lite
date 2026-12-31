@@ -1,0 +1,18 @@
+guard via alias 2 ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  TURN WOULD END BLIND - SUPERVISION IS OFF
+●  Pending work needs super
+.wake-queue.lock held for startup, elapsed 0.26 watcher: started pid=3114060 (beacon fresh)
+
+guard via alias 0 
+after release exit 0 watcher: started pid=3114060 (beacon fresh)
+check: rearm-resurface
+
+guard via alias 2 ●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  TURN WOULD END BLIND - SUPERVISION IS OFF
+●  Pending work needs super
+.watcher-down.lock held for startup, elapsed 0.26 watcher: started pid=3115058 (beacon fresh)
+
+guard via alias 0 
+after release exit 0 watcher: started pid=3115058 (beacon fresh)
+check: rearm-resurface
+
