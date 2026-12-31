@@ -112,6 +112,7 @@ test_empty_fleet_json() {
   out=$(FM_HOME="$home" "$SNAPSHOT" --json)
   printf '%s' "$out" | jq -e '
     .schema == "fm-fleet-snapshot.v1"
+      and .scout_reports == []
       and .backlog.present == false
       and (.tasks|length == 0)
       and .main_inventory.valid == true
@@ -472,6 +473,32 @@ test_event_hints_follow_reconciled_current_state() {
       and task("stale-blocked").hints.blocked_event == false
   ' >/dev/null || fail "event hints must follow reconciled current state: $(printf "%s" "$out" | jq -c "[.tasks[] | {id, s: .current_state}]")"
   pass "snapshot event hints follow reconciled current state"
+}
+
+test_large_report_history() {
+  local home
+  home=$(make_home "large history")
+  FM_HOME="$home" FM_DATA_OVERRIDE="$home/data/" python3 - "$SNAPSHOT" <<'PYTHON' || fail "large report snapshot"
+import json, os, subprocess, sys
+from pathlib import Path
+
+data = Path(os.environ["FM_DATA_OVERRIDE"])
+reports = []
+for i in reversed(range(1164)):
+    report = data / f"history-{i}" / "report.md"
+    report.parent.mkdir()
+    report.touch()
+    reports.append(dict(id=report.parent.name, path=str(report), kind="scout"))
+
+# Keep headroom for loaded runners while staying below the sidebar deadline.
+full = json.loads(subprocess.check_output([sys.argv[1], "--json"], timeout=2))
+assert full["scout_reports"] == sorted(reports, key=lambda row: row["id"])
+assert isinstance(full["contributions"], dict)
+sidebar = json.loads(subprocess.check_output([sys.argv[1], "--json", "--dashboard"]))
+assert sidebar["schema"] == full["schema"]
+assert sidebar["scout_reports"] == [] and sidebar["contributions"] is None
+PYTHON
+  pass "large report history stays sorted and only full snapshots collect it"
 }
 
 test_scout_reports_include_teardown_reports() {
@@ -1009,6 +1036,7 @@ test_open_decision_transfers_to_captain_hold
 test_open_decision_clears_on_keyed_resolution
 test_completed_scout_report_is_pointer_not_pending
 test_parked_scout_decision_stays_pending
+test_large_report_history
 test_scout_reports_include_teardown_reports
 test_backlog_tasks_axi_forms_and_overrides
 test_view_renders_snapshot
