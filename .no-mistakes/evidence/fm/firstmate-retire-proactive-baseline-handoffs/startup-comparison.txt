@@ -1,0 +1,44 @@
+error: cannot write session lock; operate read-only until resolved
+●  READ-ONLY SESSION - FLEET LOCK OWNERSHIP WAS NOT VERIFIED
+●  error: cannot write session lock; operate read-only until resolved
+●  fleet sync and wake-queue drain. Detect-only bootstrap
+●  diagnostics and the rest of this read-only-safe digest still ran below.
+●  Operate read-only until this resolves - do not spawn, steer, merge, or
+BOOTSTRAP
+skipped (read-only session) - 0 record(s) remain queued because this session lacks verified fleet-lock ownership.
+SUPERVISION OPERATING INSTRUCTIONS - primary harness: codex
+- Lock: read-only; do not drain, arm, spawn, steer, merge, or repair fleet state here.
+skipped (read-only session) - GitHub authentication and project clone refresh
+- demo [local-only +yolo] - lab
+- cautious [no-mistakes] - lab
+NEXT STEP
+This session did not acquire the fleet lock. Stay read-only: do not arm,
+Preference on
+bootstrap exit 0
+8008c89825e0ccdecf065ee8eab112098d32ba12da1eef2424da8331db77f766  {run-worktree}/.live-check/fm-lab.VVyIdU/on
+scaffolded: {run-worktree}/.live-check/fm-lab.VVyIdU/data/ship-lab/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+note: this brief has no Herdr isolation contract; if the task drives Herdr lifecycle, regenerate it with --herdr-lab before dispatch
+fac70668f5c0ab2225994fe1cc1de57568aa809ce1b1e73eae610379c974d7ff  {run-worktree}/.live-check/fm-lab.VVyIdU/on.md
+Preference absent
+bootstrap exit 0
+8008c89825e0ccdecf065ee8eab112098d32ba12da1eef2424da8331db77f766  {run-worktree}/.live-check/fm-lab.VVyIdU/absent
+scaffolded: {run-worktree}/.live-check/fm-lab.VVyIdU/data/ship-lab/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+note: this brief has no Herdr isolation contract; if the task drives Herdr lifecycle, regenerate it with --herdr-lab before dispatch
+fac70668f5c0ab2225994fe1cc1de57568aa809ce1b1e73eae610379c974d7ff  {run-worktree}/.live-check/fm-lab.VVyIdU/absent.md
+Preference malformed
+bootstrap exit 0
+8008c89825e0ccdecf065ee8eab112098d32ba12da1eef2424da8331db77f766  {run-worktree}/.live-check/fm-lab.VVyIdU/malformed
+scaffolded: {run-worktree}/.live-check/fm-lab.VVyIdU/data/ship-lab/brief.md (ship, mode=no-mistakes; replace {TASK} and {FIRSTMATE_SPEC})
+note: this brief has no Herdr isolation contract; if the task drives Herdr lifecycle, regenerate it with --herdr-lab before dispatch
+fac70668f5c0ab2225994fe1cc1de57568aa809ce1b1e73eae610379c974d7ff  {run-worktree}/.live-check/fm-lab.VVyIdU/malformed.md
+# Definition of done
+Delivery contract: mode=no-mistakes
+Ship branch: fm/ship-lab
+The task is complete only when committed on your branch.
+Do not add fallbacks, aliases, or compatibility branches the request does not need.
+Fix every sibling site of a defect in one pass.
+When implementation is committed and ready for validation, invoke /no-mistakes immediately on this same worker, without an intermediate done declaration.
+Explicit validation stops, holds, unmet dependencies, and task constraints still win.
+The pipeline owns the push.
+
+You drive no-mistakes by responding to its gates, not by implementing fixes: do not hand-edit, commit, or fix findings yourself while a run is active.
