@@ -133,12 +133,16 @@ b still open: probe b
 
 Closing a session that is not running exits 0.
 The daemon and Chrome keep the directory they were opened from as their working directory, and `close` returned only after they had exited in every run checked.
-`bin/fm-teardown.sh` therefore closes the copy's session before its process proof, which would otherwise refuse removal.
-`session id` also prints a name from a deleted working directory, so teardown skips a copy that is already gone.
+`session id` also prints a name from a deleted working directory.
 
-Two regression entry points use stub commands and need no browser: `bash tests/fm-git-worktree.test.sh` covers teardown, and `bash tests/fm-spawn-dispatch-profile.test.sh --browser` covers Claude, Codex, Pi, and omp launch instructions for ships, scouts, and relaunches.
-`tests/fm-agy-harness.test.sh` covers the AGY launch.
-They do not establish that a worker on any runtime follows the instruction.
+The live probe above exercised the CLI directly.
+The following regressions use a stub CLI to check the [Firstmate wrapper](../configuration.md#browser-work) with conflicting browser settings in the environment and configuration files.
+
+- `bash tests/fm-git-worktree.test.sh` checks session selection, failed closes, remaining processes and copies already removed.
+- `bash tests/fm-spawn-dispatch-profile.test.sh --browser` executes the command from Claude, Codex, Pi and omp launch briefs for ships, scouts and relaunches.
+- `bash tests/fm-agy-harness.test.sh` exercises the AGY launch brief.
+
+These checks do not establish that a live worker follows the instructions.
 
 ## Native Git task copies
 

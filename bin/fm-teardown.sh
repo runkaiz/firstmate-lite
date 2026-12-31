@@ -43,9 +43,9 @@
 # A leftover refusal summarizes by root and prints the exact preserve command
 # (native_leftover_next_action); a named directory holding tracked content
 # stands for the leftover roots beneath it.
-# Only the recorded idle endpoint is closed; remaining copy processes refuse
-# removal rather than being reaped, after the copy's own agent-browser session
-# is closed (close_copy_browser_session). Git removal uses no force and keeps branch
+# Only the recorded idle endpoint is closed. After a best-effort close of the
+# copy's agent-browser session (close_copy_browser_session), remaining copy
+# processes block removal. Git removal uses no force and keeps branch
 # refs. An interrupted removal with an absent, unregistered copy retires only
 # its matching reservation.
 # Tear down a finished task: remove its native task copy, close the recorded

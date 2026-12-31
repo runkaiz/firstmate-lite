@@ -186,7 +186,9 @@ After branch-retaining cleanup, [`fm-merge-local.sh`](../bin/fm-merge-local.sh) 
 
 Native cleanup guards dirty, untracked and ignored content through the removal proofs in `bin/fm-git-worktree-lib.sh` and `bin/fm-teardown.sh`.
 For finished local scouts, `bin/fm-teardown.sh` also owns guarded preservation of tracked scratch as patches and explicit `--archive-scout-head` retirement of a moved head using a verified Git bundle in task data.
-It first attempts to stop a finished native ship or scout through task control under `bin/fm-teardown.sh`'s header contract, then refuses any remaining live or unverified endpoint; it preserves foreign processes and does not support forced discard; the copy's own [browser session](#browser-work) is closed first.
+It first attempts to stop a finished native ship or scout through task control under `bin/fm-teardown.sh`'s header contract, then refuses any remaining live or unverified endpoint.
+It preserves foreign processes and does not support forced discard.
+See [browser work](#browser-work) for session cleanup.
 After the landing and process checks pass, teardown discards recognised output such as package caches, build output, model weights and runtime copies.
 Ambiguous roots require project ignore rules covering their contents, and nested clones must be clean and contain no unique commits.
 The [library's classifier](../bin/fm-git-worktree-lib.sh) owns the recognised names and classification safeguards.
@@ -613,13 +615,16 @@ The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and rec
 ## Browser work
 
 Workers and the first mate use [`bin/fm-browser.sh`](../bin/fm-browser.sh) to run the [required](#toolchain) [`agent-browser` CLI](https://agent-browser.dev/) from their own worktree.
-Run `bin/fm-browser.sh skills get core` for command usage and `bin/fm-browser.sh close` when finished.
+From the Firstmate home, run `bin/fm-browser.sh skills get core` for command usage and `bin/fm-browser.sh close` when finished.
+Workers use the wrapper path in their launch brief while staying in the project worktree.
 
 The wrapper derives a plain session name from the worktree path and uses the `firstmate` namespace under `$HOME/.agent-browser`.
 It passes only `HOME`, `PATH` and the socket and namespace settings to the CLI and selects an [empty configuration](../bin/fm-browser.json) for both lookup and execution.
 This starts a local browser without inheriting a connection to an existing browser, a shared profile or saved authentication.
 Use the wrapper without connection, session or state overrides.
-[`bin/fm-teardown.sh`](../bin/fm-teardown.sh) uses the same wrapper to close only the copy's session before checking for remaining processes.
+For an existing native copy, [`bin/fm-teardown.sh`](../bin/fm-teardown.sh) uses the same wrapper to try to close only that copy's session when the CLI is available.
+A failed close produces a warning.
+Teardown still requires proof that no processes remain in the copy before preserving files or removing it.
 [Runtime verification](verification/runtime-backends.md#agent-browser-sessions) records the current evidence.
 
 ## House decisions (config/house-decisions)
@@ -861,6 +866,7 @@ Required tools come in two parts: a universal toolchain every home needs regardl
 **Core and selected workflow requirements**
 
 Every home needs Node, Git, `lsof`, Perl and `agent-browser` with a browser it can launch, plus the CLI and dependencies of its selected runtime backend.
+Bootstrap checks for the [browser CLI](#browser-work) on `PATH` without launching a browser.
 Bootstrap selects delivery prerequisites from the project registry and recorded task modes so changing the registry cannot hide an existing task's requirements:
 
 | Selected workflow | Additional prerequisites |
