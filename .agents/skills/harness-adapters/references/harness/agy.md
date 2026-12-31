@@ -7,8 +7,8 @@ Antigravity's `agy` TUI, verified end to end on 2026-09-10 with agy 1.2.0 on Lin
 
 | Fact | Value |
 |---|---|
-| Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` on the worker verification build and `antigravity` on the 1.5.21 primary verification build. |
-| Launch | `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions`, with the resolved absolute binary; the brief auto-submits with no extra Enter. The spawn pre-registers the worktree in agy's trust store first, then waits for a busy turn (answering the folder-trust dialog if it renders anyway) before reporting success. |
+| Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` on the worker verification build and `antigravity` on the 1.5.21 primary and 1.6.6 Herdr Core verification builds. |
+| Launch | `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions`, with the resolved absolute binary; the brief auto-submits with no extra Enter. On Herdr Core the launch omits `--prompt-interactive "<brief>"` and the brief is submitted through the composer after the ownership check (verified, agy 1.6.6). The spawn pre-registers the worktree in agy's trust store first, then waits for a busy turn (answering the folder-trust dialog if it renders anyway) before reporting success. |
 | Busy state | See [worker busy state and turn end](#worker-busy-state-and-turn-end). |
 | Turn end | Read the worker's status report for the outcome because Herdr can report `idle` mid-turn. |
 | Context use | See the [worker context reader](../../../../../bin/fm-context-use.sh). |

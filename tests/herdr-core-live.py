@@ -1,4 +1,5 @@
 """Run only through herdr-core-live.test.sh, using an isolated Linux socket."""
+import json
 import os
 from pathlib import Path
 import secrets
@@ -19,6 +20,10 @@ EXE = str(Path(shutil.which("herdr-core")).resolve())
 AGENT = sys.argv[1]
 USER_HOME = str(Path.home())
 CONFIG = os.environ.get("HC_LAB_CLAUDE", "")
+# These run the production launch under the user's own login and keyring.
+SPAWNED = ("pi", "omp", "agy")
+MODEL = os.environ.get("HC_LAB_MODEL_" + AGENT.upper(), "")
+BUS = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
 COMMAND = {
     "fixture": [],
     "claude": ["env", "HOME=" + USER_HOME, "DISABLE_AUTOUPDATER=1",
@@ -27,7 +32,7 @@ COMMAND = {
                '{"feedbackDrafts":"off","claudeMdExcludes":["**/CLAUDE.md"]}'],
     "codex": ["env", "CODEX_HOME=" + os.environ.get("HC_LAB_CODEX", ""), "codex",
               "--no-daemon", "--disable", "hooks", "--dangerously-bypass-approvals-and-sandbox"]
-}[AGENT]
+}.get(AGENT)
 
 
 def bash(script, *args, timeout=25):
@@ -169,8 +174,12 @@ def lifecycle(home):
         Path(d).mkdir(parents=True)
     Path("home/config/herdr-core-session").write_text(home.session)
     Path("home/config/git-worktree-root").write_text(str(Path.cwd() / "copies") + "\n")
+    real = AGENT in SPAWNED
+    harness = AGENT if real else "codex"
     Path("home/data/hclab/brief.md").write_text(
-        "# Task\n## Captain's intent\nRun the fixture.\n\n## Firstmate spec\nNo side effects.\n")
+        "# Task\n## Captain's intent\nReply with just the concatenation of HC_ and READY, then stop. "
+        "Edit nothing.\n\n## Firstmate spec\nFor a later Firstmate doorbell, follow its read and "
+        "move instructions, then do exactly what the message asks.\n")
     worker = Path("tools/codex")
     worker.write_text(r'''#!/usr/bin/python3
 import os,tty
@@ -193,15 +202,21 @@ while True:
                       FM_GUARD_READ_ONLY="1")
     def fm(script, *args):
         return run("bash", ROOT / "bin" / ("fm-" + script + ".sh"), "hclab", *args)
-    fm("spawn", proj, "--scout", "--backend", "herdr-core", "--harness", "codex")
+    fm("spawn", proj, "--scout", "--backend", "herdr-core", "--harness", harness,
+       *(["--model", MODEL] if MODEL else []))
     meta = Path("home/state/hclab.meta")
     prior = meta.read_text()
-    require(b"\xe2\x81\xa3FIRSTMATE_OP: v1 launch-brief" in Path("typed").read_bytes())
-    require(fm("context-use").strip() == "43%" and "Context 43%" in fm("peek", "65"))
-    fm("control", "interrupt")
+    if real:
+        settled = turns(home, fm, meta)
+    else:
+        require(b"\xe2\x81\xa3FIRSTMATE_OP: v1 launch-brief" in Path("typed").read_bytes())
+        require(fm("context-use").strip() == "43%" and "Context 43%" in fm("peek", "65"))
+        fm("control", "interrupt")
     fm("control", "relaunch", "--note", "fixture")
     require(not set(line for line in prior.splitlines() if line.startswith(
         ("window=", "hc_token=", "spawn_gen="))).intersection(meta.read_text().splitlines()))
+    if real:
+        wait_for(settled, 120)
     fm("control", "exit")
     Path("home/data/hclab/report.md").write_text("## Summary\nComplete.\n")
     Path("home/state/hclab.status").write_text("done: fixture\n")
@@ -210,7 +225,80 @@ while True:
     require(not meta.exists())
     with socket.socket(socket.AF_UNIX) as sock:
         require(not home.connect(sock).call("terminal.list", all=True)["terminals"])
-    print("Core spawn, 43% context, interrupt, fresh relaunch and teardown verified")
+    if real:
+        print("Core spawn, steer, interrupt, fresh relaunch, exit and teardown verified")
+    else:
+        print("Core spawn, 43% context, interrupt, fresh relaunch and teardown verified")
+
+
+def turns(home, fm, meta):
+    # A real tool takes its brief, a steer and an interrupt through the
+    # same scripts Firstmate uses, on a terminal a viewer has already seen.
+    inbox = Path("home/state/hclab.inbox/handled")
+    lab = Home(os.environ["FM_HOME"])
+
+    def bound():
+        window = [line[7:] for line in meta.read_text().splitlines() if line.startswith("window=")]
+        return lab.meta(*window)
+
+    def check(script):
+        return bash(script, bound()["window"], AGENT)
+
+    def composer():
+        return check('fm_backend_composer_state herdr-core "$1" fm-hclab 2>/dev/null')
+
+    def busy():
+        return check('. "$FM_BACKEND_LIB_DIR/fm-busy-lib.sh"\n'
+                     'fm_busy_classify_live herdr-core "$1" "$2" hclab "$FM_HOME/state" fm-hclab')
+
+    def shown(text):
+        try:
+            return text in fm("peek", "60")
+        except subprocess.CalledProcessError:
+            return False  # a capture taken mid-repaint is refused
+
+    def running():
+        # Proof the steer was read: its command on screen or in the process table.
+        return busy().startswith("busy") and (shown("sleep 61.7") or not subprocess.run(
+            ["pgrep", "-f", "^sleep 61[.]7$"], stdout=subprocess.DEVNULL).returncode)
+
+    def settled():
+        m = bound()
+        with socket.socket(socket.AF_UNIX) as sock:
+            status = (lab.get(lab.connect(sock), m).get("status") or {}).get("state")
+        return (status in ("idle", "done") and not busy().startswith("busy")
+                and composer() == "empty")
+
+    def ready():
+        return settled() and shown("HC_READY")
+
+    wait_for(ready, 120)
+    print("brief processed, context", fm("context-use").strip(), "busy", busy(), flush=True)
+    subprocess.run([EXE, "label", bound()["hc_address"], "herdr.seen=2"], check=True,
+                   stdout=subprocess.DEVNULL, timeout=10)
+    fm("send", "Reply OK only.")
+    wait_for(lambda: any(inbox.glob("*.msg")) and ready(), 120)
+    print("viewed worker read and moved its steer", flush=True)
+    fm("send", "Run this shell command now and wait for it: sleep 61.7")
+    wait_for(running, 240)
+    print("running turn reads", busy(), flush=True)
+    fm("control", "interrupt")
+    wait_for(lambda: not busy().startswith("busy") and composer() == "empty", 30)
+    print("interrupt ended the running turn", flush=True)
+    # The relaunched tool answers its progress note in its own words.
+    return settled
+
+
+def untrust(tmp):
+    # The launch registers its task copy in agy's trust list. Drop only that.
+    store = Path(USER_HOME, ".gemini/antigravity-cli/settings.json")
+    settings = json.loads(store.read_text())
+    kept = [path for path in settings["trustedWorkspaces"] if not path.startswith(tmp + "/")]
+    if kept != settings["trustedWorkspaces"]:
+        stage = store.with_name(store.name + ".hc-lab")
+        stage.write_text(json.dumps(dict(settings, trustedWorkspaces=kept), indent=2) + "\n")
+        stage.chmod(store.stat().st_mode & 0o777)
+        stage.replace(store)
 
 
 def lab(tmp):
@@ -223,6 +311,10 @@ def lab(tmp):
                HC_SESSION=session, TMPDIR=tmp, FM_HOME=tmp)
     if AGENT == "fixture":
         env["PATH"] = tmp + "/tools:" + env["PATH"]
+    if AGENT in SPAWNED:
+        env["HOME"] = USER_HOME
+        if BUS:
+            env["DBUS_SESSION_BUS_ADDRESS"] = BUS
     os.environ.clear()
     os.environ.update(env)
     Path("state").mkdir()
@@ -232,11 +324,13 @@ def lab(tmp):
     require(home.socket.parent.parent.resolve() == home.home and not home.socket.exists())
     try:
         subprocess.run([EXE, "server", "start"], check=True, stdout=subprocess.DEVNULL, timeout=10)
-        if AGENT == "fixture":
-            lifecycle(home)
-        else:
+        if COMMAND:
             test(home)
+        else:
+            lifecycle(home)
     finally:
+        if AGENT == "agy":
+            untrust(tmp)
         if home.socket.exists():
             require(home.socket.resolve() == home.home / "herdr-core" / (session + ".sock"))
             subprocess.run([EXE, "server", "stop"], check=True, stdout=subprocess.DEVNULL, timeout=10)

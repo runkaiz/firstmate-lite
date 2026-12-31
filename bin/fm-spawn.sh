@@ -1631,6 +1631,7 @@ if [ "$BACKEND" = herdr-core ]; then
   # Defer the initial prompt until the foreground worker is verified.
   # shellcheck disable=SC2016
   hc_prompt='"$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+  LAUNCH=${LAUNCH//"--prompt-interactive $hc_prompt "/}
   LAUNCH=${LAUNCH//"$hc_prompt"/}
   if [ "$HARNESS" = codex ]; then LAUNCH=${LAUNCH/#codex /codex --no-daemon }; fi
 fi

@@ -15,7 +15,9 @@ import time
 from time import monotonic
 import unicodedata
 
-VERIFIED_HARNESSES = ("claude", "codex")
+VERIFIED_HARNESSES = ("claude", "codex", "pi", "omp", "agy")
+# Antigravity's launcher resolves to either executable name.
+PROCESS_NAMES = {"agy": ("agy", "antigravity")}
 FRAME = struct.Struct("<IBI")
 MAX = 2 ** 20
 
@@ -279,7 +281,7 @@ def process(t, m):
     require(group == foreground == root and start == m["hc_start"])
     cwd = Path(m["worktree"]).resolve(strict=True)
     require(Path(f"/proc/{root}/cwd").resolve(strict=True) == cwd)
-    harness = m["harness"]
+    accepted = PROCESS_NAMES.get(m["harness"], (m["harness"],))
     todo = [root]
     for pid in todo:
         path = Path(f"/proc/{pid}")
@@ -293,12 +295,13 @@ def process(t, m):
         if name in ("node", "bun", "python3") and len(argv) > 1:
             names.append(os.fsdecode(argv[1]))
         for arg in names:
-            if Path(arg).name == harness:
+            if Path(arg).name in accepted:
                 require(Path(path / "cwd").resolve(strict=True) == cwd)
                 subprocess.run(["/bin/bash", "-c",
                                 '. "$1" && test "$(fm_agent_process_classify "$2" "$3")" = agent',
                                 "hc", str(Path(__file__).resolve().parents[1] / "fm-agent-process-lib.sh"),
-                                name, arg], check=True, timeout=1, env={"PATH": "/usr/bin:/bin"})
+                                name, arg], check=True, timeout=1, env={"PATH": "/usr/bin:/bin"},
+                               stdin=subprocess.DEVNULL)
                 require(proc(root)[3] == start)
                 return pid
         if name in ("bash", "dash", "sh", "env", "node", "python3"):

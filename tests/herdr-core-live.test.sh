@@ -8,7 +8,7 @@ fm_live_gate opt-in FM_HC_LIVE herdr-core jq python3
 python3 -B "$ROOT/tests/herdr-core-live.py" fixture || fail "isolated Core lifecycle"
 count=0
 errors=0
-for agent in claude codex; do
+for agent in claude codex pi omp agy; do
   if ! command -v "$agent" >/dev/null; then
     echo "absent: $agent"
     continue

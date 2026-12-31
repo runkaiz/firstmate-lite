@@ -17,9 +17,13 @@ echo herdr-core > "$FM_HOME/config/backend"
 fm_backend_validate_spawn herdr-core
 fm_backend_source herdr-core
 if fm_backend_resolve_selector hc:default:t1 "$FM_HOME/state" 2>/dev/null; then fail 'accepted unbound selector'; fi
-for harness in agy pi omp; do
+for harness in grok opencode sh; do
   if fm_hc_preflight "$harness" 2>"$dir/probe"; then fail "enabled $harness"; fi
   grep -q 'no live-verified Core launch' "$dir/probe" || fail "probed a socket for $harness"
+done
+for harness in claude codex pi omp agy; do
+  if fm_hc_preflight "$harness" 2>"$dir/probe"; then fail "probe passed without a Core for $harness"; fi
+  grep -q 'probe refused' "$dir/probe" || fail "verified $harness did not reach the socket check"
 done
 if fm_hc_key x Delete; then fail 'unsupported key'; fi
 # Verify retries at the public dispatch boundary. Simulate a popup losing
@@ -191,7 +195,7 @@ python3 -B "$ROOT/tests/herdr-core.py"
 pass 'Core transport, selection and one-paste input guards'
 
 fake=$(fm_fakebin "$dir")
-fm_fake_exit0 "$fake" herdr-core herdr claude no-mistakes gh gh-axi lsof
+fm_fake_exit0 "$fake" herdr-core herdr claude pi omp agy no-mistakes gh gh-axi lsof
 export HOME="$dir/user" CLAUDE_CONFIG_DIR="$dir/user/.claude" FM_GUARD_READ_ONLY=1
 export FM_HOME="$dir/spawn" FM_QUEUE_TEST_CLI="$fake/queue"
 mkdir -p "$CLAUDE_CONFIG_DIR" "$FM_HOME"/{state,config,data/example,projects}
@@ -204,6 +208,7 @@ printf "# Task\n## Captain's intent\nRead the fixture.\n\n## Firstmate spec\nRet
 cp -R "$FM_HOME" "$dir/validation"
 printf '%s\n' "$dir/validation-copies" > "$dir/validation/config/git-worktree-root"
 cp -R "$FM_HOME" "$dir/intent"
+cp -R "$FM_HOME" "$dir/template"
 printf '%s\n' "$dir/intent-copies" > "$dir/intent/config/git-worktree-root"
 cat > "$fake/queue" <<'EOF'
 #!/bin/sh
@@ -236,7 +241,9 @@ case "${2:-}" in
         exit 0 ;;
       validate)
         if [ "${TEST_INVALIDATE:-}" = 1 ]; then ln -s gone "$FM_HOME/state/race.meta"; fi ;;
-      state) echo "${TEST_CORE_STATE:-alive}"; exit 0 ;;
+      state)
+        if [ "$(cat "$FM_HOME/submitted" 2>/dev/null)" = /quit ]; then echo dead; else echo "${TEST_CORE_STATE:-alive}"; fi
+        exit 0 ;;
       remove)
         echo "$5" >> "$FM_HOME/removals"
         [ "${TEST_CORE_STATE:-}" = dead ] && [ "${TEST_REFUSE_REMOVE:-0}" = 0 ]; exit $? ;;
@@ -250,12 +257,14 @@ case "${2:-}" in
           ' _ "$5" </dev/null >/dev/null || exit 1
           echo "$5" >> "$FM_HOME/polls"
         fi
-        if [ "$3" = composer ]; then printf 'claude\tidle\t1\n'; fi
+        if [ "$3" = composer ]; then printf '%s\tidle\t1\n' "${TEST_CORE_AGENT:-claude}"; fi
         submitted=$(cat "$FM_HOME/submitted" 2>/dev/null)
         if [ "$submitted" = /exit ]; then
           printf 'Background work is running\n❯ 1. Exit and stop tasks\nEnter to confirm · Esc to cancel\n'
         elif [ "$submitted" = /pending ]; then
           printf '❯ /pending\n'
+        elif [ -n "${TEST_CORE_SCREEN:-}" ]; then
+          printf '%s\n' "$TEST_CORE_SCREEN"
         else
           printf '❯ \n'
         fi
@@ -382,3 +391,49 @@ for family in "${watch_markers[@]}"; do
 done
 [ ! -e "$task_tmp" ] && [ ! -e "$FM_HOME/state/example.meta" ] && [ -d "$FM_HOME/state/.hc-temp-neighbor" ] || fail 'inexact task cleanup'
 pass 'Core uses one physical task temp root across equivalent home paths'
+
+# Idle screens as Core repaints them for each tool, read from live terminals:
+# Pi's blank row between two rules, omp's bare row holding its startup key
+# hint above the status row, and agy's separated prompt with its placeholder.
+rule=$(printf '\xe2\x94\x80%.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24)
+core_screen() {
+  case "$1" in
+    pi) printf 'transcript\n%s\n\n%s\n footer\n' "$rule" "$rule" ;;
+    omp) printf '\xe2\x9d\xaf \033[38;2;229;229;231m%60s\033[0m\033[38;2;0;180;255m\xe2\x87\xa7\xe2\x87\xa5\033[0m \033[3m\033[38;2;141;148;163mto change thinking effort\033[0m\n \xcf\x80 \xc2\xb7 \xe2\x97\x94 Qwen4 \xc2\xb7 \xe2\x97\xab 2.2%%/524K\n' '' ;;
+    agy) printf 'transcript\n%s\n\033[38;2;138;180;248m> \033[0m\033[38;2;154;160;166mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\033[0m\n%s ctx 0%% \xe2\x94\x80\xe2\x94\x80\n? for shortcuts\n' "$rule$rule" "$(printf '\xe2\x94\x80%.0s' $(seq 38))" ;;
+  esac
+}
+for harness in pi omp agy; do
+  home="$dir/$harness"
+  cp -R "$dir/template" "$home"
+  printf '%s\n' "$dir/$harness-copies" > "$home/config/git-worktree-root"
+  screen=$(core_screen "$harness")
+  core() {
+    FM_HOME="$home" FM_QUEUE_TEST_CLI="$TEST_QUEUE" TEST_CORE_AGENT="$harness" TEST_CORE_SCREEN="$screen" \
+      PATH="$fake:$PATH" bash "$ROOT/bin/$1" example "${@:2}" > "$dir/output" 2>&1
+  }
+  core fm-spawn.sh "$home/projects/demo" --scout --backend herdr-core --harness "$harness" || fail "Core $harness spawn: $(cat "$dir/output")"
+  launch=$(cat "$home/state/.hc-launch-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+  case "$launch" in
+    *launch-brief*|*--prompt-interactive*) fail "Core $harness launch still carries its prompt: $launch" ;;
+    *"'$fake/$harness' "*) ;;
+    *) fail "Core $harness launch lost its executable: $launch" ;;
+  esac
+  [ "$harness" != agy ] || case "$launch" in
+    *"'$fake/agy' --dangerously-skip-permissions") ;;
+    *) fail "Core agy launch is not the plain interactive form: $launch" ;;
+  esac
+  [ -s "$home/submitted" ] && [ "$(fm_meta_get "$home/state/example.meta" harness)" = "$harness" ] || fail "Core $harness brief was not delivered after its composer proof"
+  python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$home" hc:lab:t1 fm-example || fail "Core refused the $harness binding"
+  core fm-send.sh 'private steer' || fail "Core $harness steer: $(cat "$dir/output")"
+  grep -q 'Firstmate instruction waiting' "$home/submitted" || fail "Core $harness steer did not ring the inbox doorbell"
+  FM_CONTROL_EXIT_WAIT=1 FM_CONTROL_POLL=.05 core fm-control.sh exit || fail "Core $harness exit: $(cat "$dir/output")"
+  { [ "$(cat "$home/submitted")" = /quit ] && grep -q "stopped example harness=$harness backend=herdr-core" "$dir/output"; } || fail "Core $harness exit was not /quit: $(cat "$dir/output")"
+  echo 'Complete.' > "$home/data/example/report.md"
+  echo 'done: fixture' > "$home/state/example.status"
+  FM_HOME="$home" PATH="$fake:$PATH" bash "$ROOT/bin/fm-captain-hold.sh" complete example --none >/dev/null
+  TEST_CORE_STATE=dead core fm-teardown.sh || fail "Core $harness teardown: $(cat "$dir/output")"
+  [ "$(cat "$home/removals")" = hc:lab:t1 ] && [ ! -e "$home/state/example.meta" ] &&
+    [ ! -e "$home/state/.hc-temp-example" ] || fail "Core $harness teardown left its binding"
+  pass "Core launches, steers, exits and tears down $harness"
+done

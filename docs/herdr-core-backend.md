@@ -1,6 +1,6 @@
 # Herdr Core workers and dashboard
 
-Use this opt-in backend for headless Claude and Codex workers on a Linux host with local process inspection.
+Use this opt-in backend for headless Claude, Codex, Pi, OMP and AGY workers on a Linux host with local process inspection.
 A second computer can display the same fleet by reading the dashboard on that host.
 See [configuration](configuration.md#backend-selection-order) for selection and [runtime verification](verification/runtime-backends.md#herdr-core) for tested versions and limits.
 
@@ -9,6 +9,7 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
 1. Install `herdr-core` 0.1.23 or newer on the host with Python 3.9+, Bash and jq.
 2. Start the intended local Core separately.
    Its executable must match the absolute `herdr-core` resolved on PATH.
+   Workers inherit that server's environment, so start it where each tool can reach its own login, such as the desktop keyring AGY reads.
    Core must provide generation 1 with framed attach, observer resize notifications and the required RPC methods.
 3. The session defaults to `default`.
    To use another session, put its single name in the home's `config/herdr-core-session` before launching workers.
@@ -17,7 +18,8 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
 4. Select `--backend herdr-core` for one launch or set `config/backend` for new workers in that home.
    Only the canonical launch templates for the verified tools are enabled.
    Firstmate adds `--no-daemon` to the Codex launch.
-   Keep AGY, Pi, OMP and custom commands on [legacy Herdr](herdr-backend.md).
+   It starts AGY without `--prompt-interactive`, because every tool receives its instructions through the composer after the ownership check.
+   Keep custom commands on [legacy Herdr](herdr-backend.md).
 
 Changing the selection leaves existing workers on their recorded backend.
 To roll back, select `herdr` for new launches and keep the Core session and socket available until its workers finish.
@@ -58,6 +60,8 @@ An uncertain result requires inspection before another send.
 Keep Core's draft protection enabled.
 The composer check and server call are separate, so avoid simultaneous editing during delivery.
 Explicit keys can affect a draft.
+OMP returns a submitted prompt to its composer when an interrupt lands before the first model output.
+Core sends no clear key, so exit and relaunch refuse until a person clears that draft.
 Use [task control](agent-control.md) for interrupts and exit.
 
 ## Read-only dashboard
