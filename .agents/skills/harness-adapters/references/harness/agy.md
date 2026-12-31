@@ -7,8 +7,8 @@ Antigravity's `agy` TUI, verified end to end on 2026-09-10 with agy 1.2.0 on Lin
 
 | Fact | Value |
 |---|---|
-| Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` on the worker verification build and `antigravity` on the 1.5.21 primary verification build. |
-| Launch | `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions`, with the resolved absolute binary; the brief auto-submits with no extra Enter. The spawn pre-registers the worktree in agy's trust store first, then waits for a busy turn (answering the folder-trust dialog if it renders anyway) before reporting success. |
+| Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` on the worker verification build and `antigravity` on the 1.5.21 primary and 1.6.6 Herdr Core verification builds. |
+| Launch | Legacy Herdr runs `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions` and waits for a busy turn. Herdr Core requires successful workspace trust registration, omits `--prompt-interactive "<brief>"` and submits the brief through the verified empty composer (agy 1.6.6). |
 | Busy state | See [worker busy state and turn end](#worker-busy-state-and-turn-end). |
 | Turn end | Read the worker's status report for the outcome because Herdr can report `idle` mid-turn. |
 | Context use | See the [worker context reader](../../../../../bin/fm-context-use.sh). |
@@ -28,7 +28,11 @@ Automated cleanup refuses while a same-width copy of the composer box is visible
 
 Every task worktree is a path agy has never seen, so an unregistered launch stops on `Do you trust the contents of this project?` with the safe choice `Yes, I trust this folder` preselected, and an unanswered dialog sends the turn into agy's scratch directory instead of the worktree.
 There is no launch flag that suppresses the dialog, but agy honours a `trustedWorkspaces` entry in the captain's own `~/.gemini/antigravity-cli/settings.json` written ahead of launch (verified live), so `../../../../../bin/fm-spawn.sh` pre-registers the worktree through `../../../../../bin/fm-agy-trust.sh` before launch, the claude shape: the helper refuses anything but a linked worktree of the spawning project, records both the logical pane path and its resolved form because agy compares the logical cwd, and preserves every other key in the store.
-The post-launch readiness gate is the backstop: it answers a dialog that renders anyway with a single Enter, then requires a busy verdict before the spawn reports success.
+Herdr Core uses the same resolved `HOME` for registration and the AGY process, and refuses launch or relaunch if registration fails.
+It checks the foreground worker and empty composer before sending the brief once, then requires a started receipt with an empty composer, a turn advance or a transition to working.
+If a dialog prevents delivery, inspect the retained binding before retrying.
+
+On legacy Herdr the post-launch readiness gate answers a dialog that renders anyway with a single Enter, then requires a busy verdict before the spawn reports success.
 On a path that was not pre-registered it requires the dialog to be answered first, because Herdr's native busy verdict can precede the dialog.
 A pane whose brief cannot be confirmed to run in the worktree fails the spawn, records the failure in the task status, and closes the endpoint.
 Never steer into a pane still showing the dialog; a spawn that reported success has already cleared it.

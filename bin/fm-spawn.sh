@@ -337,13 +337,9 @@
 #     __WORKTREE__  absolute path to the task worktree
 #     __AGYBIN__    resolved, agy-verified executable for an agy launch
 # Verified per-harness turn-end hooks are installed automatically where enabled; some live outside the worktree.
-# agy installs no worker hooks and carries no busy sidecars for a worker. Its brief rides the launch
-# command, but a fresh worktree would park it on a folder-trust dialog, so the
-# spawn pre-registers the worktree in agy's own trust store through
-# bin/fm-agy-trust.sh (the claude shape, but non-fatal) and then waits for a
-# busy turn - answering the dialog first if it renders anyway - before
-# reporting success. Its busy state is a screen-scrape fallback.
-# claude is the one harness whose pre-launch setup can REFUSE the spawn: before
+# agy installs no worker hooks and carries no busy sidecars for a worker.
+# See the fm-agy-trust.sh call below for backend-specific trust requirements.
+# Claude's pre-launch setup can refuse the spawn: before
 # any per-task state exists, and before its busy hooks are written, every
 # claude launch pre-registers the directory the pane
 # starts in - the task worktree -
@@ -1554,7 +1550,7 @@ launch_template() {
   omp)
     printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT FM_OMP_HARNESS=omp OMP_SKIP_SETUP=1 __OMPBIN__ --config __OMPWORKERCFG__ --auto-approve --cwd __WORKTREE__ __MODELFLAG____EFFORTFLAG__-e __OMPEXT__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     ;;
-  # agy (Antigravity CLI): --prompt-interactive "<brief>" starts the supervised
+  # On legacy Herdr, agy's --prompt-interactive "<brief>" starts the supervised
   # interactive session and auto-submits it, so the brief rides the launch
   # command (verified: a multi-line brief submitted itself with no extra Enter,
   # agy 1.2.0). --model takes the bare catalog id from `agy models`
@@ -1565,12 +1561,7 @@ launch_template() {
   # dialog ("Do you trust the contents of this project?") and no launch flag
   # suppresses it (agy 1.2.0 --help lists none). Left unanswered, the turn
   # runs in agy's own scratch directory instead of the worktree, so the
-  # worktree is pre-registered in the captain's own
-  # ~/.gemini/antigravity-cli/settings.json trustedWorkspaces before launch
-  # (bin/fm-agy-trust.sh, the claude shape), and the post-launch gate
-  # (agy_wait_for_working) answers the preselected safe default ("Yes, I
-  # trust this folder") with a single Enter if the dialog renders anyway,
-  # then requires the busy signature before the spawn reports success.
+  # worktree is pre-registered through bin/fm-agy-trust.sh before launch.
   # The foreign primary markers are cleared because agy publishes no marker of
   # its own and does not clear an inherited CLAUDECODE (verified in the /proc
   # environ of a live 1.2.0 TUI), so bin/fm-harness.sh must not read an agy
@@ -1631,6 +1622,7 @@ if [ "$BACKEND" = herdr-core ]; then
   # Defer the initial prompt until the foreground worker is verified.
   # shellcheck disable=SC2016
   hc_prompt='"$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+  LAUNCH=${LAUNCH//"--prompt-interactive $hc_prompt "/}
   LAUNCH=${LAUNCH//"$hc_prompt"/}
   if [ "$HARNESS" = codex ]; then LAUNCH=${LAUNCH/#codex /codex --no-daemon }; fi
 fi
@@ -2439,8 +2431,6 @@ if [ "$BACKEND" = herdr-core ]; then
   if [ "$RELAUNCH" -eq 1 ]; then
     WT=$RELAUNCH_WT
     validate_spawn_worktree relaunch "$RELAUNCH_TARGET"
-    fm_hc remove "$RELAUNCH_TARGET" "fm-$ID" || exit 1
-    fm_backend_clear_transition "$BACKEND" "$STATE" "$RELAUNCH_TARGET" "$RELAUNCH_META" || true
   fi
   T=
 elif [ "$RELAUNCH" -eq 1 ]; then
@@ -2877,7 +2867,9 @@ fi
 # behind.
 # agy gates a fresh worktree behind its own folder-trust dialog and honours a
 # trustedWorkspaces entry written ahead of launch (bin/fm-agy-trust.sh), so the
-# same pre-registration removes the dialog for it. Unlike claude's dialog, agy's
+# same pre-registration removes the dialog for it. Core has no AGY dialog
+# handler, so registration must succeed before retiring a prior terminal
+# and the worker must use the registered HOME. On legacy Herdr, agy's dialog
 # preselects the safe answer, so a failed registration is not fatal here: the
 # post-launch gate (agy_wait_for_working) answers the dialog itself and, on a
 # path that was not pre-registered, refuses to count a busy turn as ready until
@@ -2895,15 +2887,25 @@ claude*)
   fi
   ;;
 agy)
-
-    if "$FM_ROOT/bin/fm-agy-trust.sh" "$WT" "$PROJ_ABS" >/dev/null; then
-      AGY_TRUST_PREREGISTERED=1
-    else
-      echo "warning: could not pre-register agy workspace trust for $WT; the launch will answer the folder-trust dialog in window $T instead" >&2
-    fi
-
+  agy_home=${HOME:-}
+  if [ "$BACKEND" = herdr-core ] && [ -n "$agy_home" ]; then
+    agy_home=$(CDPATH='' cd -P -- "$agy_home" && pwd -P) || exit 1
+  fi
+  if HOME="$agy_home" "$FM_ROOT/bin/fm-agy-trust.sh" "$WT" "$PROJ_ABS" >/dev/null; then
+    AGY_TRUST_PREREGISTERED=1
+  elif [ "$BACKEND" = herdr-core ]; then
+    echo "error: could not pre-register agy workspace trust for $WT; refusing Core launch" >&2
+    exit 1
+  else
+    echo "warning: could not pre-register agy workspace trust for $WT; the launch will answer the folder-trust dialog in window $T instead" >&2
+  fi
   ;;
 esac
+
+if [ "$BACKEND" = herdr-core ] && [ "$RELAUNCH" -eq 1 ]; then
+  fm_hc remove "$RELAUNCH_TARGET" "fm-$ID" || exit 1
+  fm_backend_clear_transition "$BACKEND" "$STATE" "$RELAUNCH_TARGET" "$RELAUNCH_META" || true
+fi
 
 # Per-task temp root: /tmp/fm-<id>/ with Go's build temp nested at gotmp/. Go won't
 # create GOTMPDIR, so mkdir before it is used; fm-teardown removes the whole root.
@@ -3579,6 +3581,8 @@ if [ -n "$WORKER_ACCOUNT" ]; then
   esac
 elif [ "$HARNESS" = claude ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
   LAUNCH="CLAUDE_CONFIG_DIR=$(shell_quote "$CLAUDE_CONFIG_DIR") $LAUNCH"
+elif [ "$BACKEND" = herdr-core ] && [ "$HARNESS" = agy ]; then
+  LAUNCH="HOME=$(shell_quote "$agy_home") $LAUNCH"
 fi
 
 # Implement the launch-delivery contract in this script's header. The full

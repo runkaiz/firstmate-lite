@@ -1182,6 +1182,11 @@ _fm_composer_bare_row_raw() {  # <screen> <styled> <row> -> raw input row
     # A capture may serialize the final reset on this row or the next one.
     tail=${raw%"${esc}[0m"}
     prefix=${tail%"$hint"}
+    # Herdr Core repaints each styled run between full resets (omp 19.9.0).
+    if [ "$prefix" = "$tail" ]; then
+      hint="${esc}[0m${esc}[38;2;0;180;255m⇧⇥${esc}[0m ${esc}[3m${esc}[38;2;141;148;163mto change thinking effort"
+      prefix=${tail%"$hint"}
+    fi
     if [ "$prefix" != "$tail" ] && [[ "$prefix" = *'  ' ]]; then
       next=$(_fm_composer_screen_row "$((row + 1))" "$screen" | fm_composer_strip_ansi)
       if _fm_composer_row_is_omp_status "$next"; then

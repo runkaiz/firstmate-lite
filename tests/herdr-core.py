@@ -5,13 +5,18 @@ import io
 import json
 import os
 from pathlib import Path
+import pty
+import runpy
+import signal
 import socket
 import sys
+import time
 import unittest
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bin/backends"))
-from herdr_core import Connection, Grid, Home, Missing, close_endpoint, events, main, observe
+from herdr_core import (Connection, Grid, Home, Missing, close_endpoint, events, main, observe,
+                        proc, process)
 
 
 def frame(kind, body, channel=1):
@@ -19,6 +24,51 @@ def frame(kind, body, channel=1):
 
 
 class Core(unittest.TestCase):
+    def test_live_probe_selection(self):
+        config = Path(os.environ["FM_HOME"]) / "config"
+        configure = runpy.run_path(str(Path(__file__).with_name("herdr-core-live.py")))["configure_probe"]
+        with patch.dict(os.environ, FM_TEST_AMBIENT_PI_CODING_AGENT_DIR="/accounts/work"):
+            for agent in ("fixture", "claude", "codex", "omp", "agy"):
+                os.environ["HC_LAB_MODEL_" + agent.upper()] = "provider/model"
+                self.assertEqual(configure(agent, config), "provider/model" if agent in ("omp", "agy") else "")
+            for model in ("", "unqualified", "provider/"):
+                os.environ["HC_LAB_MODEL_PI"] = model
+                with self.assertRaises(ValueError):
+                    configure("pi", config)
+            self.assertFalse((config / "pi-account").exists())
+            del os.environ["FM_TEST_AMBIENT_PI_CODING_AGENT_DIR"]
+            del os.environ["HC_LAB_MODEL_PI"]
+            self.assertEqual(configure("pi", config), "")
+            self.assertFalse((config / "pi-account").exists())
+
+    def test_agy_cleanup(self):
+        home = Path(os.environ["FM_HOME"])
+        with patch.dict(os.environ, HOME=str(home)):
+            untrust = runpy.run_path(str(Path(__file__).with_name("herdr-core-live.py")))["untrust"]
+        store = home / ".gemini/antigravity-cli/settings.json"
+        store.parent.mkdir(parents=True)
+        target = home / "settings"
+        store.symlink_to(target)
+        worktree = str(home / "copies/hclab/worktree")
+        settings = {"model": "original", "trustedWorkspaces": ["/other", worktree]}
+        target.write_text(json.dumps(settings))
+        untrust(home)
+        self.assertTrue(store.is_symlink())
+        self.assertEqual(json.loads(target.read_bytes()), {"model": "original", "trustedWorkspaces": ["/other"]})
+        self.assertEqual(target.stat().st_mode & 0o077, 0)
+
+        target.write_text(json.dumps(settings))
+        updated = dict(settings, model="new")
+        dump = json.dump
+
+        def concurrent_write(*args, **kwargs):
+            target.write_text(json.dumps(updated))
+            dump(*args, **kwargs)
+
+        with patch("json.dump", concurrent_write), self.assertRaises(RuntimeError):
+            untrust(home)
+        self.assertEqual(json.loads(store.read_bytes()), updated)
+
     def capture(self, suffix, credits=()):
         term = dict(cols=16, rows=3, state="live", pid=4, address="t1b",
                     created_ms=123, screen="exact", labels={})
@@ -133,6 +183,47 @@ harness=codex
             self.assertIn("codex\tidle\t7\n", out.getvalue())
             peer.call.assert_called_with("terminal.send", terminal="t1b", text="hello", wait=False)
 
+    def test_pi_project_trust(self):
+        h, window, path, terminal = self.bound_task()
+        original = path.read_text()
+        path.write_text(original.replace("harness=codex", "harness=pi"))
+        dialog = (" Trust project folder?\r\n /repo\r\n\r\n"
+                  " \033[32m→ Trust\033[0m\r\n   Trust parent folder (/)\r\n"
+                  "   Trust (this session only)\r\n   Do not trust\r\n"
+                  "   Do not trust (this session only)\r\n"
+                  " ↑↓ navigate  enter select  escape/ctrl+c cancel")
+        blocked = dict(terminal, cols=80, rows=16, status={"state": "blocked"})
+        peer = Mock(info={"core": {"id": "one"}})
+        enter = call("terminal.keys", terminal="t1b", keys=["enter"])
+        with patch.object(Home, "connect", return_value=peer), patch("herdr_core.process", return_value=4), \
+                patch("herdr_core.observe") as capture:
+            def answer(screen, after=blocked):
+                peer.call.reset_mock()
+                peer.call.side_effect = [blocked, after, {}]
+                capture.return_value = Grid(80, 16).paint(("\x18\033[!p" + screen + "\033[?9001l").encode())
+                main("pi-trust", h.home, window, "fm-item")
+
+            answer(dialog)
+            self.assertEqual(peer.call.call_args_list[-1], enter)
+            border = "─" * blocked["cols"]
+            bordered = border + "\r\n\r\n" + dialog + "\r\n\r\n" + border
+            answer(bordered)
+            self.assertEqual(peer.call.call_args_list[-1], enter)
+            for screen in (dialog.replace("/repo", "/other"), dialog.replace("→ Trust", "→ Trust parent folder (/)"),
+                           bordered + "\r\nDraft", bordered.replace("/repo", "/other"),
+                           dialog.replace("Trust parent folder", "→ Trust parent folder"),
+                           dialog.replace("Do not trust", "Other"), dialog + "\r\nDraft"):
+                with self.assertRaises(ValueError):
+                    answer(screen)
+                self.assertNotIn(enter, peer.call.call_args_list)
+            with self.assertRaises(ValueError):
+                answer(dialog, dict(blocked, turn=8))
+            self.assertNotIn(enter, peer.call.call_args_list)
+            path.write_text(original)
+            with self.assertRaises(ValueError):
+                answer(dialog)
+            self.assertNotIn(enter, peer.call.call_args_list)
+
     def test_key_delivery(self):
         h, window, _, idle = self.bound_task()
         blocked = dict(idle, status={"state": "blocked"})
@@ -189,12 +280,13 @@ harness=codex
     def test_bindings(self):
         h, t, path, terminal = self.bound_task()
         original = path.read_text()
-        for harness in ("agy", "pi", "omp"):
+        for harness in ("grok", "opencode", "antigravity", "sh", ""):
             path.write_text(original.replace("harness=codex", "harness=" + harness))
             with self.assertRaises(ValueError):
                 h.meta(t, "fm-item")
-        path.write_text(original.replace("harness=codex", "harness=claude"))
-        self.assertEqual(h.meta(t)["harness"], "claude")
+        for harness in ("claude", "pi", "omp", "agy"):
+            path.write_text(original.replace("harness=codex", "harness=" + harness))
+            self.assertEqual(h.meta(t)["harness"], harness)
         path.write_text(original)
         m = h.meta(t, "fm-item")
         class Stream:
@@ -321,6 +413,105 @@ harness=codex
         path.write_text(path.read_text().replace("hc_home=", "hc_home=/other"))
         with self.assertRaises(ValueError):
             h.meta(t)
+
+    def test_viewed_harnesses(self):
+        # Every verified tool keeps capture, steering, keys and exact removal
+        # on a terminal a viewer has marked and resized.
+        h, t, path, terminal = self.bound_task()
+        original = path.read_text()
+        seen = {**terminal["labels"], "herdr.seen": "3"}
+        viewed = dict(terminal, labels=seen, cols=132, rows=43)
+        gone = dict(viewed, pid=999999999, state="finished", reason="exited", finished_ms=456)
+        grid = Grid(132, 43).paint("\x18\033[!p> \033[?9001l".encode())
+        peer = Mock(info={"core": {"id": "one"}})
+        for harness in ("pi", "omp", "agy"):
+            with self.subTest(harness=harness), patch.object(Home, "connect", return_value=peer):
+                path.write_text(original.replace("harness=codex", "harness=" + harness))
+                peer.call.reset_mock()
+                peer.call.side_effect = [viewed, viewed, viewed, viewed, {"turn": 8, "started": True},
+                                         viewed, viewed, {}]
+                with patch("herdr_core.process", return_value=4), \
+                        patch("herdr_core.observe", return_value=grid), \
+                        redirect_stdout(io.StringIO()) as out, patch("sys.stdin", io.StringIO("/quit")):
+                    main("composer", h.home, t, "fm-item")
+                    main("send", h.home, t, "fm-item")
+                    main("keys", h.home, t, "fm-item", "esc")
+                shown = out.getvalue()
+                self.assertTrue(shown.startswith(harness + "\tidle\t7\n> \n") and shown.endswith("\nstarted\n"))
+                self.assertEqual(peer.call.call_args_list[4],
+                                 call("terminal.send", terminal="t1b", text="/quit", wait=False))
+                self.assertEqual(peer.call.call_args_list[-1],
+                                 call("terminal.keys", terminal="t1b", keys=["esc"]))
+                with patch("herdr_core.process", return_value=None):
+                    peer.call.side_effect = [dict(viewed, labels=dict(seen, foo="1"))]
+                    with self.assertRaises(ValueError):
+                        main("exists", h.home, t, "fm-item")
+                path.write_text(path.read_text().replace("hc_pid=4", "hc_pid=999999999"))
+                peer.call.reset_mock()
+                peer.call.side_effect = [gone, {"removed": "t1b"}, Missing()]
+                main("remove", h.home, t, "fm-item")
+                self.assertEqual([c.args[0] for c in peer.call.call_args_list],
+                                 ["terminal.get", "terminal.rm", "terminal.get"])
+
+    @unittest.skipUnless(sys.platform == "linux", "process evidence reads Linux /proc")
+    def test_foreground_harness(self):
+        # Real process trees in the shape Core holds: the launcher's shell
+        # leads the terminal's foreground group and the tool is its child.
+        base = Path(os.environ["FM_HOME"])
+        work, other, tools = base / "work", base / "other", base / "tools"
+        for folder in (work, other, tools):
+            folder.mkdir()
+        for name in ("pi", "omp", "agy", "antigravity", "ompd"):
+            delay = "61.7" if name == "agy" else "30"
+            (tools / name).write_text(f"#!/bin/sh\nsleep {delay}\n")
+            (tools / name).chmod(0o700)
+
+        def tree(name, folder=work):
+            pid, fd = pty.fork()
+            if pid == 0:
+                os.chdir(work)
+                os.execv("/bin/bash", ["bash", "--noprofile", "--norc", "-c",
+                                       'cd "$1" && "$0"; :', str(tools / name), str(folder)])
+            self.addCleanup(os.close, fd)
+            self.addCleanup(os.waitpid, pid, 0)
+            self.addCleanup(os.killpg, pid, signal.SIGKILL)
+            deadline = time.monotonic() + 10
+            while True:
+                children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
+                if children and Path(f"/proc/{children[0]}/comm").read_text().strip() == name:
+                    return pid, int(children[0])
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.02)
+
+        def found(root, harness, cwd=work):
+            m = dict(hc_pid=str(root), hc_start=proc(root)[3], worktree=str(cwd), harness=harness)
+            return process(dict(pid=root, foreground={"pid": root}), m)
+
+        for harness, name in (("pi", "pi"), ("omp", "omp"), ("agy", "agy"), ("agy", "antigravity")):
+            with self.subTest(harness=harness, name=name):
+                root, tool = tree(name)
+                self.assertEqual(found(root, harness), tool)
+                for foreign in {"claude", "codex", "pi", "omp", "agy"} - {harness}:
+                    self.assertIsNone(found(root, foreign))
+                with self.assertRaises(ValueError):
+                    found(root, harness, other)
+                stale = dict(hc_pid=str(root), hc_start="1", worktree=str(work), harness=harness)
+                with self.assertRaises(ValueError):
+                    process(dict(pid=root, foreground={"pid": root}), stale)
+                with self.assertRaises(ValueError):
+                    process(dict(pid=root, foreground={"pid": tool}), dict(stale, hc_start=proc(root)[3]))
+        live = runpy.run_path(str(Path(__file__).with_name("herdr-core-live.py")))
+        _, worker = tree("agy")
+        _, other_worker = tree("omp")
+        sleep = live["wait_for"](lambda: live["running_sleep"](worker))
+        self.assertEqual(proc(sleep)[0], worker)
+        self.assertIsNone(live["running_sleep"](other_worker))
+        # A longer name sharing the prefix is another program.
+        self.assertIsNone(found(tree("ompd")[0], "omp"))
+        # A tool that left the task copy is not the bound worker.
+        root, _ = tree("pi", other)
+        with self.assertRaises(ValueError):
+            found(root, "pi")
 
 
 if __name__ == "__main__":

@@ -479,6 +479,12 @@ test_matrix_omp_thinking_effort_hint() {
     assert_screen "bright key glyph alone is not furniture" pending "$caps" "$typed"
     typed=${screen/to change thinking effort/to change thinking effort typed suffix}
     assert_screen "omp hint with trailing text is pending" pending "$caps" "$typed"
+    # Herdr Core's repaint of the same row closes each styled run with a reset.
+    typed=$'transcript\n\n'"❯ ${ESC}[38;2;229;229;231m                         ${ESC}[0m${ESC}[38;2;0;180;255m⇧⇥${ESC}[0m ${ESC}[3m${ESC}[38;2;141;148;163mto change thinking effort${ESC}[0m"$'\n'"$status"
+    assert_screen "omp hint as Core repaints it is empty" empty "$caps" "$typed"
+    assert_screen "Core-repainted omp hint preserves typed prefix" pending "$caps" "${typed/❯ /❯ real typed input}"
+    assert_screen "Core-repainted omp hint with trailing text is pending" pending "$caps" \
+      "${typed/to change thinking effort/to change thinking effort typed suffix}"
     typed=${screen/π/not-an-omp-footer}
     # Keep the footer free of the independent context-usage status signature.
     typed=${typed/4.7%\/400K/no context stats}

@@ -19,6 +19,12 @@ Use the [backend guide](../herdr-core-backend.md) for current limits.
 
 Refresh with `bash tests/herdr-core-backend.test.sh`, `bash tests/fm-dashboard.test.sh` and the credentialed `FM_HC_LIVE=1 bash tests/herdr-core-live.test.sh`.
 The live guard spends model tokens and uses disposable Core sessions.
+Set `HC_LAB_MODEL_PI`, `HC_LAB_MODEL_OMP` or `HC_LAB_MODEL_AGY` to choose the model a Pi, OMP or AGY probe launches with.
+If `PI_CODING_AGENT_DIR` is set, the Pi probe requires an absolute root and `HC_LAB_MODEL_PI=<provider>/<id>`.
+It pins that root and provider in the disposable home's `config/pi-account` for both launch and relaunch.
+The portable Core test exercises the [recorded Pi project trust dialog](#launch-prompt-backstop-signatures) with a simulated terminal.
+The credentialed Pi probe uses an empty repository.
+The Claude probe parks on Claude's folder-trust dialog unless `TMPDIR` sits under a folder Claude already trusts.
 The public lifecycle fixture and the real tool probes cover different guarantees.
 The fixture observed the following result.
 
@@ -29,8 +35,34 @@ Core spawn, 43% context, interrupt, fresh relaunch and teardown verified
 Claude Code 2.1.358 and codex-cli 0.180.0 each processed the test prompt, preserved the viewer's draft and size, acknowledged the inbox doorbell, remained live after Escape and exited by slash command.
 Codex also processed dollar-prefixed input.
 Both reported `context unknown`.
-The AGY 1.6.6 probe used `agy --no-server` and does not verify the production invocation, so Core excludes AGY.
-Escape delivery does not establish cancellation of a running tool.
+For those two, Escape delivery does not establish cancellation of a running tool.
+
+Pi 1.10.0, omp 19.9.0 and agy 1.6.6 each ran the production launch, `bin/fm-spawn.sh <id> <project> --scout --backend herdr-core --harness <tool> --model <model>`, in its own disposable session under the user's login.
+Pi used an opencode-go model, omp a local OpenAI-compatible model and agy a low-effort Gemini model.
+Each took its instructions through the composer after the ownership check and replied.
+On a terminal labelled `herdr.seen=2`, each then read and moved a `bin/fm-send.sh` inbox steer.
+After `bin/fm-control.sh <id> interrupt`, each agent remained alive at an empty composer.
+`bin/fm-control.sh <id> relaunch` bound a fresh terminal, `bin/fm-control.sh <id> exit` stopped the agent by `/quit`, and `bin/fm-teardown.sh <id>` removed the finished terminal and the task record.
+The guard printed these readings before and during the interrupted turn.
+
+```text
+pi   brief processed, context 0% busy idle pi-ext         running turn reads busy pi-ext
+omp  brief processed, context 2% busy idle omp-ext        running turn reads busy omp-ext
+agy  brief processed, context 4% busy unknown agy-regex   running turn reads busy herdr-core-native
+```
+
+Those observations alone do not establish cancellation or a reply from the replacement.
+The current guard requires distinct replies to the inbox steer and relaunch note, each formed by joining two strings supplied separately.
+Before interrupting, it locates `sleep 61.7` under the verified foreground agent and requires a busy reading.
+It then checks that the process disappeared before its normal completion time and the live composer returned to idle.
+Pi and omp must also report idle through their extensions.
+AGY must display its interruption acknowledgement.
+
+Core reported the three tools as `pi`, `omp` and `antigravity`, each a direct child of the launcher's shell in the terminal's foreground process group.
+The agy launcher on this host resolved to an executable named `antigravity`, which the process check accepts for a recorded `agy` worker.
+Before its first turn omp drew the key hint `⇧⇥ to change thinking effort` on its empty composer row, which the [shared composer reader](../../bin/fm-composer-lib.sh) drops in Core's serialization.
+An Escape that reached omp before its first model output returned the submitted prompt to the composer, and exit refused until that draft was cleared by hand.
+The agy probe needed the session bus address in the Core server's environment to reach the desktop keyring.
 These measurements do not establish native status coverage in every harness state, crash recovery, remote Mac behavior or safety against every concurrent keystroke.
 
 Native viewer peeks were verified on 2026-12-30 with `herdr-app --version` reporting `herdr-app 0.1.21` on Linux and macOS against `hc 0.1.23` on both.
