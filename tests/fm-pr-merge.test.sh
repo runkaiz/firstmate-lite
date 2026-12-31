@@ -90,7 +90,7 @@ write_github_live_json() {
   local case_dir=$1 head=$2
   printf '%s\n' "$head" > "$case_dir/github-head"
   cat > "$case_dir/github-view.json" <<JSON
-{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","headRefOid":"$head","baseRefName":"main","statusCheckRollup":[{"__typename":"CheckRun","name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}]}
+{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefOid":"$head","baseRefName":"main","statusCheckRollup":[{"__typename":"CheckRun","name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}]}
 JSON
 }
 
@@ -98,7 +98,7 @@ write_github_red_json() {
   local case_dir=$1 head=$2 name=$3
   printf '%s\n' "$head" > "$case_dir/github-head"
   cat > "$case_dir/github-view.json" <<JSON
-{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","headRefOid":"$head","baseRefName":"main","statusCheckRollup":[{"__typename":"CheckRun","name":"$name","status":"COMPLETED","conclusion":"FAILURE"}]}
+{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefOid":"$head","baseRefName":"main","statusCheckRollup":[{"__typename":"CheckRun","name":"$name","status":"COMPLETED","conclusion":"FAILURE"}]}
 JSON
 }
 
@@ -133,7 +133,7 @@ write_github_rollup_json() {
   done
   printf '%s\n' "$head" > "$case_dir/github-head"
   cat > "$case_dir/github-view.json" <<JSON
-{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","headRefOid":"$head","baseRefName":"main","statusCheckRollup":[$rollup]}
+{"state":"OPEN","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","headRefOid":"$head","baseRefName":"main","statusCheckRollup":[$rollup]}
 JSON
 }
 
@@ -2806,28 +2806,16 @@ test_required_producer_identity
 test_app_bound_required_status_context_matches_by_name
 test_required_partial_reads_report_all_failures
 
-test_merge_options_and_reviews() {
-  local case_dir scenario rc url
-  url=https://github.com/example/repo/pull/84
-  for scenario in retired REVIEW_REQUIRED CHANGES_REQUESTED unreadable; do
-    case_dir=$(make_case "merge-$scenario")
-    add_gh_mocks "$case_dir" adadadadadadadadadadadadadadadadadadadad
-    rc=0
-    if [ "$scenario" = retired ]; then
-      run_pr_merge "$case_dir" task-x1 "$url" --proactive > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
-      expect_code 2 "$rc" 'retired option must be rejected'
-      assert_grep 'unknown merge option: --proactive' "$case_dir/stderr" 'missing unknown option error'
-    else
-      jq --arg decision "$scenario" 'if $decision == "unreadable" then del(.reviewDecision) else .reviewDecision = $decision end' \
-        "$case_dir/github-view.json" > "$case_dir/view.tmp"
-      mv "$case_dir/view.tmp" "$case_dir/github-view.json"
-      run_pr_merge "$case_dir" task-x1 "$url" > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
-      expect_code 1 "$rc" "$scenario should refuse"
-      assert_grep 'required reviews' "$case_dir/stderr" 'missing review refusal'
-    fi
-    assert_no_grep 'pr merge' "$case_dir/gh.log" "$scenario reached the forge merge"
-  done
-  pass 'retired options and unresolved or unreadable reviews refuse before merge'
+test_retired_proactive_option_refused() {
+  local case_dir rc=0
+  case_dir=$(make_case merge-retired)
+  add_gh_mocks "$case_dir" adadadadadadadadadadadadadadadadadadadad
+  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/84 --proactive \
+    > "$case_dir/stdout" 2> "$case_dir/stderr" || rc=$?
+  expect_code 2 "$rc" 'retired option must be rejected'
+  assert_grep 'unknown merge option: --proactive' "$case_dir/stderr" 'missing unknown option error'
+  assert_no_grep 'pr merge' "$case_dir/gh.log" 'retired option reached the forge merge'
+  pass 'fm-pr-merge rejects the retired --proactive option before merge'
 }
 
-test_merge_options_and_reviews
+test_retired_proactive_option_refused

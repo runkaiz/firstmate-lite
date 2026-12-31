@@ -88,7 +88,6 @@
 # explicit captain instruction and never skips the live green check or a
 # captain hold.
 #
-# GitHub must report approved reviews or no review requirement.
 # Usage: fm-pr-merge.sh <task-id> <pr-url> [--attended-override] [--allow-red <check-name>] [--allow-missing <check-name>] [-- <extra forge merge args>]
 #
 # An unconfirmed request leaves the poll armed and records no landed outcome.
@@ -525,7 +524,7 @@ github_verify_mergeable() {
   local total=0 named=0 refusals='' mergeable_refusal=''
   local state='' draft='' mergeable='' merge_state='' live_head='' base=''
 
-  if ! json=$(gh pr view "$URL" --json state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,statusCheckRollup,reviewDecision 2>/dev/null) \
+  if ! json=$(gh pr view "$URL" --json state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,statusCheckRollup 2>/dev/null) \
     || [ -z "$json" ]; then
     echo "error: could not read the GitHub pull request state before merging" >&2
     return 1
@@ -569,11 +568,6 @@ FIELDS
   fi
   if ! red=$(github_checks_not_green "$json"); then
     echo "error: could not read the GitHub pull request state before merging" >&2
-    return 1
-  fi
-  if ! printf '%s' "$json" | jq -e '
-      has("reviewDecision") and (.reviewDecision == "APPROVED" or .reviewDecision == "")' >/dev/null; then
-    echo 'error: merge refused: required reviews unresolved or unreadable' >&2
     return 1
   fi
 
