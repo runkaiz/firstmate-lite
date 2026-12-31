@@ -467,9 +467,10 @@ if [ "$RECORD_LOOK" = 1 ]; then
     def change($row; $before; $after):
       ($row.key | split("/")) as $key
       | if $key[0] == "call" then
-          {surface:"call", title:(if $after == null then ($before[:80]) else $key[-1] end),
+          {surface:"call", title:(if $after == null and ($before | length) <= 80 then $before else $key[-1] end),
            previous:(if $before == null then null else "open" end),
            current:(if $after == null then "no longer observed" elif $before == null then "open" else "updated" end)}
+          + (if $after == null then {id:$key[-1]} else {} end)
         else {surface:$key[0],title:$row.label,previous:$before,current:($after // "no longer observed")} end;
     .since_last_look = {
       since:($previous.generated // null),
@@ -525,7 +526,7 @@ TOON=$(printf '%s\n' "$MODEL" | jq -r '
     elif ($v | type) == "array" then
       if ($v | length) == 0 then "\($k): []"
       else
-        ($v[0] | keys_unsorted) as $ks
+        ($v | if $k == "changes" then add else .[0] end | keys_unsorted) as $ks
         | ( "\($k)[\($v | length)]{\($ks | map(q) | join(","))}:",
             ($v[] as $row | "  " + ([ $ks[] as $kk | ($row[$kk] | scal) ] | join(","))) )
       end

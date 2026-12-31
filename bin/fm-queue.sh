@@ -38,7 +38,7 @@ fail() {
 }
 
 case "${1:-}" in
-  --help-full) usage; python3 "$SCRIPT_DIR/fm-queue.py" --help-full || exit 1; exit 0 ;;
+  --help-full) usage; exec python3 "$SCRIPT_DIR/fm-queue.py" --help ;;
   -h|--help)
     cat <<'HELP'
 Usage: fm-queue.sh [COMMAND [ARGS]] [flags]

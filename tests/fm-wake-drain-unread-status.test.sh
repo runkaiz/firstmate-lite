@@ -381,14 +381,40 @@ test_empty_queue_does_not_swallow_later_signal_annotation() {
     || fail "drain failed after delayed signal publication"
   grep -F 'wake-EVENT latest: task-delayed.status: done: shipped before watcher published signal' "$out" >/dev/null \
     || fail "the empty-queue drain acknowledged an event before its signal annotation: $(cat "$out")"
-  printf 'done: new shipment\n' > "$state/direct.status"
-  printf 'done: other shipment\n' > "$state/other.status"
-  append_wake "$state" signal direct.status "signal: direct.status" || fail "publish direct"
-  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "mixed drain"
-  grep -Fx 'wake-EVENT latest: direct.status: done: new shipment' "$out" >/dev/null || fail "missing direct annotation"
-    [ "$(grep -c 'new shipment' "$out")" = 1 ] || fail "duplicate outcome"
-    grep -Fx 'other done: other shipment' "$out" >/dev/null || fail "mixed outcome presentation: $(cat "$out")"
   pass "an empty-queue drain still preserves the status for its later signal annotation"
+}
+
+test_done_receipts_follow_displayed_annotations() {
+  local dir state out
+  dir=$(make_case done-annotations)
+  state="$dir/state"
+  out="$dir/drain.out"
+  printf 'done: new shipment\n' > "$state/direct.status"
+  printf 'done: historical shipment\n' > "$state/history.status"
+  printf 'done: seen shipment\n' > "$state/seen.status"
+  printf 'done: other shipment\n' > "$state/other.status"
+  prime_status_seen "$state" "$state/seen.status" || fail "mark seen completion"
+  append_wake "$state" signal direct.status "signal: direct.status" || fail "publish direct"
+  append_wake "$state" signal history.turn-ended "signal: history.turn-ended" || fail "publish historical"
+  append_wake "$state" signal seen.turn-ended "signal: seen.turn-ended" || fail "publish seen"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" 2> "$dir/drain.err" || fail "mixed drain"
+  grep -Fx 'wake-EVENT latest: direct.status: done: new shipment' "$out" >/dev/null || fail "missing direct annotation"
+  grep -Fx 'wake-EVENT latest (historical, maybe not the trigger): history.status: done: historical shipment' "$out" >/dev/null \
+    || fail "missing historical annotation"
+  grep -Fx 'seen done: seen shipment' "$out" >/dev/null || fail "suppressed annotation hid the outcome"
+  grep -Fx 'other done: other shipment' "$out" >/dev/null || fail "missing standalone outcome"
+  [ "$(grep -c 'shipment' "$out")" = 4 ] || fail "duplicate outcome: $(cat "$out")"
+  awk -F '\t' '
+    $2 == "direct" && $1 == 1 { direct++ }
+    $2 == "history" && $1 == 2 { history++ }
+    $2 == "seen" && $1 == 3 { seen++ }
+    $2 == "other" && $1 == 3 { other++ }
+    END { exit !(NR == 4 && direct && history && seen && other) }
+  ' "$state/.main.status-wake-presented" || fail "annotations must bind to their signal and backstops to the cutoff"
+  ack_drain_err "$state" "$dir/drain.err" || fail "acknowledge completion signals"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "drain after acknowledgement"
+  [ ! -s "$out" ] || fail "acknowledged completion replayed: $(cat "$out")"
+  pass "direct and historical completions appear once across presentation and acknowledgement"
 }
 
 test_empty_queue_recovers_terminal_events_once() {
@@ -453,5 +479,6 @@ test_weak_identity_still_presents_and_advances
 test_snapshot_failure_is_visible
 test_open_decisions_fold_is_unchanged
 test_empty_queue_does_not_swallow_later_signal_annotation
+test_done_receipts_follow_displayed_annotations
 test_empty_queue_recovers_terminal_events_once
 test_backstop_byte_cap_leaves_unpresented_events_recoverable

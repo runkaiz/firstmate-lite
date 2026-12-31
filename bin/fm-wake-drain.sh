@@ -394,8 +394,7 @@ acknowledge_status_wake_snapshots() {
   return "$rc"
 }
 
-print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot> <direct-tasks>
-  local fully_presented=$2
+print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
   local snapshot=$1 task endpoint ident event event_endpoint line verb key receipt
   local output='' used=0 shown=0 omitted=0 bytes item_bytes=220 global_bytes=4000 rc=0
   STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED=
@@ -410,32 +409,27 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot> <direc
     status_is_captain_relevant "$event" || continue
     verb=$(status_line_verb "$event")
     case "$verb" in
-      done)
-        # A direct signal already binds this same snapshot to its acknowledgement.
-        if grep -Fxq -- "$task" <<< "${fully_presented:-}" &&
-          grep -Fxq -- "$task"$'\t'"$event" <<< "${FM_WAKE_PRESENTED_LATEST:-}"; then
-          continue
-        fi
-        ;;
       needs-decision|blocked)
         key=$(_fm_decision_key "$event") || key=
         [ -z "$key" ] || continue
         ;;
     esac
-    line="$task $event"
-    fm_cap_line_var "$line" $((item_bytes - 1))
-    line=$FM_LINE_CAP_LINE
-    bytes=$(( ${#line} + 1 ))
-    if [ $((used + bytes)) -gt "$global_bytes" ]; then
-      omitted=$((omitted + 1))
-      continue
+    if [ "$verb" != done ] || ! grep -Fxq -- "$task"$'\t'"$event" <<< "${FM_WAKE_PRESENTED_LATEST:-}"; then
+      line="$task $event"
+      fm_cap_line_var "$line" $((item_bytes - 1))
+      line=$FM_LINE_CAP_LINE
+      bytes=$(( ${#line} + 1 ))
+      if [ $((used + bytes)) -gt "$global_bytes" ]; then
+        omitted=$((omitted + 1))
+        continue
+      fi
+      output="$output$line
+"
+      used=$((used + bytes))
+      shown=$((shown + 1))
+      FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS+="$task"$'\t'"$endpoint"$'\t'"$ident"$'\n'
     fi
-    output="$output$line
-"
-    STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$task$(printf '\t')$event_endpoint
-"
-    used=$((used + bytes))
-    shown=$((shown + 1))
+    STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED+="$task"$'\t'"$event_endpoint"$'\n'
   done <<EOF
 $snapshot
 EOF
@@ -627,7 +621,7 @@ print_wake_ack_required() {  # <sequence> <generation>
 }
 
 print_status_sections() {
-  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared task endpoint ident
+  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
   FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS=
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   [ -n "$snapshot" ] || return 0
@@ -635,7 +629,7 @@ print_status_sections() {
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
     print_unread_status_section "$snapshot" \
-      && print_status_outcome_backstop_section "$snapshot" "$fully_presented" \
+      && print_status_outcome_backstop_section "$snapshot" \
       && print_open_decisions_section "$snapshot" \
       && print_record_divergence_section
   } > "$prepared"; then
@@ -653,13 +647,6 @@ print_status_sections() {
     rm -f -- "$prepared"
     return 1
   fi
-  while IFS=$'\t' read -r task endpoint ident; do
-    [ -n "$task" ] || continue
-    if printf '%s' "$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED" | cut -f1 | grep -Fxq -- "$task"; then
-      FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS="$FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS$task$(printf '\t')$endpoint$(printf '\t')$ident
-"
-    fi
-  done <<< "$snapshot"
   rm -f -- "$prepared"
 }
 

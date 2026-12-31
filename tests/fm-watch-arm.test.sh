@@ -774,6 +774,28 @@ test_malformed_marker_is_quarantined_once() {
   pass "watch-arm: malformed recovery state is quarantined without a successor loop"
 }
 
+test_arm_confirms_before_recovery_locks_clear() {
+  local dir state lock
+  for lock in .wake-queue.lock .watcher-down.lock; do
+    dir=$(make_case "startup-$lock")
+    state="$dir/state"
+    mkdir -p "$dir/home/data"
+    fm_test_fake_herdr "$dir/fakebin"
+    append_wake "$state" check startup-network 'check: startup-network' || fail "queue recovery wake"
+    mkdir "$state/$lock" || fail "hold $lock"
+    printf '%s\n' "$$" > "$state/$lock/pid"
+    start_owned_watcher "$dir/home" "$state" "$dir/fakebin" "$dir/arm.out"
+    [ "$(cat "$state/.watch.lock/pid")" = "$WATCH_PID" ] && [ -e "$state/.last-watcher-beat" ] \
+      || fail "missing confirmed watcher while $lock was held"
+    rm -f "$state/$lock/pid"
+    rmdir "$state/$lock"
+    wait_for_exit "$ARM_PID" "$REARM_EXIT_POLLS" || fail "recovery stalled after releasing $lock"
+    grep -F 'check: rearm-resurface' "$dir/arm.out" >/dev/null || fail "lost recovery wake after $lock"
+    [ ! -e "$state/.watch.lock" ] || fail "watcher kept the lock after delivering recovery"
+  done
+  pass "watch-arm confirms while either recovery lock is held and then delivers the queued wake"
+}
+
 test_recovery_consumption_serializes_queue_publication() {
   local dir home state fakebin
   dir=$(make_case recovery-consumption-race)
@@ -1783,6 +1805,7 @@ test_marker_publish_failure_retains_recovery_evidence
 test_delivery_gap_wake_is_recovered_once
 test_interrupted_handling_is_redrained_on_rearm
 test_malformed_marker_is_quarantined_once
+test_arm_confirms_before_recovery_locks_clear
 test_recovery_consumption_serializes_queue_publication
 test_restart_preserves_recovery_across_reused_pid_lock
 test_markerless_legacy_queue_is_recovered_on_arm

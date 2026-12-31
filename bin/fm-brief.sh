@@ -162,7 +162,7 @@ Flags:
   --delivery-surface internal-only|product-facing|mixed|unknown
   --project DIR            Check repository lineage
   --upstream-consent HOST/OWNER/REPO   One-task publication consent
-  --forge NAME             Select forge
+  --forge none             Only supported value for ship briefs
 Refuses to overwrite an existing brief.
   -h, --help   Quick reference
   --help-full  Full contract

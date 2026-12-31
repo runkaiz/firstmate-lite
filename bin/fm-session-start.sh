@@ -251,6 +251,18 @@ while [ "$#" -gt 0 ]; do
       shift
       ;;
     -h|--help)
+      cat <<'HELP'
+Usage: fm-session-start.sh [--reemit] [--source SOURCE]
+Print the startup digest. Check the lock banner before acting, even on exit 0.
+Flags:
+  --reemit         Recheck the lock and present wakes without repeating startup sweeps
+  --source SOURCE  Native session event supplied by fm-sessionstart-run.sh
+  -h, --help       Quick reference
+  --help-full      Full startup contract
+HELP
+      exit 0
+      ;;
+    --help-full)
       sed -n '2,/^set -u$/p' "$SCRIPT_DIR/fm-session-start.sh" | sed 's/^# \{0,1\}//; $d'
       exit 0
       ;;

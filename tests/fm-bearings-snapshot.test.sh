@@ -1579,6 +1579,12 @@ EOF
     ' >/dev/null || fail "wrong compact look: $json"
   done
   run "$home" "$fakebin" --all-reports --json | jq -e '.reports | any(.id == "research")' >/dev/null || fail "missing expanded report"
+  printf '## In flight\n\n## Queued\n\n## Done\n' > "$home/data/backlog.md"
+  json=$(run "$home" "$fakebin" --record-look --json) || fail "removed long call"
+  printf '%s' "$json" | jq -e '
+    .since_last_look.changes | any(.surface == "call" and .id == "route" and .title == "route"
+      and .previous == "open" and .current == "no longer observed")
+  ' >/dev/null || fail "long call lost its identity or repeated its summary: $json"
   pass "long decisions and landed report paths appear once per bounded look"
 }
 
@@ -1663,7 +1669,7 @@ SH
 }
 
 test_ahoy_checkpoint_tracks_disappearances_and_blockers() {
-  local home fakebin json long_blocker blocked_before tail_before
+  local home fakebin json toon long_blocker blocked_before tail_before
   home=$(make_home ahoy-observation-transitions)
   fakebin=$(make_fakebin "$home")
   write_fixture "$home"
@@ -1689,10 +1695,11 @@ test_ahoy_checkpoint_tracks_disappearances_and_blockers() {
     >/dev/null || fail "clear queue dependency"
   "$ROOT/bin/fm-queue.py" unblock blocked-tail --by ship-task --file "$home/data/backlog.md" \
     >/dev/null || fail "clear dependency beyond the old display bound"
+  cp "$home/state/ahoy-last.json" "$home/before.json" || fail "save observations"
   json=$(run "$home" "$fakebin" --json --record-look) || fail "compare removed observations"
   printf '%s' "$json" | jq -e --arg long_blocker "$long_blocker" --arg blocked_before "$blocked_before" --arg tail_before "$tail_before" '
     (.since_last_look.changes | map(select(.current == "no longer observed"))) as $removed
-    | ($removed | any(.surface == "call" and .title == "Choose local route: choose a route"))
+    | ($removed | any(.surface == "call" and .id == "local-call" and .title == "Choose local route: choose a route"))
       and ($removed | any(.surface == "moving" and .title == "external-wait"))
       and ($removed | any(.surface == "next" and .title == "Old conditional work"))
       and (.since_last_look.changes | any(.surface == "next" and .title == "Real queued work"
@@ -1705,6 +1712,9 @@ test_ahoy_checkpoint_tracks_disappearances_and_blockers() {
         and .previous == null))
       and (.since_last_look.changes | all(.surface != "landed"))
   ' >/dev/null || fail "disappearance or blocker clearing was lost or claimed as delivery: $json"
+  mv "$home/before.json" "$home/state/ahoy-last.json" || fail "restore observations"
+  toon=$(run "$home" "$fakebin" --record-look) || fail "compare removed observations in TOON"
+  assert_contains "$toon" 'call,"Choose local route: choose a route",open,no longer observed,local-call' "TOON lost removed call identity"
   run "$home" "$fakebin" --json --record-look | jq -e '.since_last_look.changes == []' \
     >/dev/null || fail "removed observations repeated on the next look"
   jq -e 'keys == ["generated", "rows", "schema"] and all(.rows[];

@@ -407,6 +407,7 @@ case "${1:-}" in
   -h|--help)
     cat <<'HELP'
 Usage: fm-spawn.sh ID PROJECT (--mode MODE --yolo on|off | --scout) [flags]
+       fm-spawn.sh ID --relaunch [--harness NAME] [--model MODEL] [--effort LEVEL]
 Flags:
   --mode no-mistakes|direct-PR|local-only   Match the ship brief.
   --branch-prefix PREFIX   Ship branch naming policy
@@ -415,9 +416,7 @@ Flags:
   --model MODEL --effort LEVEL   Concrete launch settings
   --backend NAME           Select an authorized runtime
   --upstream-consent HOST/OWNER/REPO   One-task publication consent
-  --traceparent VALUE      Trace context
   --herdr-resume-lock-wait   Wait for the resume lock
-  --relaunch               Reuse the existing task copy
 Supply a brief and a queued item where automatic transitions apply.
 Submission alone does not prove processing. Inspect unresolved trust prompts.
   -h, --help   Quick reference

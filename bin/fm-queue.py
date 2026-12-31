@@ -1130,13 +1130,6 @@ def execute(options, stores):
 def main():
     require(sys.version_info >= (3, 9), "native queue requires Python 3.9 or newer")
     cli = parser()
-    if sys.argv[1:] == ["--help-full"]:
-        cli.print_help()
-        return
-    if sys.argv[1:] in (["--help"], ["-h"]):
-        print("Usage: fm-queue.py [command] [args] [flags]\nFlags: --file PATH --json --full --help-full")
-        print(cli.epilog)
-        return
     options = cli.parse_intermixed_args()
     if options.command == "startup-groups":
         require(not options.items and all(
