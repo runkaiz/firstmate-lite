@@ -33,6 +33,27 @@ The AGY 1.6.6 probe used `agy --no-server` and does not verify the production in
 Escape delivery does not establish cancellation of a running tool.
 These measurements do not establish native status coverage in every harness state, crash recovery, remote Mac behavior or safety against every concurrent keystroke.
 
+Native viewer peeks were verified on 2026-12-30 with `herdr-app --version` reporting `herdr-app 0.1.21` on Linux and macOS against `hc 0.1.23` on both.
+A disposable Core session held one worker launched by `bin/fm-spawn.sh <id> <project> --scout --backend herdr-core --harness codex` with a deterministic Codex stand-in on PATH.
+The Linux viewer ran under Xvfb with a private `HERDR_APP_HOME`.
+The macOS viewer used a private `HERDR_APP_HOME` and a disposable local session joined to the worker's session by `hc machine add --via <command> --name griffin`.
+Each viewer ran `herdr-app do terminal.peek --terminal <address>` then `herdr-app do overlay.close`, and `hc get <address> --json` gave these readings.
+
+```text
+before any peek      160x60   fm.home fm.task fm.token
+Linux peek open      126x32   herdr.seen=1
+Linux peek closed    200x120  herdr.seen=2
+macOS peek open      100x25   herdr.seen=3
+macOS peek closed    200x120  herdr.seen=4
+```
+
+At each of the four viewed readings `bin/fm-dashboard.sh --json` reported `peek_safe` true with `binding` `verified`, `bin/fm-peek.sh` returned the screen at the new size, and `bin/fm-send.sh` delivered an inbox message that the worker marked read and moved.
+The macOS host read the same result through `hc exec --on griffin -- <home>/bin/fm-dashboard.sh --json`.
+Forty consecutive `plain` captures across three further open and close cycles all exited 0.
+`bin/fm-control.sh <id> exit` and `bin/fm-teardown.sh <id>` then removed the finished worker while it carried `herdr.seen=5`.
+An exact three-label comparison refused the same viewed terminal with `herdr-core: exists refused (ValueError)`.
+The stand-in does not establish how a real tool repaints after a viewer resize beyond the 121 by 41 [live harness probes](../../tests/herdr-core-live.py).
+
 ## CI-only worker waits
 
 Verified on 2026-10-29 with Bash 5.3.9, Git 2.56.0 and deterministic no-mistakes/forge fixtures.

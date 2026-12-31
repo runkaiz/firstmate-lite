@@ -233,6 +233,81 @@ harness=codex
             with self.subTest(label=label), self.assertRaises(ValueError):
                 peer.call.return_value = dict(terminal, labels={**terminal["labels"], label: foreign_value})
                 h.get(peer, m)
+        # A viewer may add only the turn it last showed.
+        for seen in ("0", "1", "42", "9" * 20):
+            with self.subTest(seen=seen):
+                peer.call.return_value = dict(terminal, labels={**terminal["labels"], "herdr.seen": seen})
+                self.assertEqual(h.get(peer, m)["labels"]["herdr.seen"], seen)
+        peer.call.return_value = dict(terminal, state="finished", reason="exited", finished_ms=456,
+                                      labels={**terminal["labels"], "herdr.seen": "7"})
+        self.assertEqual(h.get(peer, m)["state"], "finished")
+        refused = [{**terminal["labels"], "herdr.seen": seen} for seen in (
+            "", "abc", "-1", "+1", "1 ", " 1", "1\n", "1.0", "0x1", "\u0661", "9" * 21, 1, 1.0,
+            True, None, ["1"], {"1": 1})]
+        refused += [{**terminal["labels"], key: "1"} for key in (
+            "herdr.space", "herdr.tab", "herdr.pinned", "herdr.seen ", "Herdr.seen", "foo", "")]
+        pairs = [[key, value] for key, value in terminal["labels"].items()]
+        refused += [{**terminal["labels"], "herdr.seen": "1", "herdr.pinned": "1"},
+                    {"herdr.seen": "1"}, {}, None, [], "labels", pairs,
+                    [["fm.token", "b" * 32], *pairs, ["herdr.seen", "1"]]]
+        for missing in terminal["labels"]:
+            for seen in ({}, {"herdr.seen": "1"}):
+                refused.append({k: v for k, v in terminal["labels"].items() if k != missing} | seen)
+                refused.append({**terminal["labels"], missing: "", **seen})
+        for label, foreign_value in (("fm.token", "b" * 32), ("fm.home", "b" * 24),
+                                     ("fm.task", "21174f42195ce373d25030e2")):
+            refused.append({**terminal["labels"], label: foreign_value, "herdr.seen": "1"})
+        for tags in refused:
+            with self.subTest(labels=tags), self.assertRaises(ValueError):
+                peer.call.return_value = dict(terminal, labels=tags)
+                h.get(peer, m)
+        seen = {**terminal["labels"], "herdr.seen": "1"}
+        for change in (dict(keep=True), dict(keep=None), dict(parent="t9"), dict(template="codex"),
+                       dict(rm=True), dict(screen="approximate"), dict(cwd="/other"),
+                       dict(pid=5), dict(created_ms=235), dict(address="t1c"),
+                       dict(state="parked"), dict(reason="lost"),
+                       dict(state="finished", reason="lost", finished_ms=456)):
+            for tags in (terminal["labels"], seen):
+                with self.subTest(change=change, labels=tags), self.assertRaises(ValueError):
+                    peer.call.return_value = dict(terminal, labels=tags, **change)
+                    h.get(peer, m)
+        other = Mock(info={"core": {"id": "two"}})
+        other.call.return_value = dict(terminal, labels=seen)
+        with self.assertRaises(ValueError):
+            h.get(other, m)
+        other.call.assert_not_called()
+        # A viewed, resized worker keeps capture, steering and exact removal.
+        peer.call.reset_mock()
+        viewed = dict(terminal, labels=seen, cols=132, rows=43)
+        grid = Grid(132, 43).paint("\x18\033[!p› \033[?9001l".encode())
+        with patch.object(Home, "connect", return_value=peer), patch("herdr_core.process", return_value=4), \
+                patch("herdr_core.observe", return_value=grid) as attach:
+            peer.call.side_effect = [viewed, viewed, viewed, viewed, {"turn": 8}, viewed, viewed, {}]
+            with redirect_stdout(io.StringIO()) as out, patch("sys.stdin", io.StringIO("hello")):
+                main("composer", h.home, t, "fm-item")
+                main("send", h.home, t, "fm-item")
+                main("keys", h.home, t, "fm-item", "esc")
+            self.assertIn("codex\tidle\t7\n", out.getvalue())
+            self.assertEqual(attach.call_args.args[1]["labels"], seen)
+            self.assertEqual([c.args[0] for c in peer.call.call_args_list],
+                             ["terminal.get"] * 4 + ["terminal.send"] + ["terminal.get"] * 2
+                             + ["terminal.keys"])
+            for resized in (dict(viewed, cols=160, rows=60), dict(viewed, labels=dict(seen, foo="1"))):
+                peer.call.reset_mock()
+                peer.call.side_effect = [viewed, resized]
+                with self.subTest(after=resized), self.assertRaises(ValueError):
+                    main("plain", h.home, t, "fm-item")
+        with patch.object(Home, "connect", return_value=peer):
+            gone = dict(terminal, labels=seen, pid=999999999, state="finished", reason="exited",
+                        finished_ms=456)
+            path.write_text(original.replace("hc_pid=4", "hc_pid=999999999"))
+            peer.call.reset_mock()
+            peer.call.side_effect = [gone, {"removed": "t1b"}, Missing()]
+            main("remove", h.home, t, "fm-item")
+            self.assertEqual([c.args[0] for c in peer.call.call_args_list],
+                             ["terminal.get", "terminal.rm", "terminal.get"])
+            path.write_text(original)
+        peer.call.side_effect = None
         for foreign in ("hc:default:remote/t1b", "hc:other:t1b"):
             with self.assertRaises(ValueError):
                 h.meta(foreign)
