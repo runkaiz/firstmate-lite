@@ -1325,8 +1325,10 @@ assert_browser_guidance() {  # <label> <id>
   result=$(cd "$WT_DIR" && env -i HOME="$HOME_DIR/user-home" PATH="$FAKEBIN_DIR:$PATH" \
     /bin/sh -c "${command/<command>/close}") || fail "$1 browser command failed"
   assert_equals "--session task-fixture close" "$result" "$1 browser command missed the worker session"
-  assert_not_contains "$brief" 'MCP server' "$1 instructions still describe a browser server"
-  assert_not_contains "$(cat "$LAUNCH_LOG")" 'mcp' "$1 launch still attaches a browser server"
+  assert_not_contains "$brief" 'This launch configures the pinned browser MCP server' "$1 still promises a browser server"
+  assert_not_contains "$brief" 'If the session exposes no browser MCP tools' "$1 still gives browser MCP fallback guidance"
+  (cd "$WT_DIR" && PATH="$FAKEBIN_DIR:$PATH" bash -c "$(cat "$LAUNCH_LOG")") \
+    || fail "$1 generated launch failed the browser attachment check"
 }
 
 test_browser_guidance_reaches_every_launch() {
@@ -1334,9 +1336,20 @@ test_browser_guidance_reaches_every_launch() {
   for harness in claude codex pi omp; do
     for kind in ship scout; do
       id="browser-$harness-$kind"
-      rec=$(make_spawn_case "$id" "$harness" "$id")
+      rec=$(make_spawn_case "remove-mcp/$id" "$harness" "$id")
       read_case_record "$rec"
-      fm_fake_exit0 "$FAKEBIN_DIR" "$harness"
+      printf '\nCheck the issue tracker MCP server.\n' >> "$HOME_DIR/data/$id/brief.md"
+      cat > "$FAKEBIN_DIR/$harness" <<'SH'
+#!/bin/sh
+for arg do
+  case "$arg" in
+    --mcp-config|--mcp-config=*|mcp_servers.browser=*|mcp_servers.browser.*)
+      echo "unexpected browser attachment: $arg" >&2
+      exit 1 ;;
+  esac
+done
+SH
+      chmod +x "$FAKEBIN_DIR/$harness"
       cat > "$FAKEBIN_DIR/agent-browser" <<'SH'
 #!/bin/sh
 [ "$AGENT_BROWSER_SOCKET_DIR" = "$HOME/.agent-browser" ] && [ "$AGENT_BROWSER_NAMESPACE" = firstmate ] || exit 1
