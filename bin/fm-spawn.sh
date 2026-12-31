@@ -337,13 +337,13 @@
 #     __WORKTREE__  absolute path to the task worktree
 #     __AGYBIN__    resolved, agy-verified executable for an agy launch
 # Verified per-harness turn-end hooks are installed automatically where enabled; some live outside the worktree.
-# agy installs no worker hooks and carries no busy sidecars for a worker. Its brief rides the launch
+# agy installs no worker hooks and carries no busy sidecars for a worker. On Herdr its brief rides the launch
 # command, but a fresh worktree would park it on a folder-trust dialog, so the
 # spawn pre-registers the worktree in agy's own trust store through
 # bin/fm-agy-trust.sh (the claude shape, but non-fatal) and then waits for a
 # busy turn - answering the dialog first if it renders anyway - before
 # reporting success. Its busy state is a screen-scrape fallback.
-# claude is the one harness whose pre-launch setup can REFUSE the spawn: before
+# Claude's pre-launch setup can refuse the spawn: before
 # any per-task state exists, and before its busy hooks are written, every
 # claude launch pre-registers the directory the pane
 # starts in - the task worktree -
@@ -2440,8 +2440,6 @@ if [ "$BACKEND" = herdr-core ]; then
   if [ "$RELAUNCH" -eq 1 ]; then
     WT=$RELAUNCH_WT
     validate_spawn_worktree relaunch "$RELAUNCH_TARGET"
-    fm_hc remove "$RELAUNCH_TARGET" "fm-$ID" || exit 1
-    fm_backend_clear_transition "$BACKEND" "$STATE" "$RELAUNCH_TARGET" "$RELAUNCH_META" || true
   fi
   T=
 elif [ "$RELAUNCH" -eq 1 ]; then
@@ -2878,7 +2876,7 @@ fi
 # behind.
 # agy gates a fresh worktree behind its own folder-trust dialog and honours a
 # trustedWorkspaces entry written ahead of launch (bin/fm-agy-trust.sh), so the
-# same pre-registration removes the dialog for it. Unlike claude's dialog, agy's
+# same pre-registration removes the dialog for it. On Herdr, agy's dialog
 # preselects the safe answer, so a failed registration is not fatal here: the
 # post-launch gate (agy_wait_for_working) answers the dialog itself and, on a
 # path that was not pre-registered, refuses to count a busy turn as ready until
@@ -2896,15 +2894,21 @@ claude*)
   fi
   ;;
 agy)
-
-    if "$FM_ROOT/bin/fm-agy-trust.sh" "$WT" "$PROJ_ABS" >/dev/null; then
-      AGY_TRUST_PREREGISTERED=1
-    else
-      echo "warning: could not pre-register agy workspace trust for $WT; the launch will answer the folder-trust dialog in window $T instead" >&2
-    fi
-
+  if "$FM_ROOT/bin/fm-agy-trust.sh" "$WT" "$PROJ_ABS" >/dev/null; then
+    AGY_TRUST_PREREGISTERED=1
+  elif [ "$BACKEND" = herdr-core ]; then
+    echo "error: could not pre-register agy workspace trust for $WT; refusing Core launch" >&2
+    exit 1
+  else
+    echo "warning: could not pre-register agy workspace trust for $WT; the launch will answer the folder-trust dialog in window $T instead" >&2
+  fi
   ;;
 esac
+
+if [ "$BACKEND" = herdr-core ] && [ "$RELAUNCH" -eq 1 ]; then
+  fm_hc remove "$RELAUNCH_TARGET" "fm-$ID" || exit 1
+  fm_backend_clear_transition "$BACKEND" "$STATE" "$RELAUNCH_TARGET" "$RELAUNCH_META" || true
+fi
 
 # Per-task temp root: /tmp/fm-<id>/ with Go's build temp nested at gotmp/. Go won't
 # create GOTMPDIR, so mkdir before it is used; fm-teardown removes the whole root.

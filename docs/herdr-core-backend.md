@@ -18,7 +18,8 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
 4. Select `--backend herdr-core` for one launch or set `config/backend` for new workers in that home.
    Only the canonical launch templates for the verified tools are enabled.
    Firstmate adds `--no-daemon` to the Codex launch.
-   It starts AGY without `--prompt-interactive`, because every tool receives its instructions through the composer after the ownership check.
+   AGY requires successful workspace trust registration before launch or relaunch.
+   Firstmate starts AGY without `--prompt-interactive`, because every tool receives its instructions through the composer after the ownership check.
    Keep custom commands on [legacy Herdr](herdr-backend.md).
 
 Changing the selection leaves existing workers on their recorded backend.

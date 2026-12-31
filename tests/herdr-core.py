@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import runpy
 import signal
 import socket
 import sys
@@ -23,6 +24,34 @@ def frame(kind, body, channel=1):
 
 
 class Core(unittest.TestCase):
+    def test_agy_cleanup(self):
+        home = Path(os.environ["FM_HOME"])
+        with patch.dict(os.environ, HOME=str(home)):
+            untrust = runpy.run_path(str(Path(__file__).with_name("herdr-core-live.py")))["untrust"]
+        store = home / ".gemini/antigravity-cli/settings.json"
+        store.parent.mkdir(parents=True)
+        target = home / "settings"
+        store.symlink_to(target)
+        worktree = str(home / "copies/hclab/worktree")
+        settings = {"model": "original", "trustedWorkspaces": ["/other", worktree]}
+        target.write_text(json.dumps(settings))
+        untrust(home)
+        self.assertTrue(store.is_symlink())
+        self.assertEqual(json.loads(target.read_bytes()), {"model": "original", "trustedWorkspaces": ["/other"]})
+        self.assertEqual(target.stat().st_mode & 0o077, 0)
+
+        target.write_text(json.dumps(settings))
+        updated = dict(settings, model="new")
+        dump = json.dump
+
+        def concurrent_write(*args, **kwargs):
+            target.write_text(json.dumps(updated))
+            dump(*args, **kwargs)
+
+        with patch("json.dump", concurrent_write), self.assertRaises(RuntimeError):
+            untrust(home)
+        self.assertEqual(json.loads(store.read_bytes()), updated)
+
     def capture(self, suffix, credits=()):
         term = dict(cols=16, rows=3, state="live", pid=4, address="t1b",
                     created_ms=123, screen="exact", labels={})
@@ -375,7 +404,8 @@ harness=codex
         for folder in (work, other, tools):
             folder.mkdir()
         for name in ("pi", "omp", "agy", "antigravity", "ompd"):
-            (tools / name).write_text("#!/bin/sh\nsleep 30\n")
+            delay = "61.7" if name == "agy" else "30"
+            (tools / name).write_text(f"#!/bin/sh\nsleep {delay}\n")
             (tools / name).chmod(0o700)
 
         def tree(name, folder=work):
@@ -412,6 +442,12 @@ harness=codex
                     process(dict(pid=root, foreground={"pid": root}), stale)
                 with self.assertRaises(ValueError):
                     process(dict(pid=root, foreground={"pid": tool}), dict(stale, hc_start=proc(root)[3]))
+        live = runpy.run_path(str(Path(__file__).with_name("herdr-core-live.py")))
+        _, worker = tree("agy")
+        _, other_worker = tree("omp")
+        sleep = live["wait_for"](lambda: live["running_sleep"](worker))
+        self.assertEqual(proc(sleep)[0], worker)
+        self.assertIsNone(live["running_sleep"](other_worker))
         # A longer name sharing the prefix is another program.
         self.assertIsNone(found(tree("ompd")[0], "omp"))
         # A tool that left the task copy is not the bound worker.

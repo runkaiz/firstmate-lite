@@ -195,7 +195,15 @@ python3 -B "$ROOT/tests/herdr-core.py"
 pass 'Core transport, selection and one-paste input guards'
 
 fake=$(fm_fakebin "$dir")
-fm_fake_exit0 "$fake" herdr-core herdr claude pi omp agy no-mistakes gh gh-axi lsof
+fm_fake_exit0 "$fake" herdr-core herdr claude no-mistakes gh gh-axi lsof
+for harness in pi omp agy; do
+  cat > "$fake/$harness" <<'EOF'
+#!/bin/sh
+[ -n "${TEST_CORE_ARGV:-}" ] || exit 0
+printf '%s\0' "$0" "$@" >> "$TEST_CORE_ARGV"
+EOF
+  chmod +x "$fake/$harness"
+done
 export HOME="$dir/user" CLAUDE_CONFIG_DIR="$dir/user/.claude" FM_GUARD_READ_ONLY=1
 export FM_HOME="$dir/spawn" FM_QUEUE_TEST_CLI="$fake/queue"
 mkdir -p "$CLAUDE_CONFIG_DIR" "$FM_HOME"/{state,config,data/example,projects}
@@ -251,6 +259,11 @@ case "${2:-}" in
       plain|composer)
         if [ -f "$FM_HOME/poll-before-brief" ]; then
           rm "$FM_HOME/poll-before-brief"
+          if [ -n "${TEST_CORE_AGENT:-}" ]; then
+            worktree=$(sed -n 's/^worktree=//p' "$FM_HOME/state/example.meta")
+            (cd "$worktree" && TEST_CORE_ARGV="$FM_HOME/argv" bash --noprofile --norc \
+              "$FM_HOME/state/.hc-launch-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") || exit 1
+          fi
           FM_TASK_INBOX_GRACE_SECS=0 TEST_CORE_STATE=alive bash -c '
             . "$ROOT/bin/fm-watch.sh"
             inbox_steer_check "$1" example
@@ -269,7 +282,10 @@ case "${2:-}" in
           printf '❯ \n'
         fi
         exit 0 ;;
-      send) cat > "$FM_HOME/submitted"; echo started; exit 0 ;;
+      send)
+        [ -z "${TEST_CORE_AGENT:-}" ] || [ -s "$FM_HOME/argv" ] || exit 1
+        cat > "$FM_HOME/submitted"
+        echo started; exit 0 ;;
     esac ;;
 esac
 exec "$TEST_PYTHON" "$@"
@@ -412,23 +428,39 @@ for harness in pi omp agy; do
     FM_HOME="$home" FM_QUEUE_TEST_CLI="$TEST_QUEUE" TEST_CORE_AGENT="$harness" TEST_CORE_SCREEN="$screen" \
       PATH="$fake:$PATH" bash "$ROOT/bin/$1" example "${@:2}" > "$dir/output" 2>&1
   }
-  core fm-spawn.sh "$home/projects/demo" --scout --backend herdr-core --harness "$harness" || fail "Core $harness spawn: $(cat "$dir/output")"
-  launch=$(cat "$home/state/.hc-launch-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-  case "$launch" in
-    *launch-brief*|*--prompt-interactive*) fail "Core $harness launch still carries its prompt: $launch" ;;
-    *"'$fake/$harness' "*) ;;
-    *) fail "Core $harness launch lost its executable: $launch" ;;
+  spawn_args=("$home/projects/demo" --scout --backend herdr-core --harness "$harness")
+  if [ "$harness" = agy ]; then
+    bad_home="$dir/untrusted"
+    mkdir -p "$bad_home/.gemini/antigravity-cli"
+    echo invalid > "$bad_home/.gemini/antigravity-cli/settings.json"
+    if HOME="$bad_home" core fm-spawn.sh "${spawn_args[@]}"; then fail 'Core released an untrusted agy worker'; fi
+    grep -q 'could not pre-register agy workspace trust' "$dir/output" &&
+      [ ! -e "$home/state/example.meta" ] && [ ! -e "$home/poll-before-brief" ] &&
+      [ ! -e "$home/argv" ] && [ ! -e "$home/submitted" ] || fail "Core agy trust refusal: $(cat "$dir/output")"
+  fi
+  core fm-spawn.sh "${spawn_args[@]}" || fail "Core $harness spawn: $(cat "$dir/output")"
+  case "$harness" in
+    pi) args=(-e "$home/state/example.pi-ext.ts") ;;
+    omp) args=(--config "$ROOT/.omp/fm-worker-overlay.yml" --auto-approve
+               --cwd "$dir/omp-copies/example/worktree" -e "$home/state/example.omp-ext.ts") ;;
+    agy) args=(--dangerously-skip-permissions) ;;
   esac
-  [ "$harness" != agy ] || case "$launch" in
-    *"'$fake/agy' --dangerously-skip-permissions") ;;
-    *) fail "Core agy launch is not the plain interactive form: $launch" ;;
-  esac
-  [ -s "$home/submitted" ] && [ "$(fm_meta_get "$home/state/example.meta" harness)" = "$harness" ] || fail "Core $harness brief was not delivered after its composer proof"
+  printf '%s\0' "$fake/$harness" "${args[@]}" | cmp - "$home/argv" || fail "Core $harness interactive launch argv"
+  brief=$(cat "$home/data/example/launch-brief.md")
+  [[ "$brief" == *"$(cat "$home/data/example/brief.md")"* ]] || fail "Core $harness omitted the fixture task"
+  printf '\xe2\x81\xa3FIRSTMATE_OP: v1 launch-brief: %s' "$brief" | cmp - "$home/submitted" ||
+    fail "Core $harness did not submit the encoded launch brief"
+  [ "$(fm_meta_get "$home/state/example.meta" harness)" = "$harness" ] || fail "Core $harness binding"
   python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$home" hc:lab:t1 fm-example || fail "Core refused the $harness binding"
   core fm-send.sh 'private steer' || fail "Core $harness steer: $(cat "$dir/output")"
   grep -q 'Firstmate instruction waiting' "$home/submitted" || fail "Core $harness steer did not ring the inbox doorbell"
   FM_CONTROL_EXIT_WAIT=1 FM_CONTROL_POLL=.05 core fm-control.sh exit || fail "Core $harness exit: $(cat "$dir/output")"
   { [ "$(cat "$home/submitted")" = /quit ] && grep -q "stopped example harness=$harness backend=herdr-core" "$dir/output"; } || fail "Core $harness exit was not /quit: $(cat "$dir/output")"
+  if [ "$harness" = agy ]; then
+    if HOME="$bad_home" TEST_CORE_STATE=dead core fm-spawn.sh --relaunch; then fail 'Core relaunched untrusted agy'; fi
+    grep -q 'could not pre-register agy workspace trust' "$dir/output" &&
+      [ ! -e "$home/removals" ] || fail "Core retired agy before trust: $(cat "$dir/output")"
+  fi
   echo 'Complete.' > "$home/data/example/report.md"
   echo 'done: fixture' > "$home/state/example.status"
   FM_HOME="$home" PATH="$fake:$PATH" bash "$ROOT/bin/fm-captain-hold.sh" complete example --none >/dev/null

@@ -37,8 +37,8 @@ Pi 1.10.0, omp 19.9.0 and agy 1.6.6 each ran the production launch, `bin/fm-spaw
 Pi used an opencode-go model, omp a local OpenAI-compatible model and agy a low-effort Gemini model.
 Each took its instructions through the composer after the ownership check and replied.
 On a terminal labelled `herdr.seen=2`, each then read and moved a `bin/fm-send.sh` inbox steer.
-`bin/fm-control.sh <id> interrupt` ended a turn that was running a 61.7 second command, leaving the agent alive at an empty composer.
-`bin/fm-control.sh <id> relaunch` bound a fresh terminal that processed the instructions again, `bin/fm-control.sh <id> exit` stopped the agent by `/quit`, and `bin/fm-teardown.sh <id>` removed the finished terminal and the task record.
+After `bin/fm-control.sh <id> interrupt`, each agent remained alive at an empty composer.
+`bin/fm-control.sh <id> relaunch` bound a fresh terminal, `bin/fm-control.sh <id> exit` stopped the agent by `/quit`, and `bin/fm-teardown.sh <id>` removed the finished terminal and the task record.
 The guard printed these readings before and during the interrupted turn.
 
 ```text
@@ -46,6 +46,12 @@ pi   brief processed, context 0% busy idle pi-ext         running turn reads bus
 omp  brief processed, context 2% busy idle omp-ext        running turn reads busy omp-ext
 agy  brief processed, context 4% busy unknown agy-regex   running turn reads busy herdr-core-native
 ```
+
+Those observations alone do not establish cancellation or a reply from the replacement.
+The current guard requires distinct replies to the inbox steer and relaunch note, each formed by joining two strings supplied separately.
+Before interrupting, it locates `sleep 61.7` under the verified foreground agent and requires a busy reading.
+It then checks that the process disappeared before its normal completion time and the live composer returned to idle.
+Pi and omp must also report idle through their extensions. AGY must display its interruption acknowledgement.
 
 Core reported the three tools as `pi`, `omp` and `antigravity`, each a direct child of the launcher's shell in the terminal's foreground process group.
 The agy launcher on this host resolved to an executable named `antigravity`, which the process check accepts for a recorded `agy` worker.
