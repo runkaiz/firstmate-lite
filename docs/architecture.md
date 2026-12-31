@@ -239,13 +239,15 @@ That keeps spawn launch compatible across claude, codex, pi, omp, and agy while 
 ## Delivery modes are explicit per task
 
 `no-mistakes` tasks run the full validation pipeline, `direct-PR` tasks open PRs without that pipeline, and `local-only` tasks stay local until firstmate performs an approved fast-forward merge.
-Each task's mode and `yolo` merge posture are firstmate's decision at intake.
+At intake, Firstmate records the task's delivery mode and a snapshot of its `yolo` merge posture.
+[Ship landing](../.agents/skills/ship-landing/SKILL.md) resolves merge authority at landing from captain instructions and the project's current posture (`+yolo` or review before merge).
 The mode is passed explicitly to `bin/fm-brief.sh`, and both values are passed explicitly to `bin/fm-spawn.sh` and `bin/fm-promote.sh`; each command refuses to guess the values it consumes.
 A ship brief records its mode as a fixed machine-readable line and the spawn refuses to launch on a different one, so the worker's instructions and the recorded task delivery cannot diverge.
 `bin/fm-dod-lib.sh` is the one owner of that mode's definition of done, rendered into a generated ship brief, the ship instructions a promoted scout receives, and that scout's own `brief.md` so a later relaunch reads the same contract, so a promoted worker cannot be handed a weaker contract than a briefed one.
 Its [publication gate](../bin/fm-dod-lib.sh) owns named-head reachability and push target integrity across crew state, PR registration and merge.
 It is also the one owner of the no-mistakes `--intent` contract those workers follow.
-`data/projects.md` records each project's standing posture and optional `+yolo` merge flag as the captain's default and as context for that decision, including the conditional `no-mistakes-prod-only` policy; a ship spawn that drops below the registered rigor prints a deviation notice and continues.
+`data/projects.md` records each project's default delivery policy, including conditional `no-mistakes-prod-only`, and optional `+yolo` merge flag.
+A ship spawn that drops below the registered rigor prints a deviation notice and continues.
 Only GitHub and local delivery are supported; unsupported legacy forge bindings refuse dispatch.
 Fleet sync uses `bin/fm-project-mode.sh` to resolve registered delivery posture and retained-history exclusions.
 The registry's optional `branch=<prefix>` annotation overrides a project's ship-branch prefix (default `fm/`) the same way: firstmate resolves it via `bin/fm-project-mode.sh --branch-prefix` at intake and passes it explicitly to `bin/fm-brief.sh --branch-prefix`, which never reads the registry itself; each script's own header owns its side of that contract.
@@ -259,7 +261,7 @@ The helper requires a full canonical URL and rejects malformed URLs or repo over
 A `https://github.com/<owner>/<repo>/pull/<n>` URL requires `gh` and `jq`, is merged only after live reads confirm the pull request is open, not a draft, mergeable, conflict-free, every unwaived check is green at the current head, and every unwaived check the base branch requires has reported at that head, then `gh pr merge` binds that verified head with `--match-head-commit`.
 A required check that never reported is absent from the checks list rather than red; [`bin/fm-pr-merge.sh`](../bin/fm-pr-merge.sh)'s header owns required-context sources, producer identity, partial-read refusals, and attended check waivers.
 A check run is green when its current run is green, because GitHub leaves a cancelled run in the rollup beside the passing re-run it triggered when the base branch advanced; `bin/fm-pr-merge.sh`'s `github_checks_not_green` owns the rule, which uses `startedAt` to clear only an older completed check run that a passing run with the same name provably replaced, while unfinished check runs and non-green status contexts stay red.
-[`bin/fm-pr-merge.sh`](../bin/fm-pr-merge.sh)'s header owns extra-argument restrictions, attended overrides, and the guarded proactive merge path.
+[`bin/fm-pr-merge.sh`](../bin/fm-pr-merge.sh)'s header owns extra-argument restrictions and attended overrides.
 After the GitHub merge command returns, only a confirmed landing records a landed outcome; a queued or unconfirmed request leaves its poll armed.
 On GitHub an outcome that is neither merged nor queued is refused loudly and non-zero, naming the observed state; [`bin/fm-pr-merge.sh`](../bin/fm-pr-merge.sh)'s header owns queue refusals and attended retry guidance.
 When the forge already accepted an attended queue request and the pull request still has not entered the queue, that refusal points at the queue state to re-check instead of echoing back the flags the caller just ran.

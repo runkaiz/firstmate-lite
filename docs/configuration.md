@@ -131,25 +131,6 @@ The shared orchestrator behavior lives in [`AGENTS.md`](../AGENTS.md).
 Edit it like any prompt when the fleet is empty.
 While tasks are in flight, dispatch shared-repo edits to a crewmate.
 
-## Proactive preference (config/proactive)
-
-`/proactive` toggles persisted proactive orchestration; `/proactive on`, `/proactive off`, and `/proactive status` set or inspect it explicitly through the bundled skill.
-It is opt-in and off when absent.
-The command, atomic persistence, home resolution, and malformed-file behavior are owned by `bin/fm-proactive.sh`'s header and `--help`.
-The [conditional proactive policy](../.agents/skills/proactive/policy.md) owns repair, continuation, escalation, and automatic ordinary green-PR and validated local-only landing authority while on.
-Project yolo settings are not rewritten, and turning the mode off removes its additional authority before the next guarded proactive merge.
-
-Startup and re-emitted supervision instructions read the current preference and present its policy when enabled.
-Off instructions supersede earlier mode context.
-Wake drains omit proactive reminders.
-Use `/proactive status` to refresh the current instructions in a resumed conversation.
-Install or reload the bundled skill using the harness's ordinary skill discovery; this is an agent-handled command.
-New no-mistakes briefs generated while on replace the implementation-complete/firstmate-invocation round trip with immediate same-worker validation, checking current mode again before proceeding and preserving explicit validation holds.
-Already-issued briefs retain their task-specific handoff until firstmate steers them; enabling mode does not silently rewrite workers' existing instructions.
-
-The deterministic regression entry points are `tests/fm-supervision-instructions.test.sh`, `tests/fm-task-delivery.test.sh`, and `tests/fm-pr-merge.test.sh`.
-They prove preference and instruction delivery plus guarded forge behavior with fixtures; they do not measure model obedience, turn counts, tokens, or end-to-end latency savings.
-
 ## Backlog backend (.tasks.toml / config/backlog-backend)
 
 The shipped native queue owns `data/backlog.md`, its completed-task archive and its note history.
@@ -1068,7 +1049,7 @@ A long-polling external process is registered as a *source* through its adapter,
 
 ### CI-only worker waits
 
-No-mistakes workers can delegate a CI-only wait to the existing process-event runner regardless of proactive mode or `config/wait-no-turns`; no additional monitoring service or setting is needed.
+No-mistakes workers can delegate a CI-only wait to the existing process-event runner regardless of `config/wait-no-turns`; no additional monitoring service or setting is needed.
 After a confirmed handoff, the worker records the PR link in its paused status, and unchanged pending CI consumes no worker or routine supervision-review turns; a drive response requiring action or a monitoring error returns through firstmate to the original worker.
 After roughly 10 minutes of pending CI holds, a PR with zero registered checks wakes firstmate through the existing watcher with its link while the wait continues; zero checks never count as green.
 Pipeline repairs restart that notification window even when the listener observes only the changed head between polls; notice identity survives listener restarts, and an unreadable forge response is retried rather than treated as zero checks.

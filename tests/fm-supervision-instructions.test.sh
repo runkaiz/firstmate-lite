@@ -135,81 +135,6 @@ test_cross_harness_ordinary_continuation_and_repair_matrix() {
   pass "renderer preserves every harness ordinary-continuation and missing-cycle repair path"
 }
 
-test_proactive_preference_and_instruction_delivery() {
-  local home config command out harness baseline
-  home="$TMP_ROOT/proactive-home"
-  config="$TMP_ROOT/proactive-config"
-  command="$ROOT/bin/fm-proactive.sh"
-  mkdir -p "$home/state" "$config"
-  export FM_HOME="$home" FM_CONFIG_OVERRIDE="$config"
-  assert_equals "$(bash "$command" status)" 'PROACTIVE MODE: off' 'absent preference must be off'
-  [ ! -e "$config/proactive" ] || fail 'status wrote a preference'
-  baseline=$(bash "$RENDER" --harness codex)
-  assert_equals "$(bash "$command")" 'PROACTIVE MODE: on' 'bare command must toggle on'
-  assert_equals "$(cat "$config/proactive")" on 'toggle did not persist'
-  for harness in claude codex omp agy unknown; do
-    out=$(bash "$RENDER" --harness "$harness")
-    assert_contains "$out" 'PROACTIVE MODE: on' "$harness lost persisted mode"
-    assert_contains "$out" 'an unambiguous bounded reversible defect repair is authorized' "$harness lost repair policy"
-    assert_contains "$out" 'already-approved next steps without a fresh permission question' "$harness lost continuation policy"
-    assert_contains "$out" 'independent approved work continues' "$harness lost ambiguity handling"
-    assert_contains "$out" 'Honor explicit stops, holds' "$harness lost explicit stop policy"
-    assert_contains "$out" 'It authorizes no unrelated project' "$harness lost scope limits"
-    assert_contains "$out" 'GPU/resource spending grants' "$harness lost resource boundary"
-  done
-  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
-  assert_equals "$out" '' 'empty wake presentation was not silent'
-  assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'empty drain emitted mode context'
-  bash -c 'source "$1"; fm_wake_append heartbeat proactive-test "heartbeat: proactive-test"' _ \
-    "$ROOT/bin/fm-wake-lib.sh" || fail 'could not queue wake'
-  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
-  assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'first presentation altered structured wake records'
-  assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'first presentation emitted mode context'
-  assert_not_contains "$(cat "$home/drain.err")" 'queued wakes pending' 'first presentation repeated the queue warning'
-  assert_contains "$(cat "$home/drain.err")" 'WAKE_ACK_REQUIRED:' 'first presentation lost acknowledgement instructions'
-  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
-  assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'retry lost the unacknowledged wake'
-  assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'retry repeated unchanged mode context'
-  assert_contains "$(cat "$home/drain.err")" 'WAKE_ACK_REQUIRED:' 'retry lost acknowledgement instructions'
-  assert_equals "$(bash "$command" off)" 'PROACTIVE MODE: off' 'explicit off failed'
-  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
-  assert_equals "$out" "$(cat "$home/state/.wake-queue")" 'off context altered structured wake records'
-  assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'preference change emitted mode context'
-  local sequence generation
-  read -r sequence generation < <(sed -n 's/^WAKE_ACK_REQUIRED:.*--ack-through \([0-9]*\) --recovery-generation \(.*\)$/\1 \2/p' "$home/drain.err")
-  bash "$ROOT/bin/fm-wake-drain.sh" --ack-through "$sequence" --recovery-generation "$generation"
-  bash -c 'source "$1"; fm_wake_append heartbeat proactive-next "heartbeat: proactive-next"' _ \
-    "$ROOT/bin/fm-wake-lib.sh" || fail 'could not queue second wake'
-  out=$(bash "$ROOT/bin/fm-wake-drain.sh" 2> "$home/drain.err")
-  assert_contains "$out" 'heartbeat: proactive-next' 'new generation lost its wake'
-  assert_not_contains "$(cat "$home/drain.err")" 'PROACTIVE MODE:' 'new generation emitted mode context'
-  assert_equals "$(bash "$RENDER" --harness codex)" "$baseline" 'off did not restore baseline instructions'
-  assert_contains "$(bash "$command" instructions)" 'any earlier proactive instruction is inactive' 'off failed to revoke old context'
-  assert_equals "$(bash "$command")" 'PROACTIVE MODE: on' 'toggle after off failed'
-  assert_equals "$(bash "$command")" 'PROACTIVE MODE: off' 'second toggle failed'
-  printf 'ON\n' > "$config/proactive"
-  out=$(bash "$command" instructions 2>&1)
-  assert_contains "$out" 'invalid or unreadable preference' 'malformed preference lacks diagnostic'
-  assert_contains "$out" 'PROACTIVE MODE: off' 'malformed preference enabled mode'
-  if bash "$command" > /dev/null 2>&1; then fail 'toggle silently overwrote malformed preference'; fi
-  assert_equals "$(cat "$config/proactive")" ON 'toggle damaged malformed preference'
-  bash "$command" off >/dev/null || fail 'explicit off could not repair malformed preference'
-  printf 'on\n\n' > "$config/proactive"
-  assert_equals "$(bash "$command" status 2>/dev/null)" 'PROACTIVE MODE: off' 'extra lines enabled mode'
-  printf 'on\000\n' > "$config/proactive"
-  assert_equals "$(bash "$command" status 2>/dev/null)" 'PROACTIVE MODE: off' 'NUL bytes enabled mode'
-  rm "$config/proactive"
-  mkdir "$config/proactive"
-  if bash "$command" on >/dev/null 2>&1; then fail 'directory preference falsely reported a saved choice'; fi
-  rmdir "$config/proactive"
-  unset FM_CONFIG_OVERRIDE
-  bash "$command" on >/dev/null
-  assert_equals "$(cat "$home/config/proactive")" on 'FM_HOME did not select home'
-  unset FM_HOME
-  FM_ROOT_OVERRIDE="$home" bash "$command" off >/dev/null
-  assert_equals "$(cat "$home/config/proactive")" off 'legacy root override did not select home'
-  pass 'proactive preference persists, restores baseline, rejects malformed state, and reaches every supervision renderer'
-}
 
 test_selected_harness_block_only
 test_unknown_fallback
@@ -217,4 +142,19 @@ test_tracked_arm_acknowledgement_choices
 test_conditional_stanzas
 test_repair_lines
 test_cross_harness_ordinary_continuation_and_repair_matrix
-test_proactive_preference_and_instruction_delivery
+
+test_retired_preference_is_ignored() {
+  local home harness baseline out
+  home="$TMP_ROOT/legacy-home"
+  mkdir -p "$home/config"
+  for harness in claude codex omp agy unknown; do
+    baseline=$(FM_HOME="$home" bash "$RENDER" --harness "$harness") || fail "$harness baseline failed"
+    printf 'on\n' > "$home/config/proactive"
+    out=$(FM_HOME="$home" bash "$RENDER" --harness "$harness") || fail "$harness render failed"
+    assert_equals "$baseline" "$out" "$harness restored a retired preference"
+    assert_not_contains "$out" 'PROACTIVE MODE:' "$harness emitted a retired policy"
+    rm "$home/config/proactive"
+  done
+  pass 'supervision ignores a stale preference on every renderer'
+}
+test_retired_preference_is_ignored

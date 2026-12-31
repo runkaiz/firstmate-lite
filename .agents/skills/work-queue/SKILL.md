@@ -16,6 +16,9 @@ Its current help and the shipped storage interface own syntax; [Native work queu
 The old `fm-tasks-axi.sh` spelling is a native alias, never a reason to run or install external tasks-axi.
 
 Resolve the project and inspect matching records before creating work.
+Check with the captain before turning exploration into implementation or deciding unresolved UX, design, or scope choices.
+Continue approved steps through routine handoffs and delegate unambiguous, bounded, reversible in-scope defect repairs without asking again.
+Reuse current startup, wake, and validation evidence unless missing, stale, contradictory, or a guard requires a fresh check.
 Read the selected record with `show <id> --full`, including archived records, rather than loading every note/report.
 Preserve accepted intent, its authorization source/scope, and the next useful step or evidence in its task notes via `--body-file`.
 Keep priority, actual dependencies, hold conditions and artifact links in their existing structured fields.

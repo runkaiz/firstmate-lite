@@ -102,12 +102,13 @@ The old `/bearings` alias, the visual board, and `/ahoy file` mode are retired.
 - **Workers can talk to each other** - the first mate can open a room where live workers on different agents and models discuss a question directly, up to a set number of messages.
   The shared board stays readable after the room closes.
 - **Your delivery style, per project** - pick full review-and-PR, a plain PR, or local-only branches for each project.
+  With `no-mistakes`, the same worker starts validation as soon as the change is committed and ready, unless a hold or task constraint blocks it.
 - **Quiet supervision** - a tiny background watcher waits without spending model tokens, then wakes the first mate when attention is needed.
 - **Survives restarts** - everything is written to disk, so a new session picks up where the last one left off.
 
 ## How it keeps you safe
 
-- **You set merge authority** - see the [project delivery rules](docs/architecture.md#delivery-modes-are-explicit-per-task) and optional [proactive mode](docs/configuration.md#proactive-preference-configproactive).
+- **You set merge authority** - see the [project delivery rules](docs/architecture.md#delivery-modes-are-explicit-per-task).
 - **Isolated copies** - workers implement changes in separate worktrees; the first mate's narrow project-write exceptions are defined in [hard rule 1](AGENTS.md#1-identity-and-prime-directives).
 - **No work gets thrown away** - uncommitted or unmerged work is never deleted without your explicit say-so.
 - **Start with your own home** - do not copy another operator's private records or settings into a fresh checkout; see the [home layout](docs/configuration.md#operational-home-layout-and-state).

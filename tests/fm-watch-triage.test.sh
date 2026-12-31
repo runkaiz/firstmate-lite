@@ -3006,7 +3006,7 @@ SH
 
 # --- process-event delivery -------------------------------------------------
 # A durably captured process-event result publishes an ordinary `check` wake on
-# the durable queue. The watcher must deliver that queued wake proactively -
+# the durable queue. The watcher must deliver that queued wake automatically -
 # print an actionable reason and exit into the same rewake path every other
 # actionable wake uses - rather than leaving it to be found by a manual drain.
 
@@ -3062,7 +3062,7 @@ procevent_watch_bg() {  # <dir> <out>
     FM_POLL=0.2 FM_SIGNAL_GRACE=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=999999 "$WATCH" > "$out" &
 }
 
-test_procevent_captured_result_surfaces_proactively() {
+test_procevent_captured_result_surfaces_automatically() {
   local dir state out drain_out pid beacon_age
   dir=$(make_case procevent-delivery); state="$dir/state"
   out="$dir/watch.out"; drain_out="$dir/drain.out"
@@ -3085,7 +3085,7 @@ test_procevent_captured_result_surfaces_proactively() {
   FM_STATE_OVERRIDE="$state" "$DRAIN" > "$drain_out" 2>/dev/null || fail "drain after the process-event wake failed"
   grep "$(printf '\tcheck\t')" "$drain_out" | grep -F "procevent when delivery-src 1" >/dev/null \
     || fail "the process-event result was not queued for the drain that follows the wake"
-  pass "a captured process-event result wakes a healthy watcher proactively, with no manual drain"
+  pass "a captured process-event result wakes a healthy watcher automatically, with no manual drain"
 }
 
 test_procevent_unacknowledged_result_redrains_until_handled() {
@@ -3096,7 +3096,7 @@ test_procevent_unacknowledged_result_redrains_until_handled() {
 
   procevent_watch_bg "$dir" "$out"
   pid=$!
-  wait_for_exit "$pid" 100 || fail "the first proactive wake never happened: $(cat "$out")"
+  wait_for_exit "$pid" 100 || fail "the first automatic wake never happened: $(cat "$out")"
   FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 || fail "drain after the first process-event wake failed"
 
   # An interrupted handler leaves the captured result durable. The successor
@@ -3301,7 +3301,7 @@ test_procevent_surface_serializes_with_drain() {
   wait "$drain_pid" || fail "the concurrent drain failed after surfacing committed"
   grep -F "procevent:drain-race:1" "$drain_out" >/dev/null \
     || fail "the serialized drain lost the process-event record"
-  pass "queue revalidation, proactive output, and marker commit serialize with drain"
+  pass "queue revalidation, automatic output, and marker commit serialize with drain"
 }
 
 test_procevent_surface_crash_boundaries() {
@@ -3323,7 +3323,7 @@ test_procevent_surface_crash_boundaries() {
   [ -s "$state/.wake-queue" ] || fail "failed output consumed the durable queue record"
   procevent_watch_bg "$dir" "$out"; pid=$!
   wait_for_exit "$pid" 100 || fail "the record was not replayable after output failure"
-  grep -F "procevent:output-fail:1" "$out" >/dev/null || fail "output failure lost proactive replay"
+  grep -F "procevent:output-fail:1" "$out" >/dev/null || fail "output failure lost automatic replay"
 
   dir=$(make_case procevent-before-marker); state="$dir/state"; out="$dir/watch.out"
   append_wake "$state" check "procevent:before-marker:1" "check: procevent fixture before-marker 1"
@@ -3387,7 +3387,7 @@ test_procevent_marker_failure_exits_and_replays() {
   pid=$!
   wait_for_exit "$pid" 100 || fail "marker failure did not leave the durable record replayable"
   grep -F "procevent:marker-failure:1" "$out.replay" >/dev/null \
-    || fail "marker failure lost the later proactive replay"
+    || fail "marker failure lost the later automatic replay"
   FM_STATE_OVERRIDE="$state" "$DRAIN" >/dev/null 2>&1 || fail "marker-failure fixture drain failed"
   pass "marker failure exits through the shared wake owner, releases its lock, and replays later"
 }
@@ -3605,7 +3605,7 @@ test_term_stops_a_watcher_whose_cleanup_marker_lock_is_held
 test_cleanup_marker_lock_bound_is_decimal_with_zero_default
 test_worker_unpause_clears_pause_tracking
 test_triage_log_size_cap_accepts_spaced_wc_counts
-test_procevent_captured_result_surfaces_proactively
+test_procevent_captured_result_surfaces_automatically
 test_procevent_unacknowledged_result_redrains_until_handled
 test_procevent_marker_keys_are_injective
 test_procevent_headlines_classify_queue_keys

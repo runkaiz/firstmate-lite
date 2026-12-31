@@ -47,8 +47,6 @@
 # If the pull request remains open and the base branch has an effective
 # merge_queue rule, a refusal names the queue's configured merge
 # method and exact --attended-override -- --auto --<method> retry flags.
-# Under --proactive, asynchronous merge requests are refused and queue retry
-# flags are not offered because a queued merge could outlive proactive mode.
 # An attended caller that already passed the configured method with --auto is
 # told instead that the accepted request has not entered the queue and its queue
 # state has to be re-checked.
@@ -90,12 +88,7 @@
 # explicit captain instruction and never skips the live green check or a
 # captain hold.
 #
-# --proactive is the opt-in ordinary GitHub merge path: config/proactive must
-# still be on immediately before the synchronous forge call, under the same
-# config lock used by the toggle. Required reviews must be resolved; overrides,
-# waivers and asynchronous requests are refused. Human scope/hold and safety
-# decisions remain the caller's responsibility under the proactive policy.
-# Usage: fm-pr-merge.sh <task-id> <pr-url> [--proactive] [--attended-override] [--allow-red <check-name>] [--allow-missing <check-name>] [-- <extra forge merge args>]
+# Usage: fm-pr-merge.sh <task-id> <pr-url> [--attended-override] [--allow-red <check-name>] [--allow-missing <check-name>] [-- <extra forge merge args>]
 #
 # An unconfirmed request leaves the poll armed and records no landed outcome.
 # bin/fm-merge-outcome-lib.sh owns confirmed-merge acknowledgement,
@@ -137,12 +130,10 @@ PR_REPO=$FM_PR_REPO
 PR_NUMBER=$FM_PR_NUMBER
 shift 2
 ATTENDED_OVERRIDE=false
-PROACTIVE=false
 ALLOW_RED=()
 ALLOW_MISSING=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --proactive) PROACTIVE=true; shift ;;
     --attended-override)
       ATTENDED_OVERRIDE=true
       shift
@@ -175,13 +166,6 @@ while [ "$#" -gt 0 ]; do
     *) break ;;
   esac
 done
-if [ "$PROACTIVE" = true ]; then
-  [ "$PROVIDER" = github ] || { echo 'error: proactive merges currently support GitHub only' >&2; exit 2; }
-  if [ "$ATTENDED_OVERRIDE" = true ] || [ "${#ALLOW_RED[@]}" -gt 0 ] || [ "${#ALLOW_MISSING[@]}" -gt 0 ]; then
-    echo 'error: proactive merges cannot use overrides or check waivers' >&2
-    exit 2
-  fi
-fi
 if [ "${#ALLOW_RED[@]}" -gt 0 ]; then
   case "$PROVIDER" in
   esac
@@ -242,10 +226,11 @@ caller_requested_auto_merge() {
   return "$requested"
 }
 
-reject_repo_overrides() {
+validate_extra_merge_args() {
   local arg
   for arg in "$@"; do
     case "$arg" in
+      --proactive|--proactive=*) echo "error: unknown merge option: $arg" >&2; exit 2 ;;
       --repo|--repo=*)
         echo "error: extra merge arguments must not override the repository" >&2
         return 1
@@ -293,7 +278,7 @@ reject_protected_forge_args() {
   done
 }
 
-reject_repo_overrides "$@" || exit 1
+validate_extra_merge_args "$@" || exit 1
 reject_head_overrides "$@" || exit 1
 reject_protected_forge_args "$@" || exit 1
 
@@ -322,9 +307,7 @@ MERGE_EXPECTED_SPAWN_GEN=$FM_BACKLOG_META_SPAWN_GEN
 
 MERGE_CONTROL_LOCK=
 MERGE_META_LOCK=
-PROACTIVE_LOCK=
 merge_control_cleanup() {
-  [ -z "$PROACTIVE_LOCK" ] || fm_lock_release "$PROACTIVE_LOCK" || true
   [ -z "$MERGE_META_LOCK" ] || fm_lock_release "$MERGE_META_LOCK" || true
   [ -z "$MERGE_CONTROL_LOCK" ] || fm_lock_release "$MERGE_CONTROL_LOCK" || true
 }
@@ -541,7 +524,7 @@ github_verify_mergeable() {
   local total=0 named=0 refusals='' mergeable_refusal=''
   local state='' draft='' mergeable='' merge_state='' live_head='' base=''
 
-  if ! json=$(gh pr view "$URL" --json state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,statusCheckRollup,reviewDecision 2>/dev/null) \
+  if ! json=$(gh pr view "$URL" --json state,isDraft,mergeable,mergeStateStatus,headRefOid,baseRefName,statusCheckRollup 2>/dev/null) \
     || [ -z "$json" ]; then
     echo "error: could not read the GitHub pull request state before merging" >&2
     return 1
@@ -585,11 +568,6 @@ FIELDS
   fi
   if ! red=$(github_checks_not_green "$json"); then
     echo "error: could not read the GitHub pull request state before merging" >&2
-    return 1
-  fi
-  if [ "$PROACTIVE" = true ] && ! printf '%s' "$json" | jq -e '
-      has("reviewDecision") and (.reviewDecision == "APPROVED" or .reviewDecision == "")' >/dev/null; then
-    echo 'error: proactive merge refused: required reviews unresolved or unreadable' >&2
     return 1
   fi
 
@@ -898,22 +876,6 @@ persist_accepted_merge_authority() {
   return 1
 }
 
-# Under --proactive, a merge proceeds only when the base branch's rules prove
-# no merge queue, because a queued merge can land after proactive mode is
-# switched off. A repository whose plan does not expose branch rules at all
-# (GitHub's "Upgrade to GitHub Pro or make this repository public" 403) proves
-# that on its own, since such a repository cannot have a merge_queue rule
-# either; see github_read_queue_method, which resolves that specific 403 to
-# status=none. Every other failure to read the queue state stays unreadable and
-# refuses the merge.
-refuse_github_queue_while_proactive() {
-  [ "$PROACTIVE" = true ] || return 0
-  github_read_queue_method
-  [ "$FM_PR_GITHUB_QUEUE_STATUS" = none ] && return 0
-  echo "error: GitHub merge refused while proactive because the base branch's merge-queue state does not prove an immediate merge; nothing was handed to the forge" >&2
-  return 2
-}
-
 require_recorded_pr_identity() {
   local existing
   existing=$(grep '^pr=' "$META" | tail -1 | cut -d= -f2- || true)
@@ -1090,19 +1052,6 @@ case "$PROVIDER" in
         exit 1
       fi
     fi
-    if [ "$PROACTIVE" = true ]; then
-      if [ "$("$SCRIPT_DIR/fm-proactive.sh" status)" != 'PROACTIVE MODE: on' ]; then
-        echo 'error: proactive merge refused: mode is off at action time' >&2
-        exit 1
-      fi
-      PROACTIVE_LOCK="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}/.proactive.lock"
-      fm_lock_acquire_wait "$PROACTIVE_LOCK"
-      if [ "$("$SCRIPT_DIR/fm-proactive.sh" status)" != 'PROACTIVE MODE: on' ]; then
-        echo 'error: proactive merge refused: mode is off at action time' >&2
-        exit 1
-      fi
-    fi
-    refuse_github_queue_while_proactive || exit 2
     merge_status=0
     merge_output=$(gh pr merge "$PR_NUMBER" --repo "$PR_OWNER/$PR_REPO" \
       --match-head-commit "$FM_PR_MERGE_HEAD" \

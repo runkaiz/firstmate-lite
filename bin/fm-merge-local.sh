@@ -20,15 +20,7 @@
 # A task whose cleanup kept its branch (bin/fm-teardown.sh --retain-branch) has
 # no task record; its state/<id>.retained record stands in under the same
 # guards, and a successful landing removes it.
-# --proactive uses the active proactive policy's standing approval within the
-# ship-landing authority order. Explicit
-# task restrictions and validation/scope judgments remain the supervisor's
-# responsibility; a done declaration alone is not test evidence. This path
-# requires a reconciled done declaration and a clean worker at the ship head.
-# It rechecks config/proactive under the toggle's lock and
-# holds that lock through the synchronous fast-forward; off/malformed refuses.
-# Without --proactive, existing explicit/standing/registry authority is unchanged.
-# Usage: fm-merge-local.sh <task-id> [--proactive]
+# Usage: fm-merge-local.sh <task-id>
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -44,10 +36,9 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ] || ! fm_pr_task_id_valid "$1"; then
   exit 2
 fi
 ID=$1
-PROACTIVE=false
 if [ "$#" -eq 2 ]; then
-  [ "$2" = --proactive ] || { echo "error: invalid local merge option: $2" >&2; exit 2; }
-  PROACTIVE=true
+  echo "error: unknown local merge option: $2" >&2
+  exit 2
 fi
 fm_backlog_directory_present "$STATE" "state directory" || {
   echo "error: local merge refused: $FM_BACKLOG_TRANSITION_ERROR" >&2
@@ -57,8 +48,6 @@ META="$STATE/$ID.meta"
 
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
-# shellcheck source=bin/fm-classify-lib.sh
-. "$SCRIPT_DIR/fm-classify-lib.sh"
 "$FM_ROOT/bin/fm-guard.sh" || true
 
 RETAINED="$STATE/$ID.retained"
@@ -71,9 +60,7 @@ fi
 MERGE_EXPECTED_SPAWN_GEN=$FM_BACKLOG_META_SPAWN_GEN
 
 MERGE_CONTROL_LOCK=
-PROACTIVE_LOCK=
 merge_control_cleanup() {
-  [ -z "$PROACTIVE_LOCK" ] || fm_lock_release "$PROACTIVE_LOCK" || true
   [ -z "$MERGE_CONTROL_LOCK" ] || fm_lock_release "$MERGE_CONTROL_LOCK" || true
 }
 trap merge_control_cleanup EXIT
@@ -136,20 +123,6 @@ fi
 
 before=$(git -C "$PROJ" rev-parse --short "$DEFAULT")
 MERGE_HEAD=$(git -C "$PROJ" rev-parse --verify "refs/heads/$BRANCH")
-if [ "$PROACTIVE" = true ]; then
-  READY_LINE=$(status_current_line "$STATE/$ID.status" ship)
-  [ "$(status_line_verb "$READY_LINE")" = 'done' ] || {
-    echo "error: proactive local merge requires a reconciled done declaration; validation failures and decision waits must be resolved" >&2
-    exit 1
-  }
-  WORKTREE=$(awk '/^worktree=/{n++; value=substr($0,10)} END{if(n==1) print value}' "$META")
-  SHIP_HEAD=$MERGE_HEAD
-  WORKER_HEAD=$(git -C "$WORKTREE" rev-parse --verify HEAD 2>/dev/null || true)
-  [ "$WORKER_HEAD" = "$SHIP_HEAD" ] && [ -z "$(git -C "$WORKTREE" status --porcelain 2>/dev/null)" ] || {
-    echo "error: proactive local merge requires a clean worker copy at the exact ship head" >&2
-    exit 1
-  }
-fi
 hold_status=0
 FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" \
   "$SCRIPT_DIR/fm-captain-hold.sh" open "$ID" --distinguish-absent || hold_status=$?
@@ -164,23 +137,7 @@ case "$hold_status" in
     exit 1
     ;;
 esac
-if [ "$PROACTIVE" = true ]; then
-  if [ "$("$SCRIPT_DIR/fm-proactive.sh" status)" != 'PROACTIVE MODE: on' ]; then
-    echo 'error: proactive local merge refused: mode is off at action time' >&2
-    exit 1
-  fi
-  PROACTIVE_LOCK="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}/.proactive.lock"
-  fm_lock_acquire_wait "$PROACTIVE_LOCK"
-  if [ "$("$SCRIPT_DIR/fm-proactive.sh" status)" != 'PROACTIVE MODE: on' ]; then
-    echo 'error: proactive local merge refused: mode is off at action time' >&2
-    exit 1
-  fi
-fi
-merge_status=0
-git -C "$PROJ" merge --ff-only "$MERGE_HEAD" >/dev/null || merge_status=$?
-[ -z "$PROACTIVE_LOCK" ] || fm_lock_release "$PROACTIVE_LOCK" || true
-PROACTIVE_LOCK=
-[ "$merge_status" -eq 0 ] || exit "$merge_status"
+git -C "$PROJ" merge --ff-only "$MERGE_HEAD" >/dev/null
 # The synchronous caller observed this ready outcome by landing it. Record its
 # presentation before a later inactive scan can ask for the same report again.
 FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" "$SCRIPT_DIR/fm-inactive-reconcile.sh" \

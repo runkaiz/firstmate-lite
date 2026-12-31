@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Render the primary-harness supervision operating block for session start and
 # the short repair line used by guards and turn-end hooks.
-# The current home-scoped proactive policy is rendered through fm-proactive.sh;
-# repair-line output remains unchanged.
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -160,7 +158,6 @@ else
   printf '%s\n' '- Lock: held by this session; this session owns normal supervision.'
 fi
 ordinary_wake_line
-"$SCRIPT_DIR/fm-proactive.sh" instructions
 if [ "$READ_ONLY" -eq 0 ]; then
   printf '%s\n' '- Load work-queue for native queue capture/pickup, startup reconciliation, and reconsideration on heartbeat or completion/teardown.'
 fi

@@ -8,8 +8,7 @@ metadata:
 
 # Validation supervision
 
-For a no-mistakes ship, follow the generated handoff owned by `bin/fm-dod-lib.sh`; when it calls for firstmate invocation after the implementation commit, use the same worker and the harness invocation owned by `harness-adapters`.
-A worker's first `done:` on a no-mistakes ship outside proactive mode is that designed handoff, not a skipped pipeline; never report it as one.
+On a no-mistakes ship the same worker starts validation immediately after committing, subject to the stops in `bin/fm-dod-lib.sh`.
 The task worker that starts a no-mistakes run owns pipeline decisions through the next gate or outcome; `bin/fm-procevent-ci.sh` owns the supported CI-only drive-wait delegation and its exact commands.
 Firstmate never invokes `no-mistakes axi respond` for a crew-owned run.
 `bin/fm-dod-lib.sh` owns the worker-side `--intent` contract.
@@ -19,7 +18,7 @@ Only a current, explicit captain instruction that completely invalidates the wor
 That worker follows the [supersession sequence](references/supersession.md) before changing any code.
 Apart from that sequence's single supported abort, do not hand-edit, commit, restart, or start a second validation run while the obsolete run still owns the branch.
 
-An ask-user finding returns as `needs-decision`; firstmate loads `ask-user-authority` and either decides or escalates per that skill.
+An ask-user finding returns as `needs-decision`; firstmate applies `ask-user-authority` to resolve unambiguous in-scope findings and escalate genuine decisions.
 Send the same worker one exact decision naming the decision key, step, action, affected finding IDs, instructions where needed, and exact response command, passing `--resolve-key` so the worker's open decision record closes at answer time.
 Require the matching `resolved` event, forbid `--yes`, and require the worker to process every synchronous return until completion or a genuinely new escalation.
 Resume fleet supervision immediately after the decision lands.
