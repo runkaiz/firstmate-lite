@@ -1,0 +1,17 @@
+ Error: No model selected.
+
+ Use /login, set an API key environment variable, or create
+ {run-worktree}/fm-lab.Gu9oAv/omp/.omp/agent/agent.db
+
+ Then use /model to select a model.
+
+╭── 📄 #1 ───╮
+│FIRSTMATE_OP│
+│You are a cr│
+│This section│
+│Do the assig│
+╰ +41 lines ─╯
+
+❯ 📄 #1
+ π · ⬢ no-model · 🌳 demo/worktree · ⑂ detached · ◫ 12K/? ⟲
+TimeoutError: HC_READY

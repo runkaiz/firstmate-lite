@@ -1,0 +1,52 @@
+Claude
+verified foreground, styled empty composer
+draft preserved
+brief processed
+context unknown
+doorbell answered
+Escape delivered
+exit and removal confirmed
+Core socket removed
+
+Codex
+verified foreground, styled empty composer
+draft preserved
+brief processed
+dollar submission confirmed
+context unknown
+doorbell answered
+Escape delivered
+exit and removal confirmed
+Core socket removed
+
+Pi with project extension
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+brief processed, context 1% busy idle pi-ext
+viewed worker answered and moved its steer HC_OK_423ba248
+running turn reads busy pi-ext worker sleep PID 6146
+interrupt ended the running turn
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+fresh reply HC_RELAUNCH_6f94c6b8
+Core spawn, steer, interrupt, fresh relaunch, exit and teardown verified
+Core socket removed
+
+AGY malformed settings
+error: Unexpected token 'b', "broken" is not valid JSON
+error: refusing to pre-register agy trust: could not record trust for '{run-worktree}/fm-lab.gj0fYS/guard/tmptsd87svj/copies/hclab/worktree' in '{run-worktree}/fm-lab.gj0fYS/guard/.gemini/antigravity-cli/settings.json'
+error: could not pre-register agy workspace trust for {run-worktree}/fm-lab.gj0fYS/guard/tmptsd87svj/copies/hclab/worktree; refusing Core launch
+malformed settings preserved, zero Core terminals
+Core socket removed
+
+
+AGY 1.6.6 • separate Core and caller homes
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+selecting terminal theme
+brief processed, context unknown busy unknown agy-regex
+viewed worker answered and moved its steer HC_OK_142eb0f1
+running turn reads busy herdr-core-native worker sleep PID 8863
+interrupt ended the running turn
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=unverified effective_model=unverified effective_effort=unverified effective_service=unverified
+fresh reply HC_RELAUNCH_3ebaa6be
+teardown: finished worker stopped through task control: already-stopped hclab harness=agy backend=herdr-core endpoint=hc:fm-lab-hcverify-228459-14797:t2 worktree={run-worktree}/fm-lab.wNvuc6/agy5/tmponsy7e2q/copies/hclab/worktree
+Core spawn, steer, interrupt, fresh relaunch, exit and teardown verified
+Core socket removed
