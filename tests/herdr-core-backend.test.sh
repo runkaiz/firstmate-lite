@@ -207,6 +207,7 @@ fi
 [ -n "${TEST_CORE_ARGV:-}" ] || exit 0
 printf '%s\0' "$0" "$@" >> "$TEST_CORE_ARGV"
 printf '%s' "${PI_CODING_AGENT_DIR:-}" > "$TEST_CORE_ARGV.root"
+printf '%s' "$HOME" > "$TEST_CORE_ARGV.home"
 EOF
   chmod +x "$fake/$harness"
 done
@@ -271,8 +272,9 @@ case "${2:-}" in
           rm "$FM_HOME/poll-before-brief"
           if [ -n "${TEST_CORE_AGENT:-}" ]; then
             worktree=$(sed -n 's/^worktree=//p' "$FM_HOME/state/example.meta")
-            (cd "$worktree" && TEST_CORE_ARGV="$FM_HOME/argv" bash --noprofile --norc \
-              "$FM_HOME/state/.hc-launch-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") || exit 1
+            token=$(sed -n 's/^hc_token=//p' "$FM_HOME/state/example.meta")
+            (cd "$worktree" && HOME="$FM_HOME/server-home" TEST_CORE_ARGV="$FM_HOME/argv" \
+              bash --noprofile --norc "$FM_HOME/state/.hc-launch-$token") || exit 1
           fi
           FM_TASK_INBOX_GRACE_SECS=0 TEST_CORE_STATE=alive bash -c '
             . "$ROOT/bin/fm-watch.sh"
@@ -435,9 +437,19 @@ core_screen() {
     agy) printf 'transcript\n%s\n\033[38;2;138;180;248m> \033[0m\033[38;2;154;160;166mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\033[0m\n%s ctx 0%% \xe2\x94\x80\xe2\x94\x80\n? for shortcuts\n' "$rule$rule" "$(printf '\xe2\x94\x80%.0s' $(seq 38))" ;;
   esac
 }
+check_agy_home() {
+  local observed
+  observed=$(cat "$home/argv.home")
+  [ "$observed" = "$1" ] &&
+    jq -e --arg wt "$dir/agy-copies/example/worktree" '.trustedWorkspaces | index($wt) != null' \
+      "$observed/.gemini/antigravity-cli/settings.json" >/dev/null ||
+    fail "Core agy launched with HOME=$observed instead of the registered home $1"
+}
 for harness in pi omp agy; do
   home="$dir/$harness"
   cp -R "$dir/template" "$home"
+  mkdir "$home/server-home"
+  expected_removals=hc:lab:t1
   printf '%s\n' "$dir/$harness-copies" > "$home/config/git-worktree-root"
   screen=$(core_screen "$harness")
   core() {
@@ -475,7 +487,9 @@ PY
       args=(--provider work --model work/example -e "$home/state/example.pi-ext.ts") ;;
     omp) args=(--config "$ROOT/.omp/fm-worker-overlay.yml" --auto-approve
                --cwd "$dir/omp-copies/example/worktree" -e "$home/state/example.omp-ext.ts") ;;
-    agy) args=(--dangerously-skip-permissions) ;;
+    agy)
+      check_agy_home "$HOME"
+      args=(--dangerously-skip-permissions) ;;
   esac
   printf '%s\0' "$fake/$harness" "${args[@]}" | cmp - "$home/argv" || fail "Core $harness interactive launch argv"
   brief=$(cat "$home/data/example/launch-brief.md")
@@ -492,12 +506,21 @@ PY
     if HOME="$bad_home" TEST_CORE_STATE=dead core fm-spawn.sh --relaunch; then fail 'Core relaunched untrusted agy'; fi
     grep -q 'could not pre-register agy workspace trust' "$dir/output" &&
       [ ! -e "$home/removals" ] || fail "Core retired agy before trust: $(cat "$dir/output")"
+    next_home="$dir/replacement's home"
+    mkdir "$next_home"
+    ln -s "$next_home" "$dir/agy-home"
+    echo TEST_CORE_ARGV > "$home/config/launch-env-allowlist"
+    rm "$home/argv" "$home/argv.home"
+    HOME="$dir/agy-home" TEST_CORE_STATE=dead core fm-spawn.sh --relaunch || fail "Core agy relaunch: $(cat "$dir/output")"
+    check_agy_home "$next_home"
+    FM_CONTROL_EXIT_WAIT=1 FM_CONTROL_POLL=.05 core fm-control.sh exit || fail "Core agy replacement exit: $(cat "$dir/output")"
+    expected_removals=$'hc:lab:t1\nhc:lab:t2'
   fi
   echo 'Complete.' > "$home/data/example/report.md"
   echo 'done: fixture' > "$home/state/example.status"
   FM_HOME="$home" PATH="$fake:$PATH" bash "$ROOT/bin/fm-captain-hold.sh" complete example --none >/dev/null
   TEST_CORE_STATE=dead core fm-teardown.sh || fail "Core $harness teardown: $(cat "$dir/output")"
-  [ "$(cat "$home/removals")" = hc:lab:t1 ] && [ ! -e "$home/state/example.meta" ] &&
+  [ "$(cat "$home/removals")" = "$expected_removals" ] && [ ! -e "$home/state/example.meta" ] &&
     [ ! -e "$home/state/.hc-temp-example" ] || fail "Core $harness teardown left its binding"
   pass "Core launches, steers, exits and tears down $harness"
 done

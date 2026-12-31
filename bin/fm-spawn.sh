@@ -2894,7 +2894,11 @@ claude*)
   fi
   ;;
 agy)
-  if "$FM_ROOT/bin/fm-agy-trust.sh" "$WT" "$PROJ_ABS" >/dev/null; then
+  agy_home=${HOME:-}
+  if [ "$BACKEND" = herdr-core ] && [ -n "$agy_home" ]; then
+    agy_home=$(CDPATH='' cd -P -- "$agy_home" && pwd -P) || exit 1
+  fi
+  if HOME="$agy_home" "$FM_ROOT/bin/fm-agy-trust.sh" "$WT" "$PROJ_ABS" >/dev/null; then
     AGY_TRUST_PREREGISTERED=1
   elif [ "$BACKEND" = herdr-core ]; then
     echo "error: could not pre-register agy workspace trust for $WT; refusing Core launch" >&2
@@ -3584,6 +3588,8 @@ if [ -n "$WORKER_ACCOUNT" ]; then
   esac
 elif [ "$HARNESS" = claude ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
   LAUNCH="CLAUDE_CONFIG_DIR=$(shell_quote "$CLAUDE_CONFIG_DIR") $LAUNCH"
+elif [ "$BACKEND" = herdr-core ] && [ "$HARNESS" = agy ]; then
+  LAUNCH="HOME=$(shell_quote "$agy_home") $LAUNCH"
 fi
 
 # Implement the launch-delivery contract in this script's header. The full

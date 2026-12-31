@@ -19,6 +19,7 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
    Only the canonical launch templates for the verified tools are enabled.
    Firstmate adds `--no-daemon` to the Codex launch.
    AGY requires successful workspace trust registration before launch or relaunch.
+   Firstmate passes the spawning process's resolved `HOME` to AGY so it reads the registered settings store even when Core started under a different home.
    Firstmate starts AGY without `--prompt-interactive`, because every tool receives its instructions through the composer after the ownership check.
    On Pi startup, Firstmate accepts the project trust dialog once if it shows the bound worktree and selects `Trust`.
    If the dialog cannot be confirmed or cleared, the launch fails with the binding retained and the brief withheld.

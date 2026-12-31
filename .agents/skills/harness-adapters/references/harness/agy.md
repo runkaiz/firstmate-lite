@@ -28,7 +28,7 @@ Automated cleanup refuses while a same-width copy of the composer box is visible
 
 Every task worktree is a path agy has never seen, so an unregistered launch stops on `Do you trust the contents of this project?` with the safe choice `Yes, I trust this folder` preselected, and an unanswered dialog sends the turn into agy's scratch directory instead of the worktree.
 There is no launch flag that suppresses the dialog, but agy honours a `trustedWorkspaces` entry in the captain's own `~/.gemini/antigravity-cli/settings.json` written ahead of launch (verified live), so `../../../../../bin/fm-spawn.sh` pre-registers the worktree through `../../../../../bin/fm-agy-trust.sh` before launch, the claude shape: the helper refuses anything but a linked worktree of the spawning project, records both the logical pane path and its resolved form because agy compares the logical cwd, and preserves every other key in the store.
-Herdr Core refuses launch and relaunch if registration fails.
+Herdr Core uses the same resolved `HOME` for registration and the AGY process, and refuses launch or relaunch if registration fails.
 It checks the foreground worker and empty composer before sending the brief once, then requires a started receipt with an empty composer, a turn advance or a transition to working.
 If a dialog prevents delivery, inspect the retained binding before retrying.
 
