@@ -1204,18 +1204,11 @@ $dir_pids"
 # browser still in the copy is then refused by that proof.
 BROWSER_CLOSE_TIMEOUT=30
 close_copy_browser_session() {  # <copy>
-  local copy=$1 session
+  local copy=$1
   [ -d "$copy" ] || return 0
   command -v agent-browser >/dev/null 2>&1 || return 0
-  local -x AGENT_BROWSER_SOCKET_DIR="$HOME/.agent-browser" AGENT_BROWSER_NAMESPACE=firstmate
-  session=$(fm_nm_bounded "$copy" "$BROWSER_CLOSE_TIMEOUT" \
-    agent-browser --json false session id --scope worktree --prefix task 2>/dev/null) || session=
-  case "$session" in
-    task-?*) ;;
-    *) echo "warning: could not derive the agent-browser session of $copy; closing none" >&2; return 0 ;;
-  esac
-  fm_nm_bounded "$copy" "$BROWSER_CLOSE_TIMEOUT" agent-browser --session "$session" close >/dev/null 2>&1 \
-    || echo "warning: could not close agent-browser session $session of $copy" >&2
+  fm_nm_bounded "$copy" "$BROWSER_CLOSE_TIMEOUT" "$SCRIPT_DIR/fm-browser.sh" close >/dev/null 2>&1 \
+    || echo "warning: could not close agent-browser session of $copy" >&2
 }
 
 validate_removal_target() {

@@ -612,12 +612,14 @@ The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and rec
 
 ## Browser work
 
-Workers and the first mate browse with the [`agent-browser`](https://agent-browser.dev/) CLI, a [required tool](#toolchain) that every supported runtime reaches through its shell, so no launch attaches a browser server.
-Its bundled `agent-browser skills get core` owns command usage.
+Workers and the first mate use [`bin/fm-browser.sh`](../bin/fm-browser.sh) to run the [required](#toolchain) [`agent-browser` CLI](https://agent-browser.dev/) from their own worktree.
+Run `bin/fm-browser.sh skills get core` for command usage and `bin/fm-browser.sh close` when finished.
 
-Every generated worker launch uses `agent-browser --json false session id --scope worktree --prefix task` to derive a plain session name from the task copy's path, so concurrent workers never share a browser or the default session.
-The worker's browser command and cleanup both use the `firstmate` namespace under `$HOME/.agent-browser` even when the worker launch environment is filtered.
-Cleanup derives the same name and closes only that session before removing the copy; the header and `close_copy_browser_session` in [`bin/fm-teardown.sh`](../bin/fm-teardown.sh) own that contract.
+The wrapper derives a plain session name from the worktree path and uses the `firstmate` namespace under `$HOME/.agent-browser`.
+It passes only `HOME`, `PATH` and the socket and namespace settings to the CLI and selects an [empty configuration](../bin/fm-browser.json) for both lookup and execution.
+This starts a local browser without inheriting a connection to an existing browser, a shared profile or saved authentication.
+Use the wrapper without connection, session or state overrides.
+[`bin/fm-teardown.sh`](../bin/fm-teardown.sh) uses the same wrapper to close only the copy's session before checking for remaining processes.
 [Runtime verification](verification/runtime-backends.md#agent-browser-sessions) records the current evidence.
 
 ## House decisions (config/house-decisions)

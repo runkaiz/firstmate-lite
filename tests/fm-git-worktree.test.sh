@@ -968,15 +968,19 @@ exit 0
 SH
 chmod +x "$fakebin/no-mistakes"
 write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
-browser_dir="$TMP_ROOT/browser"
+browser_dir="$fakebin/browser"
 mkdir "$browser_dir"
-export FM_FAKE_BROWSER_DIR="$browser_dir"
+printf '%s\n' '{"autoConnect":true,"sessionName":"shared"}' > "$browser_dir/host.json"
 cat > "$fakebin/agent-browser" <<'SH'
 #!/usr/bin/env bash
+browser_dir="${0%/*}/browser"
+[ "$1" = --config ] && jq -e '. == {}' "$2" >/dev/null || exit 1
+shift 2
+if env | grep -Eq '^AGENT_BROWSER_(CDP|CONFIG|AUTO_CONNECT|PROFILE|RESTORE|SESSION_NAME|STATE)='; then exit 1; fi
 json=true
 if [ "${1:-}" = --json ]; then json=$2; shift 2; fi
 if [ "$*" = 'session id --scope worktree --prefix task' ]; then
-  echo "session id" >> "$FM_FAKE_BROWSER_DIR/log"
+  echo "session id" >> "$browser_dir/log"
   session="task-$(git rev-parse --show-toplevel | cksum | cut -d' ' -f1)"
   if [ "$json" != false ]; then
     printf '{"success":true,"data":{"session":"%s"}}\n' "$session"
@@ -987,19 +991,20 @@ if [ "$*" = 'session id --scope worktree --prefix task' ]; then
 fi
 session=default
 [ "${1:-}" != --session ] || { session=$2; shift 2; }
-[ "$*" = close ] || { echo "unexpected agent-browser call: $*" >> "$FM_FAKE_BROWSER_DIR/log"; exit 2; }
+[ "$*" = close ] || { echo "unexpected agent-browser call: $*" >> "$browser_dir/log"; exit 2; }
 [ "${AGENT_BROWSER_SOCKET_DIR:-}" = "$HOME/.agent-browser" ] && [ "${AGENT_BROWSER_NAMESPACE:-}" = firstmate ] \
   || { echo 'No session running'; exit 0; }
-echo "close $session" >> "$FM_FAKE_BROWSER_DIR/log"
-[ ! -e "$FM_FAKE_BROWSER_DIR/fail" ] || exit 1
-[ -e "$FM_FAKE_BROWSER_DIR/$session" ] || { echo 'No session running'; exit 0; }
-pid=$(cat "$FM_FAKE_BROWSER_DIR/$session")
+echo "close $session" >> "$browser_dir/log"
+[ ! -e "$browser_dir/fail" ] || exit 1
+[ -e "$browser_dir/$session" ] || { echo 'No session running'; exit 0; }
+pid=$(cat "$browser_dir/$session")
 kill "$pid" || exit 1
-rm "$FM_FAKE_BROWSER_DIR/$session"
+rm "$browser_dir/$session"
 SH
 chmod +x "$fakebin/agent-browser"
 browser_session_id() {
-  (cd "$1" && "$fakebin/agent-browser" --json false session id --scope worktree --prefix task)
+  (cd "$1" && env -i PATH="$PATH" "$fakebin/agent-browser" --config "$ROOT/bin/fm-browser.json" \
+    --json false session id --scope worktree --prefix task)
 }
 assert_browser_close_attempt() {
   assert_equals "session id
@@ -1009,6 +1014,8 @@ run_preserve_teardown() {
   : > "$browser_dir/log"
   env PATH="$fakebin:$PATH" HOME="$HOME_DIR" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
     XDG_RUNTIME_DIR="$CASE/runtime" AGENT_BROWSER_SOCKET_DIR="$CASE/other" AGENT_BROWSER_NAMESPACE=other AGENT_BROWSER_JSON=1 \
+    AGENT_BROWSER_CONFIG="$browser_dir/host.json" AGENT_BROWSER_CDP=9222 AGENT_BROWSER_AUTO_CONNECT=1 \
+    AGENT_BROWSER_PROFILE=shared AGENT_BROWSER_RESTORE=login AGENT_BROWSER_SESSION_NAME=shared AGENT_BROWSER_STATE=shared.json \
     FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
     FM_CONFIG_OVERRIDE="$HOME_DIR/config" FM_TEARDOWN_GUARD_DONE=1 \
     bash "$ROOT/bin/fm-teardown.sh" "$id" "$@"
@@ -1347,7 +1354,7 @@ start_weave_process "$WT" "$copy_session"
 copy_pid=$weave_pid
 touch "$browser_dir/fail"
 if out=$(run_preserve_teardown "${all_weave_names[@]}" 2>&1); then fail "a browser that would not close was ignored: $out"; fi
-assert_contains "$out" "could not close agent-browser session $copy_session" 'a failed close was not reported'
+assert_contains "$out" "could not close agent-browser session of $WT" 'a failed close was not reported'
 assert_contains "$out" 'native copy still has processes; nothing preserved' 'a live browser did not refuse removal'
 assert_browser_close_attempt "$copy_session"
 weave_intact || fail 'failed browser close moved content'
