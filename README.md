@@ -102,6 +102,7 @@ The old `/bearings` alias, the visual board, and `/ahoy file` mode are retired.
 - **Workers can talk to each other** - the first mate can open a room where live workers on different agents and models discuss a question directly, up to a set number of messages.
   The shared board stays readable after the room closes.
 - **Your delivery style, per project** - pick full review-and-PR, a plain PR, or local-only branches for each project.
+  With `no-mistakes`, the same worker starts validation as soon as the change is committed and ready, unless a hold or task constraint blocks it.
 - **Quiet supervision** - a tiny background watcher waits without spending model tokens, then wakes the first mate when attention is needed.
 - **Survives restarts** - everything is written to disk, so a new session picks up where the last one left off.
 

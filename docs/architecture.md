@@ -239,13 +239,15 @@ That keeps spawn launch compatible across claude, codex, pi, omp, and agy while 
 ## Delivery modes are explicit per task
 
 `no-mistakes` tasks run the full validation pipeline, `direct-PR` tasks open PRs without that pipeline, and `local-only` tasks stay local until firstmate performs an approved fast-forward merge.
-Each task's mode and `yolo` merge posture are firstmate's decision at intake.
+At intake, Firstmate records the task's delivery mode and a snapshot of its `yolo` merge posture.
+[Ship landing](../.agents/skills/ship-landing/SKILL.md) resolves merge authority at landing from captain instructions and the project's current posture (`+yolo` or review before merge).
 The mode is passed explicitly to `bin/fm-brief.sh`, and both values are passed explicitly to `bin/fm-spawn.sh` and `bin/fm-promote.sh`; each command refuses to guess the values it consumes.
 A ship brief records its mode as a fixed machine-readable line and the spawn refuses to launch on a different one, so the worker's instructions and the recorded task delivery cannot diverge.
 `bin/fm-dod-lib.sh` is the one owner of that mode's definition of done, rendered into a generated ship brief, the ship instructions a promoted scout receives, and that scout's own `brief.md` so a later relaunch reads the same contract, so a promoted worker cannot be handed a weaker contract than a briefed one.
 Its [publication gate](../bin/fm-dod-lib.sh) owns named-head reachability and push target integrity across crew state, PR registration and merge.
 It is also the one owner of the no-mistakes `--intent` contract those workers follow.
-`data/projects.md` records each project's standing posture and optional `+yolo` merge flag as the captain's default and as context for that decision, including the conditional `no-mistakes-prod-only` policy; a ship spawn that drops below the registered rigor prints a deviation notice and continues.
+`data/projects.md` records each project's default delivery policy, including conditional `no-mistakes-prod-only`, and optional `+yolo` merge flag.
+A ship spawn that drops below the registered rigor prints a deviation notice and continues.
 Only GitHub and local delivery are supported; unsupported legacy forge bindings refuse dispatch.
 Fleet sync uses `bin/fm-project-mode.sh` to resolve registered delivery posture and retained-history exclusions.
 The registry's optional `branch=<prefix>` annotation overrides a project's ship-branch prefix (default `fm/`) the same way: firstmate resolves it via `bin/fm-project-mode.sh --branch-prefix` at intake and passes it explicitly to `bin/fm-brief.sh --branch-prefix`, which never reads the registry itself; each script's own header owns its side of that contract.
