@@ -170,8 +170,9 @@ It keys the once-per-episode dedup on that condition rather than the beacon mtim
 
 ### Guard grace and the poll cadence
 
-`bin/fm-watch.sh` touches `state/.last-watcher-beat` once per cycle, immediately before its terminal wait (`event_wait_or_sleep`) as well as at the top of the next cycle.
-A healthy watcher's beacon can therefore legitimately age up to `FM_POLL` seconds between touches.
+`bin/fm-watch.sh` first touches `state/.last-watcher-beat` after publishing its singleton identity, before waiting for recovery locks.
+A fresh startup beacon establishes liveness even while recovery is pending.
+The watcher refreshes the beacon at the start of each poll cycle, so the terminal wait alone can add `FM_POLL` seconds to its age.
 
 A fixed 300-second grace default stops correctly bounding staleness once a home's `FM_POLL` reaches or exceeds it.
 A perfectly healthy watcher mid-wait would then read stale at the edge of every full poll cycle by definition.

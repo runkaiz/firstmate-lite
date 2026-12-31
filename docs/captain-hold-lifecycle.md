@@ -68,7 +68,7 @@ Repeat and edge cases:
 - Before the backend hold runs, `--origin` records the origin the call is held for on its own `Captain hold origin:` body line, which `complete` and `verify` check using backend identities rather than alias spellings.
   If that write fails, the backend hold is not attempted.
 - The reason may contain parentheses, semicolons, quotes, and line breaks.
-  [`bin/fm-hold-reason-lib.sh`](../bin/fm-hold-reason-lib.sh) owns the storage encoding and compatibility rules; [`bin/fm-queue.sh --help`](../bin/fm-queue.sh) owns the public read commands and output contract.
+  [`bin/fm-hold-reason-lib.sh`](../bin/fm-hold-reason-lib.sh) owns the storage encoding and compatibility rules; [`bin/fm-queue.sh --help-full`](../bin/fm-queue.sh) owns the public read commands and output contract.
 
 ### Answering a call (`answer`)
 
@@ -129,7 +129,6 @@ The [underway reconciliation helper](../bin/fm-reconcile-underway.sh) also uses 
 - No keyed status decision opened after the last `complete`.
 
 A keyed status decision opened after the last `complete` makes `verify` fail, and re-running `complete` is the repair.
-The `--force` path remains the explicit captain-approved discard escape hatch.
 
 ## Cleanup never closes a captain call
 
@@ -177,11 +176,10 @@ The delivery then remains absent from Recently Landed instead of wedging the cap
 A pending-close record that fails validation outright is a different case, and it still refuses the answer.
 The refusal names the record and the validation reason, so the captain can repair it rather than facing a bare failure.
 
-### What `--force` does not lift
+### Resolving the deferred call
 
-`--force` does not lift the deferral, because it authorizes discarding unlanded work, never the captain's question.
 Only `answer` with the captain's words or evidence-backed `reconcile close` resolves the call, by either closing the question or releasing the gated work.
-`bin/fm-backlog-transition-lib.sh` owns the transition and its record, and `bin/fm-captain-hold.sh --help` owns the predicate's contract.
+`bin/fm-backlog-transition-lib.sh` owns the transition and its record, and `bin/fm-captain-hold.sh --help-full` owns the predicate's contract.
 
 ## Answer-time resolution
 
@@ -392,7 +390,6 @@ The suite does not test the accepted merge-to-cleanup re-hold window or asynchro
 
 - Cleanup of a finished task whose own row is the captain call leaves that call open, queued, held, carrying its deliverable, and visible through [Ahoy's hold presentation](#ahoy-placement).
   That cleanup leaves no pending record behind.
-  The call survives a `--force` cleanup and closes only when `answer` records the captain's words.
   An ordinary finished task in the same home still closes with its report link.
 - An interrupted cleanup leaves the row In flight and untouched with its pending record.
   When the row remains unanswered, the next session start retains it as queued and held with the deliverable recorded.

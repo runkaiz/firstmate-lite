@@ -12,8 +12,9 @@
 # holds with deferred=true, which never makes them actionable. Queued rows sort newest filed first, undated rows last.
 # Landings are capped newest first; --all-landed expands the cap.
 # Inventory warnings remain action-free gates, never workers.
-# Relevant report pointers are included. Extra reports, paths, actions, endpoints,
-# and live PRs are opt-in. omitted discloses unreadable inputs and bounds.
+# The default reports list omits pointers already shown in landed.
+# Extra reports, paths, actions, endpoints, and live PRs are opt-in.
+# omitted discloses unreadable inputs and bounds.
 # No report files, locks, or queue mutations.
 set -u
 

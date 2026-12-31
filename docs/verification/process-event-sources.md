@@ -3,7 +3,7 @@
 Audience: maintainer verification.
 
 This record holds reusable version-scoped evidence for the runner's active guarantees.
-`docs/configuration.md` owns the operating contract, each script's header and `--help` own its mechanics, and `.agents/skills/process-event-sources/SKILL.md` owns the handling procedure.
+`docs/configuration.md` owns the operating contract, the script headers own the mechanics, and `.agents/skills/process-event-sources/SKILL.md` owns the handling procedure.
 
 Generic keyed-answer feed was verified on 2026-08-16, and cross-origin keyed-answer feed on 2026-08-19.
 

@@ -379,7 +379,11 @@
 # keeps no data/backlog.md. An unsupported adapter or unavailable native queue
 # refuses before creating lifecycle state; fm-backlog-transition-lib.sh owns
 # the automatic transition gate.
-# On success prints: spawned <id> harness=<name> kind=<ship|scout> [mode=<mode> yolo=<on|off>] window=<backend-target> worktree=<path>
+# On success, confirmed: describes the strongest launch evidence available.
+# Herdr Enter alone proves only submission. Core can also observe turn activity,
+# and agy on Herdr requires activity before success.
+# The following line identifies the worker:
+#   spawned <id> harness=<name> kind=<ship|scout> [mode=<mode> yolo=<on|off>] window=<backend-target> worktree=<path>
 # A ship task records the explicit mode/yolo it was passed; a scout records neither, and both the
 # success line and state/<id>.meta omit them.
 # Every fresh spawn or relaunch records a new spawn_gen= incarnation token so durable

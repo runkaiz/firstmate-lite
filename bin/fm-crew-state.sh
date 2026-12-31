@@ -26,6 +26,10 @@
 #
 #   state: <working|idle|parked|done|blocked|paused|failed|unknown> · source: <run-step|pane|status-log|landed|none> · <detail> [· ctx <N>%]
 #
+# The optional context reading never affects the verdict.
+# Set FM_CREW_STATE_NO_CONTEXT=1 to skip screen capture for this reading.
+# Frozen metadata overrides always skip it to avoid mixing worker generations.
+#
 # Logic, in order:
 #   1. Resolve worktree + backend target + kind from state/<id>.meta. A record
 #      whose kind is neither ship nor scout reports unknown with source none

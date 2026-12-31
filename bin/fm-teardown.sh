@@ -70,6 +70,9 @@
 # data/backlog.md; those cases print the manual follow-up. An unsupported
 # adapter or unavailable native queue refuses before cleanup under the
 # automatic transition gate owned by fm-backlog-transition-lib.sh.
+# Successful teardown also prints ready: with IDs from the current ready list, none for an
+# empty result, or unavailable if the queue could not be read.
+# Check date gates before dispatch even when an ID appears here.
 # An automatic transition needs exactly one valid spawn_gen to bind a pending
 # close to the right incarnation. If it is missing, relaunch before retrying
 # teardown so the launcher publishes that identity.
