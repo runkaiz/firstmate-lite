@@ -1557,6 +1557,10 @@ teardown_scout_finished() {
   [ "$(status_line_verb "$(status_current_line "$STATE/$ID.status" scout)")" = "done" ]
 }
 
+teardown_needs_preservation() {
+  [ -n "$SCOUT_ARCHIVE_HEAD$NATIVE_SCOUT_TRACKED" ] || [ "${#PRESERVE_PATHS[@]}" -gt 0 ]
+}
+
 teardown_scout_archive_next_action() {
   local head base
   [ "$KIND" = scout ] &&
@@ -1684,7 +1688,7 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
       teardown_refuse_work
     fi
   fi
-  if [ -d "$WT" ] && { [ -n "$SCOUT_ARCHIVE_HEAD$NATIVE_SCOUT_TRACKED" ] || [ "${#PRESERVE_PATHS[@]}" -gt 0 ]; }; then
+  if [ -d "$WT" ] && teardown_needs_preservation; then
     if [ -z "$SCOUT_ARCHIVE_HEAD" ] &&
        ! fm_git_worktree_landed "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" \
          "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}"; then
@@ -1791,7 +1795,9 @@ fi
 
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
   if [ -d "$WT" ]; then
-    close_copy_browser_session "$WT"
+    if ! teardown_needs_preservation; then
+      close_copy_browser_session "$WT"
+    fi
     task_pids_under_roots "$WT" || { echo 'REFUSED: cannot prove native copy is process-free' >&2; exit 1; }
     [ -z "$TASK_PIDS" ] || { echo 'REFUSED: native copy still has processes; preserving it' >&2; exit 1; }
   fi

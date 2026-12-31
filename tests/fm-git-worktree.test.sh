@@ -968,8 +968,40 @@ exit 0
 SH
 chmod +x "$fakebin/no-mistakes"
 write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
+browser_dir="$TMP_ROOT/browser"
+mkdir "$browser_dir"
+export FM_FAKE_BROWSER_DIR="$browser_dir"
+cat > "$fakebin/agent-browser" <<'SH'
+#!/usr/bin/env bash
+if [ "$*" = 'session id --scope worktree --prefix task' ]; then
+  echo "session id" >> "$FM_FAKE_BROWSER_DIR/log"
+  printf 'task-%s\n' "$(git rev-parse --show-toplevel | cksum | cut -d' ' -f1)"
+  exit 0
+fi
+session=default
+[ "${1:-}" != --session ] || { session=$2; shift 2; }
+[ "$*" = close ] || { echo "unexpected agent-browser call: $*" >> "$FM_FAKE_BROWSER_DIR/log"; exit 2; }
+[ "${AGENT_BROWSER_SOCKET_DIR:-}" = "$HOME/.agent-browser" ] && [ "${AGENT_BROWSER_NAMESPACE:-}" = firstmate ] \
+  || { echo 'No session running'; exit 0; }
+echo "close $session" >> "$FM_FAKE_BROWSER_DIR/log"
+[ ! -e "$FM_FAKE_BROWSER_DIR/fail" ] || exit 1
+[ -e "$FM_FAKE_BROWSER_DIR/$session" ] || { echo 'No session running'; exit 0; }
+pid=$(cat "$FM_FAKE_BROWSER_DIR/$session")
+kill "$pid" || exit 1
+rm "$FM_FAKE_BROWSER_DIR/$session"
+SH
+chmod +x "$fakebin/agent-browser"
+browser_session_id() {
+  (cd "$1" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
+}
+assert_browser_close_attempt() {
+  assert_equals "session id
+close $1" "$(cat "$browser_dir/log")" "$id teardown must look up and close only its own session once"
+}
 run_preserve_teardown() {
-  env PATH="$fakebin:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
+  : > "$browser_dir/log"
+  env PATH="$fakebin:$PATH" HOME="$HOME_DIR" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
+    XDG_RUNTIME_DIR="$CASE/runtime" AGENT_BROWSER_SOCKET_DIR="$CASE/other" AGENT_BROWSER_NAMESPACE=other \
     FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
     FM_CONFIG_OVERRIDE="$HOME_DIR/config" FM_TEARDOWN_GUARD_DONE=1 \
     bash "$ROOT/bin/fm-teardown.sh" "$id" "$@"
@@ -1043,8 +1075,10 @@ assert_contains "$out" 'nothing overwritten' 'existing destination refused for t
 [ "$(cat "$WT/__pycache__/mod.pyc")" = bytecode ] && [ "$(cat "$KEEP/files/__pycache__/mod.pyc")" = stale ] \
   || fail 'no-overwrite refusal changed either copy'
 rm -r "$KEEP/files/__pycache__"
+copy_session=$(browser_session_id "$WT")
 out=$(run_preserve_teardown --preserve-untracked .cache --preserve-untracked __pycache__ 2>&1)
 expect_code 0 "$?" "restarted preservation did not complete teardown: $out"
+assert_browser_close_attempt "$copy_session"
 [ ! -e "$WT" ] && [ ! -e "$HOME_DIR/state/$id.meta" ] && [ ! -e "$HOME_DIR/state/$id.git-worktree" ] \
   || fail 'restarted preservation left the copy or task records'
 [ "$(git -C "$KEEP/files/.cache/clone" rev-parse HEAD)" = "$clone_head" ] \
@@ -1094,7 +1128,7 @@ for scenario in reported generated explicit no-report no-inventory unfinished co
   if [ "$scenario" = patch-write-failure ]; then
     printf 'existing evidence\n' > "$task_data/scratch"
   fi
-  fakebin="$TMP_ROOT/preserve/fake/fakebin"
+  copy_session=$(browser_session_id "$WT")
   scout_args=()
   if [ "$scenario" = explicit ]; then
     scout_args=(--preserve-untracked scratch-test.py)
@@ -1103,6 +1137,7 @@ for scenario in reported generated explicit no-report no-inventory unfinished co
   out=$(run_preserve_teardown ${scout_args[@]+"${scout_args[@]}"} 2>&1) || rc=$?
   if [ "$scenario" = reported ] || [ "$scenario" = generated ] || [ "$scenario" = explicit ]; then
     expect_code 0 "$rc" "finished scout cleanup failed: $out"
+    assert_browser_close_attempt "$copy_session"
     assert_absent "$WT" 'finished scout copy was retained'
     assert_absent "$meta" 'finished scout record was retained'
     assert_present "$task_data/report.md" 'cleanup removed the report'
@@ -1177,7 +1212,6 @@ for scenario in committed historical unfinished no-report ship; do
   fi
   moved=$(git -C "$WT" rev-parse HEAD)
   printf 'untracked scratch\n' > "$WT/observations.txt"
-  fakebin="$TMP_ROOT/preserve/fake/fakebin"
   case "$scenario" in
     unfinished|no-report|ship)
       if out=$(run_preserve_teardown --archive-scout-head --preserve-untracked observations.txt 2>&1); then
@@ -1201,8 +1235,10 @@ for scenario in committed historical unfinished no-report ship; do
   if out=$(run_preserve_teardown --archive-scout-head 2>&1); then fail 'archive discarded an unnamed leftover'; fi
   assert_contains "$out" '--archive-scout-head --preserve-untracked observations.txt' 'retry command lost the explicit archive flag'
   [ "$(git -C "$WT" rev-parse HEAD)" = "$moved" ] || fail 'leftover refusal moved HEAD'
+  copy_session=$(browser_session_id "$WT")
   out=$(run_preserve_teardown --archive-scout-head --preserve-untracked observations.txt 2>&1) \
     || fail "could not archive $scenario scout: $out"
+  assert_browser_close_attempt "$copy_session"
   assert_absent "$WT" 'archived scout copy was retained'
   assert_absent "$meta" 'archived scout task record was retained'
   assert_present "$task_data/report.md" 'archive removed the report'
@@ -1229,21 +1265,7 @@ id=weave-leftovers
 allocate "$id" || fail 'weave fixture allocation failed'
 WT=$FM_GIT_WORKTREE_PATH
 KEEP="$HOME_DIR/data/$id/preserved-artifacts"
-fakebin=$(fm_fakebin "$CASE/fake")
-missing_herdr_endpoint "$fakebin"
-cat > "$fakebin/no-mistakes" <<'SH'
-#!/usr/bin/env bash
-exit 0
-SH
-chmod +x "$fakebin/no-mistakes"
 write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
-run_weave_teardown() {
-  env PATH="$fakebin:$PATH" HOME="$HOME_DIR" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
-    XDG_RUNTIME_DIR="$CASE/runtime" AGENT_BROWSER_SOCKET_DIR="$CASE/other" AGENT_BROWSER_NAMESPACE=other \
-    FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
-    FM_CONFIG_OVERRIDE="$HOME_DIR/config" FM_TEARDOWN_GUARD_DONE=1 \
-    bash "$ROOT/bin/fm-teardown.sh" "$id" "$@"
-}
 printf '.cache/\n' >> "$PROJ/.git/info/exclude"
 mkdir -p "$WT/.cache/jdk" "$WT/.cache/CoffeeMud" "$WT/build" "$WT/web/out" "$WT/web/node_modules/pkg/lib" \
   "$WT/web/.next/cache" "$WT/scripts/__pycache__"
@@ -1257,7 +1279,7 @@ weave_intact() {
     && [ -f "$WT/.cache/jdk/a" ] && [ -f "$HOME_DIR/state/$id.meta" ] && [ ! -e "$KEEP/files" ]
 }
 expected_cmd="--preserve-untracked .cache --preserve-untracked build --preserve-untracked scripts/__pycache__ --preserve-untracked web/.next --preserve-untracked web/next-env.d.ts --preserve-untracked web/node_modules --preserve-untracked web/out"
-if out=$(run_weave_teardown 2>&1); then fail 'weave leftovers were discarded'; fi
+if out=$(run_preserve_teardown 2>&1); then fail 'weave leftovers were discarded'; fi
 assert_contains "$out" '.cache (3 files)' 'refusal did not collapse the cache root with its count'
 assert_contains "$out" 'web/node_modules (2 files)' 'refusal did not collapse a nested leftover root'
 assert_contains "$out" 'web/next-env.d.ts (1 file)' 'refusal did not name a single-file root'
@@ -1269,7 +1291,7 @@ if [ "$(wc -l < "$list" | tr -d ' ')" != 10 ] || ! grep -Fxq web/node_modules/pk
   fail "full leftover list is missing or incomplete: $(cat "$list" 2>/dev/null)"
 fi
 weave_intact || fail 'summarized refusal changed leftovers or task records'
-if out=$(run_weave_teardown --preserve-untracked .cache/jdk --preserve-untracked .cache/CoffeeMud 2>&1); then
+if out=$(run_preserve_teardown --preserve-untracked .cache/jdk --preserve-untracked .cache/CoffeeMud 2>&1); then
   fail 'partially named weave leftovers were accepted'
 fi
 assert_contains "$out" '7 leftover(s) above are not named' 'partial naming refused for the wrong reason'
@@ -1277,7 +1299,7 @@ assert_contains "$out" 'web/out (1 file)' 'uncovered leftovers were not summariz
 assert_contains "$out" "$expected_cmd" 'partial refusal did not print the corrected command'
 case "$out" in *pkg/lib/x.js*) fail "partial refusal dumped individual leftover files: $out" ;; esac
 weave_intact || fail 'partial naming moved something before refusing'
-if out=$(run_weave_teardown --preserve-untracked docs --preserve-untracked web --preserve-untracked .cache \
+if out=$(run_preserve_teardown --preserve-untracked docs --preserve-untracked web --preserve-untracked .cache \
   --preserve-untracked build --preserve-untracked scripts 2>&1); then
   fail 'a tracked directory with no leftovers was accepted'
 fi
@@ -1286,30 +1308,8 @@ weave_intact || fail 'empty tracked directory refusal moved content'
 pass 'native teardown summarizes leftovers by root, keeps the full list, and prints the exact preservation command'
 
 all_weave_names=(--preserve-untracked web --preserve-untracked .cache --preserve-untracked build --preserve-untracked scripts)
-browser_dir="$CASE/browser"
-mkdir "$browser_dir"
-export FM_FAKE_BROWSER_DIR="$browser_dir"
-cat > "$fakebin/agent-browser" <<'SH'
-#!/usr/bin/env bash
-if [ "$*" = 'session id --scope worktree --prefix task' ]; then
-  printf 'task-%s\n' "$(git rev-parse --show-toplevel | cksum | cut -d' ' -f1)"
-  exit 0
-fi
-session=default
-[ "${1:-}" != --session ] || { session=$2; shift 2; }
-[ "$*" = close ] || { echo "unexpected agent-browser call: $*" >> "$FM_FAKE_BROWSER_DIR/log"; exit 2; }
-[ "${AGENT_BROWSER_SOCKET_DIR:-}" = "$HOME/.agent-browser" ] && [ "${AGENT_BROWSER_NAMESPACE:-}" = firstmate ] \
-  || { echo 'No session running'; exit 0; }
-echo "close $session" >> "$FM_FAKE_BROWSER_DIR/log"
-[ ! -e "$FM_FAKE_BROWSER_DIR/fail" ] || exit 1
-[ -e "$FM_FAKE_BROWSER_DIR/$session" ] || { echo 'No session running'; exit 0; }
-pid=$(cat "$FM_FAKE_BROWSER_DIR/$session")
-kill "$pid" || exit 1
-rm "$FM_FAKE_BROWSER_DIR/$session"
-SH
-chmod +x "$fakebin/agent-browser"
-copy_session=$(cd "$WT" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
-sibling_session=$(cd "$PROJ" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
+copy_session=$(browser_session_id "$WT")
+sibling_session=$(browser_session_id "$PROJ")
 [ "$copy_session" != "$sibling_session" ] || fail 'the session fixture does not separate copies'
 start_weave_process() {
   (cd "$1" && exec sleep 300) &
@@ -1328,8 +1328,9 @@ start_weave_process "$WT" "$copy_session"
 copy_pid=$weave_pid
 start_weave_process "$WT"
 helper_pid=$weave_pid
-if out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1); then fail "a non-browser copy process was ignored: $out"; fi
+if out=$(run_preserve_teardown "${all_weave_names[@]}" 2>&1); then fail "a non-browser copy process was ignored: $out"; fi
 assert_contains "$out" 'native copy still has processes; nothing preserved' 'mixed processes refused for the wrong reason'
+assert_browser_close_attempt "$copy_session"
 wait_for_browser_close "$copy_pid"
 kill -0 "$helper_pid" 2>/dev/null || fail 'teardown stopped the unrelated copy process'
 weave_intact || fail 'mixed process refusal moved content'
@@ -1338,16 +1339,17 @@ wait "$helper_pid" || true
 start_weave_process "$WT" "$copy_session"
 copy_pid=$weave_pid
 touch "$browser_dir/fail"
-if out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1); then fail "a browser that would not close was ignored: $out"; fi
+if out=$(run_preserve_teardown "${all_weave_names[@]}" 2>&1); then fail "a browser that would not close was ignored: $out"; fi
 assert_contains "$out" "could not close agent-browser session $copy_session" 'a failed close was not reported'
 assert_contains "$out" 'native copy still has processes; nothing preserved' 'a live browser did not refuse removal'
+assert_browser_close_attempt "$copy_session"
 weave_intact || fail 'failed browser close moved content'
 rm "$browser_dir/fail"
-out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1)
+out=$(run_preserve_teardown "${all_weave_names[@]}" 2>&1)
 rc=$?
 expect_code 0 "$rc" "closing the browser session and directory preservation did not complete teardown: $out"
 wait_for_browser_close "$copy_pid"
-assert_equals "close $copy_session" "$(sort -u "$browser_dir/log")" 'teardown touched a session other than its own'
+assert_browser_close_attempt "$copy_session"
 for session in "$sibling_session" default; do
   pid=$(cat "$browser_dir/$session") || fail "teardown stopped browser session $session"
   kill "$pid" || fail "teardown stopped browser session $session"
@@ -1372,15 +1374,16 @@ for scenario in idle absent; do
   allocate "$id" || fail "$scenario browser fixture allocation failed"
   WT=$FM_GIT_WORKTREE_PATH
   write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
-  : > "$browser_dir/log"
   if [ "$scenario" = absent ]; then
     mv "$fakebin/agent-browser" "$browser_dir/agent-browser"
-    out=$(PATH="$browserless_path" run_weave_teardown 2>&1)
+    out=$(PATH="$browserless_path" run_preserve_teardown 2>&1)
   else
-    out=$(run_weave_teardown 2>&1)
+    copy_session=$(browser_session_id "$WT")
+    out=$(run_preserve_teardown 2>&1)
   fi
   rc=$?
   expect_code 0 "$rc" "$scenario browser blocked teardown: $out"
+  if [ "$scenario" = idle ]; then assert_browser_close_attempt "$copy_session"; fi
   assert_absent "$WT" "$scenario browser teardown left the copy"
   assert_not_contains "$out" 'agent-browser' "$scenario browser teardown reported a browser problem"
 done
@@ -1391,8 +1394,7 @@ allocate "$id" || fail 'gone copy fixture allocation failed'
 WT=$FM_GIT_WORKTREE_PATH
 write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
 git -C "$PROJ" worktree remove "$WT" || fail 'could not remove the gone copy fixture'
-: > "$browser_dir/log"
-out=$(run_weave_teardown 2>&1)
+out=$(run_preserve_teardown 2>&1)
 rc=$?
 expect_code 0 "$rc" "an already removed copy blocked teardown: $out"
 [ ! -s "$browser_dir/log" ] || fail "teardown closed a browser session for a copy that is gone: $(cat "$browser_dir/log")"
@@ -1413,13 +1415,13 @@ git clone -q "$CASE/runtime-source" "$WT/game-runtime"
 # Oversize generated output must not count toward the preservation budget.
 perl -e 'open my $f, ">", $ARGV[0] or die $!; truncate($f, 80 * 1024 * 1024) or die $!' "$WT/model-weights/model.safetensors"
 printf 'runtime note\n' > "$WT/game-runtime/unique.txt"
-if out=$(run_weave_teardown 2>&1); then fail 'cleanup discarded an untracked file in a runtime clone'; fi
+if out=$(run_preserve_teardown 2>&1); then fail 'cleanup discarded an untracked file in a runtime clone'; fi
 assert_present "$WT/game-runtime/unique.txt" 'cleanup lost untracked work in a runtime clone'
 rm -- "$WT/game-runtime/unique.txt"
 printf 'unlanded source\n' > "$WT/source.txt"
 git -C "$WT" add source.txt
 git -C "$WT" -c user.name=Tests -c user.email=tests@example.invalid commit -qm unlanded
-if out=$(run_weave_teardown 2>&1); then fail 'generated-only cleanup accepted an unlanded commit'; fi
+if out=$(run_preserve_teardown 2>&1); then fail 'generated-only cleanup accepted an unlanded commit'; fi
 assert_present "$WT/model-weights/model.safetensors" 'unlanded refusal discarded weights'
 assert_absent "$KEEP" 'unlanded refusal created preservation data'
 git -C "$PROJ" merge -q --ff-only "$(git -C "$WT" rev-parse HEAD)"
@@ -1429,7 +1431,7 @@ for entry in largest.bin:40 second.bin:30; do
   perl -e 'open my $f, ">", $ARGV[0] or die $!; truncate($f, $ARGV[1] * 1024 * 1024) or die $!' \
     "$WT/${entry%:*}" "${entry#*:}"
 done
-if out=$(run_weave_teardown --preserve-untracked notes.txt --preserve-untracked second.bin --preserve-untracked largest.bin 2>&1); then
+if out=$(run_preserve_teardown --preserve-untracked notes.txt --preserve-untracked second.bin --preserve-untracked largest.bin 2>&1); then
   fail 'cleanup accepted an oversized aggregate preservation request'
 fi
 assert_contains "$out" 'preservation exceeds 64 MiB' 'budget refusal lacked the limit'
@@ -1439,7 +1441,7 @@ for path in notes.txt largest.bin second.bin model-weights/model.safetensors gam
   assert_present "$WT/$path" "budget refusal lost $path"
 done
 rm -- "$WT/largest.bin" "$WT/second.bin"
-out=$(run_weave_teardown --preserve-untracked notes.txt --preserve-untracked model-weights/model.safetensors 2>&1) \
+out=$(run_preserve_teardown --preserve-untracked notes.txt --preserve-untracked model-weights/model.safetensors 2>&1) \
   || fail "generated output and small evidence blocked cleanup: $out"
 assert_absent "$WT" 'cleanup did not retire the copy'
 [ "$(cat "$KEEP/files/notes.txt")" = 'small evidence' ] || fail 'small evidence was lost'
