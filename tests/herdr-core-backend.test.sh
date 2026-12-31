@@ -440,10 +440,13 @@ core_screen() {
 check_agy_home() {
   local observed
   observed=$(cat "$home/argv.home")
-  [ "$observed" = "$1" ] &&
+  if [ "$observed" = "$1" ] &&
     jq -e --arg wt "$dir/agy-copies/example/worktree" '.trustedWorkspaces | index($wt) != null' \
-      "$observed/.gemini/antigravity-cli/settings.json" >/dev/null ||
+      "$observed/.gemini/antigravity-cli/settings.json" >/dev/null; then
+    return 0
+  else
     fail "Core agy launched with HOME=$observed instead of the registered home $1"
+  fi
 }
 for harness in pi omp agy; do
   home="$dir/$harness"
