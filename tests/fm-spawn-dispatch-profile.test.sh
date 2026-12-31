@@ -1322,7 +1322,7 @@ assert_browser_guidance() {  # <label> <id>
   local brief command result
   brief=$(cat "$HOME_DIR/data/$2/launch-brief.md")
   command=$(awk -F'`' '/^Browser work:/ {print $2; exit}' "$HOME_DIR/data/$2/launch-brief.md")
-  result=$(cd "$WT_DIR" && env -i HOME="$HOME_DIR/user-home" PATH="$FAKEBIN_DIR:$PATH" \
+  result=$(cd "$WT_DIR" && env -i HOME="$HOME_DIR/user-home" PATH="$FAKEBIN_DIR:$PATH" AGENT_BROWSER_JSON=1 \
     /bin/sh -c "${command/<command>/close}") || fail "$1 browser command failed"
   assert_equals "--session task-fixture close" "$result" "$1 browser command missed the worker session"
   assert_not_contains "$brief" 'This launch configures the pinned browser MCP server' "$1 still promises a browser server"
@@ -1354,7 +1354,11 @@ SH
 #!/bin/sh
 [ "$AGENT_BROWSER_SOCKET_DIR" = "$HOME/.agent-browser" ] && [ "$AGENT_BROWSER_NAMESPACE" = firstmate ] || exit 1
 if [ "$*" = 'session id --scope worktree --prefix task' ]; then
-  echo task-fixture
+  if [ "${AGENT_BROWSER_JSON:-}" = 1 ]; then
+    echo '{"success":true,"data":{"session":"task-fixture"}}'
+  else
+    echo task-fixture
+  fi
 else
   echo "$*"
 fi

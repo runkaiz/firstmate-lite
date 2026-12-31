@@ -975,7 +975,12 @@ cat > "$fakebin/agent-browser" <<'SH'
 #!/usr/bin/env bash
 if [ "$*" = 'session id --scope worktree --prefix task' ]; then
   echo "session id" >> "$FM_FAKE_BROWSER_DIR/log"
-  printf 'task-%s\n' "$(git rev-parse --show-toplevel | cksum | cut -d' ' -f1)"
+  session="task-$(git rev-parse --show-toplevel | cksum | cut -d' ' -f1)"
+  if [ "${AGENT_BROWSER_JSON:-}" = 1 ]; then
+    printf '{"success":true,"data":{"session":"%s"}}\n' "$session"
+  else
+    echo "$session"
+  fi
   exit 0
 fi
 session=default
@@ -992,7 +997,7 @@ rm "$FM_FAKE_BROWSER_DIR/$session"
 SH
 chmod +x "$fakebin/agent-browser"
 browser_session_id() {
-  (cd "$1" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
+  (cd "$1" && AGENT_BROWSER_JSON=false "$fakebin/agent-browser" session id --scope worktree --prefix task)
 }
 assert_browser_close_attempt() {
   assert_equals "session id
@@ -1001,7 +1006,7 @@ close $1" "$(cat "$browser_dir/log")" "$id teardown must look up and close only 
 run_preserve_teardown() {
   : > "$browser_dir/log"
   env PATH="$fakebin:$PATH" HOME="$HOME_DIR" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
-    XDG_RUNTIME_DIR="$CASE/runtime" AGENT_BROWSER_SOCKET_DIR="$CASE/other" AGENT_BROWSER_NAMESPACE=other \
+    XDG_RUNTIME_DIR="$CASE/runtime" AGENT_BROWSER_SOCKET_DIR="$CASE/other" AGENT_BROWSER_NAMESPACE=other AGENT_BROWSER_JSON=1 \
     FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
     FM_CONFIG_OVERRIDE="$HOME_DIR/config" FM_TEARDOWN_GUARD_DONE=1 \
     bash "$ROOT/bin/fm-teardown.sh" "$id" "$@"
