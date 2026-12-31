@@ -1238,7 +1238,8 @@ SH
 chmod +x "$fakebin/no-mistakes"
 write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
 run_weave_teardown() {
-  env PATH="$fakebin:$PATH" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
+  env PATH="$fakebin:$PATH" HOME="$HOME_DIR" FM_HOME="$HOME_DIR" FM_ROOT_OVERRIDE="$ROOT" \
+    XDG_RUNTIME_DIR="$CASE/runtime" AGENT_BROWSER_SOCKET_DIR="$CASE/other" AGENT_BROWSER_NAMESPACE=other \
     FM_STATE_OVERRIDE="$HOME_DIR/state" FM_DATA_OVERRIDE="$HOME_DIR/data" \
     FM_CONFIG_OVERRIDE="$HOME_DIR/config" FM_TEARDOWN_GUARD_DONE=1 \
     bash "$ROOT/bin/fm-teardown.sh" "$id" "$@"
@@ -1285,15 +1286,6 @@ weave_intact || fail 'empty tracked directory refusal moved content'
 pass 'native teardown summarizes leftovers by root, keeps the full list, and prints the exact preservation command'
 
 all_weave_names=(--preserve-untracked web --preserve-untracked .cache --preserve-untracked build --preserve-untracked scripts)
-weave_pids=()
-start_in_copy() { # <argv0> - a process whose cwd is the copy
-  (cd "$WT" && exec -a "$1" sleep 300) &
-  weave_pids+=("$!")
-  LAST_PID=$!
-}
-stop_weave_pids() { kill "${weave_pids[@]}" 2>/dev/null || true; wait 2>/dev/null || true; weave_pids=(); }
-# A stub agent-browser whose sessions are real processes: $browser_dir/<session>
-# holds the pid, and every close is logged with the session it named.
 browser_dir="$CASE/browser"
 mkdir "$browser_dir"
 export FM_FAKE_BROWSER_DIR="$browser_dir"
@@ -1306,33 +1298,45 @@ fi
 session=default
 [ "${1:-}" != --session ] || { session=$2; shift 2; }
 [ "$*" = close ] || { echo "unexpected agent-browser call: $*" >> "$FM_FAKE_BROWSER_DIR/log"; exit 2; }
+[ "${AGENT_BROWSER_SOCKET_DIR:-}" = "$HOME/.agent-browser" ] && [ "${AGENT_BROWSER_NAMESPACE:-}" = firstmate ] \
+  || { echo 'No session running'; exit 0; }
 echo "close $session" >> "$FM_FAKE_BROWSER_DIR/log"
 [ ! -e "$FM_FAKE_BROWSER_DIR/fail" ] || exit 1
 [ -e "$FM_FAKE_BROWSER_DIR/$session" ] || { echo 'No session running'; exit 0; }
 pid=$(cat "$FM_FAKE_BROWSER_DIR/$session")
-kill "$pid"
-while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
+kill "$pid" || exit 1
 rm "$FM_FAKE_BROWSER_DIR/$session"
 SH
 chmod +x "$fakebin/agent-browser"
 copy_session=$(cd "$WT" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
 sibling_session=$(cd "$PROJ" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
 [ "$copy_session" != "$sibling_session" ] || fail 'the session fixture does not separate copies'
-start_browser() { # <dir> <session> - a detached daemon holding <dir> as its cwd
-  (cd "$1" && { sleep 300 > /dev/null 2>&1 & echo "$!" > "$browser_dir/$2"; })
+start_weave_process() {
+  (cd "$1" && exec sleep 300) &
+  weave_pid=$!
+  fm_test_track_process "$weave_pid"
+  if [ -n "${2:-}" ]; then printf '%s\n' "$weave_pid" > "$browser_dir/$2"; fi
 }
-browser_alive() { [ -e "$browser_dir/$1" ] && kill -0 "$(cat "$browser_dir/$1")" 2>/dev/null; }
-start_browser "$PROJ" "$sibling_session"
-start_browser "$CASE" default
-start_browser "$WT" "$copy_session"
-start_in_copy unrelated-helper
+wait_for_browser_close() {
+  if kill -0 "$1" 2>/dev/null; then fail 'teardown left the browser session of the copy running'; fi
+  wait "$1"
+  expect_code 143 "$?" 'the browser session did not exit on SIGTERM'
+}
+start_weave_process "$PROJ" "$sibling_session"
+start_weave_process "$CASE" default
+start_weave_process "$WT" "$copy_session"
+copy_pid=$weave_pid
+start_weave_process "$WT"
+helper_pid=$weave_pid
 if out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1); then fail "a non-browser copy process was ignored: $out"; fi
 assert_contains "$out" 'native copy still has processes; nothing preserved' 'mixed processes refused for the wrong reason'
-if browser_alive "$copy_session"; then fail 'teardown left the browser session of the copy running'; fi
-kill -0 "$LAST_PID" 2>/dev/null || fail 'teardown stopped the unrelated copy process'
+wait_for_browser_close "$copy_pid"
+kill -0 "$helper_pid" 2>/dev/null || fail 'teardown stopped the unrelated copy process'
 weave_intact || fail 'mixed process refusal moved content'
-stop_weave_pids
-start_browser "$WT" "$copy_session"
+kill "$helper_pid"
+wait "$helper_pid" || true
+start_weave_process "$WT" "$copy_session"
+copy_pid=$weave_pid
 touch "$browser_dir/fail"
 if out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1); then fail "a browser that would not close was ignored: $out"; fi
 assert_contains "$out" "could not close agent-browser session $copy_session" 'a failed close was not reported'
@@ -1342,11 +1346,12 @@ rm "$browser_dir/fail"
 out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1)
 rc=$?
 expect_code 0 "$rc" "closing the browser session and directory preservation did not complete teardown: $out"
-if browser_alive "$copy_session"; then fail 'completed teardown left the browser session of the copy running'; fi
+wait_for_browser_close "$copy_pid"
 assert_equals "close $copy_session" "$(sort -u "$browser_dir/log")" 'teardown touched a session other than its own'
 for session in "$sibling_session" default; do
-  browser_alive "$session" || fail "teardown stopped browser session $session"
-  kill "$(cat "$browser_dir/$session")"
+  pid=$(cat "$browser_dir/$session") || fail "teardown stopped browser session $session"
+  kill "$pid" || fail "teardown stopped browser session $session"
+  wait "$pid" || true
 done
 assert_contains "$out" "'web' holds tracked content; naming its leftover roots instead" 'directory expansion was not reported'
 [ ! -e "$WT" ] && [ ! -e "$HOME_DIR/state/$id.meta" ] || fail 'browser session teardown left the copy or task record'

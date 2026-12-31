@@ -1207,6 +1207,7 @@ close_copy_browser_session() {  # <copy>
   local copy=$1 session
   [ -d "$copy" ] || return 0
   command -v agent-browser >/dev/null 2>&1 || return 0
+  local -x AGENT_BROWSER_SOCKET_DIR="$HOME/.agent-browser" AGENT_BROWSER_NAMESPACE=firstmate
   session=$(fm_nm_bounded "$copy" "$BROWSER_CLOSE_TIMEOUT" \
     agent-browser session id --scope worktree --prefix task 2>/dev/null) || session=
   case "$session" in

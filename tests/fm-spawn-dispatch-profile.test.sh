@@ -1319,11 +1319,12 @@ test_claude_forwards_firstmate_config_dir_when_set() {
 # Browser work rides the launch brief alone, so a config/browser-mcp left over
 # from an earlier release must neither gate nor change a launch.
 assert_browser_guidance() {  # <label> <id>
-  local brief
+  local brief command result
   brief=$(cat "$HOME_DIR/data/$2/launch-brief.md")
-  # shellcheck disable=SC2016 # The worker expands this command.
-  assert_contains "$brief" 'agent-browser --session "$(agent-browser session id --scope worktree --prefix task)"' \
-    "$1 instructions must name the worker's own browser session"
+  command=$(awk -F'`' '/^Browser work:/ {print $2; exit}' "$HOME_DIR/data/$2/launch-brief.md")
+  result=$(cd "$WT_DIR" && env -i HOME="$HOME_DIR/user-home" PATH="$FAKEBIN_DIR:$PATH" \
+    /bin/sh -c "${command/<command>/close}") || fail "$1 browser command failed"
+  assert_equals "--session task-fixture close" "$result" "$1 browser command missed the worker session"
   assert_not_contains "$brief" 'MCP server' "$1 instructions still describe a browser server"
   assert_not_contains "$(cat "$LAUNCH_LOG")" 'mcp' "$1 launch still attaches a browser server"
 }
@@ -1336,6 +1337,16 @@ test_browser_guidance_reaches_every_launch() {
       rec=$(make_spawn_case "$id" "$harness" "$id")
       read_case_record "$rec"
       fm_fake_exit0 "$FAKEBIN_DIR" "$harness"
+      cat > "$FAKEBIN_DIR/agent-browser" <<'SH'
+#!/bin/sh
+[ "$AGENT_BROWSER_SOCKET_DIR" = "$HOME/.agent-browser" ] && [ "$AGENT_BROWSER_NAMESPACE" = firstmate ] || exit 1
+if [ "$*" = 'session id --scope worktree --prefix task' ]; then
+  echo task-fixture
+else
+  echo "$*"
+fi
+SH
+      chmod +x "$FAKEBIN_DIR/agent-browser"
       printf 'stale pin\n' > "$HOME_DIR/config/browser-mcp"
       if [ "$kind" = scout ]; then
         out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)

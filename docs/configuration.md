@@ -616,6 +616,7 @@ Workers and the first mate browse with the [`agent-browser`](https://agent-brows
 Its bundled `agent-browser skills get core` owns command usage.
 
 Every generated worker launch names the session to use, which `agent-browser session id --scope worktree --prefix task` derives from the task copy's path, so concurrent workers never share a browser or the default session.
+The worker's browser command and cleanup both use the `firstmate` namespace under `$HOME/.agent-browser` even when the worker launch environment is filtered.
 Cleanup derives the same name and closes only that session before removing the copy; the header and `close_copy_browser_session` in [`bin/fm-teardown.sh`](../bin/fm-teardown.sh) own that contract.
 [Runtime verification](verification/runtime-backends.md#agent-browser-sessions) records the current evidence.
 
