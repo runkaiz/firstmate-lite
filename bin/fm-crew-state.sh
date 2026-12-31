@@ -237,7 +237,7 @@ emit() {  # <state> <source> [detail]
   [ -n "${3:-}" ] && line="$line${SEP}$3"
   # Snapshot callers have frozen metadata. Never mix in another generation.
   local ctx
-  if [ -z "${FM_CREW_STATE_META_OVERRIDE:-}" ] && [ -f "$META" ] &&
+  if [ "${FM_CREW_STATE_NO_CONTEXT:-0}" != 1 ] && [ -z "${FM_CREW_STATE_META_OVERRIDE:-}" ] && [ -f "$META" ] &&
     ctx=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" fm_exec_timed 3 1 "$SCRIPT_DIR/fm-context-use.sh" "$ID" 2>/dev/null) &&
     [[ "$ctx" =~ ^[0-9]+%$ ]]; then
     line="$line${SEP}ctx $ctx"

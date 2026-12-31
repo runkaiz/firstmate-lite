@@ -165,8 +165,8 @@
 # if Herdr's last-pane cleanup focuses an unrelated neighboring workspace.
 # A task record whose kind is neither ship nor scout is refused; its records
 # and endpoint are preserved.
-# Usage: fm-teardown.sh <task-id> [--force]
-#                         [--landed-pr <URL> --landed-head <SHA>]
+# Usage: fm-teardown.sh <task-id> [--preserve-untracked <path>]...
+#                         [--landed-pr <URL> --landed-head <SHA> | --retain-branch | --archive-scout-head]
 #   --landed-pr and --landed-head explicitly supply sibling publication proof
 #   for a local-only producer. The canonical GitHub URL must match origin,
 #   the forge must return that exact merged PR/head and the expected base,
@@ -931,31 +931,22 @@ backlog_done_args() {
 # invariant). This prints what already happened, so the follow-up wording stays
 # only where a human still owes the edit.
 backlog_refresh_reminder() {
-  local backlog_display root backend=markdown
+  local backlog_display listing ids
 
-  if root=$(fm_backlog_root "$DATA"); then
-    backend=$(fm_tasks_axi_backend "$root") || return 2
-  fi
-  if [ "$backend" != markdown ]; then
-    backlog_display="this home's configured tasks-axi backend (data directory $DATA)"
-  elif backlog_display=$(fm_backlog_file "$DATA"); then
-    :
-  else
-    backlog_display="${DATA%/}/backlog.md"
-  fi
+  backlog_display=$(fm_backlog_file "$DATA") || backlog_display="${DATA%/}/backlog.md"
   if [ "$BACKLOG_CLOSED" = 1 ] && [ "$BACKLOG_TRANSITION" = retain ]; then
     printf '%s\n' "Backlog: $ID stays open in $backlog_display, still held for the captain with its deliverable recorded. Relay the question and close it only with bin/fm-captain-hold.sh answer."
   elif [ "$BACKLOG_CLOSED" = 1 ]; then
     printf '%s\n' "Backlog: $ID is closed in $backlog_display. Before dispatch, check date gates (details: bin/fm-tasks-axi.sh ready)."
-    local listing ids
-    if listing=$(FM_HOME="$FM_HOME" FM_DATA_OVERRIDE="$DATA" fm_exec_timed 10 1 "$SCRIPT_DIR/fm-queue.sh" ready --json) &&
-      ids=$(printf '%s' "$listing" | jq -er '.tasks | arrays | map(.id) | join(" ")'); then
-      printf 'ready: %s\n' "${ids:-none}"
-    else
-      echo 'ready: unavailable'
-    fi
   else
     printf '%s\n' "Backlog: $ID just finished ($BACKLOG_SKIP_REASON). Update $backlog_display - move $ID to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due."
+  fi
+  if [ -f "$backlog_display" ] &&
+    listing=$(FM_HOME="$FM_HOME" FM_DATA_OVERRIDE="$DATA" fm_exec_timed 10 1 "$SCRIPT_DIR/fm-queue.sh" ready --json 2>/dev/null) &&
+    ids=$(printf '%s' "$listing" | jq -er '.tasks | arrays | map(.id) | join(" ")' 2>/dev/null); then
+    printf 'ready: %s\n' "${ids:-none}"
+  else
+    echo 'ready: unavailable'
   fi
 }
 

@@ -238,6 +238,7 @@ case "${1:-}" in
   pane)
     case "${2:-}" in
       read)
+        [ -z "${FM_FAKE_HERDR_READ_LOG:-}" ] || printf '%s\n' "$*" >> "$FM_FAKE_HERDR_READ_LOG"
         [ "${FM_FAKE_HERDR_MISSING:-0}" = 1 ] && exit 1
         [ "${FM_FAKE_HERDR_READ_FAIL:-0}" = 1 ] && exit 1
         if [ "${FM_FAKE_HERDR_BUSY:-0}" = 1 ] || [ "${FM_FAKE_BUSY:-0}" = 1 ]; then
@@ -3180,6 +3181,31 @@ SH
   pass "no timeout command uses perl bound"
 }
 
+test_machine_reads_skip_context_capture() {
+  reset_fakes
+  local d out
+  d=$(new_case context-capture)
+  make_fakebin "$d" >/dev/null
+  make_repo_on_branch "$d/wt" fm/sample
+  fm_write_meta "$d/state/sample.meta" "window=default:w1:p2" "backend=herdr" \
+    "worktree=$d/wt" "kind=scout" "harness=claude" "spawn_gen=sample-1"
+  printf 'failed: report unavailable\n' > "$d/state/sample.status"
+  touch -t 200001010000 "$d/state/sample.meta" "$d/state/sample.status"
+  FM_FAKE_HERDR_BUSY=1
+  FM_FAKE_BUSY_TEXT=$'❯ \n────────────────\nOpus | ctx 61%'
+  out=$(FM_FAKE_HERDR_READ_LOG="$d/direct" FM_HOME="$d" run_crew_state "$d" sample)
+  assert_contains "$out" "state: failed" "failed scout verdict"
+  assert_contains "$out" "ctx 61%" "interactive reads include available context"
+  assert_present "$d/direct" "direct read did not capture the worker screen"
+  out=$(FM_FAKE_HERDR_READ_LOG="$d/reads" PATH="$d/fakebin:$PATH" FM_HOME="$d" crew_absorb_class sample)
+  assert_equals none "$out" "failed scout cannot be absorbed"
+  FM_FAKE_HERDR_READ_LOG="$d/reads" PATH="$d/fakebin:$PATH" FM_HOME="$d" \
+    "$ROOT/bin/fm-inactive-reconcile.sh" scan --startup || fail "scan failed"
+  assert_grep "child=sample state=failed" "$d/state/.wake-queue" "scan lost the failed verdict"
+  assert_absent "$d/reads" "machine state reads must not wait for a screen capture"
+  pass "watcher and inactive scans skip context capture while direct reads include it"
+}
+
 # (i) kind=scout skips the run lookup entirely (its deliverable is a report).
 test_scout_skips_run_lookup() {
   reset_fakes
@@ -5564,6 +5590,7 @@ test_landed_run_preserves_endpoint_and_run_precedence
 test_dead_window_still_reports_terminal_run_step
 test_dead_window_still_reports_active_run_step
 test_no_timeout_uses_perl_bound
+test_machine_reads_skip_context_capture
 test_scout_skips_run_lookup
 test_torn_down_worktree
 test_missing_meta

@@ -2297,6 +2297,7 @@ fm_wake_unread_events() {  # <validated-status-path> <unused-tail-byte-cap> <min
       line_start = pos
       pos += length($0) + 1
       if ($0 ~ /[^[:space:]]/ && line_start >= min) {
+        sub(/\r+$/, "")
         gsub(/[\t\r]/, " ")
         print $0
       }

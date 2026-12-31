@@ -225,7 +225,7 @@ fm_control_rotation_deferred() {  # <task> <status-file>
   line=$(status_current_line "$2" "$(_fm_status_kind "$2")")
   status_is_paused_or_captain_held "$line" && return 0
   status_is_terminal_verb "$line" && return 0
-  line=$(FM_CREW_STATE_NO_FORGE=1 "$FM_CREW_STATE_BIN" "$1" 2>/dev/null) || line=
+  line=$(FM_CREW_STATE_NO_FORGE=1 FM_CREW_STATE_NO_CONTEXT=1 "$FM_CREW_STATE_BIN" "$1" 2>/dev/null) || line=
   case "$line" in state:*) ;; *) return 1 ;; esac
   state=${line#state: }; state=${state%% *}
   source=${line#*source: }; source=${source%% *}

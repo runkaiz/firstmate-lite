@@ -389,8 +389,8 @@ test_done_receipts_follow_displayed_annotations() {
   dir=$(make_case done-annotations)
   state="$dir/state"
   out="$dir/drain.out"
-  printf 'done: new shipment\n' > "$state/direct.status"
-  printf 'done: historical shipment\n' > "$state/history.status"
+  printf 'done: new\tshipment\n' > "$state/direct.status"
+  printf 'done:\rhistorical\tshipment\r\n' > "$state/history.status"
   printf 'done: seen shipment\n' > "$state/seen.status"
   printf 'done: other shipment\n' > "$state/other.status"
   prime_status_seen "$state" "$state/seen.status" || fail "mark seen completion"

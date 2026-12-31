@@ -189,6 +189,10 @@ test_compact_and_expanded_help() {
         assert_not_contains "$help" "--traceparent" "retired spawn option"
         assert_contains "$help" "fm-spawn.sh ID --relaunch" "relaunch takes no project"
         ;;
+      fm-teardown.sh)
+        assert_not_contains "$help$full" "[--force]" "teardown advertises a refused option"
+        assert_contains "$help" "--force is refused" "missing native teardown refusal"
+        ;;
       fm-procevent.sh)
         assert_contains "$help" "Durability boundary" "missing source handoff limitation"
         assert_contains "$help" "bounded re-announcement until handled" "missing delivery guarantee"

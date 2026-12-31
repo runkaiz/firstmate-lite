@@ -414,7 +414,7 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
         [ -z "$key" ] || continue
         ;;
     esac
-    if [ "$verb" != done ] || ! grep -Fxq -- "$task"$'\t'"$event" <<< "${FM_WAKE_PRESENTED_LATEST:-}"; then
+    if [ "$verb" != done ] || ! grep -Fxq -- "$task"$'\t'"${event//[$'\t\r']/ }" <<< "${FM_WAKE_PRESENTED_LATEST:-}"; then
       line="$task $event"
       fm_cap_line_var "$line" $((item_bytes - 1))
       line=$FM_LINE_CAP_LINE

@@ -600,15 +600,31 @@ test_teardown_manual_backend_leaves_the_backlog_to_the_operator() {
   printf '%s\n' 'pr=https://github.com/example/repo/pull/7' >> "$case_dir/state/task-x1.meta"
   printf '%s\n' manual > "$case_dir/config/backlog-backend"
   seed_backlog_in_flight "$case_dir"
+  tasks-axi add available "Independent task" --file "$case_dir/data/backlog.md" >/dev/null || fail "seed ready task"
+  tasks-axi add waiting "Blocked task" --blocked-by task-x1 --file "$case_dir/data/backlog.md" >/dev/null || fail "seed dependent"
 
   add_gh_pr_merged_for_head "$case_dir" "$(git -C "$case_dir/wt" rev-parse HEAD)"
   out=$(run_teardown "$case_dir") || fail "teardown failed with manual backlog backend"
+  assert_equals "ready: available" "$(printf '%s\n' "$out" | grep '^ready:')" "manual teardown must report current readiness"
   [ "$(backlog_row_state "$case_dir")" = in_flight ] \
     || fail "manual backlog backend was mutated by teardown anyway"
   backlog_path=$(cd "$case_dir/data" && pwd -P)/backlog.md
   printf '%s\n' "$out" | grep -F "Update $backlog_path - move task-x1 to Done" >/dev/null \
     || fail "teardown did not prompt manual backlog update under opt-out: $out"
   pass "teardown honors config/backlog-backend=manual and still finishes cleanly"
+}
+
+test_teardown_manual_unreadable_queue() {
+  local case_dir out
+  case_dir=$(make_case unreadable-manual-queue)
+  write_meta "$case_dir" local-only ship
+  printf '%s\n' manual > "$case_dir/config/backlog-backend"
+  seed_backlog_in_flight "$case_dir"
+  printf 'backend = "unsupported"\n' > "$case_dir/.tasks.toml"
+  out=$(run_teardown "$case_dir") || fail "unreadable manual queue failed cleanup: $out"
+  assert_contains "$out" "move task-x1 to Done" "manual guidance lost on an unreadable queue"
+  assert_equals "ready: unavailable" "$(printf '%s\n' "$out" | grep '^ready:')" "unreadable queue reported as empty"
+  pass "manual teardown completes when queue readiness is unavailable"
 }
 
 test_local_only_truly_unpushed_refuses() {
@@ -649,6 +665,7 @@ test_local_only_merged_to_local_main_allows() {
 
   expect_code 0 "$rc" "merged-main: teardown should succeed when work is merged into local main"
   ! refused_in "$case_dir/stderr" || fail "merged-main: teardown printed a REFUSED line"
+  assert_equals "ready: unavailable" "$(grep '^ready:' "$case_dir/stdout")" "missing backlog reported as empty"
   pass "local-only native copy landed in local main is torn down"
 }
 
@@ -2325,6 +2342,7 @@ test_own_open_pr_blocks_equivalent_sibling_content
 test_local_only_fork_remote_allows
 test_teardown_closes_the_backlog_item_itself
 test_teardown_manual_backend_leaves_the_backlog_to_the_operator
+test_teardown_manual_unreadable_queue
 test_local_only_truly_unpushed_refuses
 test_local_only_merged_to_local_main_allows
 test_no_mistakes_origin_remote_allows
