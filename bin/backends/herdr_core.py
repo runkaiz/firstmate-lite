@@ -562,7 +562,7 @@ def main(op, root, *args):
         window, expected, *extra = args
         m = home.meta(window, expected)
     with socket.socket(socket.AF_UNIX) as sock:
-        capture = op in ("plain", "composer")
+        capture = op in ("plain", "composer", "pi-trust")
         conn = home.connect(sock, capture, 6 if op in ("send", "run", "keys") else 2)
         if op == "probe":
             methods = {method["name"] for method in conn.call("rpc.discover")["methods"]}
@@ -601,6 +601,18 @@ def main(op, root, *args):
             grid = observe(conn, t)
             after = verify(home, conn, m)
             require((grid.cols, grid.rows) == (after["cols"], after["rows"]))
+            if op == "pi-trust":
+                require(m["harness"] == "pi" and t["turn"] == after["turn"]
+                        and all(terminal_status(frame) in ("idle", "done", "unknown", "blocked")
+                                for frame in (t, after)))
+                rows = [line.strip() for line in grid.render(False).splitlines() if line.strip()]
+                heading = rows.index("Trust project folder?")
+                choices = rows[heading + 2:-1]
+                require(rows[heading + 1] == t["cwd"] and "Do not trust" in choices
+                        and [row for row in choices if row.startswith("→")] == ["→ Trust"]
+                        and rows[-1].split() == "↑↓ navigate enter select escape/ctrl+c cancel".split())
+                conn.call("terminal.keys", terminal=address, keys=["enter"])
+                return
             if op == "composer":
                 # idle/done only corroborates verified separator shapes.
                 identity = terminal_status(after)

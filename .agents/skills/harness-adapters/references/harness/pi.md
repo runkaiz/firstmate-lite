@@ -22,11 +22,12 @@ Pi has no permission system, so workers are always autonomous.
 Fullscreen can bury steering messages by rewriting scrollback, so Firstmate avoids it when the installed CLI supports the override.
 `../../../bin/fm-spawn.sh --help` owns the executable-pinning and version-safe launch mechanics.
 
-Keep the instructions as one positional argument.
-Multiple positional arguments become separate queued messages; the spawn template already preserves the one-argument shape.
+Legacy Herdr passes the instructions as one positional argument because multiple arguments become separate queued messages.
+Herdr Core starts Pi without a positional brief and submits it once through the verified empty composer.
 
 A project trust dialog can appear on the first Pi run in any not-yet-trusted directory that holds a trust-requiring project-local Pi resource, including a clean task worktree.
-Accept it with Enter and verify the instructions begin processing.
+On legacy Herdr accept it with Enter and verify the instructions begin processing.
+On Herdr Core the launch checks the displayed worktree and selected `Trust` choice, sends Enter once, then requires the composer to open and the submitted brief to start processing.
 The decision persists per path in `~/.pi/agent/trust.json`, or in the pinned root's `trust.json` under a worker account pin, so later spawns in the same pooled slot under that root skip it.
 
 ## Worker turn-end extension

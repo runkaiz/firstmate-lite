@@ -20,6 +20,9 @@ Use the [backend guide](../herdr-core-backend.md) for current limits.
 Refresh with `bash tests/herdr-core-backend.test.sh`, `bash tests/fm-dashboard.test.sh` and the credentialed `FM_HC_LIVE=1 bash tests/herdr-core-live.test.sh`.
 The live guard spends model tokens and uses disposable Core sessions.
 Set `HC_LAB_MODEL_PI`, `HC_LAB_MODEL_OMP` or `HC_LAB_MODEL_AGY` to choose the model a Pi, OMP or AGY probe launches with.
+If `PI_CODING_AGENT_DIR` is set, the Pi probe requires an absolute root and `HC_LAB_MODEL_PI=<provider>/<id>`.
+It pins that root and provider in the disposable home's `config/pi-account` for both launch and relaunch.
+The portable Core test exercises the [recorded Pi project trust dialog](#launch-prompt-backstop-signatures) with a simulated terminal. The credentialed probe uses an empty repository.
 The Claude probe parks on Claude's folder-trust dialog unless `TMPDIR` sits under a folder Claude already trusts.
 The public lifecycle fixture and the real tool probes cover different guarantees.
 The fixture observed the following result.

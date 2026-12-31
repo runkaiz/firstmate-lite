@@ -199,8 +199,14 @@ fm_fake_exit0 "$fake" herdr-core herdr claude no-mistakes gh gh-axi lsof
 for harness in pi omp agy; do
   cat > "$fake/$harness" <<'EOF'
 #!/bin/sh
+if [ "${1:-}" = auth ]; then
+  [ -f "$PI_CODING_AGENT_DIR/work-login" ] && [ "$4" = work ] || exit 1
+  echo '{"status":"ready"}'
+  exit 0
+fi
 [ -n "${TEST_CORE_ARGV:-}" ] || exit 0
 printf '%s\0' "$0" "$@" >> "$TEST_CORE_ARGV"
+printf '%s' "${PI_CODING_AGENT_DIR:-}" > "$TEST_CORE_ARGV.root"
 EOF
   chmod +x "$fake/$harness"
 done
@@ -256,6 +262,10 @@ case "${2:-}" in
         echo "$5" >> "$FM_HOME/removals"
         [ "${TEST_CORE_STATE:-}" = dead ] && [ "${TEST_REFUSE_REMOVE:-0}" = 0 ]; exit $? ;;
       keys) echo "$7" >> "$FM_HOME/keys"; exit 0 ;;
+      pi-trust)
+        [ -f "$FM_HOME/trust" ] && [ ! -e "$FM_HOME/submitted" ] || exit 1
+        echo "$5 $6" >> "$FM_HOME/trust-answers"
+        exit 0 ;;
       plain|composer)
         if [ -f "$FM_HOME/poll-before-brief" ]; then
           rm "$FM_HOME/poll-before-brief"
@@ -269,6 +279,12 @@ case "${2:-}" in
             inbox_steer_check "$1" example
           ' _ "$5" </dev/null >/dev/null || exit 1
           echo "$5" >> "$FM_HOME/polls"
+        fi
+        if [ -f "$FM_HOME/trust" ]; then
+          [ "$3" = plain ] || exit 1
+          if [ -f "$FM_HOME/trust-answers" ]; then rm "$FM_HOME/trust"; fi
+          printf ' Trust project folder?\n → Trust\n   Do not trust\n'
+          exit 0
         fi
         if [ "$3" = composer ]; then printf '%s\tidle\t1\n' "${TEST_CORE_AGENT:-claude}"; fi
         submitted=$(cat "$FM_HOME/submitted" 2>/dev/null)
@@ -429,6 +445,19 @@ for harness in pi omp agy; do
       PATH="$fake:$PATH" bash "$ROOT/bin/$1" example "${@:2}" > "$dir/output" 2>&1
   }
   spawn_args=("$home/projects/demo" --scout --backend herdr-core --harness "$harness")
+  if [ "$harness" = pi ]; then
+    mkdir "$dir/work account"
+    touch "$dir/work account/work-login" "$home/trust"
+    model=$(FM_TEST_AMBIENT_PI_CODING_AGENT_DIR="$dir/work account" HC_LAB_MODEL_PI=work/example \
+      python3 -B - "$ROOT/tests/herdr-core-live.py" "$home/config" <<'PY'
+from pathlib import Path
+import runpy
+import sys
+print(runpy.run_path(sys.argv[1])["configure_probe"]("pi", Path(sys.argv[2])))
+PY
+    )
+    spawn_args+=(--model "$model")
+  fi
   if [ "$harness" = agy ]; then
     bad_home="$dir/untrusted"
     mkdir -p "$bad_home/.gemini/antigravity-cli"
@@ -440,7 +469,10 @@ for harness in pi omp agy; do
   fi
   core fm-spawn.sh "${spawn_args[@]}" || fail "Core $harness spawn: $(cat "$dir/output")"
   case "$harness" in
-    pi) args=(-e "$home/state/example.pi-ext.ts") ;;
+    pi)
+      [ "$(cat "$home/trust-answers")" = "hc:lab:t1 fm-example" ] || fail 'Core Pi trust answer missing or repeated'
+      [ "$(cat "$home/argv.root")" = "$dir/work account" ] || fail 'Core Pi switched accounts'
+      args=(--provider work --model work/example -e "$home/state/example.pi-ext.ts") ;;
     omp) args=(--config "$ROOT/.omp/fm-worker-overlay.yml" --auto-approve
                --cwd "$dir/omp-copies/example/worktree" -e "$home/state/example.omp-ext.ts") ;;
     agy) args=(--dangerously-skip-permissions) ;;

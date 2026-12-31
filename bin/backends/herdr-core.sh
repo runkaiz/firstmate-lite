@@ -146,11 +146,19 @@ fm_hc_deliver_brief() {
   local target=$1 label=$2 message=$3 n=0 verdict
   # Core can return unavailable while an animated startup is repainting.
   # Wait out its 10s startup window before the sole initial submission.
-  local created
-  created=$(fm_meta_get "$(fm_backend_meta_for_window "$target" "$FM_HOME/state")" hc_created_ms)
+  local meta created harness pane answered=0
+  meta=$(fm_backend_meta_for_window "$target" "$FM_HOME/state") || return 1
+  created=$(fm_meta_get "$meta" hc_created_ms)
+  harness=$(fm_meta_get "$meta" harness)
   case "$created" in ''|*[!0-9]*) return 1 ;; esac
   while [ "$n" -lt 60 ]; do
-    if fm_hc_screen "$target" "$label" 2>/dev/null; then
+    if [ "$harness" = pi ] && pane=$(fm_hc plain "$target" "$label" 2>/dev/null) &&
+        printf '%s\n' "$pane" | fm_busy_pi_launch_prompt_tail; then
+      if [ "$answered" = 0 ]; then
+        fm_hc pi-trust "$target" "$label" || return 1
+        answered=1
+      fi
+    elif fm_hc_screen "$target" "$label" 2>/dev/null; then
       if [ "$HC_VERDICT" = empty ] && [ "$(date +%s)" -gt "$((created / 1000 + 10))" ]; then
         verdict=$(FM_HC_INITIAL=1 fm_backend_send_text_submit herdr-core "$target" "$message" 10 0.4 0.3 "$label") || return 1
         [ "$verdict" = empty ]

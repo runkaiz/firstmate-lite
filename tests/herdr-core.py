@@ -24,6 +24,23 @@ def frame(kind, body, channel=1):
 
 
 class Core(unittest.TestCase):
+    def test_live_probe_selection(self):
+        config = Path(os.environ["FM_HOME"]) / "config"
+        configure = runpy.run_path(str(Path(__file__).with_name("herdr-core-live.py")))["configure_probe"]
+        with patch.dict(os.environ, FM_TEST_AMBIENT_PI_CODING_AGENT_DIR="/accounts/work"):
+            for agent in ("fixture", "claude", "codex", "omp", "agy"):
+                os.environ["HC_LAB_MODEL_" + agent.upper()] = "provider/model"
+                self.assertEqual(configure(agent, config), "provider/model" if agent in ("omp", "agy") else "")
+            for model in ("", "unqualified", "provider/"):
+                os.environ["HC_LAB_MODEL_PI"] = model
+                with self.assertRaises(ValueError):
+                    configure("pi", config)
+            self.assertFalse((config / "pi-account").exists())
+            del os.environ["FM_TEST_AMBIENT_PI_CODING_AGENT_DIR"]
+            del os.environ["HC_LAB_MODEL_PI"]
+            self.assertEqual(configure("pi", config), "")
+            self.assertFalse((config / "pi-account").exists())
+
     def test_agy_cleanup(self):
         home = Path(os.environ["FM_HOME"])
         with patch.dict(os.environ, HOME=str(home)):
@@ -165,6 +182,42 @@ harness=codex
                 main("send", h.home, window, "fm-item")
             self.assertIn("codex\tidle\t7\n", out.getvalue())
             peer.call.assert_called_with("terminal.send", terminal="t1b", text="hello", wait=False)
+
+    def test_pi_project_trust(self):
+        h, window, path, terminal = self.bound_task()
+        original = path.read_text()
+        path.write_text(original.replace("harness=codex", "harness=pi"))
+        dialog = (" Trust project folder?\r\n /repo\r\n\r\n"
+                  " \033[32m→ Trust\033[0m\r\n   Trust parent folder (/)\r\n"
+                  "   Trust (this session only)\r\n   Do not trust\r\n"
+                  "   Do not trust (this session only)\r\n"
+                  " ↑↓ navigate  enter select  escape/ctrl+c cancel")
+        blocked = dict(terminal, cols=80, rows=16, status={"state": "blocked"})
+        peer = Mock(info={"core": {"id": "one"}})
+        enter = call("terminal.keys", terminal="t1b", keys=["enter"])
+        with patch.object(Home, "connect", return_value=peer), patch("herdr_core.process", return_value=4), \
+                patch("herdr_core.observe") as capture:
+            def answer(screen, after=blocked):
+                peer.call.reset_mock()
+                peer.call.side_effect = [blocked, after, {}]
+                capture.return_value = Grid(80, 16).paint(("\x18\033[!p" + screen + "\033[?9001l").encode())
+                main("pi-trust", h.home, window, "fm-item")
+
+            answer(dialog)
+            self.assertEqual(peer.call.call_args_list[-1], enter)
+            for screen in (dialog.replace("/repo", "/other"), dialog.replace("→ Trust", "→ Trust parent folder (/)"),
+                           dialog.replace("Trust parent folder", "→ Trust parent folder"),
+                           dialog.replace("Do not trust", "Other"), dialog + "\r\nDraft"):
+                with self.assertRaises(ValueError):
+                    answer(screen)
+                self.assertNotIn(enter, peer.call.call_args_list)
+            with self.assertRaises(ValueError):
+                answer(dialog, dict(blocked, turn=8))
+            self.assertNotIn(enter, peer.call.call_args_list)
+            path.write_text(original)
+            with self.assertRaises(ValueError):
+                answer(dialog)
+            self.assertNotIn(enter, peer.call.call_args_list)
 
     def test_key_delivery(self):
         h, window, _, idle = self.bound_task()

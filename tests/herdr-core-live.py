@@ -167,13 +167,27 @@ def challenge(prefix):
     return f"Reply only with the concatenation of {prefix} and {suffix}.", prefix + suffix
 
 
-def lifecycle(home):
+def configure_probe(agent, config):
+    if agent not in SPAWNED:
+        return ""
+    model = os.environ.get("HC_LAB_MODEL_" + agent.upper(), "")
+    root = os.environ.get("FM_TEST_AMBIENT_PI_CODING_AGENT_DIR")
+    if agent == "pi" and root is not None:
+        provider, _, name = model.partition("/")
+        if not Path(root).is_absolute() or not provider or not name:
+            raise ValueError("A selected PI_CODING_AGENT_DIR requires an absolute path and "
+                             "HC_LAB_MODEL_PI=<provider>/<id>")
+        (config / "pi-account").write_text(f"{root}\n{provider}\n")
+    return model
+
+
+def lifecycle(home, model):
     # A standalone temporary Git repository exercises the real allocator,
     # launch, control and teardown scripts without touching this repository.
     def run(*args):
         return subprocess.check_output(args, text=True, timeout=75)
 
-    for d in ("tools", "home/state", "home/config", "home/data/hclab", "home/projects"):
+    for d in ("tools", "home/state", "home/data/hclab", "home/projects"):
         Path(d).mkdir(parents=True)
     Path("home/config/herdr-core-session").write_text(home.session)
     Path("home/config/git-worktree-root").write_text(str(Path.cwd() / "copies") + "\n")
@@ -207,7 +221,7 @@ while True:
     def fm(script, *args):
         return run("bash", ROOT / "bin" / ("fm-" + script + ".sh"), "hclab", *args)
     fm("spawn", proj, "--scout", "--backend", "herdr-core", "--harness", harness,
-       *(["--model", MODEL] if MODEL else []))
+       *(["--model", model] if model else []))
     meta = Path("home/state/hclab.meta")
     prior = meta.read_text()
     if real:
@@ -352,6 +366,9 @@ def untrust(tmp):
 
 def lab(tmp):
     os.chdir(tmp)
+    config = Path("home/config")
+    config.mkdir(parents=True)
+    model = configure_probe(AGENT, config)
     session = "fmtest-" + secrets.token_hex(5)
     # Keep the holder paths below Unix socket limits even under long TMPDIRs.
     env = dict(HOME=tmp, PATH=os.environ["PATH"], LANG="C.UTF-8", SHELL="/bin/sh",
@@ -376,7 +393,7 @@ def lab(tmp):
         if AGENT in COMMANDS:
             test(home)
         else:
-            lifecycle(home)
+            lifecycle(home, model)
     finally:
         try:
             if home.socket.exists():
@@ -391,6 +408,5 @@ def lab(tmp):
 if __name__ == "__main__":
     EXE = str(Path(shutil.which("herdr-core")).resolve())
     AGENT = sys.argv[1]
-    MODEL = os.environ.get("HC_LAB_MODEL_" + AGENT.upper(), "")
     with tempfile.TemporaryDirectory() as temp:
         lab(temp)
