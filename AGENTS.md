@@ -39,7 +39,7 @@ This home's relationship to this repository is a declared role, never an inferen
 Publishing upstream requires `config/firstmate-role`'s maintainer opt-in or a captain-approved one-task consent recorded at dispatch (`docs/configuration.md` "Firstmate role", gate `bin/fm-role-lib.sh`), never gh identity, forge permissions, remotes, ownership, authentication, environment, or CI.
 Load `firstmate-self-repo` before dispatching, promoting, or delivering work on this repository, when a firstmate bug or idea surfaces in ordinary use, and before granting or revoking upstream authority.
 Never add an agent name as a commit co-author.
-Use `gh` for GitHub and the pinned `browser` MCP server (`bin/fm-browser-mcp.sh`) for browser work (report missing browser tools rather than substituting); consult current help rather than memorizing flags.
+Use `gh` for GitHub and `bin/fm-browser.sh <command>` for isolated `agent-browser` browsing (report it missing, never substitute), consulting its `skills get core` and help.
 
 ## 2. Layout and state
 

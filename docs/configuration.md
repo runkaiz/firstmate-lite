@@ -8,7 +8,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | What you want to configure | Start here |
 | --- | --- |
 | Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational home layout](#operational-home-layout-and-state) |
-| Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend), [harness support](#harness-support), and the [browser MCP pin](#browser-mcp-pin-configbrowser-mcp) |
+| Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend), [harness support](#harness-support), and [browser work](#browser-work) |
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), [external memory tiers](#external-memory-tiers-memory-layering-section), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Displaying Claude Code context usage or changing when workers rotate context | [Worker context readings](#worker-context-readings) |
@@ -186,7 +186,9 @@ After branch-retaining cleanup, [`fm-merge-local.sh`](../bin/fm-merge-local.sh) 
 
 Native cleanup guards dirty, untracked and ignored content through the removal proofs in `bin/fm-git-worktree-lib.sh` and `bin/fm-teardown.sh`.
 For finished local scouts, `bin/fm-teardown.sh` also owns guarded preservation of tracked scratch as patches and explicit `--archive-scout-head` retirement of a moved head using a verified Git bundle in task data.
-It first attempts to stop a finished native ship or scout through task control under `bin/fm-teardown.sh`'s header contract, then refuses any remaining live or unverified endpoint; it preserves foreign processes and does not support forced discard; task-owned browser MCP server shutdown follows `bin/fm-teardown.sh`'s `stop_owned_browser_mcp` ownership checks.
+It first attempts to stop a finished native ship or scout through task control under `bin/fm-teardown.sh`'s header contract, then refuses any remaining live or unverified endpoint.
+It preserves foreign processes and does not support forced discard.
+See [browser work](#browser-work) for session cleanup.
 After the landing and process checks pass, teardown discards recognised output such as package caches, build output, model weights and runtime copies.
 Ambiguous roots require project ignore rules covering their contents, and nested clones must be clean and contain no unique commits.
 The [library's classifier](../bin/fm-git-worktree-lib.sh) owns the recognised names and classification safeguards.
@@ -610,44 +612,20 @@ The spawn prints the pin as `account=` (plus `account_provider=` for Pi) and rec
 
 [`bin/fm-worker-account-lib.sh`](../bin/fm-worker-account-lib.sh) owns parsing, the sign-in check, and the full list of credentials a Claude launch unsets; [runtime backend verification](verification/runtime-backends.md#worker-account-pin-sign-in-check) records the check against the real runners.
 
-## Browser MCP pin (config/browser-mcp)
+## Browser work
 
-The optional local, gitignored `config/browser-mcp` pins this machine's worker browser tooling by the absolute paths and SHA-256 hashes of the chrome-devtools-mcp entry file and Chrome for Testing executable.
-When the file exists, `fm-spawn.sh` verifies the pins and attaches [`bin/fm-browser-mcp.sh`](../bin/fm-browser-mcp.sh) to each supported worker launch and relaunch (runtime table below) as the `browser` MCP server.
-Invalid pins refuse supported template launches before the worker starts; a hash mismatch names the drifted file and both hashes.
-The launcher and pin-file paths passed to Claude or Codex must be valid UTF-8.
-Without the file, Firstmate supplies no browser server, and worker instructions disclose that limitation.
-The launcher never runs `npx` or downloads anything.
-The hashes cover those two files, not the complete install or its dependencies, so keep the dedicated version-pinned installation unchanged between deliberate updates.
+Workers and the first mate use [`bin/fm-browser.sh`](../bin/fm-browser.sh) to run the [required](#toolchain) [`agent-browser` CLI](https://agent-browser.dev/) from their own worktree.
+From the Firstmate home, run `bin/fm-browser.sh skills get core` for command usage and `bin/fm-browser.sh close` when finished.
+Workers use the wrapper path in their launch brief while staying in the project worktree.
 
-Set the pins once per machine, using a version-named install directory so the path itself records the pinned version:
-
-```sh
-npm install --prefix ~/.local/share/chrome-devtools-mcp-1.12.0 chrome-devtools-mcp@1.12.0
-mcp=~/.local/share/chrome-devtools-mcp-1.12.0/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js
-chrome=/path/to/chrome-for-testing/chrome
-printf '%s\n' "mcp=$mcp" "mcp_sha256=$(sha256sum "$mcp" | cut -d' ' -f1)" \
-  "chrome=$chrome" "chrome_sha256=$(sha256sum "$chrome" | cut -d' ' -f1)" > config/browser-mcp
-bin/fm-browser-mcp.sh --check config/browser-mcp
-```
-
-On systems without `sha256sum`, use `shasum -a 256` in both hash commands; the launcher accepts either tool.
-If the operational home is separate from the code checkout, write the file under that home's `config/` directory and pass its path to the launcher in the code checkout.
-To update, install the new version beside the old one, re-pin both values, and run the same check.
-The [launcher's header](../bin/fm-browser-mcp.sh) owns the file format, browser isolation, selected-page routing, error behavior, server flags, and lifetime contract.
-
-| Runtime | With `config/browser-mcp` |
-| --- | --- |
-| `claude` | Attached on every template launch and relaunch. |
-| `codex` | Attached through a per-launch `-c` override of `mcp_servers.browser`, including on relaunch. |
-| `pi` | Not attached: the verified launch CLI has no per-launch MCP server configuration option. Pi 1.4.0 supports user/project MCP files, but Firstmate does not rewrite those files or replace its account directory to inject a server. |
-| `omp`, `agy` | Not attached: no per-launch browser MCP configuration route is verified for these adapters. Existing MCP support in a runtime does not establish that launch override capability. |
-| Raw launch command | Not attached or checked; the command owner supplies its MCP configuration. |
-
-Unsupported runtimes and launches without pins receive an explicit notice in the generated launch instructions that this launch supplies no browser tool.
-An independently configured session can still expose browser tools; otherwise workers report the limitation without installing tools.
-The same launch construction covers ships, scouts, relaunches, and each backend; existing supervisor sessions require their own MCP registration.
-[Runtime verification](verification/runtime-backends.md#pinned-browser-mcp-server) records capability evidence and live-check limits.
+The wrapper derives a plain session name from the worktree path and uses the `firstmate` namespace under `$HOME/.agent-browser`.
+It passes only `HOME`, `PATH` and the socket and namespace settings to the CLI and selects an [empty configuration](../bin/fm-browser.json) for both lookup and execution.
+This starts a local browser without inheriting a connection to an existing browser, a shared profile or saved authentication.
+Use the wrapper without connection, session or state overrides.
+For an existing native copy, [`bin/fm-teardown.sh`](../bin/fm-teardown.sh) uses the same wrapper to try to close only that copy's session when the CLI is available.
+A failed close produces a warning.
+Teardown still requires proof that no processes remain in the copy before preserving files or removing it.
+[Runtime verification](verification/runtime-backends.md#agent-browser-sessions) records the current evidence.
 
 ## House decisions (config/house-decisions)
 
@@ -887,7 +865,8 @@ Required tools come in two parts: a universal toolchain every home needs regardl
 
 **Core and selected workflow requirements**
 
-Every home needs Node, Git, `lsof` and Perl plus the CLI and dependencies of its selected runtime backend.
+Every home needs Node, Git, `lsof`, Perl and `agent-browser` with a browser it can launch, plus the CLI and dependencies of its selected runtime backend.
+Bootstrap checks for the [browser CLI](#browser-work) on `PATH` without launching a browser.
 Bootstrap selects delivery prerequisites from the project registry and recorded task modes so changing the registry cannot hide an existing task's requirements:
 
 | Selected workflow | Additional prerequisites |
@@ -898,7 +877,6 @@ Bootstrap selects delivery prerequisites from the project registry and recorded 
 | Missing, unreadable or unknown delivery input | Conservative GitHub and no-mistakes prerequisites. |
 | Automatic backlog backend | Shipped native queue and Python 3.9+; no external tasks-axi executable. |
 | Configured crew dispatch | `jq`, plus compatible `quota-axi` when a rule or the default is a profile array. |
-| Browser work | Node.js plus the pinned chrome-devtools-mcp install and Chrome for Testing named by the [browser MCP pin](#browser-mcp-pin-configbrowser-mcp) when that feature is used. |
 
 No-mistakes delivery also needs CI that reports on the repository's PRs, because its last step waits for checks, for up to its 168-hour default.
 The first mate checks for active repository-defined GitHub Actions workflows when a project is added or switched to a no-mistakes mode and offers `no-mistakes ci-workflow` when there are none; the [validation-supervision skill](../.agents/skills/validation-supervision/SKILL.md) owns recovering a PR that predates its workflow.

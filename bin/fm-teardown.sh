@@ -43,9 +43,9 @@
 # A leftover refusal summarizes by root and prints the exact preserve command
 # (native_leftover_next_action); a named directory holding tracked content
 # stands for the leftover roots beneath it.
-# Only the recorded idle endpoint is closed; remaining copy processes refuse
-# removal rather than being reaped, except a task-owned browser MCP server
-# (stop_owned_browser_mcp). Git removal uses no force and keeps branch
+# Only the recorded idle endpoint is closed. After a best-effort close of the
+# copy's agent-browser session (close_copy_browser_session), remaining copy
+# processes block removal. Git removal uses no force and keeps branch
 # refs. An interrupted removal with an absent, unregistered copy retires only
 # its matching reservation.
 # Tear down a finished task: remove its native task copy, close the recorded
@@ -1184,32 +1184,6 @@ $out
 EOF
 }
 
-task_process_identity() {  # <pid>
-  local pid=$1 proc_root stat_line starttime value
-  local -a stat_fields
-  proc_root=${FM_PROC_ROOT_OVERRIDE:-/proc}
-  if [ -r "$proc_root/$pid/stat" ]; then
-    stat_line=$(cat "$proc_root/$pid/stat" 2>/dev/null) || return 1
-    read -r -a stat_fields <<< "${stat_line##*)}"
-    [ "${#stat_fields[@]}" -ge 20 ] || return 1
-    starttime=${stat_fields[19]}
-    case "$starttime" in ''|*[!0-9]*) return 1 ;; esac
-    printf 'starttime=%s\n' "$starttime"
-    return 0
-  fi
-  value=$(LC_ALL=C ps -p "$pid" -o lstart= 2>/dev/null) || return 1
-  value=$(fm_nm_trim "$value")
-  [ -n "$value" ] || return 1
-  case "$value" in *$'\n'*|*$'\r'*) return 1 ;; esac
-  printf 'lstart=%s\n' "$value"
-}
-
-task_process_identity_matches() {  # <pid> <identity>
-  local current
-  current=$(task_process_identity "$1") || return 1
-  [ "$current" = "$2" ]
-}
-
 task_pids_under_roots() {  # <dir>...
   TASK_PIDS=
   local dir dir_pids pids=""
@@ -1222,43 +1196,19 @@ $dir_pids"
   TASK_PIDS=$(printf '%s\n' "$pids" | grep -E '^[0-9]+$' | sort -un || true)
 }
 
-# A browser MCP server (bin/fm-browser-mcp.sh) left running in a native copy is
-# task-owned because its cwd is under this task's own copy, which no other task
-# shares. It is recognized by the title chrome-devtools-mcp sets for itself or by
-# its package path in the command, and receives TERM only after an identity
-# recheck; the Chrome it launched over a pipe exits with it. Any other copy
-# process, or one still alive after a ten-second wait, refuses removal.
-stop_owned_browser_mcp() {  # <copy>; uses and refreshes TASK_PIDS
-  local copy=$1 pid cmd identity i deadline
-  local -a servers=() identities=()
-  [ -n "$TASK_PIDS" ] || return 0
-  while IFS= read -r pid; do
-    [ -n "$pid" ] || continue
-    cmd=$(ps -p "$pid" -o command= 2>/dev/null) || continue
-    case "$cmd" in
-      chrome-devtools-mcp|'chrome-devtools-mcp '*|*/chrome-devtools-mcp/*)
-        identity=$(task_process_identity "$pid") || continue
-        servers+=("$pid")
-        identities+=("$identity")
-        ;;
-    esac
-  done <<< "$TASK_PIDS"
-  [ "${#servers[@]}" -gt 0 ] || return 1
-  echo "teardown: stopping task-owned browser MCP server process(es) ${servers[*]} for $ID" >&2
-  for i in "${!servers[@]}"; do
-    if task_process_identity_matches "${servers[$i]}" "${identities[$i]}"; then
-      kill -TERM "${servers[$i]}" 2>/dev/null || true
-    fi
-  done
-  deadline=$((SECONDS + 10))
-  while :; do
-    task_pids_under_roots "$copy" || return 1
-    [ -n "$TASK_PIDS" ] || return 0
-    [ "$SECONDS" -lt "$deadline" ] || break
-    sleep 0.25
-  done
-  echo "teardown: copy processes remain after stopping its browser MCP server: $(printf '%s' "$TASK_PIDS" | tr '\n' ' ')" >&2
-  return 1
+# Close only the agent-browser session a worker opened from this copy. The name
+# is the one worker launches prescribe (bin/fm-spawn.sh), derived from the copy's
+# path, so no default or sibling session can match. Its daemon and browser keep
+# the copy as their working directory, so this runs before the process proof.
+# Closing a session that is not running succeeds. Any failure only warns: a
+# browser still in the copy is then refused by that proof.
+BROWSER_CLOSE_TIMEOUT=30
+close_copy_browser_session() {  # <copy>
+  local copy=$1
+  [ -d "$copy" ] || return 0
+  command -v agent-browser >/dev/null 2>&1 || return 0
+  fm_nm_bounded "$copy" "$BROWSER_CLOSE_TIMEOUT" "$SCRIPT_DIR/fm-browser.sh" close >/dev/null 2>&1 \
+    || echo "warning: could not close agent-browser session of $copy" >&2
 }
 
 validate_removal_target() {
@@ -1600,6 +1550,10 @@ teardown_scout_finished() {
   [ "$(status_line_verb "$(status_current_line "$STATE/$ID.status" scout)")" = "done" ]
 }
 
+teardown_needs_preservation() {
+  [ -n "$SCOUT_ARCHIVE_HEAD$NATIVE_SCOUT_TRACKED" ] || [ "${#PRESERVE_PATHS[@]}" -gt 0 ]
+}
+
 teardown_scout_archive_next_action() {
   local head base
   [ "$KIND" = scout ] &&
@@ -1727,7 +1681,7 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
       teardown_refuse_work
     fi
   fi
-  if [ -d "$WT" ] && { [ -n "$SCOUT_ARCHIVE_HEAD$NATIVE_SCOUT_TRACKED" ] || [ "${#PRESERVE_PATHS[@]}" -gt 0 ]; }; then
+  if [ -d "$WT" ] && teardown_needs_preservation; then
     if [ -z "$SCOUT_ARCHIVE_HEAD" ] &&
        ! fm_git_worktree_landed "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" \
          "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}"; then
@@ -1735,8 +1689,9 @@ if [ "$WORKTREE_ALLOCATOR" = git ]; then
       teardown_refuse_work
     fi
     teardown_close_endpoint
+    close_copy_browser_session "$WT"
     task_pids_under_roots "$WT" || { echo 'REFUSED: cannot prove native copy is process-free; nothing preserved' >&2; exit 1; }
-    stop_owned_browser_mcp "$WT" || { echo 'REFUSED: native copy still has processes; nothing preserved' >&2; exit 1; }
+    [ -z "$TASK_PIDS" ] || { echo 'REFUSED: native copy still has processes; nothing preserved' >&2; exit 1; }
     if [ -n "$NATIVE_SCOUT_TRACKED" ]; then
       teardown_preserve_scout_scratch || exit 1
     fi
@@ -1833,8 +1788,11 @@ fi
 
 if [ "$WORKTREE_ALLOCATOR" = git ]; then
   if [ -d "$WT" ]; then
+    if ! teardown_needs_preservation; then
+      close_copy_browser_session "$WT"
+    fi
     task_pids_under_roots "$WT" || { echo 'REFUSED: cannot prove native copy is process-free' >&2; exit 1; }
-    stop_owned_browser_mcp "$WT" || { echo 'REFUSED: native copy still has processes; preserving it' >&2; exit 1; }
+    [ -z "$TASK_PIDS" ] || { echo 'REFUSED: native copy still has processes; preserving it' >&2; exit 1; }
   fi
   fm_git_worktree_remove "$STATE" "$ID" "$FM_HOME" "$PROJ" "$WT" \
     "${NATIVE_LANDING_CHECK[@]+"${NATIVE_LANDING_CHECK[@]}"}" || exit 1

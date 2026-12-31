@@ -288,7 +288,6 @@ family_for_basename() {
     fm-cd-pretool-check.test.sh|\
     fm-classify-decision-key.test.sh|\
     fm-composer-ghost.test.sh|fm-composer-lib.test.sh|\
-    fm-browser-mcp.test.sh|\
     fm-crew-state.test.sh|fm-captain-hold-lifecycle.test.sh|\
     fm-documentation-audiences.test.sh|fm-ensure-agents-md.test.sh|\
     fm-fork-free-helpers.test.sh|\
@@ -336,7 +335,6 @@ family_for_basename() {
     fm-tangle-guard.test.sh|fm-update.test.sh)
       printf '%s\n' session-bootstrap
       ;;
-    fm-browser-mcp-live-e2e.test.sh|\
     fm-claude-background-wait-live-e2e.test.sh|\
     fm-claude-stop-autoarm-live-e2e.test.sh|\
     fm-codex-continuity-live-e2e.test.sh|fm-codex-hook-layer-live-e2e.test.sh|\
@@ -624,8 +622,6 @@ tests/fm-backlog-atomicity.test.sh 219379
 tests/fm-backlog-read-bound.test.sh 24743
 tests/fm-bearings-snapshot.test.sh 186219
 tests/fm-bootstrap.test.sh 50965
-tests/fm-browser-mcp-live-e2e.test.sh 84
-tests/fm-browser-mcp.test.sh 944
 tests/fm-busy-adapter-wiring.test.sh 31642
 tests/fm-busy-state.test.sh 3185
 tests/fm-check-unregister.test.sh 469

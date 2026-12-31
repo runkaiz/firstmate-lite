@@ -359,6 +359,33 @@ Exercise the spawn behavior under test.
 EOF
 }
 
+fm_test_assert_browser_command() {
+  local home=$1 wt=$2 fakebin=$3 id=$4 command result
+  mkdir -p "$home/user-home/.agent-browser"
+  printf '%s\n' '{"autoConnect":true,"profile":"shared","restore":"login","sessionName":"shared"}' \
+    > "$home/user-home/.agent-browser/config.json"
+  cat > "$fakebin/agent-browser" <<'SH'
+#!/bin/sh
+[ "$AGENT_BROWSER_SOCKET_DIR" = "$HOME/.agent-browser" ] && [ "$AGENT_BROWSER_NAMESPACE" = firstmate ] || exit 1
+[ "$1" = --config ] && jq -e '. == {}' "$2" >/dev/null || exit 1
+shift 2
+if env | grep -Eq '^AGENT_BROWSER_(CDP|CONFIG|AUTO_CONNECT|PROFILE|RESTORE|SESSION_NAME|STATE|PROVIDER|ARGS)='; then exit 1; fi
+case "$*" in
+  '--json false session id --scope worktree --prefix task') echo task-fixture ;;
+  'session id --scope worktree --prefix task') echo '{"success":true,"data":{"session":"task-fixture"}}' ;;
+  *) echo "$*" ;;
+esac
+SH
+  chmod +x "$fakebin/agent-browser"
+  command=$(awk -F'`' '/^Browser work:/ {print $2; exit}' "$home/data/$id/launch-brief.md")
+  result=$(cd "$wt" && env -i HOME="$home/user-home" PATH="$fakebin:$PATH" AGENT_BROWSER_JSON=1 \
+    AGENT_BROWSER_CDP=9222 AGENT_BROWSER_AUTO_CONNECT=1 AGENT_BROWSER_PROFILE=shared AGENT_BROWSER_RESTORE=login \
+    AGENT_BROWSER_CONFIG="$home/user-home/.agent-browser/config.json" AGENT_BROWSER_SESSION_NAME=shared \
+    AGENT_BROWSER_STATE=shared.json AGENT_BROWSER_PROVIDER=remote AGENT_BROWSER_ARGS=--user-data-dir=shared \
+    /bin/sh -c "${command/<command>/open about:blank}") || fail "$id browser command failed"
+  assert_equals "--session task-fixture open about:blank" "$result" "$id browser command missed the isolated worker session"
+}
+
 # fm_test_make_spawn_fakebin <dir> [extra-exit0-tool...]
 # Creates <dir>/fakebin with the stateful fake herdr and any extra exit-0
 # tools. Echoes the fakebin path.
