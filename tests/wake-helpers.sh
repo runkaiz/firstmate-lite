@@ -20,6 +20,32 @@ if [ -z "${FM_ROOT_OVERRIDE:-}" ]; then
   export FM_ROOT_OVERRIDE
 fi
 
+# Portable mtime in epoch seconds. Platform-detected, never the `stat -f || stat -c`
+# fallback (which writes a partial filesystem dump on Linux; see fm-watch.sh).
+file_mtime() {
+  if [ "$(uname)" = Darwin ]; then stat -f %m "$1" 2>/dev/null; else stat -c %Y "$1" 2>/dev/null; fi
+}
+
+# Startup publishes a beacon before recovery. Allow for that first write,
+# then require two poll entries so a whole cycle has run between them.
+# Same-second writes can coalesce, in which case we wait for another poll.
+wait_poll_cycle() {  # <state> <pid> [limit-ticks]
+  local beat="$1/.last-watcher-beat" pid=$2 limit=${3:-300} previous='' now changes=0 i=0
+  rm -f "$beat"
+  while [ "$i" -lt "$limit" ]; do
+    kill -0 "$pid" 2>/dev/null || return 1
+    now=$(file_mtime "$beat") || now=''
+    if [ -n "$now" ] && [ "$now" != "$previous" ]; then
+      changes=$((changes + 1))
+      [ "$changes" -eq 3 ] && return 0
+      previous=$now
+    fi
+    sleep 0.1
+    i=$((i + 1))
+  done
+  return 1
+}
+
 # append_wake <state> <kind> <key> <payload>: append a wake record to the durable
 # queue in a subshell scoped to <state>, using the production wake library.
 append_wake() {
