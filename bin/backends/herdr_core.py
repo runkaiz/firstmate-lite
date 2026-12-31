@@ -606,6 +606,9 @@ def main(op, root, *args):
                         and all(terminal_status(frame) in ("idle", "done", "unknown", "blocked")
                                 for frame in (t, after)))
                 rows = [line.strip() for line in grid.render(False).splitlines() if line.strip()]
+                # Pi can frame the dialog with full-width rules around the heading and footer.
+                if rows and rows[0] == rows[-1] == "─" * grid.cols:
+                    rows = rows[1:-1]
                 heading = rows.index("Trust project folder?")
                 choices = rows[heading + 2:-1]
                 require(rows[heading + 1] == t["cwd"] and "Do not trust" in choices

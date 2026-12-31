@@ -22,7 +22,8 @@ The live guard spends model tokens and uses disposable Core sessions.
 Set `HC_LAB_MODEL_PI`, `HC_LAB_MODEL_OMP` or `HC_LAB_MODEL_AGY` to choose the model a Pi, OMP or AGY probe launches with.
 If `PI_CODING_AGENT_DIR` is set, the Pi probe requires an absolute root and `HC_LAB_MODEL_PI=<provider>/<id>`.
 It pins that root and provider in the disposable home's `config/pi-account` for both launch and relaunch.
-The portable Core test exercises the [recorded Pi project trust dialog](#launch-prompt-backstop-signatures) with a simulated terminal. The credentialed probe uses an empty repository.
+The portable Core test exercises the [recorded Pi project trust dialog](#launch-prompt-backstop-signatures) with a simulated terminal.
+The credentialed Pi probe uses an empty repository.
 The Claude probe parks on Claude's folder-trust dialog unless `TMPDIR` sits under a folder Claude already trusts.
 The public lifecycle fixture and the real tool probes cover different guarantees.
 The fixture observed the following result.
@@ -54,7 +55,8 @@ Those observations alone do not establish cancellation or a reply from the repla
 The current guard requires distinct replies to the inbox steer and relaunch note, each formed by joining two strings supplied separately.
 Before interrupting, it locates `sleep 61.7` under the verified foreground agent and requires a busy reading.
 It then checks that the process disappeared before its normal completion time and the live composer returned to idle.
-Pi and omp must also report idle through their extensions. AGY must display its interruption acknowledgement.
+Pi and omp must also report idle through their extensions.
+AGY must display its interruption acknowledgement.
 
 Core reported the three tools as `pi`, `omp` and `antigravity`, each a direct child of the launcher's shell in the terminal's foreground process group.
 The agy launcher on this host resolved to an executable named `antigravity`, which the process check accepts for a recorded `agy` worker.

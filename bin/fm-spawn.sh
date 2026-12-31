@@ -337,12 +337,8 @@
 #     __WORKTREE__  absolute path to the task worktree
 #     __AGYBIN__    resolved, agy-verified executable for an agy launch
 # Verified per-harness turn-end hooks are installed automatically where enabled; some live outside the worktree.
-# agy installs no worker hooks and carries no busy sidecars for a worker. On Herdr its brief rides the launch
-# command, but a fresh worktree would park it on a folder-trust dialog, so the
-# spawn pre-registers the worktree in agy's own trust store through
-# bin/fm-agy-trust.sh (the claude shape, but non-fatal) and then waits for a
-# busy turn - answering the dialog first if it renders anyway - before
-# reporting success. Its busy state is a screen-scrape fallback.
+# agy installs no worker hooks and carries no busy sidecars for a worker.
+# See the fm-agy-trust.sh call below for backend-specific trust requirements.
 # Claude's pre-launch setup can refuse the spawn: before
 # any per-task state exists, and before its busy hooks are written, every
 # claude launch pre-registers the directory the pane
@@ -1554,7 +1550,7 @@ launch_template() {
   omp)
     printf '%s' 'env -u CLAUDECODE -u PI_CODING_AGENT FM_OMP_HARNESS=omp OMP_SKIP_SETUP=1 __OMPBIN__ --config __OMPWORKERCFG__ --auto-approve --cwd __WORKTREE__ __MODELFLAG____EFFORTFLAG__-e __OMPEXT__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     ;;
-  # agy (Antigravity CLI): --prompt-interactive "<brief>" starts the supervised
+  # On legacy Herdr, agy's --prompt-interactive "<brief>" starts the supervised
   # interactive session and auto-submits it, so the brief rides the launch
   # command (verified: a multi-line brief submitted itself with no extra Enter,
   # agy 1.2.0). --model takes the bare catalog id from `agy models`
@@ -1565,12 +1561,7 @@ launch_template() {
   # dialog ("Do you trust the contents of this project?") and no launch flag
   # suppresses it (agy 1.2.0 --help lists none). Left unanswered, the turn
   # runs in agy's own scratch directory instead of the worktree, so the
-  # worktree is pre-registered in the captain's own
-  # ~/.gemini/antigravity-cli/settings.json trustedWorkspaces before launch
-  # (bin/fm-agy-trust.sh, the claude shape), and the post-launch gate
-  # (agy_wait_for_working) answers the preselected safe default ("Yes, I
-  # trust this folder") with a single Enter if the dialog renders anyway,
-  # then requires the busy signature before the spawn reports success.
+  # worktree is pre-registered through bin/fm-agy-trust.sh before launch.
   # The foreign primary markers are cleared because agy publishes no marker of
   # its own and does not clear an inherited CLAUDECODE (verified in the /proc
   # environ of a live 1.2.0 TUI), so bin/fm-harness.sh must not read an agy
@@ -2876,7 +2867,9 @@ fi
 # behind.
 # agy gates a fresh worktree behind its own folder-trust dialog and honours a
 # trustedWorkspaces entry written ahead of launch (bin/fm-agy-trust.sh), so the
-# same pre-registration removes the dialog for it. On Herdr, agy's dialog
+# same pre-registration removes the dialog for it. Core has no AGY dialog
+# handler, so registration must succeed before retiring a prior terminal
+# and the worker must use the registered HOME. On legacy Herdr, agy's dialog
 # preselects the safe answer, so a failed registration is not fatal here: the
 # post-launch gate (agy_wait_for_working) answers the dialog itself and, on a
 # path that was not pre-registered, refuses to count a busy turn as ready until

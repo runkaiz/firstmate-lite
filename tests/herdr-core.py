@@ -205,7 +205,12 @@ harness=codex
 
             answer(dialog)
             self.assertEqual(peer.call.call_args_list[-1], enter)
+            border = "─" * blocked["cols"]
+            bordered = border + "\r\n\r\n" + dialog + "\r\n\r\n" + border
+            answer(bordered)
+            self.assertEqual(peer.call.call_args_list[-1], enter)
             for screen in (dialog.replace("/repo", "/other"), dialog.replace("→ Trust", "→ Trust parent folder (/)"),
+                           bordered + "\r\nDraft", bordered.replace("/repo", "/other"),
                            dialog.replace("Trust parent folder", "→ Trust parent folder"),
                            dialog.replace("Do not trust", "Other"), dialog + "\r\nDraft"):
                 with self.assertRaises(ValueError):

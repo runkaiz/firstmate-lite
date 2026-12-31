@@ -9,7 +9,8 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
 1. Install `herdr-core` 0.1.23 or newer on the host with Python 3.9+, Bash and jq.
 2. Start the intended local Core separately.
    Its executable must match the absolute `herdr-core` resolved on PATH.
-   Workers inherit that server's environment, so start it where each tool can reach its own login, such as the desktop keyring AGY reads.
+   Workers inherit a filtered server environment, so start Core where each tool can reach its own login, such as the desktop keyring AGY reads.
+   Core's launcher strips inherited `PI_CODING_AGENT_DIR`, so use a [worker account pin](configuration.md#worker-account-pin-configclaude-account-configpi-account) to select a specific Pi login.
    Core must provide generation 1 with framed attach, observer resize notifications and the required RPC methods.
 3. The session defaults to `default`.
    To use another session, put its single name in the home's `config/herdr-core-session` before launching workers.
@@ -20,10 +21,12 @@ See [configuration](configuration.md#backend-selection-order) for selection and 
    Firstmate adds `--no-daemon` to the Codex launch.
    AGY requires successful workspace trust registration before launch or relaunch.
    Firstmate passes the spawning process's resolved `HOME` to AGY so it reads the registered settings store even when Core started under a different home.
-   Firstmate starts AGY without `--prompt-interactive`, because every tool receives its instructions through the composer after the ownership check.
+   Firstmate withholds initial input from the launch command for every harness, including OMP's positional brief and AGY's `--prompt-interactive` argument.
+   It submits that input once through the empty composer after verifying the foreground worker.
    On Pi startup, Firstmate accepts the project trust dialog once if it shows the bound worktree and selects `Trust`.
    If the dialog cannot be confirmed or cleared, the launch fails with the binding retained and the brief withheld.
-   Inspect the terminal, resolve the dialog and use task control to relaunch with a progress note. Clearing the dialog alone does not submit the brief.
+   Inspect the terminal, resolve the dialog and use [task control](agent-control.md#transactional-relaunch) to relaunch with a progress note.
+   Clearing the dialog alone does not submit the brief.
    Keep custom commands on [legacy Herdr](herdr-backend.md).
 
 Changing the selection leaves existing workers on their recorded backend.
