@@ -1,0 +1,8 @@
+One CPU shared with one busy process. Synthetic working panes, quota unavailable. Inotify watches history-42 directory and fm-contributions.sh.
+base/bin/fm-dashboard.sh --json 4.568 s exit 0 opened ['fm-contributions.sh', 'history-42']
+workers [] errors ['quota', 'fleet'] queue {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}
+current/bin/fm-fleet-snapshot.sh --json 0.869 s exit 0 opened ['fm-contributions.sh', 'history-42']
+reports 1164 contributions dict tasks ['alpha', 'bravo', 'charlie']
+Matched all 1164 independently sorted report records including exact paths and kinds.
+current/bin/fm-dashboard.sh --json 0.955 s exit 0 opened []
+workers [('alpha', 'working'), ('bravo', 'working'), ('charlie', 'working')] errors ['quota'] queue {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}

@@ -1,0 +1,5 @@
+base/bin/fm-fleet-snapshot.sh --json 2.607 s exit 0 opened ['fm-contributions.sh', 'history-42']
+reports 1164 contributions dict tasks ['alpha', 'bravo', 'charlie']
+Matched all 1164 independently sorted report records including exact paths and kinds.
+base/bin/fm-dashboard.sh --json 2.636 s exit 0 opened ['fm-contributions.sh', 'history-42']
+workers [('alpha', 'working'), ('bravo', 'working'), ('charlie', 'working')] errors ['quota'] queue {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}

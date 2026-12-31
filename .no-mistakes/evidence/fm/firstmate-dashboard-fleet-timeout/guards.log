@@ -1,0 +1,18 @@
+Linked alpha.meta outside allowed home
+current/bin/fm-fleet-snapshot.sh --json 0.059 s exit 1 opened []
+fm-fleet-snapshot: task observation failed
+
+current/bin/fm-fleet-snapshot.sh --json --dashboard 0.06 s exit 1 opened []
+fm-fleet-snapshot: task observation failed
+
+current/bin/fm-dashboard.sh --json 0.114 s exit 0 opened []
+{'schema': 'fm-dashboard.v1', 'generated_at': '2026-12-31T01:36:43Z', 'home': '{run-worktree}/.verify-fleet/fleet', 'homes': ['{run-worktree}/.verify-fleet/fleet'], 'peek_safe': True, 'workers': [], 'decisions': [], 'reviews': [], 'quota': [], 'errors': [{'home': '{run-worktree}/.verify-fleet/fleet', 'source': 'quota'}, {'home': '{run-worktree}/.verify-fleet/fleet', 'source': 'fleet'}], 'queue': {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}, 'omitted': {'workers': 0, 'decisions': 0, 'reviews': 0, 'quota': 0}}
+Linked alpha.status outside allowed home
+current/bin/fm-fleet-snapshot.sh --json 0.137 s exit 1 opened []
+fm-fleet-snapshot: task observation failed
+
+current/bin/fm-fleet-snapshot.sh --json --dashboard 0.136 s exit 1 opened []
+fm-fleet-snapshot: task observation failed
+
+current/bin/fm-dashboard.sh --json 0.173 s exit 0 opened []
+{'schema': 'fm-dashboard.v1', 'generated_at': '2026-12-31T01:36:43Z', 'home': '{run-worktree}/.verify-fleet/fleet', 'homes': ['{run-worktree}/.verify-fleet/fleet'], 'peek_safe': True, 'workers': [], 'decisions': [], 'reviews': [], 'quota': [], 'errors': [{'home': '{run-worktree}/.verify-fleet/fleet', 'source': 'quota'}, {'home': '{run-worktree}/.verify-fleet/fleet', 'source': 'fleet'}], 'queue': {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}, 'omitted': {'workers': 0, 'decisions': 0, 'reviews': 0, 'quota': 0}}

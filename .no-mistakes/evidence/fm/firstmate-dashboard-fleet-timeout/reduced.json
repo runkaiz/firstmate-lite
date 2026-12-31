@@ -1,0 +1,530 @@
+{
+  "schema": "fm-fleet-snapshot.v1",
+  "generated": "2026-12-31T01:36:18Z",
+  "fm_home": "{run-worktree}/.verify-fleet/fleet",
+  "roots": {
+    "fm_root": "{run-worktree}/.verify-fleet/current",
+    "state": "{run-worktree}/.verify-fleet/fleet/state",
+    "data": "{run-worktree}/.verify-fleet/fleet/data",
+    "config": "{run-worktree}/.verify-fleet/fleet/config",
+    "projects": "{run-worktree}/.verify-fleet/fleet/projects"
+  },
+  "backlog": {
+    "path": "{run-worktree}/.verify-fleet/fleet/data/backlog.md",
+    "present": true,
+    "records": [
+      {
+        "order": 1,
+        "state": "in_flight",
+        "structured": true,
+        "id": "alpha",
+        "checked": false,
+        "title": "Active",
+        "repo": null,
+        "kind": "scout",
+        "priority": null,
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": null,
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] alpha - Active (kind: scout)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "worker",
+        "requires_child_metadata": true,
+        "hold_age_days": null,
+        "hold_bucket": null,
+        "captain_actionable": false
+      },
+      {
+        "order": 2,
+        "state": "in_flight",
+        "structured": true,
+        "id": "bravo",
+        "checked": false,
+        "title": "Active",
+        "repo": null,
+        "kind": "scout",
+        "priority": null,
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": null,
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] bravo - Active (kind: scout)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "worker",
+        "requires_child_metadata": true,
+        "hold_age_days": null,
+        "hold_bucket": null,
+        "captain_actionable": false
+      },
+      {
+        "order": 3,
+        "state": "in_flight",
+        "structured": true,
+        "id": "charlie",
+        "checked": false,
+        "title": "Active",
+        "repo": null,
+        "kind": "scout",
+        "priority": null,
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": null,
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] charlie - Active (kind: scout)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "worker",
+        "requires_child_metadata": true,
+        "hold_age_days": null,
+        "hold_bucket": null,
+        "captain_actionable": false
+      },
+      {
+        "order": 4,
+        "state": "queued",
+        "structured": true,
+        "id": "next",
+        "checked": false,
+        "title": "work",
+        "repo": null,
+        "kind": "ship",
+        "priority": null,
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": null,
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] next - work (kind: ship)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "queued",
+        "requires_child_metadata": false,
+        "hold_age_days": null,
+        "hold_bucket": null,
+        "captain_actionable": false
+      }
+    ]
+  },
+  "tasks": [
+    {
+      "id": "alpha",
+      "kind": "scout",
+      "harness": "claude",
+      "mode": "",
+      "yolo": "",
+      "branch": null,
+      "project": "{run-worktree}/.verify-fleet/fleet/projects/alpha",
+      "spawn_gen": "s1900000000.0",
+      "backend": "herdr",
+      "paths": {
+        "meta": {
+          "path": "{run-worktree}/.verify-fleet/fleet/state/alpha.meta",
+          "present": true
+        },
+        "status_log": {
+          "path": "{run-worktree}/.verify-fleet/fleet/state/alpha.status",
+          "present": true,
+          "kind": "event_history",
+          "last_event": {
+            "state": "working",
+            "note": "private-note",
+            "raw": "working: private-note",
+            "age_seconds": null
+          }
+        },
+        "worktree": {
+          "path": "{run-worktree}/.verify-fleet/fleet/projects/alpha",
+          "present": true
+        },
+        "report": {
+          "path": "{run-worktree}/.verify-fleet/fleet/data/alpha/report.md",
+          "present": false
+        }
+      },
+      "current_state": {
+        "state": "working",
+        "source": "pane",
+        "detail": "harness busy (herdr-native)",
+        "raw": "state: working \u00b7 source: pane \u00b7 harness busy (herdr-native)",
+        "observed_at": "2026-12-31T01:36:18Z",
+        "freshness": "fresh"
+      },
+      "endpoint": {
+        "target": "fm-test:walpha:p1",
+        "exists": true,
+        "agent_alive": "not_checked",
+        "status": "unknown",
+        "observed_at": "2026-12-31T01:36:18Z",
+        "freshness": "fresh"
+      },
+      "context": {
+        "used_percent": null,
+        "threshold_percent": null,
+        "rotate": false
+      },
+      "pr": {
+        "url": null,
+        "source": "absent",
+        "review_ready": false,
+        "head": null
+      },
+      "hints": {
+        "pending_decision": false,
+        "blocked_event": false,
+        "open_decisions": [],
+        "scout_report_present": false,
+        "last_event_text": "working: private-note"
+      },
+      "actions": {
+        "watch": "bin/fm-peek.sh fm-alpha",
+        "steer": "bin/fm-send.sh fm-alpha '<instruction>'"
+      },
+      "backlog": {
+        "order": 1,
+        "state": "in_flight",
+        "structured": true,
+        "id": "alpha",
+        "checked": false,
+        "title": "Active",
+        "repo": null,
+        "kind": "scout",
+        "priority": null,
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": null,
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] alpha - Active (kind: scout)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "worker",
+        "requires_child_metadata": true,
+        "hold_age_days": null,
+        "hold_bucket": null,
+        "captain_actionable": false
+      }
+    },
+    {
+      "id": "bravo",
+      "kind": "scout",
+      "harness": "claude",
+      "mode": "",
+      "yolo": "",
+      "branch": null,
+      "project": "{run-worktree}/.verify-fleet/fleet/projects/bravo",
+      "spawn_gen": "s1900000000.1",
+      "backend": "herdr",
+      "paths": {
+        "meta": {
+          "path": "{run-worktree}/.verify-fleet/fleet/state/bravo.meta",
+          "present": true
+        },
+        "status_log": {
+          "path": "{run-worktree}/.verify-fleet/fleet/state/bravo.status",
+          "present": true,
+          "kind": "event_history",
+          "last_event": {
+            "state": "working",
+            "note": "private-note",
+            "raw": "working: private-note",
+            "age_seconds": null
+          }
+        },
+        "worktree": {
+          "path": "{run-worktree}/.verify-fleet/fleet/projects/bravo",
+          "present": true
+        },
+        "report": {
+          "path": "{run-worktree}/.verify-fleet/fleet/data/bravo/report.md",
+          "present": false
+        }
+      },
+      "current_state": {
+        "state": "working",
+        "source": "pane",
+        "detail": "harness busy (herdr-native)",
+        "raw": "state: working \u00b7 source: pane \u00b7 harness busy (herdr-native)",
+        "observed_at": "2026-12-31T01:36:18Z",
+        "freshness": "fresh"
+      },
+      "endpoint": {
+        "target": "fm-test:wbravo:p1",
+        "exists": true,
+        "agent_alive": "not_checked",
+        "status": "unknown",
+        "observed_at": "2026-12-31T01:36:18Z",
+        "freshness": "fresh"
+      },
+      "context": {
+        "used_percent": null,
+        "threshold_percent": null,
+        "rotate": false
+      },
+      "pr": {
+        "url": null,
+        "source": "absent",
+        "review_ready": false,
+        "head": null
+      },
+      "hints": {
+        "pending_decision": false,
+        "blocked_event": false,
+        "open_decisions": [],
+        "scout_report_present": false,
+        "last_event_text": "working: private-note"
+      },
+      "actions": {
+        "watch": "bin/fm-peek.sh fm-bravo",
+        "steer": "bin/fm-send.sh fm-bravo '<instruction>'"
+      },
+      "backlog": {
+        "order": 2,
+        "state": "in_flight",
+        "structured": true,
+        "id": "bravo",
+        "checked": false,
+        "title": "Active",
+        "repo": null,
+        "kind": "scout",
+        "priority": null,
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": null,
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] bravo - Active (kind: scout)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "worker",
+        "requires_child_metadata": true,
+        "hold_age_days": null,
+        "hold_bucket": null,
+        "captain_actionable": false
+      }
+    },
+    {
+      "id": "charlie",
+      "kind": "scout",
+      "harness": "claude",
+      "mode": "",
+      "yolo": "",
+      "branch": null,
+      "project": "{run-worktree}/.verify-fleet/fleet/projects/charlie",
+      "spawn_gen": "s1900000000.2",
+      "backend": "herdr",
+      "paths": {
+        "meta": {
+          "path": "{run-worktree}/.verify-fleet/fleet/state/charlie.meta",
+          "present": true
+        },
+        "status_log": {
+          "path": "{run-worktree}/.verify-fleet/fleet/state/charlie.status",
+          "present": true,
+          "kind": "event_history",
+          "last_event": {
+            "state": "working",
+            "note": "private-note",
+            "raw": "working: private-note",
+            "age_seconds": null
+          }
+        },
+        "worktree": {
+          "path": "{run-worktree}/.verify-fleet/fleet/projects/charlie",
+          "present": true
+        },
+        "report": {
+          "path": "{run-worktree}/.verify-fleet/fleet/data/charlie/report.md",
+          "present": false
+        }
+      },
+      "current_state": {
+        "state": "working",
+        "source": "pane",
+        "detail": "harness busy (herdr-native)",
+        "raw": "state: working \u00b7 source: pane \u00b7 harness busy (herdr-native)",
+        "observed_at": "2026-12-31T01:36:18Z",
+        "freshness": "fresh"
+      },
+      "endpoint": {
+        "target": "fm-test:wcharlie:p1",
+        "exists": true,
+        "agent_alive": "not_checked",
+        "status": "unknown",
+        "observed_at": "2026-12-31T01:36:18Z",
+        "freshness": "fresh"
+      },
+      "context": {
+        "used_percent": null,
+        "threshold_percent": null,
+        "rotate": false
+      },
+      "pr": {
+        "url": null,
+        "source": "absent",
+        "review_ready": false,
+        "head": null
+      },
+      "hints": {
+        "pending_decision": false,
+        "blocked_event": false,
+        "open_decisions": [],
+        "scout_report_present": false,
+        "last_event_text": "working: private-note"
+      },
+      "actions": {
+        "watch": "bin/fm-peek.sh fm-charlie",
+        "steer": "bin/fm-send.sh fm-charlie '<instruction>'"
+      },
+      "backlog": {
+        "order": 3,
+        "state": "in_flight",
+        "structured": true,
+        "id": "charlie",
+        "checked": false,
+        "title": "Active",
+        "repo": null,
+        "kind": "scout",
+        "priority": null,
+        "hold_reason": null,
+        "hold_kind": null,
+        "hold_until": null,
+        "hold_when": null,
+        "hold_set": null,
+        "blocked_by": null,
+        "blocked_by_ids": [],
+        "blocked_reason": null,
+        "since": null,
+        "merged": null,
+        "reported": null,
+        "done": null,
+        "completion": {
+          "verb": null,
+          "date": null
+        },
+        "links": [],
+        "pr_url": null,
+        "report_path": null,
+        "local_note": null,
+        "raw": "- [ ] charlie - Active (kind: scout)",
+        "body_lines": [],
+        "body_excerpt": null,
+        "unresolved_blocker_ids": [],
+        "current_role": "worker",
+        "requires_child_metadata": true,
+        "hold_age_days": null,
+        "hold_bucket": null,
+        "captain_actionable": false
+      }
+    }
+  ],
+  "main_inventory": {
+    "valid": true,
+    "reason": null,
+    "orphan_in_flight": [],
+    "unstructured_current_count": 0
+  },
+  "contributions": null,
+  "scout_reports": []
+}

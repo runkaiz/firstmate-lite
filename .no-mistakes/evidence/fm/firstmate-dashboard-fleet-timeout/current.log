@@ -1,0 +1,17 @@
+current/bin/fm-fleet-snapshot.sh --json 0.252 s exit 0 opened ['fm-contributions.sh', 'history-42']
+reports 1164 contributions dict tasks ['alpha', 'bravo', 'charlie']
+Matched all 1164 independently sorted report records including exact paths and kinds.
+current/bin/fm-dashboard.sh --json 0.256 s exit 0 opened []
+workers [('alpha', 'working'), ('bravo', 'working'), ('charlie', 'working')] errors ['quota'] queue {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}
+current/bin/fm-fleet-snapshot.sh --json 0.257 s exit 0 opened ['fm-contributions.sh', 'history-42']
+reports 1164 contributions dict tasks ['alpha', 'bravo', 'charlie']
+Matched all 1164 independently sorted report records including exact paths and kinds.
+current/bin/fm-dashboard.sh --json 0.258 s exit 0 opened []
+workers [('alpha', 'working'), ('bravo', 'working'), ('charlie', 'working')] errors ['quota'] queue {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}
+current/bin/fm-fleet-snapshot.sh --json 0.264 s exit 0 opened ['fm-contributions.sh', 'history-42']
+reports 1164 contributions dict tasks ['alpha', 'bravo', 'charlie']
+Matched all 1164 independently sorted report records including exact paths and kinds.
+current/bin/fm-dashboard.sh --json 0.253 s exit 0 opened []
+workers [('alpha', 'working'), ('bravo', 'working'), ('charlie', 'working')] errors ['quota'] queue {'ready': 1, 'queued': 1, 'blocked': 0, 'held': 0}
+current/bin/fm-fleet-snapshot.sh --json --dashboard 0.221 s exit 0 opened []
+reports 0 contributions NoneType tasks ['alpha', 'bravo', 'charlie']

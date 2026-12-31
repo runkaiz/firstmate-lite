@@ -1,0 +1,35 @@
+{
+  "schema": "fm-dashboard.v1",
+  "generated_at": "2026-12-31T01:36:24Z",
+  "home": "{run-worktree}/.verify-fleet/fleet",
+  "homes": [
+    "{run-worktree}/.verify-fleet/fleet"
+  ],
+  "peek_safe": true,
+  "workers": [],
+  "decisions": [],
+  "reviews": [],
+  "quota": [],
+  "errors": [
+    {
+      "home": "{run-worktree}/.verify-fleet/fleet",
+      "source": "quota"
+    },
+    {
+      "home": "{run-worktree}/.verify-fleet/fleet",
+      "source": "fleet"
+    }
+  ],
+  "queue": {
+    "ready": 1,
+    "queued": 1,
+    "blocked": 0,
+    "held": 0
+  },
+  "omitted": {
+    "workers": 0,
+    "decisions": 0,
+    "reviews": 0,
+    "quota": 0
+  }
+}
