@@ -1,0 +1,35 @@
+{run-worktree}/.probe/fm-lab.gYErmJ
+fm-lab-browser-11-16179
+"fm-lab-browser-11-16179"
+Launching codex with stale config/browser-mcp
+scaffolded: {run-worktree}/.probe/fm-lab.gYErmJ/data/browser-codex/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.probe/fm-lab.gYErmJ
+notice: browser-codex ships mode=local-only while the standing posture for demo is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD a58cf27)
+HEAD is now at a58cf27 lab
+native allocation task=browser-codex source_ref=refs/heads/main base=a58cf2739bcb7bc20ff158dcb4684e6234355530 worktree={run-worktree}/.probe/fm-lab.gYErmJ.copies/browser-codex/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=codex-default effective_model=unverified effective_effort=unverified effective_service=unverified
+confirmed: launch sent (Herdr Enter)
+spawned browser-codex harness=codex kind=ship mode=local-only yolo=off window=fm-lab-browser-11-16179:w1:p2 worktree={run-worktree}/.probe/fm-lab.gYErmJ.copies/browser-codex/worktree
+Browser work: run `'{run-worktree}/bin/fm-browser.sh' <command>` from your worktree for every agent-browser command. Use `skills get core` first and `close` when finished. Keep the isolated local session and do not attach to another browser or load saved credentials. If agent-browser is missing, report it instead of installing or substituting a browser tool.
+codex live argv options: ['--dangerously-bypass-approvals-and-sandbox', '--disable', '-c', '-c']
+Browser MCP attachment absent from live argv
+{"id":"cli:pane:close","result":{"type":"ok"}}
+[agent-browser] launched browser
+✓ Worker
+  data:text/html,<title>Worker</title>
+[agent-browser] launched browser
+✓ Sibling
+  data:text/html,<title>Sibling</title>
+Active sessions:
+→ task-3cefe8ad6f4c
+  task-ad10f9e9b760
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.probe/fm-lab.gYErmJ
+teardown browser-codex complete (window fm-lab-browser-11-16179:w1:p2, worktree {run-worktree}/.probe/fm-lab.gYErmJ.copies/browser-codex/worktree)
+Backlog: browser-codex just finished (config/backlog-backend selects manual editing). Update {run-worktree}/.probe/fm-lab.gYErmJ/data/backlog.md - move browser-codex to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+ready: unavailable
++ fm_nm_bounded {run-worktree}/.probe/fm-lab.gYErmJ.copies/browser-codex/worktree 30 {run-worktree}/bin/fm-browser.sh close
+Active sessions:
+→ task-ad10f9e9b760
+Sibling
+✓ Browser closed

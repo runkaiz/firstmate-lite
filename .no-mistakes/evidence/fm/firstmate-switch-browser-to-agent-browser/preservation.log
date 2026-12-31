@@ -1,0 +1,46 @@
+{run-worktree}/.probe/fm-lab.hdvVSU
+fm-lab-browser-11-11166
+"fm-lab-browser-11-11166"
+Launching claude with stale config/browser-mcp
+scaffolded: {run-worktree}/.probe/fm-lab.hdvVSU/data/browser-claude/brief.md (ship, mode=local-only)
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.probe/fm-lab.hdvVSU
+notice: browser-claude ships mode=local-only while the standing posture for demo is no-mistakes - less rigor than the captain's standing posture; proceed only on a current explicit captain instruction or an intake judgment you can state
+Preparing worktree (detached HEAD c509f2e)
+HEAD is now at c509f2e lab
+native allocation task=browser-claude source_ref=refs/heads/main base=c509f2eef17643a7c0e07fc5cfab36767ca5958c worktree={run-worktree}/.probe/fm-lab.hdvVSU.copies/browser-claude/worktree
+launch-profile: requested_model=default requested_effort=default model_control=default effort_control=default service_control=claude-fast-disabled effective_model=unverified effective_effort=unverified effective_service=unverified
+confirmed: launch sent (Herdr Enter)
+spawned browser-claude harness=claude kind=ship mode=local-only yolo=off window=fm-lab-browser-11-11166:w1:p2 worktree={run-worktree}/.probe/fm-lab.hdvVSU.copies/browser-claude/worktree
+Browser work: run `'{run-worktree}/bin/fm-browser.sh' <command>` from your worktree for every agent-browser command. Use `skills get core` first and `close` when finished. Keep the isolated local session and do not attach to another browser or load saved credentials. If agent-browser is missing, report it instead of installing or substituting a browser tool.
+claude live argv options: ['--dangerously-skip-permissions', '--add-dir', '--add-dir', '--add-dir', '--add-dir', '--settings', '--append-system-prompt']
+Browser MCP attachment absent from live argv
+{"id":"cli:pane:close","result":{"type":"ok"}}
+[agent-browser] launched browser
+✓ Worker
+  data:text/html,<title>Worker</title>
+[agent-browser] launched browser
+✓ Sibling
+  data:text/html,<title>Sibling</title>
+Active sessions:
+→ task-74f2a88b75c3
+  task-5db73500e96e
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.probe/fm-lab.hdvVSU
+REFUSED: native copy still has processes; nothing preserved
+REFUSED: native copy still has processes; nothing preserved
+chrome-devtools-mcp 90
+synthetic output
+[agent-browser] launched browser
+✓ Retry
+  data:text/html,<title>Retry</title>
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.probe/fm-lab.hdvVSU
+preserved: output.txt -> {run-worktree}/.probe/fm-lab.hdvVSU/data/browser-claude/preserved-artifacts/files/output.txt
+teardown browser-claude complete (window fm-lab-browser-11-11166:w1:p2, worktree {run-worktree}/.probe/fm-lab.hdvVSU.copies/browser-claude/worktree)
+Backlog: browser-claude just finished (config/backlog-backend selects manual editing). Update {run-worktree}/.probe/fm-lab.hdvVSU/data/backlog.md - move browser-claude to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due.
+ready: unavailable
+Preserved file contents
+synthetic output
++ fm_nm_bounded {run-worktree}/.probe/fm-lab.hdvVSU.copies/browser-claude/worktree 30 {run-worktree}/bin/fm-browser.sh close
+Active sessions:
+→ task-5db73500e96e
+Sibling
+✓ Browser closed

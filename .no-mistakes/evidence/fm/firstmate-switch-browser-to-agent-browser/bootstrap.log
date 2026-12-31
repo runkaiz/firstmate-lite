@@ -1,0 +1,5 @@
+{run-worktree}/.probe/fm-lab.6jB59B
+Missing browser CLI with stale browser-mcp config
+MISSING: agent-browser (install: npm install -g agent-browser && agent-browser install)
+Installed browser CLI with stale browser-mcp config
+agent-browser 0.45.1

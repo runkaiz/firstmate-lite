@@ -1,0 +1,31 @@
+{run-worktree}/.probe/fm-lab.Qi6OJT
+Alpha with empty launch allowlist and configured JSON, shared session, CDP and state
+No session running
+[agent-browser] launched browser
+✓ Firstmate lab
+  http://127.0.0.1:40583/
+- heading "Local browser test" [level=1, ref=e1]
+- button "Save Alpha" [ref=e2]
+✓ Done
+Alpha saved
+"task=alpha"
+✓ Screenshot saved to ~/.no-mistakes/evidence/01MB5D7H2ZBYGWMEW3YZK3PWX8/alpha.png
+Beta with additional inherited JSON, CDP, namespace, socket, profile and restore settings
+[agent-browser] launched browser
+✓ Firstmate lab
+  http://127.0.0.1:40583/
+""
+✓ Screenshot saved to ~/.no-mistakes/evidence/01MB5D7H2ZBYGWMEW3YZK3PWX8/beta.png
+Active sessions:
+  task-f39772710e37
+→ task-fc25288f9bce
+Supervisor closing Alpha with inherited settings
+✓ Browser closed
+Firstmate lab
+Reopened Alpha
+[agent-browser] launched browser
+✓ Firstmate lab
+  http://127.0.0.1:40583/
+""
+✓ Browser closed
+✓ Browser closed
