@@ -113,28 +113,32 @@ Missing-check and revalidation cases exercise no-mistakes' response contract wit
 The measured zero dispatches apply only to the exercised unchanged-CI wait path, excluding pipeline agents, initial handoff, actionable returns and unrelated fleet activity.
 Unacknowledged actionable captures retain the existing bounded re-announcement semantics rather than an exactly-once delivery claim.
 
-## Pinned browser MCP server
+## agent-browser sessions
 
-Verified on 2026-11-01 on Linux with Node 22.23.2, chrome-devtools-mcp 1.12.0 (entry SHA-256 `e8b0290a8fe9a1edc31d595ccc870df926bfaaafe19fb14cd4d8d47bf6194979`) and Chrome for Testing 153.0.8010.12.
-`bin/fm-teardown.sh`'s `stop_owned_browser_mcp` recognizes the server by the title chrome-devtools-mcp sets for itself, so this guarantee is vendor-dependent.
-Refresh with `FM_BROWSER_MCP_CONFIG=<home>/config/browser-mcp bash tests/fm-browser-mcp-live-e2e.test.sh`, which spends no model tokens:
+Verified on 2026-12-30 on Linux with agent-browser 0.45.1, using two scratch Git repositories `a` and `b` whose sessions were each named by `agent-browser session id --scope worktree --prefix task` run inside them.
+The probe closed the idle session of `a`, opened a page in both, counted the agent-browser and Chrome processes whose working directory was `a`, then closed only the session of `a`.
+Its standard output was:
 
 ```text
-ok - pinned browser MCP serves selected-page tools, readable errors, a recognizable title, and exits with its browser on stdin close (title=chrome-devtools-mcp processes=8)
+distinct sessions: task-585293d3eae1 task-588469d88bd7
+No session running
+✓ probe a
+  data:text/html,<title>probe a</title>
+browser processes hold a as cwd: yes
+✓ Browser closed
+browser processes left in a: 0
+b still open: probe b
+✓ Browser closed
 ```
 
-A direct protocol probe of the same pins also confirmed that the browser exits within four seconds after the server receives SIGTERM, SIGHUP or SIGKILL, because the browser's pipe closes.
-Claude Code 2.1.316 attached the launcher through `--mcp-config '{"mcpServers":{"browser":{"args":["<home>/config/browser-mcp"],"command":"<root>/bin/fm-browser-mcp.sh"}}}'` in a `claude -p` run from a scratch directory.
-The run navigated to a data URL, evaluated its title, and wrote a screenshot into that directory, replying `TITLE=FM claude probe SHOT=yes`.
-No process with that directory as its cwd remained after the run.
-The Claude run above is the live browser proof; it does not establish live browser behavior for other runtimes.
-The spawn regression entry point is `bash tests/fm-spawn-dispatch-profile.test.sh --browser-mcp`: it executes generated launches against argument-capture processes and checks the resulting server configuration, retained permissions/effort/hooks, missing-pin behavior, invalid-pin refusals, and worker availability instructions.
-The argument-capture cases check exact paths containing a backslash and an ampersand for Claude and Codex on ship and scout launches and relaunches.
-Set `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` on that command to additionally consume the generated overrides with the installed `codex mcp get browser --json`, without starting a model session.
-On 2026-11-01, installed `codex --version` reported `codex-cli 0.165.0`; its `--help` and `mcp get --help` expose per-launch TOML overrides.
-The focused regression with `FM_BROWSER_MCP_CODEX_BIN="$(command -v codex)"` exited 0 on that date, including Codex consuming the generated override and returning the enabled stdio server with the exact launcher and pin-file argument.
-Installed `pi --version` reported `1.4.0`; `pi --help` and `pi mcp --help` expose user/project MCP files and no per-launch MCP server override, so Pi remains explicitly unattached.
-Other adapter references do not establish a per-launch MCP override; the runtime table in [configuration.md](../configuration.md#browser-mcp-pin-configbrowser-mcp) records those limits.
+Closing a session that is not running exits 0.
+The daemon and Chrome keep the directory they were opened from as their working directory, and `close` returned only after they had exited in every run checked.
+`bin/fm-teardown.sh` therefore closes the copy's session before its process proof, which would otherwise refuse removal.
+`session id` also prints a name from a deleted working directory, so teardown skips a copy that is already gone.
+
+Two regression entry points use stub commands and need no browser: `bash tests/fm-git-worktree.test.sh` covers teardown, and `bash tests/fm-spawn-dispatch-profile.test.sh --browser` covers Claude, Codex, Pi, and omp launch instructions for ships, scouts, and relaunches.
+`tests/fm-agy-harness.test.sh` covers the AGY launch.
+They do not establish that a worker on any runtime follows the instruction.
 
 ## Native Git task copies
 

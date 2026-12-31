@@ -34,7 +34,7 @@ unset HERDR_ENV HERDR_PANE_ID HERDR_SESSION HERDR_SOCKET_PATH FM_BACKEND 2>/dev/
 make_fake_toolchain() {
   local dir=$1 fakebin
   fakebin=$(fm_fakebin "$dir")
-  fm_fake_exit0 "$fakebin" herdr node lsof
+  fm_fake_exit0 "$fakebin" herdr node lsof agent-browser
   add_real_jq "$fakebin"
   cat > "$fakebin/gh" <<'SH'
 #!/usr/bin/env bash
@@ -544,7 +544,7 @@ ROWS
 
 test_universal_tools_have_supported_install_instructions() {
   local case_dir fakebin bash_env out expected tool
-  for tool in git lsof; do
+  for tool in git lsof agent-browser; do
     case_dir="$TMP_ROOT/$tool-required"
     mkdir -p "$case_dir/home/config"
     printf '%s\n' manual > "$case_dir/home/config/backlog-backend"
@@ -560,7 +560,10 @@ command() {
 SH
     out=$(PATH="$fakebin:$BASE_PATH" BASH_ENV="$bash_env" FM_MISSING_TOOL="$tool" FM_HOME="$case_dir/home" FM_ROOT_OVERRIDE="$case_dir/home" \
       "$ROOT/bin/fm-bootstrap.sh")
-    expected="MISSING: $tool (install: brew install $tool  # or the platform's package manager)"
+    case "$tool" in
+      agent-browser) expected='MISSING: agent-browser (install: npm install -g agent-browser && agent-browser install)' ;;
+      *) expected="MISSING: $tool (install: brew install $tool  # or the platform's package manager)" ;;
+    esac
     [ "$out" = "$expected" ] || fail "missing $tool should report the supported install instruction, got: $out"
   done
   pass "bootstrap requires universal tools with install instructions"

@@ -1292,29 +1292,64 @@ start_in_copy() { # <argv0> - a process whose cwd is the copy
   LAST_PID=$!
 }
 stop_weave_pids() { kill "${weave_pids[@]}" 2>/dev/null || true; wait 2>/dev/null || true; weave_pids=(); }
-# The pinned server titles itself chrome-devtools-mcp; one running outside the
-# copy belongs to someone else and must survive.
-(cd "$CASE" && exec -a chrome-devtools-mcp sleep 300) &
-foreign=$!
-start_in_copy chrome-devtools-mcp
-server=$LAST_PID
+# A stub agent-browser whose sessions are real processes: $browser_dir/<session>
+# holds the pid, and every close is logged with the session it named.
+browser_dir="$CASE/browser"
+mkdir "$browser_dir"
+export FM_FAKE_BROWSER_DIR="$browser_dir"
+cat > "$fakebin/agent-browser" <<'SH'
+#!/usr/bin/env bash
+if [ "$*" = 'session id --scope worktree --prefix task' ]; then
+  printf 'task-%s\n' "$(git rev-parse --show-toplevel | cksum | cut -d' ' -f1)"
+  exit 0
+fi
+session=default
+[ "${1:-}" != --session ] || { session=$2; shift 2; }
+[ "$*" = close ] || { echo "unexpected agent-browser call: $*" >> "$FM_FAKE_BROWSER_DIR/log"; exit 2; }
+echo "close $session" >> "$FM_FAKE_BROWSER_DIR/log"
+[ ! -e "$FM_FAKE_BROWSER_DIR/fail" ] || exit 1
+[ -e "$FM_FAKE_BROWSER_DIR/$session" ] || { echo 'No session running'; exit 0; }
+pid=$(cat "$FM_FAKE_BROWSER_DIR/$session")
+kill "$pid"
+while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
+rm "$FM_FAKE_BROWSER_DIR/$session"
+SH
+chmod +x "$fakebin/agent-browser"
+copy_session=$(cd "$WT" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
+sibling_session=$(cd "$PROJ" && "$fakebin/agent-browser" session id --scope worktree --prefix task)
+[ "$copy_session" != "$sibling_session" ] || fail 'the session fixture does not separate copies'
+start_browser() { # <dir> <session> - a detached daemon holding <dir> as its cwd
+  (cd "$1" && { sleep 300 > /dev/null 2>&1 & echo "$!" > "$browser_dir/$2"; })
+}
+browser_alive() { [ -e "$browser_dir/$1" ] && kill -0 "$(cat "$browser_dir/$1")" 2>/dev/null; }
+start_browser "$PROJ" "$sibling_session"
+start_browser "$CASE" default
+start_browser "$WT" "$copy_session"
 start_in_copy unrelated-helper
 if out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1); then fail "a non-browser copy process was ignored: $out"; fi
-assert_contains "$out" "stopping task-owned browser MCP server process(es) $server" 'the in-copy browser MCP server was not stopped'
-assert_contains "$out" "copy processes remain after stopping its browser MCP server: $LAST_PID" 'mixed processes refused without naming the remaining pid'
-if kill -0 "$server" 2>/dev/null; then fail 'teardown left the in-copy browser MCP server running'; fi
+assert_contains "$out" 'native copy still has processes; nothing preserved' 'mixed processes refused for the wrong reason'
+if browser_alive "$copy_session"; then fail 'teardown left the browser session of the copy running'; fi
 kill -0 "$LAST_PID" 2>/dev/null || fail 'teardown stopped the unrelated copy process'
-kill -0 "$foreign" 2>/dev/null || fail 'teardown stopped a browser MCP server outside the copy'
 weave_intact || fail 'mixed process refusal moved content'
-kill "$LAST_PID" "$foreign"; wait "$LAST_PID" "$foreign" 2>/dev/null || true
-start_in_copy /opt/pins/chrome-devtools-mcp/build/src/telemetry/watchdog
-start_in_copy chrome-devtools-mcp
+stop_weave_pids
+start_browser "$WT" "$copy_session"
+touch "$browser_dir/fail"
+if out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1); then fail "a browser that would not close was ignored: $out"; fi
+assert_contains "$out" "could not close agent-browser session $copy_session" 'a failed close was not reported'
+assert_contains "$out" 'native copy still has processes; nothing preserved' 'a live browser did not refuse removal'
+weave_intact || fail 'failed browser close moved content'
+rm "$browser_dir/fail"
 out=$(run_weave_teardown "${all_weave_names[@]}" 2>&1)
 rc=$?
-stop_weave_pids
-expect_code 0 "$rc" "owned browser MCP processes and directory preservation did not complete teardown: $out"
+expect_code 0 "$rc" "closing the browser session and directory preservation did not complete teardown: $out"
+if browser_alive "$copy_session"; then fail 'completed teardown left the browser session of the copy running'; fi
+assert_equals "close $copy_session" "$(sort -u "$browser_dir/log")" 'teardown touched a session other than its own'
+for session in "$sibling_session" default; do
+  browser_alive "$session" || fail "teardown stopped browser session $session"
+  kill "$(cat "$browser_dir/$session")"
+done
 assert_contains "$out" "'web' holds tracked content; naming its leftover roots instead" 'directory expansion was not reported'
-[ ! -e "$WT" ] && [ ! -e "$HOME_DIR/state/$id.meta" ] || fail 'owned browser MCP teardown left the copy or task record'
+[ ! -e "$WT" ] && [ ! -e "$HOME_DIR/state/$id.meta" ] || fail 'browser session teardown left the copy or task record'
 for f in web/next-env.d.ts web/out/index.html build/out.bin; do
   [ "$(cat "$KEEP/files/$f")" = "generated $f" ] || fail "preserved artifact $f lost content"
 done
@@ -1324,7 +1359,39 @@ done
 for dir in .cache scripts/__pycache__ web/.next web/node_modules; do
   assert_absent "$KEEP/files/$dir" "explicit naming preserved generated directory $dir"
 done
-pass 'native teardown expands a named tracked directory to its leftover roots and stops only a task-owned browser MCP server'
+pass 'native teardown expands a named tracked directory to its leftover roots and closes only the browser session of its copy'
+
+browserless_path=$(fm_test_base_path_sans "$PATH" agent-browser)
+for scenario in idle absent; do
+  id="browser-$scenario"
+  allocate "$id" || fail "$scenario browser fixture allocation failed"
+  WT=$FM_GIT_WORKTREE_PATH
+  write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
+  : > "$browser_dir/log"
+  if [ "$scenario" = absent ]; then
+    mv "$fakebin/agent-browser" "$browser_dir/agent-browser"
+    out=$(PATH="$browserless_path" run_weave_teardown 2>&1)
+  else
+    out=$(run_weave_teardown 2>&1)
+  fi
+  rc=$?
+  expect_code 0 "$rc" "$scenario browser blocked teardown: $out"
+  assert_absent "$WT" "$scenario browser teardown left the copy"
+  assert_not_contains "$out" 'agent-browser' "$scenario browser teardown reported a browser problem"
+done
+mv "$browser_dir/agent-browser" "$fakebin/agent-browser"
+
+id=browser-copy-gone
+allocate "$id" || fail 'gone copy fixture allocation failed'
+WT=$FM_GIT_WORKTREE_PATH
+write_native_meta "$HOME_DIR/state/$id.meta" "$id" ship
+git -C "$PROJ" worktree remove "$WT" || fail 'could not remove the gone copy fixture'
+: > "$browser_dir/log"
+out=$(run_weave_teardown 2>&1)
+rc=$?
+expect_code 0 "$rc" "an already removed copy blocked teardown: $out"
+[ ! -s "$browser_dir/log" ] || fail "teardown closed a browser session for a copy that is gone: $(cat "$browser_dir/log")"
+pass 'native teardown completes without a running browser session, without agent-browser and without the copy'
 
 id=ignored-weave-output
 allocate "$id" || fail 'ignored output fixture allocation failed'

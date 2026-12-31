@@ -1316,159 +1316,41 @@ test_claude_forwards_firstmate_config_dir_when_set() {
   pass "claude forwards firstmate's CLAUDE_CONFIG_DIR so the crewmate uses the same credential store"
 }
 
-write_browser_mcp_pins() {  # <home> [chrome-sha-override]
-  local home=$1 pins="$1/pins"
-  mkdir -p "$pins"
-  printf '// fixture entry\n' > "$pins/chrome-devtools-mcp.js"
-  printf '#!/bin/sh\n' > "$pins/chrome"
-  chmod +x "$pins/chrome"
-  sum() { if command -v sha256sum >/dev/null 2>&1; then sha256sum -- "$1" | cut -d' ' -f1; else shasum -a 256 -- "$1" | cut -d' ' -f1; fi; }
-  printf '%s\n' "mcp=$pins/chrome-devtools-mcp.js" "mcp_sha256=$(sum "$pins/chrome-devtools-mcp.js")" \
-    "chrome=$pins/chrome" "chrome_sha256=${2:-$(sum "$pins/chrome")}" > "$home/config/browser-mcp"
+# Browser work rides the launch brief alone, so a config/browser-mcp left over
+# from an earlier release must neither gate nor change a launch.
+assert_browser_guidance() {  # <label> <id>
+  local brief
+  brief=$(cat "$HOME_DIR/data/$2/launch-brief.md")
+  # shellcheck disable=SC2016 # The worker expands this command.
+  assert_contains "$brief" 'agent-browser --session "$(agent-browser session id --scope worktree --prefix task)"' \
+    "$1 instructions must name the worker's own browser session"
+  assert_not_contains "$brief" 'MCP server' "$1 instructions still describe a browser server"
+  assert_not_contains "$(cat "$LAUNCH_LOG")" 'mcp' "$1 launch still attaches a browser server"
 }
 
-assert_browser_mcp_launch() {
-  local harness=$1 id=$2 expected=$3 launch out
-  cat > "$FAKEBIN_DIR/$harness" <<'SH'
-#!/usr/bin/env bash
-python3 - "$@" <<'PYTHON'
-import json, os, sys
-with open(os.environ['FM_BROWSER_CAPTURE'], 'w') as f:
-    json.dump({'argv': sys.argv[1:]}, f)
-PYTHON
-SH
-  chmod +x "$FAKEBIN_DIR/$harness"
-  launch=$(cat "$LAUNCH_LOG")
-  FM_BROWSER_CAPTURE="$CASE_DIR/browser-capture.json" PATH="$FAKEBIN_DIR:$PATH" \
-    bash -c "$launch" || fail "$harness generated launch did not execute"
-  out=$(python3 - "$CASE_DIR/browser-capture.json" "$harness" "$ROOT/bin/fm-browser-mcp.sh" \
-    "$(cd "$HOME_DIR/config" && pwd -P)/browser-mcp" "$expected" <<'PYTHON'
-import json, os, subprocess, sys, tomllib
-from pathlib import Path
-capture, harness, command, config, expected = sys.argv[1:]
-data = json.loads(Path(capture).read_text())
-args = data['argv']
-server = None
-if harness == 'claude':
-    if '--mcp-config' in args:
-        raw = args[args.index('--mcp-config') + 1]
-        server = json.loads(raw)['mcpServers']['browser']
-        assert raw.count('\x7f') == command.count('\x7f') + config.count('\x7f'), raw
-    assert '--settings' in args
-elif harness == 'codex':
-    overrides = [args[i+1] for i, v in enumerate(args) if v == '-c']
-    browser = [v for v in overrides if v.startswith('mcp_servers.browser=')]
-    assert len(browser) <= 1
-    if browser:
-        server = tomllib.loads(browser[0])['mcp_servers']['browser']
-        assert server.pop('enabled') is True
-        if os.environ.get('FM_BROWSER_MCP_CODEX_BIN'):
-            result = subprocess.run([os.environ['FM_BROWSER_MCP_CODEX_BIN'], '-c', browser[0],
-                                     'mcp', 'get', 'browser', '--json'], capture_output=True, text=True)
-            assert result.returncode == 0, result.stderr
-            actual = json.loads(result.stdout)
-            assert actual['enabled'] is True
-            assert actual['transport']['command'] == command
-            assert actual['transport']['args'] == [config]
-    assert 'service_tier="default"' in overrides
-if expected == 'attached':
-    assert server == {'command': command, 'args': [config]}, server
-else:
-    assert server is None, server
-PYTHON
-  ) || fail "$harness MCP launch contract failed: $out"
-  if [ "$expected" = attached ]; then
-    assert_contains "$(cat "$HOME_DIR/data/$id/launch-brief.md")" 'This launch configures the pinned browser MCP server.' \
-      'generated worker instructions must describe configured browser tools'
-  else
-    assert_contains "$(cat "$HOME_DIR/data/$id/launch-brief.md")" 'No browser tool is supplied by this launch on this runtime.' \
-      'generated worker instructions must disclose missing browser tools'
-  fi
-}
-
-test_browser_mcp_attaches_to_supported_launches() {
-  local harness kind rec id out pinned invalid
-  pinned="pinned \"café\" config's-"$'\xef\xbf\xbd\x7f-\\&'
-  invalid=pinned-$'\xff'
-  for harness in claude codex; do
+test_browser_guidance_reaches_every_launch() {
+  local harness kind rec id out
+  for harness in claude codex pi omp; do
     for kind in ship scout; do
       id="browser-$harness-$kind"
       rec=$(make_spawn_case "$id" "$harness" "$id")
       read_case_record "$rec"
-      mv "$HOME_DIR/config" "$HOME_DIR/$pinned"
-      ln -s "$pinned" "$HOME_DIR/config"
-      write_browser_mcp_pins "$HOME_DIR"
+      fm_fake_exit0 "$FAKEBIN_DIR" "$harness"
+      printf 'stale pin\n' > "$HOME_DIR/config/browser-mcp"
       if [ "$kind" = scout ]; then
         out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout)
       else
         out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
       fi
       expect_code 0 "$?" "$harness $kind spawn failed: $out"
-      assert_browser_mcp_launch "$harness" "$id" attached
+      assert_browser_guidance "$harness $kind" "$id"
       # The fake pane's agent exited, leaving its idle shell for the relaunch.
       out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch)
       expect_code 0 "$?" "$harness $kind relaunch failed: $out"
-      assert_browser_mcp_launch "$harness" "$id" attached
-      write_browser_mcp_pins "$HOME_DIR" 0000000000000000000000000000000000000000000000000000000000000000
-      if out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch); then
-        fail "$harness $kind relaunch accepted a drifted pin"
-      fi
-      assert_contains "$out" 'not the pinned chrome_sha256' 'relaunch must recheck the pins'
-      [ ! -s "$LAUNCH_LOG" ] || fail 'invalid pins still launched a replacement'
-      write_browser_mcp_pins "$HOME_DIR"
-      if mv "$HOME_DIR/$pinned" "$HOME_DIR/$invalid" 2>/dev/null; then
-        rm "$HOME_DIR/config"
-        ln -s "$invalid" "$HOME_DIR/config"
-        if out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" --relaunch); then
-          fail "$harness $kind relaunch accepted a malformed UTF-8 path"
-        fi
-        assert_contains "$out" 'cannot quote text that is not valid UTF-8' 'relaunch must refuse malformed path bytes'
-        [ ! -s "$LAUNCH_LOG" ] || fail 'a malformed path still launched a replacement'
-      else
-        echo "skip: filesystem refused a malformed UTF-8 path for $harness $kind"
-      fi
-      pass "$harness $kind launch and relaunch attach the pinned browser server"
+      assert_browser_guidance "$harness $kind relaunch" "$id"
     done
   done
-}
-
-test_browser_mcp_bad_pin_refuses_supported_launches() {
-  local harness kind rec id out
-  for harness in claude codex; do
-    for kind in ship scout; do
-      id="browser-bad-$harness-$kind"
-      rec=$(make_spawn_case "$id" "$harness" "$id")
-      read_case_record "$rec"
-      write_browser_mcp_pins "$HOME_DIR" 0000000000000000000000000000000000000000000000000000000000000000
-      if [ "$kind" = scout ]; then
-        if out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout); then
-          fail "a drifted browser pin should refuse $harness $kind"
-        fi
-      else
-        if out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR"); then
-          fail "a drifted browser pin should refuse $harness $kind"
-        fi
-      fi
-      assert_contains "$out" 'not the pinned chrome_sha256' 'refusal must name the drifted pin'
-      [ ! -s "$LAUNCH_LOG" ] || fail 'a drifted browser pin still launched the worker'
-      [ ! -f "$HOME_DIR/state/$id.meta" ] || fail 'a drifted browser pin provisioned a worker'
-    done
-  done
-  pass 'every supported runtime refuses invalid pins before provisioning ships and scouts'
-}
-
-test_browser_mcp_absent_and_unsupported_launches() {
-  local harness rec id out
-  for harness in claude codex pi; do
-    id="browser-none-$harness"
-    rec=$(make_spawn_case "$id" "$harness" "$id")
-    read_case_record "$rec"
-    case "$harness" in pi*) write_browser_mcp_pins "$HOME_DIR" 0000000000000000000000000000000000000000000000000000000000000000 ;; esac
-    out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR")
-    expect_code 0 "$?" "$harness spawn without a supported browser configuration failed: $out"
-    assert_browser_mcp_launch "$harness" "$id" absent
-  done
-  pass 'absent pins and unsupported runtimes disclose that no browser tool is supplied'
+  pass 'every ship, scout and relaunch names its own agent-browser session and attaches no browser server'
 }
 
 test_claude_omits_config_dir_prefix_when_unset() {
@@ -2023,10 +1905,8 @@ SH
   done
 }
 
-if [ "${1:-}" = --browser-mcp ]; then
-  test_browser_mcp_attaches_to_supported_launches
-  test_browser_mcp_bad_pin_refuses_supported_launches
-  test_browser_mcp_absent_and_unsupported_launches
+if [ "${1:-}" = --browser ]; then
+  test_browser_guidance_reaches_every_launch
   exit 0
 fi
 
@@ -2078,9 +1958,7 @@ test_pi_exclude_tools_read_failure_refuses_before_launch
 test_pi_exclude_tools_do_not_leak_across_homes
 test_batch_forwards_shared_profile_flags
 test_claude_forwards_firstmate_config_dir_when_set
-test_browser_mcp_attaches_to_supported_launches
-test_browser_mcp_bad_pin_refuses_supported_launches
-test_browser_mcp_absent_and_unsupported_launches
+test_browser_guidance_reaches_every_launch
 test_claude_omits_config_dir_prefix_when_unset
 test_claude_permission_mode_bypass_matches_absent_launch
 test_claude_permission_mode_auto_swaps_only_the_permission_flag
