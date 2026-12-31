@@ -170,11 +170,41 @@ exit 0;
 PERL
 }
 
-test_help_includes_entire_header() {
-  local help
-  help=$("$ROOT/bin/fm-brief.sh" --help)
-  assert_contains "$help" "Refuses to overwrite an existing brief." "fm-brief.sh --help omitted its header terminator"
-  pass "fm-brief.sh: --help renders the complete header"
+test_compact_and_expanded_help() {
+  local help script full
+  for script in "$ROOT"/bin/fm-{brief,spawn,teardown,captain-hold,queue,bearings-snapshot,watch-arm,wake-drain,merge-local,session-start,procevent}.sh; do
+    help=$(FM_HOME="$BRIEF_HOME" "$script" --help) || fail "$script help failed"
+    [ "$help" = "$(FM_HOME="$BRIEF_HOME" "$script" -h)" ] || fail "$script short alias"
+    assert_contains "$help" "Usage:" "$script usage"
+    assert_contains "$help" "Flags:" "$script flags"
+    assert_contains "$help" "--help-full" "$script detailed help pointer"
+    full=$(FM_HOME="$BRIEF_HOME" "$script" --help-full) || fail "$script full help failed"
+    [ "${#help}" -le 3072 ] && [ "${#full}" -gt "${#help}" ] || fail "$script help size"
+    case "${script##*/}" in
+      fm-brief.sh)
+        assert_contains "$help" "Refuses to overwrite an existing brief." "missing overwrite refusal"
+        assert_contains "$help" "--forge none" "brief forge choice"
+        ;;
+      fm-spawn.sh)
+        assert_not_contains "$help" "--traceparent" "retired spawn option"
+        assert_contains "$help" "fm-spawn.sh ID --relaunch" "relaunch takes no project"
+        ;;
+      fm-teardown.sh)
+        assert_not_contains "$help$full" "[--force]" "teardown advertises a refused option"
+        assert_contains "$help" "--force is refused" "missing native teardown refusal"
+        ;;
+      fm-procevent.sh)
+        assert_contains "$help" "Durability boundary" "missing source handoff limitation"
+        assert_contains "$help" "bounded re-announcement until handled" "missing delivery guarantee"
+        ;;
+      fm-queue.sh)
+        assert_contains "$full" "--archive-body" "expanded help omitted storage options"
+        ;;
+    esac
+  done
+  help=$(FM_HOME="$BRIEF_HOME" "$ROOT/bin/fm-queue.py" --help) || fail "queue storage help"
+  assert_contains "$help" "--archive-body" "Python help omitted storage options"
+  pass "hot commands offer compact help and expanded contracts"
 }
 
 # Registry with one project per delivery mode. fm-brief.sh no longer reads it -
@@ -1405,7 +1435,7 @@ test_source_quotes_are_verbatim_and_separate_from_intent
 test_source_quote_refusals_leave_no_partial_brief
 test_script_parses
 test_no_heredoc_in_command_substitution
-test_help_includes_entire_header
+test_compact_and_expanded_help
 test_ship_modes_generate_clean_briefs
 test_task_sections_from_files
 test_forge_selection_renders_correct_cli

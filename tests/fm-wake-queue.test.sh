@@ -193,15 +193,12 @@ test_unsupported_kind_record_confers_no_endpoint_control() {
       FM_RETIRED_CONTROL_LOG="$dir/control.log" \
       FM_POLL=1 FM_CHECK_INTERVAL=999999 FM_HEARTBEAT=1 \
       "$WATCH" > "$dir/watch.out" 2>&1 &
-    local watch_pid=$! i=0
-    while [ "$i" -lt 100 ] && [ ! -f "$state/.last-watcher-beat" ] && kill -0 "$watch_pid" 2>/dev/null; do
-      sleep 0.05
-      i=$((i + 1))
-    done
+    local watch_pid=$! completed=0
+    wait_poll_cycle "$state" "$watch_pid" 50 && completed=1
     kill "$watch_pid" 2>/dev/null || true
     wait "$watch_pid" 2>/dev/null || true
     out=$(cat "$dir/watch.out")
-    [ -f "$state/.last-watcher-beat" ] || fail "unsupported-kind $scenario fixture never completed a watcher poll: $out"
+    [ "$completed" -eq 1 ] || fail "unsupported-kind $scenario fixture never completed a watcher poll: $out"
     after=$(cat "$state/legacy.meta")
     assert_equals "$before" "$after" "unsupported-kind $scenario watcher changed the record"
     [ ! -s "$dir/control.log" ] || fail "unsupported-kind $scenario watcher controlled an endpoint"

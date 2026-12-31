@@ -20,7 +20,7 @@ Pi is verified as a worker runtime adapter only; primary-supervisor Pi extension
 Native Codex sessions may request `ultra` through the native extension flag described by `../../../bin/fm-spawn.sh`; it is separate from Pi's thinking levels.
 Pi has no permission system, so workers are always autonomous.
 Fullscreen can bury steering messages by rewriting scrollback, so Firstmate avoids it when the installed CLI supports the override.
-`../../../bin/fm-spawn.sh --help` owns the executable-pinning and version-safe launch mechanics.
+`../../../bin/fm-spawn.sh --help-full` owns the executable-pinning and version-safe launch mechanics.
 
 Legacy Herdr passes the instructions as one positional argument because multiple arguments become separate queued messages.
 Herdr Core starts Pi without a positional brief and submits it once through the verified empty composer.

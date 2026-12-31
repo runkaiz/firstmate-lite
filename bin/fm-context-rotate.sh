@@ -146,7 +146,7 @@ next_seq() {  # <task> <floor>
 escalate() {  # <task> <percent> <detail>
   local meta="$STATE/$1.meta" win
   win=$(fm_backend_target_of_meta "$meta" 2>/dev/null) || win=
-  printf 'stale: %s (context rotation for %s at %s%%: %s; follow the Context rotation section of stuck-crewmate-recovery)\n' \
+  printf 'stale: %s (context rotation for %s at %s%%: %s; follow references/context-rotation.md in stuck-crewmate-recovery)\n' \
     "${win:-$1}" "$1" "$2" "$3"
   triage_log "context rotation escalated for $1 at $2%: $3"
 }

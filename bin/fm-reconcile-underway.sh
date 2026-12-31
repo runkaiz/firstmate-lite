@@ -144,7 +144,8 @@ classify_record() { # <id> <meta>
       emit_teardown "$id" "$wt" "merged $pr" ;;
     OPEN)
       if [ "$endpoint" = alive ]; then emit "$id" ongoing - "worker live; $pr open"; return; fi
-      crew=$(FM_HOME="$FM_HOME" FM_CREW_STATE_NO_FORGE=1 bash "$SCRIPT_DIR/fm-crew-state.sh" "$id" 2>/dev/null | sed -n 's/^state: \([a-z]*\).*/\1/p')
+      crew=$(FM_HOME="$FM_HOME" FM_CREW_STATE_NO_FORGE=1 FM_CREW_STATE_NO_CONTEXT=1 \
+        bash "$SCRIPT_DIR/fm-crew-state.sh" "$id" 2>/dev/null | sed -n 's/^state: \([a-z]*\).*/\1/p')
       if [ "$crew" = 'done' ]; then emit "$id" needs-captain - "$pr ready; merge decision"
       else emit "$id" ongoing "bin/fm-control.sh $(quote "$id") relaunch" "endpoint gone with $pr open (current state ${crew:-unknown})"
       fi ;;

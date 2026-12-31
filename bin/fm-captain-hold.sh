@@ -1889,6 +1889,11 @@ case "${1:-}" in
   open) shift; command_open "$@" ;;
   diverged) shift; command_diverged "$@" ;;
   reconcile) shift; command_reconcile "$@" ;;
-  -h|--help) usage ;;
+  --help-full) usage; exit 0 ;;
+  -h|--help)
+    sed -n '/^# Usage:/,/^#$/s/^# //p' "$0"
+    echo 'Flags: --help-full shows the complete contract.'
+    echo 'A hold requires an explicit answer. A due date alone never releases it.'
+    exit 0 ;;
   *) usage >&2; exit 2 ;;
 esac

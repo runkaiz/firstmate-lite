@@ -445,7 +445,11 @@ test_hook_silent_with_live_lock_and_fresh_beacon() {
   }
   record_watcher_lock "$dir" "$pid" "$identity"
   touch "$dir/state/.last-watcher-beat"
-  out=$(run_hook "$dir" false); status=$?
+  : > "$dir/bin/fm-watch.sh"
+  ln -s "$dir" "$dir-alias"
+  FM_HOME="$dir-alias" bash -c '. "$1/bin/fm-wake-lib.sh"; fm_watcher_healthy "$1/state" "$1/bin/fm-watch.sh" 300 "$FM_HOME"' _ "$dir" ||
+    fail "watcher health rejected an alias for the same home"
+  out=$(run_hook "$dir-alias" false); status=$?
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   expect_code 0 "$status" "hook must exit 0 with a live identity-matched watcher lock and fresh beacon"

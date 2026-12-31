@@ -42,6 +42,7 @@ The command saves only one compact checkpoint, never a report archive.
 Aim for a ten-second glance, one line per item, with complete task titles and full artifact URLs.
 Build the whole reply only from the comparison, qualifying work or action items below, and any necessary short uncertainty disclosure.
 Omit empty headings and empty-category statements everywhere, including comparison summaries and closing prose in a mixed catch-up.
+When `contributions.proven_clear` is true and `known` is zero, the snapshot omits diagnostic counters.
 Never print contribution counts or action-free contribution rows; incomplete contribution coverage needs only a short uncertainty disclosure without statistics.
 If none of the four sections has qualifying items, stop before the section list below and return only the comparison signal followed by one sentence:
 

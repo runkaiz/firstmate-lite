@@ -23,6 +23,28 @@
 # Usage: fm-merge-local.sh <task-id>
 set -eu
 
+case "${1:-}" in
+  --help-full) sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
+  -h|--help)
+    cat <<'HELP'
+Usage: fm-merge-local.sh TASK_ID [--proactive]
+Flags:
+  --proactive   Recheck and lock active proactive approval through merge.
+                Requires reconciled completion and a clean worker at HEAD.
+
+Fast-forward the default branch for an approved local-only ship.
+Evaluate landing authority before invoking this command.
+A done declaration alone does not establish validation or approval.
+Resolve any captain hold with answer --release before merging.
+The recorded ship branch or retained record identifies the source.
+Divergence refuses the merge. Have the worker rebase first.
+No pull request is merged by this command.
+  -h, --help   Quick reference
+  --help-full  Full contract
+HELP
+    exit 0 ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"

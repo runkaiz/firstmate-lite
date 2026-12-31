@@ -64,5 +64,5 @@ On a `RECORD DIVERGENCE` line, read [record divergence](references/record-diverg
 6. Close each call only through `answer` (or a channel that feeds `answers`), close a source-requested moot call through evidence-backed `reconcile close`, record a still-active reconciliation through `reconcile note`, use `--until` or `--when` when the captain defers it, or confirm a channel already closed it.
 7. Confirm Ahoy reflects the outcome: answered or reconciled-moot calls leave Needs you, released work resumes, active reconciliations remain held, and deferred calls appear only as a short note with their date or condition.
 
-`bin/fm-captain-hold.sh --help` owns command syntax, close modes, legacy-identity compatibility, completion attestation, retry behavior, and close ordering.
+`bin/fm-captain-hold.sh --help-full` owns command syntax, close modes, legacy-identity compatibility, completion attestation, retry behavior, and close ordering.
 `docs/captain-hold-lifecycle.md` records the mechanism and regression evidence without restating this policy.

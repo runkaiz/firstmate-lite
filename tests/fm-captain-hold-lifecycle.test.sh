@@ -1915,6 +1915,7 @@ test_teardown_never_closes_a_captain_held_task() {
     "successful cleanup left its pending transition record behind"
   assert_grep "still held for the captain" "$home/teardown.out" \
     "cleanup did not say the row stays open for the captain"
+  assert_equals "ready: none" "$(grep '^ready:' "$home/teardown.out")" "held calls must not be ready for dispatch"
   json=$(run_bearings "$home") || fail "Bearings failed after cleanup of a captain-held task"
   printf '%s' "$json" | jq -e --arg id "$id" '
     (.decisions_open | any(.id == $id and .verb == "captain-hold"))

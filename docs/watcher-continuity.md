@@ -292,7 +292,7 @@ The watcher's [bounded triage log](architecture.md#event-driven-supervision) car
 ### Grace, beacon, and stop signals
 
 The default 300-second grace is unchanged.
-The watcher lock recognizes a home link and its shared code path when both name the same executable.
+Watcher health accepts different paths to the same home directory or watcher executable while still requiring the recorded process identity to match.
 Only the watcher process touches `state/.last-watcher-beat`.
 No helper process can make a wedged watcher appear healthy.
 An arm whose own script path sits under a disposable no-mistakes validation checkout (`.no-mistakes/worktrees/`) refuses with the typed failure line before touching any state, because a watcher started there outlives the validation step and keeps writing the real home's state from a checkout about to be deleted.

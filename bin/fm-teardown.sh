@@ -70,6 +70,9 @@
 # data/backlog.md; those cases print the manual follow-up. An unsupported
 # adapter or unavailable native queue refuses before cleanup under the
 # automatic transition gate owned by fm-backlog-transition-lib.sh.
+# Successful teardown also prints ready: with IDs from the current ready list, none for an
+# empty result, or unavailable if the queue could not be read.
+# Check date gates before dispatch even when an ID appears here.
 # An automatic transition needs exactly one valid spawn_gen to bind a pending
 # close to the right incarnation. If it is missing, relaunch before retrying
 # teardown so the launcher publishes that identity.
@@ -165,8 +168,8 @@
 # if Herdr's last-pane cleanup focuses an unrelated neighboring workspace.
 # A task record whose kind is neither ship nor scout is refused; its records
 # and endpoint are preserved.
-# Usage: fm-teardown.sh <task-id> [--force]
-#                         [--landed-pr <URL> --landed-head <SHA>]
+# Usage: fm-teardown.sh <task-id> [--preserve-untracked <path>]...
+#                         [--landed-pr <URL> --landed-head <SHA> | --retain-branch | --archive-scout-head]
 #   --landed-pr and --landed-head explicitly supply sibling publication proof
 #   for a local-only producer. The canonical GitHub URL must match origin,
 #   the forge must return that exact merged PR/head and the expected base,
@@ -200,6 +203,15 @@
 # before state/<id>.meta is removed, and is best effort: a failure warns and
 # never blocks cleanup.
 set -eu
+
+case "${1:-}" in
+  --help-full) sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
+  -h|--help)
+    sed -n '/^# Usage:/,/^#$/s/^# //p' "$0"
+    echo 'Flags: --help-full shows the complete contract.'
+    echo 'Use --preserve-untracked PATH for each unclassified leftover.'
+    exit 0 ;;
+esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
@@ -922,24 +934,22 @@ backlog_done_args() {
 # invariant). This prints what already happened, so the follow-up wording stays
 # only where a human still owes the edit.
 backlog_refresh_reminder() {
-  local backlog_display root backend=markdown
+  local backlog_display listing ids
 
-  if root=$(fm_backlog_root "$DATA"); then
-    backend=$(fm_tasks_axi_backend "$root") || return 2
-  fi
-  if [ "$backend" != markdown ]; then
-    backlog_display="this home's configured tasks-axi backend (data directory $DATA)"
-  elif backlog_display=$(fm_backlog_file "$DATA"); then
-    :
-  else
-    backlog_display="${DATA%/}/backlog.md"
-  fi
+  backlog_display=$(fm_backlog_file "$DATA") || backlog_display="${DATA%/}/backlog.md"
   if [ "$BACKLOG_CLOSED" = 1 ] && [ "$BACKLOG_TRANSITION" = retain ]; then
     printf '%s\n' "Backlog: $ID stays open in $backlog_display, still held for the captain with its deliverable recorded. Relay the question and close it only with bin/fm-captain-hold.sh answer."
   elif [ "$BACKLOG_CLOSED" = 1 ]; then
-    printf '%s\n' "Backlog: $ID is closed in $backlog_display. Run bin/fm-tasks-axi.sh ready for dependency-cleared candidates, check date gates, and dispatch only work whose blockers are gone and date is due."
+    printf '%s\n' "Backlog: $ID is closed in $backlog_display. Before dispatch, check date gates (details: bin/fm-tasks-axi.sh ready)."
   else
     printf '%s\n' "Backlog: $ID just finished ($BACKLOG_SKIP_REASON). Update $backlog_display - move $ID to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due."
+  fi
+  if [ -f "$backlog_display" ] &&
+    listing=$(FM_HOME="$FM_HOME" FM_DATA_OVERRIDE="$DATA" fm_exec_timed 10 1 "$SCRIPT_DIR/fm-queue.sh" ready --json 2>/dev/null) &&
+    ids=$(printf '%s' "$listing" | jq -er '.tasks | arrays | map(.id) | join(" ")' 2>/dev/null); then
+    printf 'ready: %s\n' "${ids:-none}"
+  else
+    echo 'ready: unavailable'
   fi
 }
 

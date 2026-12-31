@@ -12,8 +12,9 @@
 # holds with deferred=true, which never makes them actionable. Queued rows sort newest filed first, undated rows last.
 # Landings are capped newest first; --all-landed expands the cap.
 # Inventory warnings remain action-free gates, never workers.
-# Relevant report pointers are included. Extra reports, paths, actions, endpoints,
-# and live PRs are opt-in. omitted discloses unreadable inputs and bounds.
+# The default reports list omits pointers already shown in landed.
+# Extra reports, paths, actions, endpoints, and live PRs are opt-in.
+# omitted discloses unreadable inputs and bounds.
 # No report files, locks, or queue mutations.
 set -u
 
@@ -53,20 +54,23 @@ validate_bound FM_BEARINGS_PR_LIMIT "$FM_BEARINGS_PR_LIMIT"
 
 usage() {
   cat <<'EOF'
-usage: fm-bearings-snapshot.sh [--json] [--record-look] [--include-prs] [--fields <list>]
+Usage: fm-bearings-snapshot.sh [--json] [--record-look] [--include-prs] [--fields <list>]
                                [--all-in-flight] [--all-decisions]
                                [--all-landed]
                                [--all-reports] [--all-queued]
                                [--all-recorded-prs] [--all-unhealthy]
                                [--all-pr-repos]
 
+Flags: --help-full includes the header and schema.
 Compact bearings projection over fm-fleet-snapshot.sh. TOON by default.
 --include-prs additionally performs live GitHub discovery and checks.
 --record-look compares and saves one compact checkpoint at state/ahoy-last.json.
   since_last_look reports newly visible deliveries, changed current rows, and
   current rows no longer observed, without treating their absence as completion;
   each change includes previous (null for a newly observed row) and current values.
-  it is observation history, not proof of the exact time a delivery landed.
+  Empty, proven-clear contributions omit diagnostic counters.
+  Calls use open/updated markers. See decisions_open for current summaries.
+  It is observation history, not proof of the exact time a delivery landed.
   Default snapshot calls do not read or change that checkpoint.
 
 Default fields: schema, home, generated, prs, in_flight{id,kind,state,stage,elapsed_seconds,repo,name,doing},
@@ -79,7 +83,7 @@ landed is this home's Done, newest first, bounded by FM_BEARINGS_LANDED with
   omitted[] disclosure. --all-landed reveals the full newest-first set.
 Opt-in surfaces: --fields bodies|paths|actions|endpoints, --all-in-flight,
   --all-decisions (all open decisions and captain holds in the bounded snapshot),
-  --all-landed, --all-reports, --all-queued, --all-recorded-prs,
+  --all-landed, --all-reports (includes landed report pointers), --all-queued, --all-recorded-prs,
   --all-unhealthy, --all-pr-repos, --include-prs (adds candidate_prs).
 Raise FM_BEARINGS_PR_LIMIT to expand per-repository open-PR results.
 EOF
@@ -112,6 +116,7 @@ while [ $# -gt 0 ]; do
     --all-pr-repos) ALL_PR_REPOS=1 ;;
     --fields) shift; FIELDS=${1:-} ;;
     --fields=*) FIELDS=${1#--fields=} ;;
+    --help-full) sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"; usage; exit 0 ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
@@ -233,7 +238,7 @@ case "$BEARINGS_TODAY" in
   [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) : ;;
   *) BEARINGS_TODAY=$(date -u +%Y-%m-%d) ;;
 esac
-MODEL=$(printf '%s' "$SNAP" | jq \
+MODEL=$(printf '%s' "$SNAP" | jq -c \
   --arg home "$HOME_LABEL" \
   --arg now "$NOW" \
   --arg today "$BEARINGS_TODAY" \
@@ -367,6 +372,8 @@ MODEL=$(printf '%s' "$SNAP" | jq \
   | ([ .scout_reports[]
        | . as $r
        | select(($all_reports == 1) or (($rel_ids | index($r.id)) != null))
+       | select($all_reports == 1 or (any($done[]; .id == $r.id and
+           (landed_artifact == $r.path or landed_artifact == ("data/" + .id + "/report.md"))) | not))
        | {id, path} ]) as $reports_all
   | ([ .tasks[] | select(.pr.url != null and .pr.source == "meta") | {id, url:.pr.url} ]) as $recorded_prs_all
   | def filed_epoch:
@@ -400,7 +407,8 @@ MODEL=$(printf '%s' "$SNAP" | jq \
            stale_verdicts:([$measured[].stale_verdicts] | add // 0),
            missing_verdicts:([$measured[].missing_verdicts] | add // 0),
            captain_omitted:([$measured[].captain_omitted] | add // 0),
-           captain:[$measured[] as $h | $h.captain[]? | . + {owner:$h.owner}]}),
+           captain:[$measured[] as $h | $h.captain[]? | . + {owner:$h.owner}]}
+        | if .proven_clear and .known == 0 then {known,checked,complete,proven_clear,captain} else . end),
       in_flight: (if $all_in_flight == 1 then $in_flight_all else $in_flight_all[:$in_flight_n] end),
       decisions_open: (if $all_decisions == 1 then $decisions_all else $decisions_all[:$decisions_n] end),
       landed: ($done | map({id, what:.title,
@@ -454,20 +462,28 @@ if [ "$RECORD_LOOK" = 1 ]; then
     {schema:"fm-ahoy-look.v1", generated, rows:
       ([.landed[] | {key:("landed/" + .owner + "/" + .id),value:.artifact,label:.what}]
        + [.in_flight[] | {key:("moving/" + .id),value:(.stage + "/" + .state),label:.name}]
-       + [.decisions_open[] | select(.deferred != true) | {key:("call/" + .owner + "/" + .id),value:.summary,label:.summary}]
+       + [.decisions_open[] | select(.deferred != true) | {key:("call/" + .owner + "/" + .id),value:.summary,label:.id}]
        + [.gates[] | {key:("next/" + .owner + "/" + .id),value:([.reason,.blocked_by] | tojson),label:.title}])}') || exit 1
-  MODEL=$(printf '%s' "$MODEL" | jq --argjson previous "$PREVIOUS" --argjson look "$LOOK" '
+  MODEL=$(printf '%s' "$MODEL" | jq -c --argjson previous "$PREVIOUS" --argjson look "$LOOK" '
+    def change($row; $before; $after):
+      ($row.key | split("/")) as $key
+      | if $key[0] == "call" then
+          {surface:"call", title:(if $after == null and ($before | length) <= 80 then $before else $key[-1] end),
+           previous:(if $before == null then null else "open" end),
+           current:(if $after == null then "no longer observed" elif $before == null then "open" else "updated" end)}
+          + (if $after == null then {id:$key[-1]} else {} end)
+        else {surface:$key[0],title:$row.label,previous:$before,current:($after // "no longer observed")} end;
     .since_last_look = {
       since:($previous.generated // null),
       changes:([$look.rows[] as $row
         | select($previous != null)
         | ([$previous.rows[] | select(.key == $row.key)][0]) as $old
         | select($old == null or $old.value != $row.value)
-        | {surface:($row.key | split("/")[0]),title:$row.label,previous:($old.value // null),current:$row.value}]
+        | change($row; $old.value; $row.value)]
         + [$previous.rows[]? as $row
            | select($row.key | startswith("landed/") | not)
            | select(any($look.rows[]; .key == $row.key) | not)
-           | {surface:($row.key | split("/")[0]),title:$row.label,previous:$row.value,current:"no longer observed"}])
+           | change($row; $row.value; null)])
     }') || exit 1
   mkdir -p "$LOOK_STATE" || exit 1
   LOOK_TMP=$(umask 077; mktemp "$LOOK_STATE/.ahoy-last.XXXXXX") || exit 1
@@ -511,7 +527,7 @@ TOON=$(printf '%s\n' "$MODEL" | jq -r '
     elif ($v | type) == "array" then
       if ($v | length) == 0 then "\($k): []"
       else
-        ($v[0] | keys_unsorted) as $ks
+        ($v | if $k == "changes" then add else .[0] end | keys_unsorted) as $ks
         | ( "\($k)[\($v | length)]{\($ks | map(q) | join(","))}:",
             ($v[] as $row | "  " + ([ $ks[] as $kk | ($row[$kk] | scal) ] | join(","))) )
       end

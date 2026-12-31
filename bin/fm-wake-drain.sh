@@ -205,8 +205,25 @@ fi
 
 case "${1:-}" in
   '') ;;
+  --help-full) sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
   -h|--help)
-    sed -n '/^# Usage:/,/^#$/s/^# //p' "$0"
+    cat <<'HELP'
+Usage: fm-wake-drain.sh [--verbose] [--ack-through SEQUENCE --recovery-generation GENERATION]
+Flags:
+  --verbose   Show raw stored rows and full guard diagnostics.
+  --ack-through SEQUENCE --recovery-generation GENERATION
+      Acknowledge a previously handled presentation.
+
+Drain before handling. Wake events describe observations at drain time.
+Use fm-crew-state.sh for current state.
+Review unread status, outstanding outcomes, decisions and divergences
+even when there are no wake records.
+Handle captured process results with the commands printed on stderr.
+Run the printed WAKE_ACK_REQUIRED command once after handling completes.
+Never acknowledge an interrupted turn.
+  -h, --help   Quick reference
+  --help-full  Full contract
+HELP
     exit 0 ;;
   --ack-through)
     ACK_THROUGH=${2:-}
@@ -397,20 +414,22 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
         [ -z "$key" ] || continue
         ;;
     esac
-    line="$task $event"
-    fm_cap_line_var "$line" $((item_bytes - 1))
-    line=$FM_LINE_CAP_LINE
-    bytes=$(( ${#line} + 1 ))
-    if [ $((used + bytes)) -gt "$global_bytes" ]; then
-      omitted=$((omitted + 1))
-      continue
+    if [ "$verb" != "done" ] || ! grep -Fxq -- "$task"$'\t'"${event//[$'\t\r']/ }" <<< "${FM_WAKE_PRESENTED_LATEST:-}"; then
+      line="$task $event"
+      fm_cap_line_var "$line" $((item_bytes - 1))
+      line=$FM_LINE_CAP_LINE
+      bytes=$(( ${#line} + 1 ))
+      if [ $((used + bytes)) -gt "$global_bytes" ]; then
+        omitted=$((omitted + 1))
+        continue
+      fi
+      output="$output$line
+"
+      used=$((used + bytes))
+      shown=$((shown + 1))
+      FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS+="$task"$'\t'"$endpoint"$'\t'"$ident"$'\n'
     fi
-    output="$output$line
-"
-    STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED="$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED$task$(printf '\t')$event_endpoint
-"
-    used=$((used + bytes))
-    shown=$((shown + 1))
+    STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED+="$task"$'\t'"$event_endpoint"$'\n'
   done <<EOF
 $snapshot
 EOF
@@ -602,7 +621,7 @@ print_wake_ack_required() {  # <sequence> <generation>
 }
 
 print_status_sections() {
-  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared task endpoint ident
+  local snapshot=${1:-} fully_presented=${2:-} acknowledged prepared
   FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS=
   if [ -z "$snapshot" ]; then snapshot=$(status_presentation_snapshot "$STATE") || return 1; fi
   [ -n "$snapshot" ] || return 0
@@ -628,13 +647,6 @@ print_status_sections() {
     rm -f -- "$prepared"
     return 1
   fi
-  while IFS=$'\t' read -r task endpoint ident; do
-    [ -n "$task" ] || continue
-    if printf '%s' "$STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED" | cut -f1 | grep -Fxq -- "$task"; then
-      FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS="$FM_WAKE_PRESENTED_BACKSTOP_SNAPSHOTS$task$(printf '\t')$endpoint$(printf '\t')$ident
-"
-    fi
-  done <<< "$snapshot"
   rm -f -- "$prepared"
 }
 

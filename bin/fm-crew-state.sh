@@ -24,7 +24,11 @@
 # Output is one stable, parseable, token-tight line firstmate can read every
 # heartbeat:
 #
-#   state: <working|idle|parked|done|blocked|paused|failed|unknown> · source: <run-step|pane|status-log|landed|none> · <detail>
+#   state: <working|idle|parked|done|blocked|paused|failed|unknown> · source: <run-step|pane|status-log|landed|none> · <detail> [· ctx <N>%]
+#
+# The optional context reading never affects the verdict.
+# Set FM_CREW_STATE_NO_CONTEXT=1 to skip screen capture for this reading.
+# Frozen metadata overrides always skip it to avoid mixing worker generations.
 #
 # Logic, in order:
 #   1. Resolve worktree + backend target + kind from state/<id>.meta. A record
@@ -235,6 +239,13 @@ emit() {  # <state> <source> [detail]
   esac
   local line="state: $1${SEP}source: $2"
   [ -n "${3:-}" ] && line="$line${SEP}$3"
+  # Snapshot callers have frozen metadata. Never mix in another generation.
+  local ctx
+  if [ "${FM_CREW_STATE_NO_CONTEXT:-0}" != 1 ] && [ -z "${FM_CREW_STATE_META_OVERRIDE:-}" ] && [ -f "$META" ] &&
+    ctx=$(FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" fm_exec_timed 3 1 "$SCRIPT_DIR/fm-context-use.sh" "$ID" 2>/dev/null) &&
+    [[ "$ctx" =~ ^[0-9]+%$ ]]; then
+    line="$line${SEP}ctx $ctx"
+  fi
   printf '%s\n' "$line"
   exit 0
 }
