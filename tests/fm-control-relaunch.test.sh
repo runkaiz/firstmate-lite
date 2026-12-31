@@ -1180,7 +1180,7 @@ EOF
   fi
   cat <<'EOF'
 
-CI-only handoff (always enabled, independent of proactive mode or wait configuration): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
+CI-only handoff (always enabled): it qualifies when that status shows only CI still running and every preceding step completed (a skipped rebase is allowed).
 EOF
 }
 

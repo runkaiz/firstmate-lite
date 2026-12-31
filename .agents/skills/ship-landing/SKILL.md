@@ -19,9 +19,8 @@ Run `bin/fm-pr-check.sh <id> <PR url>` with the URL copied from that ready signa
 That blocked reading is the gate working, not a stuck worker, so steer the worker on the commit the refusal names rather than waiting.
 A direct-PR worker pushes that commit to its PR branch, and a local-only worker commits it on its ship branch.
 A no-mistakes worker re-validates it with /no-mistakes so the pipeline stays the one publisher; it never pushes from its copy.
-When the generated no-mistakes handoff calls for an implementation-only `done [at=<epoch>]: {summary}`, that signal is not gated; `bin/fm-dod-lib.sh` owns when this handoff is used.
 Tell the captain the PR's full `https://...` URL copied from the worker's ready line, the resolved checks-green crew-state line, or the task's `pr=` metadata, a concise outcome summary, and the no-mistakes risk level when applicable.
-At landing time, firstmate evaluates merge authority in order: an explicit task restriction recorded in the brief or backlog notes wins; otherwise applicable recorded standing approval in `data/captain.md` or the active [proactive policy](../proactive/policy.md) applies; the project's current registry posture is only the fallback.
+At landing, honor explicit task restrictions and captain instructions, including applicable recorded approvals in `data/captain.md`, then use the current project posture (`+yolo` or review before merge).
 A dispatch-time `yolo` snapshot alone does not establish an explicit restriction, and firstmate never rewrites it when approval changes.
 Read those records and verify the approval covers the validated head and scope before invoking `bin/fm-merge-local.sh` or `bin/fm-pr-merge.sh`; uncertainty or an explicit restriction holds for the captain, and an existing captain hold must be answered and released through its owner.
 A current captain instruction to merge is explicit authority.
@@ -33,5 +32,5 @@ A teardown refusal for uncommitted or unlanded work is a stop-and-investigate re
 Ignored status alone never proves an artifact disposable: unlanded ship commits, anything untracked that could be unique work or session evidence, and uncertain ownership stay stop-and-escalate; tracked edits and moved native scout heads follow `bin/fm-teardown.sh`'s header contract.
 Never force teardown without explicit discard authority.
 After successful teardown, record completion, retain only the configured recent Done history, and re-evaluate queued work whose blockers and time gates have cleared.
-Treat the recorded worker, tab and disposable copy as one wrap-up through `bin/fm-teardown.sh`; an endpoint-only control exit is not task cleanup.
+After an approved landing, automatically retire the worker, tab and disposable copy together through `bin/fm-teardown.sh`; an endpoint-only control exit is not task cleanup.
 Follow [cleanup refusals](references/cleanup-refusals.md) whenever cleanup refuses or is interrupted and before running any proposed `--preserve-untracked` command.

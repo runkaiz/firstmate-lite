@@ -522,7 +522,7 @@ test_promotion_branch_command_is_shell_safe() {
 }
 
 test_local_merge_uses_the_recorded_ship_branch() {
-  local home proj id main fix out
+  local home proj id main fix out rc=0
   home="$TMP_ROOT/local-merge-branch/home"
   proj="$TMP_ROOT/local-merge-branch/proj"
   id=local-merge-branch-e2
@@ -545,6 +545,10 @@ test_local_merge_uses_the_recorded_ship_branch() {
 EOF
   printf 'project=%s\nmode=local-only\nbranch=fix/%s\n' "$proj" "$id" > "$home/state/$id.meta"
   printf 'done: local branch ready\n' > "$home/state/$id.status"
+  out=$(FM_HOME="$home" "$MERGE_LOCAL" "$id" --proactive 2>&1) || rc=$?
+  [ "$rc" -eq 2 ] || fail "retired local option returned $rc"
+  assert_contains "$out" "unknown local merge option: --proactive" "retired local option accepted"
+  [ "$(git -C "$proj" rev-parse HEAD)" != "$fix" ] || fail "invalid option moved default branch"
   out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" "$MERGE_LOCAL" "$id") \
     || fail "local merge did not use the branch recorded at task intake: $out"
   [ "$(git -C "$proj" rev-parse HEAD)" = "$fix" ] \
@@ -1088,8 +1092,8 @@ EOF
   pass "fm-spawn: every legacy worker receives scoped role instructions without changing project or primary instructions"
 }
 
-# The whole launch a worker reads, for every kind and with this home's waiting
-# and proactive flags on: the brief defers waits, inbox, and browser text to the
+# The whole launch a worker reads, for every kind and with wait-no-turns
+# enabled: the brief defers waits, inbox, and browser text to the
 # launch, so the launch must carry each exactly once, for its own runtime only.
 # The ceilings are each launch's own text (task words excluded, home paths one
 # character); a rise needs a deliberate change here after looking for text to
@@ -1100,7 +1104,6 @@ test_launch_overlay_is_complete_and_within_budget() {
   rec=$(make_home launch-budget)
   IFS='|' read -r home proj fakebin <<< "$rec"
   : > "$home/config/wait-no-turns"
-  printf 'on\n' > "$home/config/proactive"
   while read -r kind harness budget; do
     id="launch-$kind-$harness"
     if [ "$kind" = scout ]; then set -- --scout; else set -- --mode "$kind"; fi
@@ -1430,92 +1433,21 @@ test_spawn_requires_the_brief_to_carry_the_selected_branch
 test_spawn_notices_a_ship_branch_against_the_registry_prefix
 test_spawn_and_promote_require_filled_task_subsections
 test_project_mode_resolves_branch_prefix
-test_proactive_validation_handoff() {
-  local home baseline proactive restored
-  home="$TMP_ROOT/proactive-handoff"
+
+test_immediate_validation_handoff() {
+  local home brief
+  home="$TMP_ROOT/validation-handoff"
   mkdir -p "$home/config" "$home/state" "$home/data"
-  FM_HOME="$home" "$BRIEF" proactive-before fixture --mode no-mistakes >/dev/null
-  baseline=$(cat "$home/data/proactive-before/brief.md")
-  assert_contains "$baseline" 'Firstmate will then instruct you to run /no-mistakes' 'off lost baseline handoff'
-  printf 'on\n' > "$home/config/proactive"
-  FM_HOME="$home" "$BRIEF" proactive-after fixture --mode no-mistakes >/dev/null
-  proactive=$(cat "$home/data/proactive-after/brief.md")
-  assert_contains "$proactive" 'invoke /no-mistakes immediately on this same worker' 'on kept the redundant firstmate invocation'
-  assert_contains "$proactive" 'without an intermediate done declaration' 'on kept the implementation done wake'
-  assert_contains "$proactive" 'If mode is off or unreadable' 'handoff failed to re-evaluate authority'
-  assert_contains "$proactive" "$home/config" 'worker checks the wrong home preference'
-  assert_contains "$proactive" 'ask-user findings are never yours to answer' 'handoff waived decision ownership'
-  assert_contains "$proactive" 'Explicit validation stops, holds, unmet dependencies' 'handoff ignored explicit stops'
-  assert_not_contains "$proactive" 'Firstmate will then instruct you' 'on also rendered the old unconditional handoff'
-  printf 'off\n' > "$home/config/proactive"
-  FM_HOME="$home" "$BRIEF" proactive-restored fixture --mode no-mistakes >/dev/null
-  restored=$(cat "$home/data/proactive-restored/brief.md")
-  assert_contains "$restored" 'Firstmate will then instruct you to run /no-mistakes' 'off did not restore baseline'
-  assert_not_contains "$restored" 'invoke /no-mistakes immediately on this same worker' 'off retained proactive handoff'
-  pass 'proactive brief removes the implementation-to-validation round trip, checks current mode, and restores baseline when off'
+  FM_HOME="$home" "$BRIEF" handoff fixture --mode no-mistakes >/dev/null || fail 'brief failed'
+  brief=$(cat "$home/data/handoff/brief.md")
+  assert_contains "$brief" 'invoke /no-mistakes immediately on this same worker' 'missing immediate validation'
+  assert_contains "$brief" 'without an intermediate done declaration' 'missing handoff instruction'
+  assert_contains "$brief" 'ask-user findings are never yours to answer' 'handoff waived decision ownership'
+  assert_contains "$brief" 'Explicit validation stops, holds, unmet dependencies' 'handoff ignored explicit stops'
+  assert_not_contains "$brief" 'Firstmate will then instruct you' 'brief still requires a second invocation'
+  pass 'no-mistakes starts validation immediately with no configuration'
 }
 
-test_proactive_validation_handoff
-
-# The supervisor supplies validation/scope judgment; the executable enforces the
-# current proactive preference and existing ready-head, role, and hold guards.
-test_proactive_local_landing() {
-  local scenario home proj worker initial head out before_meta
-  for scenario in green off malformed restriction failed missing dirty; do
-    home="$TMP_ROOT/proactive-local-$scenario/home"
-    proj="$home/projects/demo"
-    worker="$TMP_ROOT/proactive-local-$scenario/worker"
-    mkdir -p "$home/state" "$home/config" "$home/data" "$proj"
-    git init -q -b main "$proj" || fail 'initialize proactive local project'
-    git -C "$proj" -c user.name=test -c user.email=test@example.invalid commit -qm initial --allow-empty || fail 'initial commit'
-    initial=$(git -C "$proj" rev-parse HEAD)
-    git clone -q "$proj" "$worker" || fail 'clone proactive local worker'
-    git -C "$worker" checkout -qb fm/task-local || fail 'create ship branch'
-    printf 'validated change\n' > "$worker/change"
-    git -C "$worker" add change
-    git -C "$worker" -c user.name=test -c user.email=test@example.invalid commit -qm 'validated change' || fail 'ship commit'
-    head=$(git -C "$worker" rev-parse HEAD)
-    git -C "$proj" fetch -q "$worker" fm/task-local:fm/task-local || fail 'fetch ship head'
-    fm_write_meta "$home/state/task-local.meta" "project=$proj" "worktree=$worker" \
-      'kind=ship' 'mode=local-only' 'yolo=off' 'branch=fm/task-local'
-    before_meta=$(cat "$home/state/task-local.meta")
-    printf '%s\n' '- demo [local-only] - registry yolo off' > "$home/data/projects.md"
-    printf 'on\n' > "$home/config/proactive"
-    printf 'done: validation passed at %s\n' "$head" > "$home/state/task-local.status"
-    case "$scenario" in
-      off) printf 'off\n' > "$home/config/proactive" ;;
-      malformed) printf 'yes\n' > "$home/config/proactive" ;;
-      restriction)
-        # Natural-language restrictions are supervisor-owned. Persist the
-        # review-first decision through its existing mechanical hold owner.
-        fm_test_tasks_toml "$home/.tasks.toml"
-        FM_HOME="$home" "$ROOT/bin/fm-captain-hold.sh" hold task-local \
-          --title 'Restricted local change' --reason 'explicit review-first instruction' >/dev/null || fail 'hold restricted task'
-        ;;
-      failed) printf 'failed: validation failed\n' >> "$home/state/task-local.status" ;;
-      missing) rm "$home/state/task-local.status" ;;
-      dirty) printf 'uncommitted\n' > "$worker/dirty" ;;
-    esac
-    if out=$(FM_HOME="$home" FM_CONFIG_OVERRIDE="$home/config" \
-      "$MERGE_LOCAL" task-local --proactive 2>&1); then
-      if [ "$scenario" != green ]; then
-        fail "$scenario unexpectedly landed"
-      fi
-      [ "$(git -C "$proj" rev-parse HEAD)" = "$head" ] || fail 'proactive landing missed validated head'
-    else
-      if [ "$scenario" = green ]; then
-        fail "proactive green local landing refused: $out"
-      fi
-      [ "$(git -C "$proj" rev-parse HEAD)" = "$initial" ] || fail 'refused proactive landing advanced main'
-      if [ "$scenario" = restriction ]; then
-        assert_contains "$out" 'still held for the captain' 'explicit review-first hold lost its guard'
-      fi
-    fi
-    [ "$(cat "$home/state/task-local.meta")" = "$before_meta" ] || fail 'proactive landing rewrote dispatch yolo'
-  done
-  pass 'proactive local landing admits validated yolo-off work, while off, malformed, restrictions and invalid readiness refuse'
-}
-
-test_proactive_local_landing
+test_immediate_validation_handoff
 
 echo "# all fm-task-delivery tests passed"

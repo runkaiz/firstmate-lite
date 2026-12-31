@@ -107,7 +107,7 @@ The old `/bearings` alias, the visual board, and `/ahoy file` mode are retired.
 
 ## How it keeps you safe
 
-- **You set merge authority** - see the [project delivery rules](docs/architecture.md#delivery-modes-are-explicit-per-task) and optional [proactive mode](docs/configuration.md#proactive-preference-configproactive).
+- **You set merge authority** - see the [project delivery rules](docs/architecture.md#delivery-modes-are-explicit-per-task).
 - **Isolated copies** - workers implement changes in separate worktrees; the first mate's narrow project-write exceptions are defined in [hard rule 1](AGENTS.md#1-identity-and-prime-directives).
 - **No work gets thrown away** - uncommitted or unmerged work is never deleted without your explicit say-so.
 - **Start with your own home** - do not copy another operator's private records or settings into a fresh checkout; see the [home layout](docs/configuration.md#operational-home-layout-and-state).

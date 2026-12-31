@@ -27,9 +27,8 @@
 # A ship `done:` cannot pass the gate while the named head exists only in
 # the worker's disposable copy.
 # The check tests that head, not whether some branch moved. In no-mistakes
-# mode the pre-validation done summary is a pipeline handoff and is not gated;
-# a CI-ready report or a report containing a recognized PR URL is gated against
-# the named head, even without green-check wording.
+# mode this covers CI-ready reports and recognized PR URLs, even without
+# green-check wording.
 # Recorded GitHub PR heads and confirmed merge receipts can prove reachability.
 # In no-mistakes mode, reachability cannot prove that a rewritten push target
 # still contains the validated work. The task run's recover_remote_rewritten
@@ -497,7 +496,6 @@ fm_delivery_surface_valid() {  # <surface>
 fm_dod_block() {  # <mode> <task-id> [branch] [<forge>] [<base>] [<consent>] [<surface>]
   local mode=$1 id=$2 forge=${4:-none} base=${5:-} consent=${6:-} surface=${7:-unknown}
   local record_tool delivery_record_instruction=
-  local proactive_script proactive_config proactive_check handoff
   fm_delivery_surface_valid "$surface" || return 1
   printf -v record_tool '%q' "${BASH_SOURCE[0]%/*}/fm-delivery-record.py"
   local branch=${3:-fm/$id} pr_base='' nm_base='' base_q contract_forge='' contract_consent='' forge_cli=gh draft_check
@@ -555,21 +553,6 @@ The configured merge authority approves the ready branch, then firstmate merges 
 EOF
       ;;
     no-mistakes:*)
-      # shellcheck disable=SC2016 # Literal instructions for the worker.
-      handoff='When you believe it is complete, append `done [at=<epoch>]: {summary}` to the status file and stop.
-Firstmate will then instruct you to run /no-mistakes to validate and ship a PR.
-That first `done:` is the handoff that starts the pipeline, which owns the push; it is not a request to push from this copy.'
-      proactive_script="$(cd "${BASH_SOURCE[0]%/*}" && pwd)/fm-proactive.sh"
-      proactive_config="${CONFIG:-${FM_CONFIG_OVERRIDE:-${FM_HOME:-${FM_ROOT_OVERRIDE:-${proactive_script%/bin/*}}}/config}}"
-      if [ "$(FM_CONFIG_OVERRIDE="$proactive_config" "$proactive_script" status)" = 'PROACTIVE MODE: on' ]; then
-        printf -v proactive_check 'FM_CONFIG_OVERRIDE=%q bash %q status' \
-          "$proactive_config" "$proactive_script"
-        handoff="When implementation is committed and ready for validation, run \`$proactive_check\` once.
-If it reports \`PROACTIVE MODE: on\`, invoke /no-mistakes immediately on this same worker, without an intermediate done declaration.
-Explicit validation stops, holds, unmet dependencies, and task constraints still win.
-If mode is off or unreadable, append \`done [at=<epoch>]: {summary}\` to the status file and stop; firstmate will instruct you to run /no-mistakes.
-The selected full pipeline owns the push in either case."
-      fi
       cat <<EOF
 # Definition of done
 Delivery contract: mode=no-mistakes$contract_forge$contract_consent
@@ -577,7 +560,9 @@ Ship branch: $branch
 The task is complete only when committed on your branch.
 Do not add fallbacks, aliases, or compatibility branches the request does not need.
 Fix every sibling site of a defect in one pass.
-$handoff
+When implementation is committed and ready for validation, invoke /no-mistakes immediately on this same worker, without an intermediate done declaration.
+Explicit validation stops, holds, unmet dependencies, and task constraints still win.
+The pipeline owns the push.
 ${nm_base}
 EOF
       fm_nm_driving_block "$id"
@@ -619,7 +604,6 @@ fm_dod_note_reports_ci_ready() {  # <note>
 
 
 # 0 when this ship done: is one the named-head gate must accept or refuse.
-# no-mistakes pre-validation done: is the pipeline handoff and is not gated.
 # Empty mode is treated as no-mistakes, the unregistered-project default.
 fm_dod_should_gate_ship_done() {  # <kind> <mode> <line>
   local note

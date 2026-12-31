@@ -346,7 +346,7 @@ test_ship_mode_is_explicit_not_registry() {
   brief="$home/data/brief-explicit-a5/brief.md"
   grep -qx "Delivery contract: mode=no-mistakes" "$brief" \
     || fail "registered direct-PR posture overrode the explicit --mode"
-  assert_grep "Firstmate will then instruct you to run /no-mistakes" "$brief" \
+  assert_grep "invoke /no-mistakes immediately" "$brief" \
     "explicit no-mistakes brief did not render the pipeline definition of done"
 
   # An unregistered project is not a blocker either, because nothing is looked up.
@@ -1375,7 +1375,6 @@ test_scaffold_size_budgets() {
     mkdir -p "$home/data" "$home/config"
     if [ "$flags" = all ]; then
       : > "$home/config/wait-no-turns"
-      printf 'on\n' > "$home/config/proactive"
     fi
     if [ "$kind" = scout ]; then args=--scout; else args="--mode $kind"; fi
     # shellcheck disable=SC2086 # args is an intentional word-split arg list.

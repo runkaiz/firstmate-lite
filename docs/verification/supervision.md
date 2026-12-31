@@ -6,31 +6,6 @@ This record supports current session-start, turn-end, and watcher-continuity gua
 Operator behavior and active limits remain in the linked current guides.
 Task-specific chronology, temporary paths, run identifiers, and delivery transcripts remain in private reports or PR evidence.
 
-## Proactive instruction and merge fixtures
-
-On 2026-10-29, the opt-in `config/proactive` interface passed deterministic instruction and merge fixtures.
-Refresh with:
-
-```sh
-bash bin/fm-test-run.sh tests/fm-supervision-instructions.test.sh tests/fm-pr-merge.test.sh
-bash bin/fm-test-run.sh tests/fm-task-delivery.test.sh
-```
-
-Both commands passed with `failed=0 skipped_gate=0`.
-The preference fixture checks cold process reads, on/off/toggle, directory overrides, malformed bytes, off restoration, and policy delivery for claude, codex, omp, agy, and unknown fallback.
-The fixture checks that empty and queued wake drains omit proactive reminders and that queued wakes still carry acknowledgement instructions.
-See [proactive preference](../configuration.md#proactive-preference-configproactive) for how supervisors refresh the current policy.
-The delivery fixture reported `FM_TEST_SUMMARY total=1 failed=0 skipped_gate=0` and verifies that new proactive no-mistakes briefs omit the intermediate done/invocation exchange, retain the current-mode recheck and explicit holds, and restore the baseline when off.
-Merge fixtures prove ordinary green reviewed PRs can use the proactive path with yolo off, while off/malformed/revoked mode, unresolved/unreadable reviews, red/missing checks, holds, queues, and waivers refuse before the forge merge.
-The mode is re-read under the toggle's lock before that synchronous action.
-No endpoint or backend lifecycle mechanism changed, so Herdr uses the same instruction path without backend-specific changes.
-These are executable-interface and package-contract fixtures, not proof of model obedience, live forge merging, or measured turn/token/latency improvement.
-On 2026-11-15, GNU Bash 5.3.15 on Linux passed the local-only extension through `tests/fm-task-delivery.test.sh` and `tests/fm-supervision-instructions.test.sh`.
-The local landing fixture exercises proactive local landing with project and dispatch yolo off; proactive on fast-forwards to the declared ship head, while off/malformed mode, a review-first restriction persisted as a captain hold, failed/missing readiness, and a dirty worker copy refuse without moving the default branch.
-The supervisor remains responsible for interpreting natural-language restrictions, scope, and validation evidence; these fixtures prove the executable guards, not that model judgment.
-The shared merge entrypoint and instruction delivery have no harness-specific or Herdr lifecycle change.
-The policy owner remains the [conditional proactive policy](../../.agents/skills/proactive/policy.md).
-
 ## Native session-start delivery
 
 [Antigravity CLI native startup evidence](agy.md#primary-startup-and-supervision) is recorded with the agy adapter.
