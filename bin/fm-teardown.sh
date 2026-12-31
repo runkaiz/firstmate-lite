@@ -201,6 +201,15 @@
 # never blocks cleanup.
 set -eu
 
+case "${1:-}" in
+  --help-full) sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
+  -h|--help)
+    sed -n '/^# Usage:/,/^#$/s/^# //p' "$0"
+    echo 'Flags: --help-full shows the complete contract.'
+    echo 'Use --preserve-untracked PATH for each unclassified leftover.'
+    exit 0 ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
@@ -937,7 +946,14 @@ backlog_refresh_reminder() {
   if [ "$BACKLOG_CLOSED" = 1 ] && [ "$BACKLOG_TRANSITION" = retain ]; then
     printf '%s\n' "Backlog: $ID stays open in $backlog_display, still held for the captain with its deliverable recorded. Relay the question and close it only with bin/fm-captain-hold.sh answer."
   elif [ "$BACKLOG_CLOSED" = 1 ]; then
-    printf '%s\n' "Backlog: $ID is closed in $backlog_display. Run bin/fm-tasks-axi.sh ready for dependency-cleared candidates, check date gates, and dispatch only work whose blockers are gone and date is due."
+    printf '%s\n' "Backlog: $ID is closed in $backlog_display. Before dispatch, check date gates (details: bin/fm-tasks-axi.sh ready)."
+    local listing ids
+    if listing=$(FM_HOME="$FM_HOME" FM_DATA_OVERRIDE="$DATA" fm_exec_timed 10 1 "$SCRIPT_DIR/fm-queue.sh" ready --json) &&
+      ids=$(printf '%s' "$listing" | jq -er '.tasks | arrays | map(.id) | join(" ")'); then
+      printf 'ready: %s\n' "${ids:-none}"
+    else
+      echo 'ready: unavailable'
+    fi
   else
     printf '%s\n' "Backlog: $ID just finished ($BACKLOG_SKIP_REASON). Update $backlog_display - move $ID to Done, keep Done to the 10 most recent, then re-scan Queued and dispatch only work whose blockers are gone and date is due."
   fi

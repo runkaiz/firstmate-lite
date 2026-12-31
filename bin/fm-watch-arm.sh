@@ -104,6 +104,29 @@
 # exported by tests/lib.sh.
 set -u
 
+case "${1:-}" in
+  --help-full) sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
+  -h|--help)
+    cat <<'HELP'
+Usage: fm-watch-arm.sh [operation]
+Flags: choose one operation
+  --ack-through SEQUENCE --recovery-generation GENERATION
+      Acknowledge handled records and re-arm.
+  --restart                 Replace this home's watcher.
+  --stop                    Stop this home's watcher.
+  --take-over ARM_PID       Continue a confirmed arm cycle.
+  --handling-delivered GENERATION --watcher-pid PID
+      Bind handling to the delivered generation and watcher.
+Without flags, start or attach and wait for an actionable wake.
+Use the harness's tracked supervision mechanism, never shell &.
+Startup requires a live watcher with a fresh beacon.
+A failed verification requires inspection before relying on coverage.
+  -h, --help   Quick reference
+  --help-full  Full contract
+HELP
+    exit 0 ;;
+esac
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=bin/fm-gate-refuse-lib.sh
 . "$SCRIPT_DIR/fm-gate-refuse-lib.sh"

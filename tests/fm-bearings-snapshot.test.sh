@@ -1550,6 +1550,38 @@ test_landed_exited_task_shows_finished_not_gone() {
   pass "landed work whose worker exited shows finished and landed, not an unhealthy endpoint"
 }
 
+test_compact_calls_and_landed_reports() {
+  local home fakebin json reason phase
+  home=$(make_home compact)
+  fakebin=$(make_fakebin "$home")
+  mkdir -p "$home/data/research"
+  echo findings > "$home/data/research/report.md"
+  reason=$(printf '%0900d' 1)
+  printf '## In flight\n\n## Queued\n\n## Done\n' > "$home/data/backlog.md"
+  run "$home" "$fakebin" --record-look --json >/dev/null || fail "baseline"
+  for phase in open updated; do
+    cat > "$home/data/backlog.md" <<EOF
+## In flight
+
+## Queued
+- [ ] route - Choose route (kind: captain) (hold: $phase $reason) (hold-kind: captain)
+
+## Done
+- [x] research - Read data/research/report.md (kind: scout) (reported 2026-07-11)
+EOF
+    json=$(run "$home" "$fakebin" --record-look --json) || fail "compact look"
+    [ "${#json}" -lt 3072 ] || fail "long decision repeated: ${#json} bytes"
+    printf '%s' "$json" | jq -e --arg phase "$phase" --arg reason "$reason" '
+      (.decisions_open[0].summary | contains($reason)) and .reports == []
+      and (.landed | any(.artifact == "data/research/report.md"))
+      and (.since_last_look.changes | any(.surface == "call" and .title == "route"
+        and .current == $phase and ((.previous == null) == ($phase == "open"))))
+    ' >/dev/null || fail "wrong compact look: $json"
+  done
+  run "$home" "$fakebin" --all-reports --json | jq -e '.reports | any(.id == "research")' >/dev/null || fail "missing expanded report"
+  pass "long decisions and landed report paths appear once per bounded look"
+}
+
 test_ahoy_checkpoint_compares_observed_facts_without_mutating_queue() {
   local home fakebin first unchanged changed before
   home=$(make_home ahoy-checkpoint)
@@ -1704,6 +1736,7 @@ EOF
   pass "Ahoy excludes closures and defers conditional calls while preserving titles and elapsed time"
 }
 
+test_compact_calls_and_landed_reports
 test_landed_exited_task_shows_finished_not_gone
 test_ahoy_checkpoint_compares_observed_facts_without_mutating_queue
 test_ahoy_completion_does_not_infer_pr_readiness

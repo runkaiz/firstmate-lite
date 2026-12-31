@@ -12,9 +12,23 @@ metadata:
 # harness-adapters
 
 This is the one skill, trigger, and routing owner for harness-specific Firstmate operations.
-Load this router first, then exactly the common reference and one harness reference selected below.
+Use this table for routine launches with verified settings already selected.
+For decisions about settings, discovery, exceptions, trust or control, load the references selected below.
 When an action spans rows, load the union once rather than every reference.
 Files under `references/` are resources of this skill, not additional catalogued skills.
+
+## Quick reference
+
+Use `fm-spawn.sh --model MODEL --effort LEVEL` for concrete settings and `fm-control.sh` for lifecycle actions.
+The linked records explain native flags, limitations and evidence.
+
+| Harness | Native model / effort | Interrupt / exit | Skill | Roles |
+| --- | --- | --- | --- | --- |
+| [Claude](references/harness/claude.md) | `--model` / `--effort` | Esc / `/exit` | `/<skill>` | worker, primary |
+| [Codex](references/harness/codex.md) | `--model` / `-c model_reasoning_effort=...` | Esc / `/quit` | `$<skill>` | worker, primary |
+| [Pi](references/harness/pi.md) | `--model` / `--thinking` | Esc / `/quit` | natural language | worker only |
+| [omp](references/harness/omp.md) | `--model provider/id` / `--thinking` | Esc / `/quit` | natural language | worker, primary |
+| [agy](references/harness/agy.md) | `--model id` / `--effort` | Esc / `/quit` | natural language | worker, primary |
 
 ## Path contract
 

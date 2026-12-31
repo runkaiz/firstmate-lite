@@ -147,7 +147,27 @@ usage() {
 }
 
 case "${1:-}" in
-  -h|--help) usage; exit 0 ;;
+  --help-full) usage; exit 0 ;;
+  -h|--help)
+    cat <<'HELP'
+Usage: fm-brief.sh ID REPO (--mode MODE | --scout) [flags]
+Flags:
+  --mode no-mistakes|direct-PR|local-only   Ship delivery contract
+  --branch-prefix PREFIX   Ship branch naming policy
+  --base-branch BRANCH     Start and target branch
+  --intent-file PATH       Original request
+  --spec-file PATH         Implementation instructions
+  --quote PATH#HEADING     Embed a section verbatim (repeatable)
+  --herdr-lab              Include isolated lab instructions
+  --delivery-surface internal-only|product-facing|mixed|unknown
+  --project DIR            Check repository lineage
+  --upstream-consent HOST/OWNER/REPO   One-task publication consent
+  --forge NAME             Select forge
+Refuses to overwrite an existing brief.
+  -h, --help   Quick reference
+  --help-full  Full contract
+HELP
+    exit 0 ;;
 esac
 
 # shellcheck source=bin/fm-marker-lib.sh

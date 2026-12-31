@@ -242,6 +242,10 @@ case "${2:-}" in
         [ "${TEST_CORE_STATE:-}" = dead ] && [ "${TEST_REFUSE_REMOVE:-0}" = 0 ]; exit $? ;;
       keys) echo "$7" >> "$FM_HOME/keys"; exit 0 ;;
       plain|composer)
+        if [ "$3" = plain ] && [ "${TEST_CLAUDE_CTX:-}" = 1 ]; then
+          printf '❯\302\240\n────────────────\nOpus | ctx 61%% | 7d 14%%\n'
+          exit 0
+        fi
         if [ -f "$FM_HOME/poll-before-brief" ]; then
           rm "$FM_HOME/poll-before-brief"
           FM_TASK_INBOX_GRACE_SECS=0 TEST_CORE_STATE=alive bash -c '
@@ -308,6 +312,11 @@ python3 -I "$ROOT/bin/backends/herdr_core.py" validate "$FM_HOME" hc:lab:t1 fm-e
 gen=$(fm_meta_get "$FM_HOME/state/example.meta" busy_gen)
 [ -n "$gen" ] && [ "$gen" = "$(cat "$FM_HOME/state/example.busy-gen")" ] || fail 'lost busy generation'
 pass 'Core preserves a released worker through failed backlog publication'
+[ "$(TEST_CLAUDE_CTX=1 PATH="$fake:$PATH" bash "$ROOT/bin/fm-context-use.sh" example)" = 61% ] || fail 'Core Claude context'
+line=$(TEST_CLAUDE_CTX=1 PATH="$fake:$PATH" bash "$ROOT/bin/fm-crew-state.sh" example)
+case "$line" in 'state: '*' · source: '*' · ctx 61%') ;; *) fail "missing context: $line" ;; esac
+pass 'Core Claude context with nonbreaking space appears in crew state'
+
 
 if FM_CONTROL_EXIT_WAIT=1 FM_CONTROL_POLL=.05 FM_CONTROL_EXIT_RETRIES=1 PATH="$fake:$PATH" bash "$ROOT/bin/fm-control.sh" example exit > "$dir/output" 2>&1; then
   fail 'claimed exit with a live picker'

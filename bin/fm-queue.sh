@@ -38,10 +38,27 @@ fail() {
 }
 
 case "${1:-}" in
+  --help-full) usage; python3 "$SCRIPT_DIR/fm-queue.py" --help-full || exit 1; exit 0 ;;
   -h|--help)
-    usage
-    exit 0
-    ;;
+    cat <<'HELP'
+Usage: fm-queue.sh [COMMAND [ARGS]] [flags]
+Commands:
+  list | ready | startup-groups | show ID | snapshot | check
+  add ID TITLE | update ID | authorize ID | hold ID | unhold ID
+  block ID --by ID | unblock ID --by ID | done ID | reopen ID
+  prune | rm | mv | link | migrate | migrate-notes
+Flags:
+  --json          Full structured output
+  --full          Mutation detail
+  list --all      Include completed rows
+  --body-file PATH   Read a long note
+  COMMAND --help  Storage syntax and options
+FM_DATA_OVERRIDE or FM_HOME/data selects the queue. Caller --file is refused.
+Use fm-spawn.sh for worker dispatch.
+  -h, --help   Quick reference
+  --help-full  Full contract
+HELP
+    exit 0 ;;
 esac
 
 CALLER_DIR=$(pwd)

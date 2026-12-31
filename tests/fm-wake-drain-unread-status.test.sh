@@ -381,6 +381,13 @@ test_empty_queue_does_not_swallow_later_signal_annotation() {
     || fail "drain failed after delayed signal publication"
   grep -F 'wake-EVENT latest: task-delayed.status: done: shipped before watcher published signal' "$out" >/dev/null \
     || fail "the empty-queue drain acknowledged an event before its signal annotation: $(cat "$out")"
+  printf 'done: new shipment\n' > "$state/direct.status"
+  printf 'done: other shipment\n' > "$state/other.status"
+  append_wake "$state" signal direct.status "signal: direct.status" || fail "publish direct"
+  FM_STATE_OVERRIDE="$state" "$DRAIN" > "$out" || fail "mixed drain"
+  grep -Fx 'wake-EVENT latest: direct.status: done: new shipment' "$out" >/dev/null || fail "missing direct annotation"
+    [ "$(grep -c 'new shipment' "$out")" = 1 ] || fail "duplicate outcome"
+    grep -Fx 'other done: other shipment' "$out" >/dev/null || fail "mixed outcome presentation: $(cat "$out")"
   pass "an empty-queue drain still preserves the status for its later signal annotation"
 }
 

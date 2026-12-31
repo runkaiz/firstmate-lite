@@ -38,6 +38,9 @@ usage() {
   sed -n '2,4{s/^# \{0,1\}//;p;}' "$0"
 }
 
+# shellcheck source=bin/fm-composer-lib.sh
+. "$SCRIPT_DIR/fm-composer-lib.sh"
+
 # Each screen parser reads a capture on stdin and prints an integer or nothing.
 parse_claude() {
   awk '
@@ -106,7 +109,10 @@ context_use() {  # <task-id>
           && { [ "$busy_only" -eq 0 ] || context_probe_busy "$1" "$backend" "$target" "$harness" "$screen"; }; then
           case "$family" in
             codex) value=$(printf '%s\n' "$screen" | parse_codex) ;;
-            claude) value=$(printf '%s\n' "$screen" | parse_claude) ;;
+            claude)
+              # Core preserves Claude's nonbreaking space after the prompt glyph.
+              fm_composer_normalize_spaces_var screen
+              value=$(printf '%s\n' "$screen" | parse_claude) ;;
             agy) value=$(printf '%s\n' "$screen" | fm_busy_agy_footer) ;;
             *) value=$(printf '%s\n' "$screen" | parse_pi_omp) ;;
           esac

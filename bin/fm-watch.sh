@@ -170,7 +170,7 @@ fi
 # turn-ended signature, annotation staleness checks, and guarded bookkeeping writes.
 
 POLL=${FM_POLL:-15}                   # seconds between cycles
-# The liveness beacon is touched once per cycle, immediately before the
+# The liveness beacon is touched at startup and once per cycle before the
 # terminal wait below (event_wait_or_sleep) as well as at the top of the next
 # one, so a healthy cycle's beacon can legitimately age up to POLL seconds
 # between touches. fm_poll_derived_grace (bin/fm-wake-lib.sh, already sourced
@@ -751,7 +751,7 @@ context_rotation_run() {  # <start|ready|sweep> [task] [arg]
   rc=$?
   touch "$STATE/.last-watcher-beat"
   if [ "$rc" -ne 0 ]; then
-    out="stale: ${win:-context-rotation} (context rotation ${1} for ${2:-the fleet} failed with exit $rc; follow the Context rotation section of stuck-crewmate-recovery)"
+    out="stale: ${win:-context-rotation} (context rotation ${1} for ${2:-the fleet} failed with exit $rc; follow references/context-rotation.md in stuck-crewmate-recovery)"
   fi
   [ -n "$out" ] || return 0
   while IFS= read -r line; do
@@ -1544,6 +1544,8 @@ FM_WATCH_DELIVERY_PID=$WATCHER_PID
 FM_WATCH_DELIVERY_IDENTITY=$(fm_pid_identity "$WATCHER_PID" 2>/dev/null || true)
 printf '%s\n' "$FM_WATCH_DELIVERY_IDENTITY" > "$WATCH_LOCK/pid-identity" 2>/dev/null || true
 
+# Publish liveness as soon as the singleton identity is complete, before recovery scans.
+touch "$BEAT" || exit 1
 [ -e "$STATE/.last-heartbeat" ] || touch "$STATE/.last-heartbeat"
 
 # A merged poll may have queued its terminal wake and then lost the process

@@ -205,8 +205,25 @@ fi
 
 case "${1:-}" in
   '') ;;
+  --help-full) sed -n '2,${/^#/!q;s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
   -h|--help)
-    sed -n '/^# Usage:/,/^#$/s/^# //p' "$0"
+    cat <<'HELP'
+Usage: fm-wake-drain.sh [--verbose] [--ack-through SEQUENCE --recovery-generation GENERATION]
+Flags:
+  --verbose   Show raw stored rows and full guard diagnostics.
+  --ack-through SEQUENCE --recovery-generation GENERATION
+      Acknowledge a previously handled presentation.
+
+Drain before handling. Wake events describe observations at drain time.
+Use fm-crew-state.sh for current state.
+Review unread status, outstanding outcomes, decisions and divergences
+even when there are no wake records.
+Handle captured process results with the commands printed on stderr.
+Run the printed WAKE_ACK_REQUIRED command once after handling completes.
+Never acknowledge an interrupted turn.
+  -h, --help   Quick reference
+  --help-full  Full contract
+HELP
     exit 0 ;;
   --ack-through)
     ACK_THROUGH=${2:-}
@@ -377,7 +394,8 @@ acknowledge_status_wake_snapshots() {
   return "$rc"
 }
 
-print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
+print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot> <direct-tasks>
+  local fully_presented=$2
   local snapshot=$1 task endpoint ident event event_endpoint line verb key receipt
   local output='' used=0 shown=0 omitted=0 bytes item_bytes=220 global_bytes=4000 rc=0
   STATUS_OUTCOME_BACKSTOP_ACKNOWLEDGED=
@@ -392,6 +410,13 @@ print_status_outcome_backstop_section() {  # <task-and-endpoint-snapshot>
     status_is_captain_relevant "$event" || continue
     verb=$(status_line_verb "$event")
     case "$verb" in
+      done)
+        # A direct signal already binds this same snapshot to its acknowledgement.
+        if grep -Fxq -- "$task" <<< "${fully_presented:-}" &&
+          grep -Fxq -- "$task"$'\t'"$event" <<< "${FM_WAKE_PRESENTED_LATEST:-}"; then
+          continue
+        fi
+        ;;
       needs-decision|blocked)
         key=$(_fm_decision_key "$event") || key=
         [ -z "$key" ] || continue
@@ -610,7 +635,7 @@ print_status_sections() {
   prepared=$(mktemp "$STATE/.status-presentation.prepared.XXXXXX") || return 1
   if ! {
     print_unread_status_section "$snapshot" \
-      && print_status_outcome_backstop_section "$snapshot" \
+      && print_status_outcome_backstop_section "$snapshot" "$fully_presented" \
       && print_open_decisions_section "$snapshot" \
       && print_record_divergence_section
   } > "$prepared"; then

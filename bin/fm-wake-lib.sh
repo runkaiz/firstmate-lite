@@ -178,7 +178,7 @@ fm_watcher_lock_matches_pid() {
   lock_home=$(cat "$lockdir/fm-home" 2>/dev/null || true)
   lock_path=$(cat "$lockdir/watcher-path" 2>/dev/null || true)
   lock_identity=$(cat "$lockdir/pid-identity" 2>/dev/null || true)
-  [ "$lock_home" = "$home" ] || return 1
+  fm_watcher_paths_match "$lock_home" "$home" || return 1
   fm_watcher_paths_match "$lock_path" "$watch_path" || return 1
   [ -n "$lock_identity" ] || return 1
   current_identity=$(fm_pid_identity "$pid") || return 1
@@ -2316,6 +2316,7 @@ fm_wake_print_annotations() {  # <deduped-raw-rows> [<presentation-snapshot>]
   local rows=$1 snapshot=${2:-} manifest status_key mode path suffix task endpoint
   local snapshot_task snapshot_endpoint snapshot_ident ident offset event_line heading_shown=0
   local LC_ALL=C
+  FM_WAKE_PRESENTED_LATEST=
   FM_WAKE_PRESENTED_STATUS_SNAPSHOTS=
 
   manifest=$(fm_wake_annotation_manifest "$rows" | awk -F '\t' '
@@ -2391,6 +2392,8 @@ EOF
     fi
     printf 'wake-EVENT latest%s: %s: %s\n' "$suffix" "$status_key" "$FM_WAKE_EVENT_LINE" || return 1
     if [ -n "$ident" ]; then
+      # shellcheck disable=SC2034 # Consumed by fm-wake-drain.sh across the presentation boundary.
+      FM_WAKE_PRESENTED_LATEST="$FM_WAKE_PRESENTED_LATEST$task"$'\t'"$FM_WAKE_EVENT_LINE"$'\n'
       FM_WAKE_PRESENTED_STATUS_SNAPSHOTS="$FM_WAKE_PRESENTED_STATUS_SNAPSHOTS$task$(printf '\t')$endpoint$(printf '\t')$ident
 "
     fi

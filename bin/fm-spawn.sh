@@ -403,10 +403,27 @@ usage() {
 }
 
 case "${1:-}" in
--h | --help)
-  usage
-  exit 0
-  ;;
+  --help-full) usage; exit 0 ;;
+  -h|--help)
+    cat <<'HELP'
+Usage: fm-spawn.sh ID PROJECT (--mode MODE --yolo on|off | --scout) [flags]
+Flags:
+  --mode no-mistakes|direct-PR|local-only   Match the ship brief.
+  --branch-prefix PREFIX   Ship branch naming policy
+  --base-branch BRANCH     Start and target branch
+  --harness NAME           Override the crew default
+  --model MODEL --effort LEVEL   Concrete launch settings
+  --backend NAME           Select an authorized runtime
+  --upstream-consent HOST/OWNER/REPO   One-task publication consent
+  --traceparent VALUE      Trace context
+  --herdr-resume-lock-wait   Wait for the resume lock
+  --relaunch               Reuse the existing task copy
+Supply a brief and a queued item where automatic transitions apply.
+Submission alone does not prove processing. Inspect unresolved trust prompts.
+  -h, --help   Quick reference
+  --help-full  Full contract
+HELP
+    exit 0 ;;
 esac
 
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
@@ -3864,4 +3881,11 @@ SPAWN_ACCOUNT=
 [ -z "$WORKER_ACCOUNT_PROVIDER" ] || SPAWN_ACCOUNT="$SPAWN_ACCOUNT account_provider=$WORKER_ACCOUNT_PROVIDER"
 # Opt-in fleet activity ledger (docs/fleet-ledger.md); off costs one file test.
 [ ! -e "$CONFIG/fleet-ledger" ] || [ "$RELAUNCH" -eq 1 ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-fleet-ledger.sh" dispatched "$ID" "$KIND" "${PROJ_ABS##*/}" "$HARNESS" "$MODEL" || true
+if [ "$HARNESS" = agy ] && [ "$BACKEND" = herdr ]; then
+  echo "confirmed: working (agy activity)"
+elif [ "$BACKEND" = herdr-core ]; then
+  echo "confirmed: started (Core submission or turn activity)"
+else
+  echo "confirmed: launch sent (Herdr Enter)"
+fi
 echo "spawned $ID harness=$HARNESS kind=$KIND$SPAWN_DELIVERY window=$META_WINDOW worktree=$WT$SPAWN_ACCOUNT"

@@ -174,7 +174,17 @@ test_help_includes_entire_header() {
   local help
   help=$("$ROOT/bin/fm-brief.sh" --help)
   assert_contains "$help" "Refuses to overwrite an existing brief." "fm-brief.sh --help omitted its header terminator"
-  pass "fm-brief.sh: --help renders the complete header"
+  local script full
+  for script in "$ROOT"/bin/fm-{brief,spawn,teardown,captain-hold,queue,bearings-snapshot,watch-arm,wake-drain,merge-local}.sh "$ROOT/bin/fm-queue.py"; do
+    help=$(FM_HOME="$BRIEF_HOME" "$script" --help) || fail "$script help failed"
+    [ "$help" = "$(FM_HOME="$BRIEF_HOME" "$script" -h)" ] || fail "$script short alias"
+    assert_contains "$help" "Usage:" "$script usage"
+    assert_contains "$help" "Flags:" "$script flags"
+    assert_contains "$help" "--help-full" "$script detailed help pointer"
+    full=$(FM_HOME="$BRIEF_HOME" "$script" --help-full) || fail "$script full help failed"
+    [ "${#help}" -le 3072 ] && [ "${#full}" -gt "${#help}" ] || fail "$script help size"
+  done
+  pass "hot commands offer compact help and expanded contracts"
 }
 
 # Registry with one project per delivery mode. fm-brief.sh no longer reads it -

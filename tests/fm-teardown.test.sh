@@ -550,6 +550,7 @@ test_teardown_closes_the_backlog_item_itself() {
   write_meta "$case_dir" no-mistakes ship
   printf '%s\n' 'pr=https://github.com/example/repo/pull/7' >> "$case_dir/state/task-x1.meta"
   seed_backlog_in_flight "$case_dir"
+  tasks-axi add next-task "Next task" --blocked-by task-x1 --file "$case_dir/data/backlog.md" >/dev/null || fail "seed dependent"
   printf '%s\n' 's1792922400.123.456 50' > "$case_dir/state/task-x1.context-rotation"
   printf '%s\n' 'v1 gen=s1792922400.123.456 state=sent percent=66 seq=1' > "$case_dir/state/task-x1.rotation-handoff"
   cat > "$case_dir/fakebin/rm" <<'SH'
@@ -582,6 +583,7 @@ SH
     "closed backlog item did not record the task's PR"
   assert_absent "$case_dir/state/task-x1.backlog-close" \
     "a landed close left its pending-close record behind"
+  assert_contains "$out" "ready: next-task" "closed dependency did not reveal ready task"
   printf '%s\n' "$out" | grep -F 'bin/fm-tasks-axi.sh ready' >/dev/null \
     || fail "teardown dropped the dependency-cleared follow-up: $out"
   printf '%s\n' "$out" | grep -F 'check date gates' >/dev/null \
